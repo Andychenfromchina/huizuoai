@@ -1,0 +1,19 @@
+{
+  "sourceReceiptSha256": "3c6ff259bd919da52469c7fbb2eee9cec64ff3dd1049d64c7e896425bc727b4d",
+  "schema_version": "baishang-direct-human-publish-receipt.v3",
+  "requested_platforms": [
+    "douyin"
+  ],
+  "submit_attempted": false,
+  "executor_revision": "bc1d14b33b7326dfa638b86a23c14a2767e347bd21089a908a483e1c8b7307ce",
+  "result": {
+    "phase": "UPLOAD",
+    "status": "UNCERTAIN",
+    "code": "DOUYIN_UPLOAD_VIDEO_FILE_INPUT_UNCERTAIN",
+    "external_effect": "UNKNOWN",
+    "upload_attempted": true,
+    "upload_attempt_count": 1,
+    "submit_attempted": false,
+    "automatic_external_retry_performed": false
+  }
+}

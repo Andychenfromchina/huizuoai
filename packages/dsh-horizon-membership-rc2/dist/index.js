@@ -5,7 +5,8 @@ import { beginRequestTransport, recordMembershipPhase, contentHasFile, LlmAdapte
 import { DeepSeekAdapter, PUBLIC_BASE_URL, deepSeekImageRequestPricing, } from '@deepseek-ai/dsh-llm-deepseek';
 import { getMembershipApiDiagnostic, beginMembershipPhase, copyMembershipApiDiagnostic, copyMembershipPhaseDiagnostic, getMembershipPhaseDiagnostic, observeMembershipPhase, createMembershipResolver, mapMessagesUsage, MembershipApiError, MembershipRequestBudgetError, MembershipProxyClient, MembershipClient, normalizeDirectSessionLogBody, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT, } from '@horizon/harness-membership';
 import { FileMembershipStore } from '@horizon/harness-membership/file-store';
-const noRetry = Object.freeze({
+import { createPlatformMembershipAdapter } from './platform-proxy-chat.js';
+export const noRetry = Object.freeze({
     mode: 'normal',
     maxRetries: 0,
     retryableCodes: [],
@@ -75,10 +76,10 @@ export function createMembershipHost(options) {
     };
     const client = new MembershipClient({ ...common, callMode: 'direct_key', directKeyProtocol: 'messages' });
     const proxySessionClient = new MembershipClient({ ...common, callMode: 'platform_proxy' });
-    const proxyClient = new MembershipProxyClient(proxySessionClient, store.requestStore, options.apiFetch);
+    const proxyClient = new MembershipProxyClient(proxySessionClient, store.requestStore, options.apiFetch, options.onBillingStateChanged);
     return { client, proxySessionClient, proxyClient, requestStore: store.requestStore, directory, oneQuestionAllowance: store.oneQuestionAllowance };
 }
-function nativeContext(options, callbacks) {
+export function nativeContext(options, callbacks) {
     const mainTurn = callbacks.getMainTurn?.();
     const auxiliaryCompaction = callbacks.getAuxiliaryCompaction?.();
     const auxiliaryAutoReview = callbacks.getAuxiliaryAutoReview?.();
@@ -264,7 +265,7 @@ function sanitizedError(error) {
     }
     return new MembershipApiError('MEMBERSHIP_DIRECT_STREAM_FAILED', 502);
 }
-function sanitized(error) {
+export function sanitized(error) {
     const source = getMembershipPhaseDiagnostic(error) === undefined ? findMembershipError(error) ?? error : error;
     return copyMembershipPhaseDiagnostic(sanitizedError(error), source);
 }
@@ -852,5 +853,6 @@ class MembershipMessagesAdapter extends LlmAdapter {
  * @returns an inline-image adapter with one authorization and one final Messages POST per stream.
  */
 export function createMembershipDeepSeekAdapter(native, binding) {
-    return new MembershipMessagesAdapter(native, binding);
+    const direct = new MembershipMessagesAdapter(native, binding);
+    return binding.requirePlatformProxy ? createPlatformMembershipAdapter(direct, native, binding) : direct;
 }

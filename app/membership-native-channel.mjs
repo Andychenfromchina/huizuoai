@@ -10,9 +10,13 @@ const fields = (value, names) => value !== null && typeof value === 'object' && 
   && Object.keys(value).sort().join(',') === [...names].sort().join(',');
 const identifier = value => Number.isSafeInteger(value) && value > 0;
 const base64Field = value => typeof value === 'string' && value.length <= 43692;
-const requestFields = value => credentialRequestFields(value) || publishPlanRequestFields(value) || (fields(value, ['op']) && value.op === 'read')
-  || (fields(value, ['op', 'expectedBase64', 'nextBase64']) && value.op === 'cas'
-    && (value.expectedBase64 === null || base64Field(value.expectedBase64)) && base64Field(value.nextBase64));
+// Legacy membership frames omit origin; OS-store frames carry the selected origin.
+// The signed helper authorizes that origin and binds it to the Keychain record.
+const requestFields = value => credentialRequestFields(value) || publishPlanRequestFields(value)
+  || ((fields(value, ['op']) || (fields(value, ['op', 'origin']) && typeof value.origin === 'string')) && value.op === 'read')
+  || ((fields(value, ['op', 'expectedBase64', 'nextBase64'])
+      || (fields(value, ['op', 'origin', 'expectedBase64', 'nextBase64']) && typeof value.origin === 'string'))
+    && value.op === 'cas' && (value.expectedBase64 === null || base64Field(value.expectedBase64)) && base64Field(value.nextBase64));
 const requestFrame = value => fields(value, ['id', 'request']) && identifier(value.id) && requestFields(value.request);
 const replyFrame = value => fields(value, ['id', 'reply']) && identifier(value.id)
   && fields(value.reply, ['exitCode', 'stdout']) && [0, 1].includes(value.reply.exitCode)

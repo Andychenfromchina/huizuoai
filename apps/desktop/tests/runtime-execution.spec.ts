@@ -255,3 +255,4 @@ it('R67 runtime identity: rechecks the owning frame before returning an asynchro
   b.event.senderFrame = { url: 'dsh-app://app/' }
   await expect(pending).rejects.toThrow(/unowned renderer/u)
 })
+

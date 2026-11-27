@@ -80,7 +80,7 @@ test('model-visible source and normal emitted schemas preserve the terminal-only
 test('authored-cue redo inherits original ASR evidence without absent JSON values',async t=>{
  const {canonicalJson}=await import('../../packages/settings/video-settings/src/style.ts');
  const source=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
- const start=source.indexOf('    let asr = trusted?.asr'),end=source.indexOf('    if (!trusted && !retry?.selectionPlan',start);
+ const start=source.indexOf('    let asr = trusted?.asr'),end=source.indexOf('    const needsPauseAsr =',start);
  assert.ok(start>=0&&end>start);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const body=stripTypeScriptTypes(source.slice(start,end),{mode:'transform'});
@@ -110,13 +110,13 @@ test('authored-cue redo inherits original ASR evidence without absent JSON value
 // verbatim. The actual Engine reads ordinary frozen input files and reaches the
 // original reserve consumer. Source grants and renderer allocation are controlled;
 // no App, provider, decoder or media worker is started.
-export async function cardScopeFixture(t,action='repair',taskId='task',subtitleCorrection){
+export async function cardScopeFixture(t,action='repair',taskId='task',subtitleCorrection,withEditing=false){
  const f=await policyFixture(),{join,dirname}=await import('node:path');
  f.input.task.taskId=taskId;
  if(subtitleCorrection){f.document.words[0].word=subtitleCorrection.from;await f.fs.writeFile(f.paths.transcriptPath,JSON.stringify(f.document));f.input.content.transcripts=[await f.ref(f.paths.transcriptPath)];}
  const settings=await import('../../app/agent-host/lib/task-settings.mjs');
  const {VideoSettingsEngine}=await import(process.env.P1_ENGINE_MODULE??'../../packages/settings/video-settings/src/engine.ts');
- const {createDefaultStyles,styleSha256,canonicalJson}=await import('../../packages/settings/video-settings/src/style.ts');
+ const {createDefaultStyles,styleSha256,canonicalJson,getStyle}=await import('../../packages/settings/video-settings/src/style.ts');
  const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
  const digest=v=>styleSha256(JSON.parse(JSON.stringify(v))),fail=code=>{throw Object.assign(Error(code),{code});},object=v=>v&&typeof v==='object'&&!Array.isArray(v);
  const directory=dirname(f.paths.sourcePath),task=f.input.task,captured=f.captured;captured.ownerEpoch='epoch';
@@ -131,6 +131,7 @@ export async function cardScopeFixture(t,action='repair',taskId='task',subtitleC
   capturedBy:'produce_video',execution:exec,read:{defaultsRevision:'e'.repeat(64),styles:{},fonts:[]}});
  let snapshot=makeSnapshot(execution),hook=async()=>{},displayReads=0,allocations=0;
  const styles=createDefaultStyles();styles.subtitle.fontId='font';const targets=[{kind:'subtitle'}];
+ if(withEditing){targets.push({kind:'editing'});styles.editing=getStyle(styles,{kind:'editing'});}
  const outputRoot=join(directory,'media-output','original');await f.fs.mkdir(outputRoot,{recursive:true});
  const originalSnapshot={id:'snapshot',ownerKey:digest(captured.accountOwner),sessionId:task.sessionId,taskId:task.taskId,version:1,
   defaultsRevision:'e'.repeat(64),styles,targets,fonts:[{fontId:'font',path:join(directory,'font.otf'),sha256:'a'.repeat(64)}],
@@ -203,7 +204,8 @@ export async function cardScopeFixture(t,action='repair',taskId='task',subtitleC
   object,stamp:()=>({localDate:'2026-10-26'}),now:()=>0,randomUUID:()=> 'new-reserve',grant(){},sameAsrInputs:()=>false,AbortController,Date};
  const helpers=ws.slice(ws.indexOf('  function sameAsrInputs('),ws.indexOf('  async function failureObservation('));
  reserveEnv.validateActionRequest=vm.runInNewContext('('+ws.slice(ws.indexOf('function validateActionRequest('),ws.indexOf('\nfunction workOperations('))+')',reserveEnv);
- reserveEnv.inheritedCoverVideo=(await import('../../app/input/packages/dsh-delivery-results/lib/cover-revision.js')).inheritedCoverVideo;
+ const {inheritedCoverVideo,inheritedCopyCovers}=await import('../../app/input/packages/dsh-delivery-results/lib/cover-revision.js');
+ Object.assign(reserveEnv,{inheritedCoverVideo,inheritedCopyCovers});
  const reserve=vm.runInNewContext(helpers+ws.slice(sb,se)+';reserveExecution',reserveEnv);
  let reserveInput,reserveSignal;
  bindings.reserveExecution=async(input,_owner,caller,signal)=>{reserveInput=structuredClone(input);reserveSignal=signal;await hook('reserve');return reserve(input,caller,signal);};
@@ -269,6 +271,14 @@ test('subtitle correction uses the current conversation without requiring its ta
  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,'大陈');assert.equal(saved.snapshot.source.sha256,f.bound.snapshot.source.sha256);
  assert.equal(f.stats().allocations,1);assert.deepEqual(f.rec.settingsSnapshots[f.pipeline.id],original);
 });
+async function bindCoverMedia(f){
+ const {join}=await import('node:path'),name='clean-master.mp4',path=join(f.bound.receipt.output_root,name);
+ const bytes=Buffer.from('clean master before the final subtitles');await f.f.fs.writeFile(path,bytes);
+ const master={kind:'master',role:'edited-master',path:name,sha256:f.f.hash(bytes)};
+ f.bound.receipt.artifacts.push(master);
+ f.bound.artifacts.push({kind:'video',path:f.f.input.source.path,sha256:f.f.input.source.sha256},{...master,path});
+ f.state.works.work.versions[0].artifacts=f.bound.artifacts;
+}
 test('original card cover revision passes real source access without inheriting video edits',async t=>{
  const f=await cardScopeFixture(t),{join}=await import('node:path');
  const {getStyle,canonicalJson,styleSha256}=await import('../../packages/settings/video-settings/src/style.ts');
@@ -281,8 +291,7 @@ test('original card cover revision passes real source access without inheriting 
  f.bound.receipt.request_sha256=styleSha256(originalInput);f.bound.receipt.snapshot.sha256=originalInput.snapshot.sha256;
  f.bound.receipt.snapshot.file_sha256=f.f.hash(canonicalJson(originalInput.snapshot));
  f.pipeline.data.adoptedOutput.requestSha256=f.bound.receipt.request_sha256;
- f.bound.artifacts.push({kind:'video',path:f.f.input.source.path,sha256:f.f.input.source.sha256});
- f.state.works.work.versions[0].artifacts=f.bound.artifacts;
+ await bindCoverMedia(f);
  Object.assign(f.request,{coverRevision:{title:'当前素材',subtitle:'封面副标题',frameSeconds:0},targets:[{kind:'cover',platform:'wechat_channels',orientation:'vertical'}]});
  delete f.engine.inputAccess;delete f.engine.editing;
  f.engine.store.readAuthority=f.engine.store.read;
@@ -325,8 +334,7 @@ test('cover-only repair applies an owned matching task draft without changing th
  for(const mode of ['matching','editing','other-cover','other-task','defaults','stale'])await t.test(mode,async t=>{
   const f=await cardScopeFixture(t),{createDefaultStyles,getStyle}=await import('../../packages/settings/video-settings/src/style.ts');
   const target={kind:'cover',platform:'wechat_channels',orientation:'vertical'};
-  f.bound.artifacts.push({kind:'video',path:f.f.input.source.path,sha256:f.f.input.source.sha256});
-  f.state.works.work.versions[0].artifacts=f.bound.artifacts;
+ await bindCoverMedia(f);
   const draftTarget=mode==='editing'?{kind:'editing'}:mode==='other-cover'?{...target,orientation:'horizontal'}:target;
   const style=getStyle(createDefaultStyles(),draftTarget);
   if(draftTarget.kind==='cover'){style.title.y=.68;style.subtitle.positionMode='after-title';}
@@ -368,6 +376,32 @@ test('original card repair rejects replacement of native service implementation'
  f.hook(stage=>{if(stage==='observe')implementation.repairWork=async()=>{};});
  await assert.rejects(f.run(),{code:'VIDEO_SETTINGS_SERVICE_CHANGED'});assert.equal(f.stats().allocations,0);
 });
+test('a completed card subtitle revision can revise its covers under the original task execution',async t=>{
+ const f=await cardScopeFixture(t);
+ const original=structuredClone(f.bound);
+ f.bound.reservation={...f.bound.reservation,version:2,operationId:'subtitle-revision'};
+ f.bound.receipt={...f.bound.receipt,version:2,operation_id:'subtitle-revision',redo_of_version:1};
+ f.request.version=2;
+ f.request.coverRevision={subtitle:'修订副标题'};
+ const ancestry=[];
+ f.services.videoWorks.getBoundExecution=async(workId,version)=>{
+  ancestry.push([workId,version]);
+  return original;
+ };
+ f.adapter.repairWork=async (request,bound,_caller,control)=>{
+  await control.assertCurrent();
+  assert.equal(request.coverRevision.subtitle,'修订副标题');
+  assert.equal(bound.reservation.version,2);
+  assert.equal(bound.receipt.operation_id,'subtitle-revision');
+  throw Object.assign(Error('end before media'),{code:'CONTROLLED_BEFORE_MEDIA'});
+ };
+ const execute=()=>f.f.bindings.executeWorkAction(f.request,f.bound,{
+  captured:f.env.captureOwner(),caller:{sessionId:f.bound.task.sessionId},assertCurrent:async()=>{}
+ });
+ await assert.rejects(execute(),{code:'CONTROLLED_BEFORE_MEDIA'});
+ assert.deepEqual(ancestry,[['work',1]]);
+});
+
 test('original card repair uses its registered workspace rather than the preset storage root',async t=>{
  const f=await cardScopeFixture(t);f.hostEnv.config.workspace='/preset-storage-workspace';
  await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_MEDIA'});
@@ -1177,7 +1211,7 @@ test('display connected consumer: actual reader engine intent reserve and output
  assert.ok(begin>=0&&finish>begin,'read the actual renderer input boundary');
  const compiled=stripTypeScriptTypes('async function body(){'+engineSource.slice(begin,finish)+'\nreturn {intent,requestDigest};}',{mode:'transform'}).replace(/^(?:"use strict";\n)?async function body\(\)\s*\{\s*/u,'').replace(/\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const engine=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan',compiled);
+ const engine=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan','pauseAsr',compiled);
  const sb=serviceSource.indexOf('  async function reserveExecution('),se=serviceSource.indexOf('  async function readFactFile(',sb);
  const serviceFactory=new Function('capture','shape','text','HASH','fail','json','digest','sameTask','isAbsolute','selectedRenderInputs','asrReview','authorize','reservation','object','stamp','now','randomUUID','grant',serviceSource.slice(sb,se)+'\nreturn reserveExecution;');
  const ob=engineSource.indexOf('function verifySubtitleDisplay('),oe=engineSource.indexOf('function verifyCoverMeasurement(',ob);

@@ -221,9 +221,12 @@ final class MembershipStorePipe {
             guard let data = try? JSONSerialization.data(withJSONObject: request),
                   validCredentialRequest(data) else { return nil }
         } else if op == "read" {
-            guard Set(request.keys) == Set(["op"]) else { return nil }
+            guard Set(request.keys) == Set(["op"])
+                    || (Set(request.keys) == Set(["op", "origin"]) && request["origin"] is String) else { return nil }
         } else {
-            guard op == "cas", Set(request.keys) == Set(["op", "expectedBase64", "nextBase64"]),
+            guard op == "cas",
+                  Set(request.keys) == Set(["op", "expectedBase64", "nextBase64"])
+                    || (Set(request.keys) == Set(["op", "origin", "expectedBase64", "nextBase64"]) && request["origin"] is String),
                   base64Field(request["nextBase64"]),
                   request["expectedBase64"] is NSNull || base64Field(request["expectedBase64"]) else { return nil }
         }

@@ -14,7 +14,7 @@ const {bytesDigest}=await platform('contracts.js');
 export function outputPublishFixture(t,text,{platforms=['douyin'],loggedIn={},onUpload=async()=>{},unknown=[],outside=true}={}) {
   const assets=realpathSync(mkdtempSync(join(tmpdir(),'one-sentence-prd-r4-r1-output-')));
   const publisherRoot=join(assets,'publisher'),workspace=outside?join(assets,'workspace'):publisherRoot;mkdirSync(publisherRoot);if(outside)mkdirSync(workspace);
-  const world=createWorld(),host=createHost(mod,world,{text,workspace});
+  const world=createWorld(),host=createHost(mod,world,{text,workspace,userData:join(assets,'host-state')});
   const session=host.ctx.sessions.get(SESSION),agent={id:SESSION,session},counts={confirm:0,upload:[],submit:[],login:[],preflight:[],grant:0};
   host.ctx.agents={get:id=>id===SESSION?agent:undefined,roots:()=>[agent]};host.ctx.effect=fn=>fn();
   const member=()=>({accountOwner:{...session.header.accountOwner},assertCurrent(){if(world.memberChanged)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}});

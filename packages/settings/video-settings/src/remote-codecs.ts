@@ -193,12 +193,16 @@ const originalR71WorksRequestSchema = () => (originalR71WorksRequestSchema$value
   'operationId': z.string(),
   'recoveryOnly': z.literal(true).optional(),
   'outputDirectory': z.string().optional(),
-  'replacements': z.array(z.object({
-  'wordIndex': z.number(),
-  'text': z.string(),
-})),
+  'replacements': z.union([
+    z.array(z.strictObject({wordIndex:z.number(),text:z.string()})),
+    z.array(z.strictObject({wordIndex:z.number().int().nonnegative(),endWordIndex:z.number().int().nonnegative(),
+      text:z.string().refine(s=>[...s].length<=12 && (s==='' || !!s.trim()) && !/[\u0000-\u001f\u007f]/u.test(s))}))
+      .min(1).max(500).refine(rows=>rows.every((row,i)=>row.endWordIndex>=row.wordIndex && (!i || row.wordIndex>rows[i-1]!.endWordIndex)))
+  ]),
 }), z.strictObject({
   'action': z.literal("repair"),
+  'recoveryOnly': z.literal(true).optional(),
+  'musicOnly': z.literal(true).optional(),
   'coverRevision': z.union([z.strictObject({title:generationText(10000).optional(),subtitle:generationText(10000).optional(),frameSeconds:z.number().finite().min(0).optional(),platformCopy:z.partialRecord(z.enum(['douyin','wechat_channels','kuaishou']),z.strictObject({title:generationText(4096),description:z.string().min(1).max(16000).regex(/^[^\u0000-\u0008\u000b-\u001f\u007f]+$/u),lead:generationText(4096).optional()})).optional()}),z.strictObject({editedCover:z.strictObject({imageReceiptId:z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u),projectReceiptId:z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/u)}).refine(r=>r.imageReceiptId!==r.projectReceiptId)})]).optional(),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -221,7 +225,7 @@ const originalR71WorksRequestSchema = () => (originalR71WorksRequestSchema$value
 }), z.object({
   'kind': z.literal("generation"),
 })])).optional(),
-}).refine(r=>r.coverRevision===undefined||('editedCover' in r.coverRevision?(r.draftRefs?.length===1&&r.targets?.length===1&&r.targets[0]?.kind==='cover'):(!r.draftRefs?.length&&(!r.targets||r.targets.length>0&&r.targets.every(t=>t.kind==='cover'))))), StopTaskRequestWire, z.object({
+}).refine(r=>!r.musicOnly||(!r.coverRevision&&!r.targets&&r.draftRefs?.length===1)).refine(r=>r.coverRevision===undefined||('editedCover' in r.coverRevision?(r.draftRefs?.length===1&&r.targets?.length===1&&r.targets[0]?.kind==='cover'):(!r.draftRefs?.length&&(!r.targets||r.targets.length>0&&r.targets.every(t=>t.kind==='cover'))))), StopTaskRequestWire, z.object({
   'action': z.literal("sourceConversation"),
   'ownerEpoch': z.string(),
   'workId': z.string(),
@@ -309,6 +313,7 @@ const originalR71WorksResultSchema = () => (originalR71WorksResultSchema$value ?
   'planAvailable': z.boolean().optional(),
   'sections': z.strictObject({basic:z.literal('ready'),readiness:z.enum(['unknown','loading','ready']),progress:z.enum(['unknown','loading','ready']),proofreading:z.enum(['unknown','loading','ready']),publishing:z.enum(['unknown','loading','ready'])}).optional(),
   'selectedVersion': z.union([z.literal(null), z.number()]),
+  'inheritedMusicEditing': z.lazy(() => JsonValueRemoteCodec$schema()).optional(),
   'generation': WorkGenerationViewWire.optional(),
   'outcome': z.object({
   'asr': z.object({

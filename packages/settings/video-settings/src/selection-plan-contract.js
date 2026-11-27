@@ -205,3 +205,36 @@ export function planSchemaDrift(schema, { host = false } = {}) {
   }
   return findings;
 }
+
+/** Keep the approved line boundaries when an older caller corrects words inside a line. */
+export function reconcileSubtitleCueWords(lines, changes, words) {
+  const edits = new Map(changes.map(change => [change.wordIndex, change.text]));
+  const letters = value => Array.from(value).filter(c => !/[\p{P}\s]/u.test(c));
+  return lines.map(row => {
+    const touched = changes.filter(change => change.wordIndex >= row.wordIndex && change.wordIndex <= row.endWordIndex);
+    if (!touched.length) return row;
+    const raw = words.slice(row.wordIndex, row.endWordIndex + 1);
+    if (raw.length !== row.endWordIndex - row.wordIndex + 1 || raw.some(text => typeof text !== 'string'))
+      throw Object.assign(Error('SUBTITLE_CUE_TIMELINE_INVALID'), {code:'SUBTITLE_CUE_TIMELINE_INVALID'});
+    let text;
+    if (touched.length === raw.length || raw.join('') === row.text) {
+      text = raw.map((word, i) => edits.get(row.wordIndex + i) ?? word).join('');
+    } else {
+      const visible = Array.from(row.text), offsets = [];
+      visible.forEach((c, index) => {if (!/[\p{P}\s]/u.test(c)) offsets.push(index);});
+      if (letters(raw.join('')).join('') !== letters(row.text).join(''))
+        throw Object.assign(Error('SUBTITLE_SENTENCE_REVISION_REQUIRED'), {code:'SUBTITLE_SENTENCE_REVISION_REQUIRED'});
+      let end = offsets.length;
+      for (let i = raw.length - 1; i >= 0; i--) {
+        const start = end - letters(raw[i]).length, replacement = edits.get(row.wordIndex + i);
+        if (replacement !== undefined) {
+          if (start === end) throw Object.assign(Error('SUBTITLE_SENTENCE_REVISION_REQUIRED'), {code:'SUBTITLE_SENTENCE_REVISION_REQUIRED'});
+          visible.splice(offsets[start], offsets[end - 1] - offsets[start] + 1, replacement);
+        }
+        end = start;
+      }
+      text = visible.join('');
+    }
+    return {...row, text};
+  });
+}

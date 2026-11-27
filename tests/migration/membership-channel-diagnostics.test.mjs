@@ -36,6 +36,24 @@ test('a completed exchange reports nothing and is counted', async () => {
   assert.match(r.reports[0], /^reason=host stage=idle completed=1 sinceLastMs=0$/);
 });
 
+test('origin-scoped membership reads and writes cross the relay unchanged', async () => {
+  const r = rig();
+  try {
+    const requests = [
+      { op: 'read', origin: 'http://127.0.0.1:3101' },
+      { op: 'cas', origin: 'http://127.0.0.1:3101', expectedBase64: null, nextBase64: 'U0VDUkVULU5FVw==' },
+    ];
+    for (const [index, request] of requests.entries()) {
+      const id = index + 1;
+      r.host.push(line({ id, request })); await turn();
+      assert.equal(r.toNative[index], line({ event: 'membership-store', id, request }).toString());
+      r.nativeInput.push(line({ id, reply: { exitCode: 0, stdout: 'CONTROLLED-REPLY' } })); await turn();
+    }
+    assert.equal(r.toHost.length, 2);
+    assert.deepEqual(r.reports, []);
+  } finally { r.relay.close(); }
+});
+
 test('deadline while the native helper has not replied: stage native-reply', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

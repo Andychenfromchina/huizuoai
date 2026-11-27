@@ -24,7 +24,7 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "@baishang-ai/dsh-media-runtime-darwin-arm64": "0.1.4-ffmpeg8.0.3.publishing-candidate.1"
+    "@baishang-ai/dsh-media-runtime-darwin-arm64": "0.1.7-ffmpeg8.0.3.subtitle-silence.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.4",

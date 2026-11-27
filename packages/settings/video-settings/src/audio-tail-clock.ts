@@ -327,11 +327,11 @@ function selectionAudioGraph(item: Row, selection: unknown, rate: number, source
   return graph
 }
 
-export function verifyAudioTailGraph(dataValue: unknown, requestValue: unknown, graphText: unknown, commands?: unknown): void {
+export function verifyAudioTailGraph(dataValue: unknown, requestValue: unknown, graphText: unknown, commands?: unknown, boundPauseWords?: readonly unknown[]): void {
   const data = row(dataValue), request = row(requestValue)
   if (audioTailClockPolicy(row(request.snapshot).rendererIdentity) !== 'codec-peak-v1') return
   verifyNormalization(data, 'codec-peak-v1', request)
-  verifyAutoEditorPlan(data, request, commands)
+  verifyAutoEditorPlan(data, request, commands, boundPauseWords)
   const audio = row(data.audio), loudness = row(audio.loudness), sound = row(row(data.settings).audio)
   const targets = row(sound.loudness), music = row(sound.music), encoding = row(data.encoding)
   const parts = (text: unknown): string[] => {
@@ -474,7 +474,9 @@ export function verifyAudioTailGraph(dataValue: unknown, requestValue: unknown, 
     one(final,'-r',row(row(data.qc).technical).frameRate);one(final,'-fps_mode','cfr')
     const [n,d='1']=String(row(row(data.qc).technical).frameRate).split('/')
     const visual=graph.filter(line=>line.startsWith('[vcut]'))
-    need(visual.length===1&&visual[0]!.startsWith(`[vcut]setpts=N*${d}/${n}/TB,`))
+    const framePts=`N*${d}/${n}/TB`
+    // Retained revisions use the original expression.
+    need(visual.length===1&&[`ceil(${framePts})`,framePts].some(pts=>visual[0]!.startsWith(`[vcut]setpts=${pts},`)))
     const native=stage('native-audio',true)!
     one(native,'-i',row(request.source).path);one(native,'-c:a','pcm_s16le')
     const expectedInput=spec.pcm?pcmInput!.path:audio.sourceTailPadding===null?native.at(-1):String(native.at(-1)).replace(/source-audio\.wav$/u,'source-audio-completed.wav')
@@ -609,6 +611,7 @@ export function editingSelectionFrames(value: unknown, fps: number, first: numbe
 
 export function verifyAudioTailClock(dataValue: unknown, requestValue: unknown, boundAnalysisSamples?: number): number {
   const data = row(dataValue), request = row(requestValue), snapshot = row(request.snapshot)
+  if (request.pauseAsr !== undefined) need(row(row(data.autoEditor).wordBinding).samples === int(boundAnalysisSamples, 1, 19200001))
   const policy = audioTailClockPolicy(snapshot.rendererIdentity)
   if(row(data.settings).outputEncoding!==undefined){
     const output=row(row(data.settings).outputEncoding),technical=row(row(data.qc).technical),encoding=row(data.encoding)
@@ -809,15 +812,16 @@ export function verifyAudioTailClock(dataValue: unknown, requestValue: unknown, 
 }
 
 /** Verify the new planner evidence; old producer identities retain their original contract. */
-export function verifyAutoEditorPlan(dataValue: unknown, requestValue: unknown, commandsValue: unknown): void {
+export function verifyAutoEditorPlan(dataValue: unknown, requestValue: unknown, commandsValue: unknown, boundPauseWords?: readonly unknown[]): void {
   const data=row(dataValue), request=row(requestValue), identity=row(row(request.snapshot).rendererIdentity)
-  if(!list(identity.files).some(file=>row(file).path==='auto_editor_planner.py'))return
-  if(row(data.settings).pause==='preserve'){need(data.autoEditor===null);return}
+  if(!list(identity.files).some(file=>row(file).path==='auto_editor_planner.py')){need(request.pauseAsr===undefined);return}
+  if(row(data.settings).pause==='preserve'){need(data.autoEditor===null&&request.pauseAsr===undefined);return}
   const plan=row(data.autoEditor), source=row(request.source), bound=row(plan.sourceIdentity)
   need(bound.path===source.path&&hash(bound.sha256)===source.sha256);int(bound.bytes,1)
   const binding=row(plan.wordBinding), content=row(request.content)
-  need(binding.pcmMatched===true&&canonical(binding.wav)===canonical(content.wav)
-    &&canonical(binding.transcripts)===canonical(content.transcripts)&&list(binding.transcripts).length>0)
+  const pauseInput=request.pauseAsr===undefined?content:exact(request.pauseAsr,['transcripts','wav'])
+  need(binding.pcmMatched===true&&canonical(binding.wav)===canonical(pauseInput.wav)
+    &&canonical(binding.transcripts)===canonical(pauseInput.transcripts)&&list(binding.transcripts).length>0)
   int(binding.samples,1,19200001)
   const runtime=row(plan.runtime)
   need(typeof runtime.path==='string'&&runtime.path.endsWith('/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor')
@@ -847,6 +851,12 @@ export function verifyAutoEditorPlan(dataValue: unknown, requestValue: unknown, 
     cursor=int(chunk[1],cursor+1,frames);need(chunk[2]===1||chunk[2]===99999)}
   need(cursor===frames&&cuts.length<=10000&&summary.wordMarginSeconds===.1&&summary.minimumCutSeconds===.3)
   const words=list(row(data.subtitleMap).before).map(row)
+  if(request.pauseAsr!==undefined){
+    need(list(content.subtitleCues).length>0&&content.wav===undefined&&content.transcripts===undefined&&boundPauseWords?.length)
+    // The displayed cue can span a quiet stretch between real words. Both tracks
+    // must survive a trim, while only the transcript is evidence of actual speech.
+    words.push(...list(boundPauseWords).map(row))
+  }
   need(words.length>0)
   let removed=0;cursor=0
   const expectedChunks:unknown[]=[]

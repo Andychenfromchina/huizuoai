@@ -9,7 +9,12 @@ const withdrawals=['请不要把这个视频发布到抖音','请不要将这条
 for(const text of withdrawals)test('R4-01 actual publisher stops unsubmitted Douyin only: '+text,async t=>{
  let event;
  const f=publishFixture(t,'发布到抖音和快手',{platforms:['douyin','kuaishou'],onUpload:async({input,host})=>{
-  if(input.platform==='douyin'){host.human(text);event=host.ctx.sessions.get(f.exec.agent.id).snapshotEvents().at(-1);}
+  if(input.platform==='douyin'){
+   host.human(text);
+   event=host.ctx.sessions.get(f.exec.agent.id).snapshotEvents().at(-1);
+   // Place this withdrawal after approval on the publisher's wall clock, as in R5.
+   event.time=Date.now()+1;
+  }
  }});
  const result=await f.confirmed();
  assert.equal(event.data.role,'user');assert.equal(isDirectHumanSource(event.data.source),true);assert.equal(publishEventText(event),text);

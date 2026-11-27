@@ -329,7 +329,7 @@ test('C4 guard: an UNKNOWN, a stateless, or a non-plan-field render rejection st
  }
 });
 
-test('C4 UNKNOWN permits the same render call with a new attempt and preserves the failed history',async t=>{
+test('F05 an unsettled selection writer keeps its original operation and failure',async t=>{
  const {h}=host(t);const s=await selecting(h,{source:'/materials/a.mp4',title:'first',selectionGoal:'开场'});
  const execute=h.ctx.tools.execute;let n=0;const operationIds=[];
  h.ctx.tools.execute=async input=>{
@@ -342,13 +342,13 @@ test('C4 UNKNOWN permits the same render call with a new attempt and preserves t
  };
  const args={selectionPlan:{operationId:s.operationId,attemptId:s.attemptId,transcriptSha256:s.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'保留开场'}};
  const first=await h.call('produce_video',args);
- assert.equal(first.error?.code,'RENDER_COMMIT_UNKNOWN',JSON.stringify(first));assert.equal(first.error.retryable,true);
+ assert.equal(first.error?.code,'RENDER_COMMIT_UNKNOWN',JSON.stringify(first));assert.equal(first.error.retryable,false);
  const second=await h.call('produce_video',args);
- assert.equal(second.status,'DONE',JSON.stringify(second));assert.equal(n,2,'the second call must reach the actual renderer');
- assert.notEqual(operationIds[0],operationIds[1]);assert.match(operationIds[1],/-retry-1$/u);
+ assert.equal(second.error?.code,'RENDER_COMMIT_UNKNOWN',JSON.stringify(second));
+ assert.deepEqual(operationIds,[s.operationId]);assert.equal(n,1);
  const saved=Object.values(h.readRecord().pipelines).find(p=>p.kind==='produce');
- assert.equal(saved.data.unknownRetries.length,1);assert.equal(saved.data.unknownRetries[0].error.code,'RENDER_COMMIT_UNKNOWN');
- assert.equal(saved.steps.some(step=>step.code==='RENDER_COMMIT_UNKNOWN'&&step.retrySuperseded===true),true);
+ assert.equal(saved.data.unknownRetryAttempt,undefined);
+ assert.ok(saved.steps.some(step=>step.code==='RENDER_COMMIT_UNKNOWN'&&step.operationId===s.operationId&&!step.retrySuperseded));
 });
 
 // ------------------------------------------------------------------ C4: B33 / A6

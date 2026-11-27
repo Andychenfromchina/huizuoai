@@ -39,14 +39,15 @@ async function recheck(b,check){
 }
 const scope='COOPERATING_FD_CLOSURE_ONLY_NOT_ARBITRARY_WRITERS_OR_DISK_RESERVATION';
 // Cleanup eligibility is independent of the worker's primary result and survives restart.
-function knownClosure(control) {
+function knownClosure(control, cancelled = false) {
  return control?.schemaVersion===1 && control.directChildReaped===true && control.closeObserved===true
   && Number.isSafeInteger(control.processGroup) && control.processGroup>0
   && control.groupState==='ABSENT' && control.quiescence==='GROUP_STOPPED' && control.writerTree==='NOT_PROVEN'
   && control.terminationGraceMs===2000 && control.drainGraceMs===3000
   && Number.isFinite(control.elapsedMs) && control.elapsedMs>=0 && Array.isArray(control.secondary)
   && control.secondary.every(row=>row && Object.keys(row).sort().join(',')==='code,stage'
-    && row.stage==='lifecycle' && typeof row.code==='string' && row.code.length>0 && row.code.length<=256);
+    && (row.stage==='lifecycle' && typeof row.code==='string' && row.code.length>0 && row.code.length<=256
+      || cancelled && row.stage==='writer-drain' && row.code==='RENDER_WRITERS_ACTIVE'));
 }
 
 const ARTIFACT_LIMIT=16*1024*1024;
@@ -107,6 +108,7 @@ function artifactDeclarations(runRoot,result) {
  for(const name of ['snapshot.json','render-request.json','host-request.json','render-result.json'])add(name,undefined,'evidence');
  for(const file of result.artifacts){need(!rows.has(file.path),INVALID);add(file.path,file.sha256,'delivery',file.bytes);}
  const internal=pin=>{need(pin&&typeof pin.path==='string'&&isAbsolute(pin.path)&&normalize(pin.path)===pin.path,INVALID);add(relative(runRoot,pin.path),pin.sha256,'evidence',pin.bytes);};
+ if(result.cleanCoverFrame){need(result.cleanCoverFrame.path==='source-frame.png',INVALID);add('source-frame.png',result.cleanCoverFrame.sha256,'evidence');}
  const editing=result.editing;
  const codec=editing?.audio?.loudness?.codecPeakCalibration;
  if(codec){
@@ -147,6 +149,23 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
    const declared=config.implementation.files.find(pin=>pin.path===file.path&&pin.sha256===file.sha256);
    await verifyBuildPin(declared??file,check,tick);
   }
+ }
+ async function measureTechnicalQc({source,durationSeconds,loudness},{signal,check,tick=check}) {
+  await verifyIngestPin(source,check,tick);
+  await verifyImplementation(check,tick);
+  const draw=config.implementation.files.find(file=>file.role==='draw-python');
+  const budgetMs=2700000;
+  const request={source,durationSeconds,loudness,ffmpeg:config.runtime.ffmpeg,budgetMs};
+  const run=await runProcess(config.runtime.bundledPython.path,['-I','-B',draw.path,'technical-qc',stableJson(request)],{
+   signal,cwd:dirname(draw.path),timeoutMs:budgetMs});
+  const innerFailure=/^ValueError: (MEDIA_CHILD_EXIT_UNPROVEN|RENDER_TIMEOUT|RENDER_CANCELLED)\b/m.exec(run.stderr??'')?.[1];
+  if(run.processControl?.quiescence==='UNKNOWN'||innerFailure==='MEDIA_CHILD_EXIT_UNPROVEN')fail(UNKNOWN);
+  if(run.error||innerFailure)fail(run.error??innerFailure);
+  need(knownClosure(run.processControl),UNKNOWN);
+  need(run.exitCode===0&&!run.signal,'TECHNICAL_QC_FAILED');
+  await verifyIngestPin(source,check,tick);
+  await verifyImplementation(check,tick);
+  return parseProtocol(run.stdout);
  }
  async function launch({runRoot,kind,request,workerExecution,ownerKey,operationId,recordRoot,signal,check,tick=check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit}) {
   text(ownerKey);text(operationId);need(['settings','ingest'].includes(kind),INVALID);
@@ -422,7 +441,7 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
  }
  // A new revision may read the failed input after its original controlled worker
  // closed. This does not claim/delete its scratch or authorize reusing its run.
- async function assertFailedSettings({recordRoot,ownerKey,operationId,runRoot,check,signal}) {
+ async function assertFailedSettings({recordRoot,ownerKey,operationId,runRoot,check,signal,cancellationOnly=false}) {
   text(ownerKey);text(operationId);await owned(recordRoot,true);
   const recordId=sha256(encode({ownerKey,operationId,kind:'settings'})),recordPath=join(recordRoot,recordId);
   await owned(recordPath,true);
@@ -433,14 +452,18 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   const accepted=await read(join(recordPath,'accepted.json'),check),outcome=await read(join(recordPath,'outcome.json'),check);
   const control=join(runRoot,'.writer-control'),ready=await read(join(control,'ready.json'),check),state=await read(join(control,'state.json'),check);
   const rejected=state.value.phase==='UNKNOWN';
-  const endName=rejected?'unknown.json':'terminal.json',end=await read(join(control,endName),check);
-  need([accepted,outcome,ready,state,end].every(row=>row.value.protocolVersion===1&&row.value.bindingSha256===digest)
+  const cancelled=cancellationOnly&&state.value.phase==='READY';
+  const endName=rejected?'unknown.json':'terminal.json',end=cancelled?null:await read(join(control,endName),check);
+  need((!cancellationOnly||cancelled)&&[accepted,outcome,ready,state,...(end?[end]:[])].every(row=>row.value.protocolVersion===1&&row.value.bindingSha256===digest)
    &&accepted.value.recordId===recordId&&accepted.value.readySha256===ready.sha256&&ready.value.phase==='READY'&&equal(ready.value.lock,b.lock)
-   &&outcome.value.readyAccepted===true&&outcome.value.exitCode===1&&outcome.value.signal===null&&outcome.value.error===null
-   &&knownClosure(outcome.value.processControl),UNKNOWN);
-  if(rejected){
-   // The audit hook raised before Popen. Previously admitted children inherited the original lock.
-   need(end.value.reason==='UNAUDITED_SPAWN:subprocess.Popen'&&ready.value.pid===outcome.value.processControl.processGroup,UNKNOWN);
+   &&outcome.value.readyAccepted===true&&knownClosure(outcome.value.processControl,cancelled),UNKNOWN);
+  if(cancelled){
+   need(outcome.value.exitCode===null&&outcome.value.signal==='SIGTERM'&&outcome.value.error==='RENDER_CANCELLED'
+    &&outcome.value.cleanupEligible===false&&equal(outcome.value.secondary,[{stage:'terminal-control',code:'RENDER_CANCELLED'}]),UNKNOWN);
+  }else need(outcome.value.exitCode===1&&outcome.value.signal===null&&outcome.value.error===null,UNKNOWN);
+  if(rejected||cancelled){
+   // Accepted workers and their admitted children inherit this inode's lock.
+   need(ready.value.pid===outcome.value.processControl.processGroup&&(cancelled||end.value.reason==='UNAUDITED_SPAWN:subprocess.Popen'),UNKNOWN);
    const python=config.runtime.bundledPython;await verifyBuildPin(python,check);
    const proof=await runProcess(python.path,['-I','-B','-c',[
     'import fcntl, os, sys',
@@ -458,13 +481,14 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
    &&worker.value.requestSha256===host.pin.sha256,UNKNOWN);
   await recheck(b,check);
   for(const [path,original] of [[join(recordPath,'prepared.json'),prepared],[join(recordPath,'accepted.json'),accepted],[join(recordPath,'outcome.json'),outcome],
-   [join(control,'ready.json'),ready],[join(control,'state.json'),state],[join(control,endName),end]])
+   [join(control,'ready.json'),ready],[join(control,'state.json'),state],...(end?[[join(control,endName),end]]:[])])
    need((await read(path,check)).sha256===original.sha256,UNKNOWN);
+  if(cancelled)need(!(await readdir(control)).some(name=>name.startsWith('artifacts-')||name==='unknown.json'||name==='terminal.json'),UNKNOWN);
   const files=await readdir(runRoot);
   need(equal((await readdir(recordPath)).sort(),['accepted.json','outcome.json','prepared.json'])
    &&!files.includes('render-result.json')&&!files.includes('manifest.json'),UNKNOWN);
   await check();
  }
- return {launch,inspectContinuation,continuePrepared,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation,assertFailedSettings};
+ return {measureTechnicalQc,launch,inspectContinuation,continuePrepared,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation,assertFailedSettings};
 }
 

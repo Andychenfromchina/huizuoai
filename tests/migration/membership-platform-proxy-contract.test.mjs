@@ -35,6 +35,8 @@ test('release selection admits both delivery modes without changing the fixed me
     assert.equal(selected.mode, mode)
     assert.equal(selected.platformBaseUrl, origin)
   }
+  writeFileSync(join(root, 'release-info.json'), JSON.stringify({ membership: { mode: 'platform_proxy', platformBaseUrl: 'http://127.0.0.1:3101' } }))
+  assert.equal(readMembershipSelection(root, join(root, 'home'), join(root, 'workspace')).platformBaseUrl, 'http://127.0.0.1:3101')
   writeFileSync(join(root, 'release-info.json'), JSON.stringify({ membership: { mode: 'platform_proxy', platformBaseUrl: 'https://example.invalid' } }))
   assert.throws(() => readMembershipSelection(root, root, root), /MEMBERSHIP_DIRECT_ORIGIN_INVALID/)
 })

@@ -4,6 +4,8 @@ import { classicEditing, classicGeneration, validateEditing, validateGeneration,
 import { SUBTITLE_RATIOS } from './types.ts'
 import type { AdditionalSubtitleRatio, SubtitleRatio, Canvas, Change, CoverStyle, JsonValue, Orientation, Style, Styles, SubtitleStyle, Target } from './types.ts'
 
+const DEFAULT_SUBTITLE_STROKE_PX = 15
+
 export const SUBTITLE_CANVASES: Readonly<Record<SubtitleRatio, Canvas>> = Object.freeze({
   '21:9': { width: 2520, height: 1080 }, '16:9': { width: 1920, height: 1080 },
   '4:3': { width: 1440, height: 1080 }, '1:1': { width: 1080, height: 1080 },
@@ -162,7 +164,7 @@ export function classicStyle(target: Target): Style {
     const canvas = SUBTITLE_CANVASES[ratio]
     return {
       enabled: true, referenceCanvas: { ...canvas }, fontId: 'classic-subtitle',
-      fontSizePx: 90, color: '#FFFFFF', stroke: { enabled: true, color: '#121212', widthPx: 30 },
+      fontSizePx: 90, color: '#FFFFFF', stroke: { enabled: true, color: '#121212', widthPx: DEFAULT_SUBTITLE_STROKE_PX },
       x: 0.5, y: ratio === '3:4' || ratio === '9:16' ? 0.8 : 0.9,
       align: 'center', maxLines: 1, maxCharsPerLine: 12, lineSpacingPx: 0,
       safeLeft: 0.04, safeRight: 0.04, overflow: 'fit-font',
@@ -225,10 +227,15 @@ export function validateStyles(value: unknown): Styles {
     ...(Object.hasOwn(document, 'generation') ? { generation: validateGeneration(cloneStyle(document.generation)) } : {}) }
 }
 
-export function subtitleDefaults(styles: Styles): Styles {
+export function subtitleDefaults(styles: Styles, unselectedFontTargets?: readonly string[]): Styles {
   const result = validateStyles(styles)
   result.subtitleRatios ??= {}
-  for (const ratio of SUBTITLE_RATIOS) if (ratio !== '9:16') result.subtitleRatios[ratio] ??= classicStyle({ kind: 'subtitle', ratio }) as SubtitleStyle
+  for (const ratio of SUBTITLE_RATIOS) {
+    const target = { kind: 'subtitle', ratio } as const
+    const style = ratio === '9:16' ? result.subtitle : (result.subtitleRatios[ratio] ??= classicStyle(target) as SubtitleStyle)
+    // Saving a member default removes this target from unselectedFontTargets.
+    if (style.stroke.widthPx === 30 && unselectedFontTargets?.includes(targetKey(target))) style.stroke.widthPx = DEFAULT_SUBTITLE_STROKE_PX
+  }
   return result
 }
 

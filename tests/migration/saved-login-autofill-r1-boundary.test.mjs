@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autofillFixture, savedAccounts, deferred } from './saved-login-autofill-r1-fixture.mjs';
 
-test('AL17 actual owner -> Host -> mirror choices expose only five UI fields without native reads, writes or authentication', async t => {
+test('AL17 actual gateway -> owner -> Host -> mirror choices expose only five UI fields without native reads, writes or authentication', async t => {
   const h = await autofillFixture(t, { surface: null });
+  await assert.rejects(async () => h.admit('sessions/list'), error => error?.details?.reason === 'MEMBERSHIP_LOGIN_REQUIRED');
   const before = { reads: h.reads, writes: h.writes, record: structuredClone(h.record) };
   const choices = await h.mirror.getSavedLoginChoices();
   assert.equal(choices.length, 2);

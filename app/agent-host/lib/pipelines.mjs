@@ -41,9 +41,9 @@ import { readRunReport as storedRunReport, setRunReportActive } from './run-repo
 import { executeNestedTool } from './tool-batch.mjs';
 import { validateRunReport } from './run-report.mjs';
 import { chatCancellationScope } from '../../input/packages/dsh-platform-publish/lib/chat-cancellation.js';
-import { platformsNamedByUser } from '../../input/packages/dsh-platform-publish/lib/publish-consent.js';
+import { isHumanPublishTask, platformsNamedByUser, productionPublishPlatforms, publishConsentDecision } from '../../input/packages/dsh-platform-publish/lib/publish-consent.js';
+import {readWorkCardDraft,readTitleEdit} from '../../input/packages/dsh-platform-publish/lib/host-manifest.js';
 import { PLATFORMS } from '../../input/packages/dsh-platform-publish/lib/platform-registry.js';
-import { isHumanPublishTask } from '../../input/packages/dsh-platform-publish/lib/publish-consent.js';
 import { taskClauses } from '../../input/packages/dsh-delivery-results/lib/task-language.js';
 import { uncertainStatusRead, provenUnsubmittedState } from '../../input/packages/dsh-platform-publish/lib/publish-task-state.js';
 import { localExecutionFailure, errorContext, INGEST_HINTS } from './tool-errors.mjs';
@@ -84,7 +84,7 @@ export function subtitleTrackCues(tracks) {
 
 export const PIPELINE_SCHEMA = 'huizuo-pipeline.v1';
 const PF_CN = { douyin: '抖音', wechat_channels: '视频号', kuaishou: '快手' };
-const DONE_STATES = /^(SUBMITTED|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED)$/;
+const DONE_STATES = /^(SUBMITTED|SUBMITTED_UNDER_REVIEW|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED)$/;
 const MAYBE_SUBMITTED = /^(UNKNOWN|UNKNOWN_AFTER_SUBMIT|SUBMIT_CLICKED|SUBMIT_UNCERTAIN)$/;
 const RESUMABLE = /^(LOGIN_REQUIRED|FILE_BOUND|FILE_SELECTED|UPLOADED|COVERS_APPLIED|FORM_FILLED|PREPARED|UPLOADING)$/;
 const textOf = content => (Array.isArray(content) ? content : []).filter(b => b?.type === 'text').map(b => b.text).join('');
@@ -98,16 +98,18 @@ const S = {
   str: (description, extra = {}) => ({ type: 'string', description, ...extra }),
   platforms: { type: 'array', items: { type: 'string', enum: PLATFORMS }, description: '只填用户明确说过的平台；没说就不要填。' },
 };
-const platformCopyFields = lead => ({type:'object',additionalProperties:false,properties:{
-  title:S.str('本平台发布标题，依据最终保留内容；不是占位标题。',{minLength:1,maxLength:4096}),
+const platformCopyFields = (lead, titleMinimum = 1) => ({type:'object',additionalProperties:false,properties:{
+  title:S.str('本平台发布标题，依据最终保留内容；不是占位标题。',{minLength:titleMinimum,maxLength:4096}),
   description:S.str('本平台独立正文，可含换行和话题；保留用户明确文案。',{minLength:1,maxLength:16000}),
   ...(lead?{lead:S.str('抖音引导语，未使用可省略。',{minLength:1,maxLength:4096})}:{})},required:['title','description']});
 const PLATFORM_COPY_SCHEMA = {type:'object',additionalProperties:false,minProperties:1,
   properties:{douyin:platformCopyFields(true),wechat_channels:platformCopyFields(false),kuaishou:platformCopyFields(false)},
-  description:'主模型根据本片实际内容逐平台拟定发布文案；无需另问用户写文案。视频号短标题最多16个字符，不含标点，可用空格分隔，正文可保留标点。标题与正文分别填写，不以作品名代正文、不生成路径。produce_video 修订原作品文案时仅传要替换的平台完整项，配 newVersion/redoOfVersion；保留其它平台文案、视频、封面文案、选帧和样式。选段后才确定的文案放 selectionPlan.platformCopy，与同次成片一并写出。'};
+  description:'主模型根据本片实际内容逐平台拟定发布文案；无需另问用户写文案。视频号短标题为6至16个可见字符，不含标点，可用空格分隔，正文可保留标点。标题与正文分别填写，不以作品名代正文、不生成路径。produce_video 修订原作品文案时仅传要替换的平台完整项，配 newVersion/redoOfVersion；保留其它平台文案、视频、封面文案、选帧和样式。选段后才确定的文案放 selectionPlan.platformCopy，与同次成片一并写出。'};
+// Empty WeChat copy can reach the mixed-task repair path. The Engine validates the native task scope.
+const PRODUCE_COPY_SCHEMA = {...PLATFORM_COPY_SCHEMA,properties:{...PLATFORM_COPY_SCHEMA.properties,wechat_channels:platformCopyFields(false,0)}};
 export const TOOL_DEFS = {
   produce_video: {
-    description: '普通素材剪辑及已完成作品的字幕、封面修订（Host 按顺序执行并可续接）。原生成视频的后期尚未完成时，先用 seedance_generate 的原 jobPath 承接已有准备，再按返回的 selection 上下文用本工具 selectionPlan 续作：按内容选段用selectionGoal先取带时间转写，读完全部分页后由主模型以selectionPlan续接（只传计划）；给原素材路径和标题即可，Host 读取设置、建任务、核对素材、出新版本；给 platforms 时出片后直接进入发布（发布由当前对话确认、有效的记住授权和撤销状态约束）。明确改版可用newVersion=true或传新的editing设置；指定历史版可用redoOfVersion。可配subtitleFontPx/subtitleRatio，covers=[]关闭封面，outputDirectory指定输出目录；只改字幕错字：subtitleFixes；字幕删句、补句、合并或调时间：subtitleCues传完整替换序列（原素材秒数）；只截取片段：trim。中断或重启后再调用即从断点继续：相同剪辑请求沿用原版本，不同要求自动创建新版本；UNKNOWN 保留原记录并允许再次调用，新的执行与外部结果单独核验。',
+    description: '普通素材剪辑及已完成作品的字幕、封面修订（Host 按顺序执行并可续接）。原生成视频的后期尚未完成时，先用 seedance_generate 的原 jobPath 承接已有准备，再按返回的 selection 上下文用本工具 selectionPlan 续作：按内容选段用selectionGoal先取带时间转写，读完全部分页后由主模型以selectionPlan续接（只传计划）；给原素材路径和标题即可，Host 读取设置、建任务、核对素材、出新版本；给 platforms 时出片后直接进入发布（发布由当前对话确认、有效的记住授权和撤销状态约束）。明确改版可用newVersion=true或传新的editing设置；指定历史版可用redoOfVersion。可配subtitleFontPx/subtitleRatio，covers=[]关闭封面，outputDirectory指定输出目录；只改字幕错字：subtitleFixes；字幕删句、补句、合并或调时间：subtitleCues传完整替换序列（原素材秒数）；只截取片段：trim。中断或重启后再调用即从断点继续：相同剪辑请求沿用原版本，不同要求自动创建新版本；UNKNOWN 先核对原操作，确认原写入已结束且原任务允许恢复后再继续。',
     parameters: { type: 'object', additionalProperties: false, properties: {
       source: S.str('原素材绝对路径或相对当前会话工作目录的路径；新任务首次绑定后沿原路径续接。'),
       sourceFolder: S.str('素材文件夹名或绝对路径；相对路径按本次任务绑定的素材根解析；缺省素材根为用户 Downloads，设置不可用时不猜工作目录。同名MP4与LRF取MP4原片；按人设剪辑时多个素材一并按人设选段，否则多个素材时请用户指定。不能与source同时使用。',{minLength:1,maxLength:1024}),
@@ -116,7 +118,7 @@ export const TOOL_DEFS = {
       coverSubtitle: S.str('本片封面副标题，与主标题互补；不是视频字幕。沿用冻结的封面样式，不改全局设置；最多4096个Unicode字符，仅允许LF换行。', {minLength:1,maxLength:4096}),
       coverFrameSeconds: {type:'number',minimum:0,description:'已查看的封面取帧秒数：普通制作按原素材，拼接按组合源，只改封面按已有成片；0是首帧。剪辑会映射源秒数，被删或重复映射的帧会拒绝；坐标有效不等于人物或画质验收。'},
       platforms: S.platforms,
-      platformCopy: PLATFORM_COPY_SCHEMA,
+      platformCopy: PRODUCE_COPY_SCHEMA,
       publicationModes: CHOICE_SCHEMA,
       covers: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { platform: { type: 'string', enum: PLATFORMS }, orientation: { type: 'string', enum: ['vertical', 'horizontal'] } }, required: ['platform', 'orientation'] }, description: '要出的封面；空数组明确关闭。普通剪辑省略时默认抖音、视频号、快手各自横竖共六张；明确指定子集时按子集；已有版本沿用原封面。' },
       coverOnly: { type: 'boolean', description: '只做封面，不剪辑、不出字幕。' },
@@ -182,8 +184,9 @@ export const TOOL_DEFS = {
     }},
   },
   publish: {
-    description: '发布一个作品到用户说过的平台，按当前发布任务和已保存设置执行。登录后沿原任务继续；已提交或结果不明的平台只读核验，避免重复发布。仅用户选择每次确认或明确审批计划时使用确认卡。manifestPath 支持绝对路径及相对当前会话目录的路径，省略时用本任务最新版本；version 指定版本。Host 自行核对已有发布记录，expectedPublishBinding 可省略。',
+    description: '在原对话里改现有发布草稿标题，或收到作品卡的完整草稿时，调用 publish({previewOnly:true}) 获取真实 Host 确认摘要。发布一个作品到用户说过的平台，按当前发布任务和已保存设置执行。登录后沿原任务继续；已提交或结果不明的平台只读核验，避免重复发布。仅用户选择每次确认或明确审批计划时使用确认卡。manifestPath 支持绝对路径及相对当前会话目录的路径，省略时用本任务最新版本；version 指定版本。Host 自行核对已有发布记录，expectedPublishBinding 可省略。',
     parameters: { type: 'object', additionalProperties: false, properties: {
+      previewOnly:{type:'boolean',const:true,description:'读取用户本轮标题修改或作品卡草稿，只保存本地预览。'},
       expectedPublishBinding: PUBLISH_BINDING_SCHEMA,
       platforms: S.platforms,
       publicationModes: CHOICE_SCHEMA,
@@ -201,8 +204,9 @@ export const TOOL_DEFS = {
     } },
   },
   task_status: {
-    description: '读取当前任务进度与各平台、生成状态。指定 manifestPath 时按已有发布记录只读核验原平台管理页；路径可相对当前会话目录。expectedPublishBinding 可省略，Host 自行核对原记录。从不上传、提交或付费。',
+    description: '查询作品发布进度传 workId 和 version；返回该版本三平台已有投递记录和本地预览。未指定作品版本时读当前任务。仅显式 refresh 核验已有投递的管理页；manifestPath 可相对当前会话目录。expectedPublishBinding 可省略，Host 自行核对原记录。从不上传、提交或付费。',
     parameters: { type: 'object', additionalProperties: false, properties: {
+      workId: S.str('本会话作品的显示编号或 workId。'), version: {type:'integer',minimum:1,description:'要查询的作品版本号。'},
       jobId: S.str('原回执的 jobId 或本会话 localJobId；完整 pipeline 编号只按本会话记录核对，未有持久编号时只返回原流程失败。不得删除前缀、猜编号或据失败查询推断无费用。不能同时传发布参数。', {pattern:'^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$'}),
       expectedPublishBinding: PUBLISH_BINDING_SCHEMA,
       refresh: { type: 'boolean', description: '只读核验平台状态。' },
@@ -212,7 +216,7 @@ export const TOOL_DEFS = {
     } },
   },
 };
-TOOL_DEFS.produce_video.parameters.properties.selectionPlan.properties.platformCopy=PLATFORM_COPY_SCHEMA;
+TOOL_DEFS.produce_video.parameters.properties.selectionPlan.properties.platformCopy=PRODUCE_COPY_SCHEMA;
 export const PIPELINE_TOOLS = Object.keys(TOOL_DEFS);
 
 /** Read the existing journal only. Selection is not dispatch authority. */
@@ -1187,11 +1191,21 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(execution){
         const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace));
         const instruction=human.rawText.replace(/`{3}[\s\S]*?`{3}|~{3}[\s\S]*?~{3}|^\s*>[^\n]*|“[^”]*”|《[^》]*》|"[^"\n]*"/gmu,' ');
-        const hold=chatCancellationScope(instruction),requested=p.data.args?.platforms;
+        const hold=chatCancellationScope(instruction);
+        let requested=p.data.args?.platforms;
+        if (Array.isArray(requested)) {
+          if (capturedBy === 'produce_video') requested = productionPublishPlatforms(human, requested);
+          else if (hold?.platforms) requested = requested.filter(platform => !hold.platforms.includes(platform));
+        }
         const publication=resolveTaskPublication(execution,{
-          requestedPlatforms:hold?.platforms&&Array.isArray(requested)?requested.filter(pf=>!hold.platforms.includes(pf)):requested,
+          requestedPlatforms:requested,
           explicitNoPublish:hold?.platforms===null||/(?:只|仅)\s*剪辑/u.test(instruction)});
         p.data.publicationPlan=publication;
+        if (capturedBy === 'produce_video' && publication.platforms.includes('wechat_channels') && publication.platforms.length > 1) {
+          const original = human.requirements?.humanMessageId === human.humanMessageId ? human.requirements.text : human.rawText;
+          const destinations = platformsNamedByUser(original, publication.platforms, { requireAction: true });
+          if (destinations.includes('wechat_channels') && destinations.length > 1) p.data.retainWechatTitleDraft = true;
+        }
         p.data.publicationUnavailable=publication.unsupported.map(platform=>({platform,code:'PLATFORM_UNAVAILABLE'}));
         // Existing publishing validates explicit modes; retired settings supply no defaults or gates.
         if(p.data.args?.platforms){
@@ -1592,6 +1606,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       }}:postprocessCheck?{assertCurrent:async()=>postprocessCheck(),check:postprocessCheck}:undefined;
       postprocessCheck?.();
       const publisher = name.startsWith('platform_publish_') ? ctx.get?.('platformPublishReadback') : null;
+      const retainWechatDraft = p.kind === 'produce' && name === 'video_settings_render' && p.data.retainWechatTitleDraft === true;
       const dispatch = dispatchArgs => settingsScope.run(bound, async () => {
         exec.signal?.throwIfAborted();originalRun?.check(rec,p);
         if(original)assertPublication(sid,p,original.revision);
@@ -1602,7 +1617,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           return {value,content:[{type:'text',text:JSON.stringify(value)}]};
         }
         return executeNestedTool(ctx,{ name, arguments: dispatchArgs, callId, rootCallId: exec.rootCallId ?? exec.callId, agent: exec.agent, signal: exec.signal, parent: exec.token, toolSet: exec.toolSet });
-      }, authority);
+      }, authority, retainWechatDraft);
       // Keep the original absolute path in the task and byte binding; only the
       // tool input uses the publisher's relative-path contract, including reads.
       if (typeof args.manifestPath === 'string' && isAbsolute(args.manifestPath) && typeof publisher?.withManifestForHost === 'function') {
@@ -1610,8 +1625,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           && item.data.manifestPath === p.data.manifestPath && item.data.adoptedOutput)?.data.adoptedOutput;
         const version = adopted ? {...adopted.task,workId:adopted.workId,version:adopted.version}
           : versions(rec).find(v => v.manifestPath === p.data.manifestPath);
-        const binding = version && {sessionId:version.sessionId,taskId:version.taskId,workId:version.workId,version:version.version,
-          sha256:p.data.manifestBinding?.manifests?.[args.manifestPath]};
+        const binding = p.data.workCardBinding ?? (version && {sessionId:version.sessionId,taskId:version.taskId,workId:version.workId,version:version.version,
+          sha256:p.data.manifestBinding?.manifests?.[args.manifestPath]});
         r = await publisher.withManifestForHost(args.manifestPath, exec, binding, path => dispatch({...args,manifestPath:path}));
       } else {
         const dispatchArgs = typeof args.manifestPath === 'string' && isAbsolute(args.manifestPath) && typeof publisher?.manifestPathForHost === 'function'
@@ -1696,7 +1711,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       }
       if (root) p.data.taskIntentId = root;
       for (const [pf,child] of childUpdates) (p.data.platforms[pf] ??= {state:null,failures:{}}).intentId = child;
-      if(currentPageRead)p.data.platforms.kuaishou.interrupted=false;
+      if(currentPageRead){
+        const row=p.data.platforms.kuaishou;
+        row.interrupted=false;row.state=value.publish_task.platforms.kuaishou.state;
+      }
     }
     if(name==='platform_publish_status_read'&&!r?.isError)reconcileBeforeFileStep(exec,p,value);
     const errVal = r?.isError ? parse(text.replace(/^Error:\s*/, '')) : undefined;
@@ -1830,7 +1848,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     finish(sid,rec,p,'RUNNING');
     const result=await publishFlow({platforms:p.data.args.platforms,manifestPath:p.data.manifestPath,
       ...(p.data.args.publicationModes?{publicationModes:p.data.args.publicationModes}:{})},exec,{via:'produce_video',production:p});
-    finish(sid,rec,p,result.overall==='DONE'?'DONE':'RUNNING');
+    finish(sid,rec,p,result.overall==='DONE'||result.publication==='NO_ACTION_THIS_TURN'?'DONE':'RUNNING');
     return {...result,produced:producedOf(p)};
   }
 
@@ -1923,7 +1941,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const active = activeRenderCommitUnknown(p);
     return !!active && p.steps.some(step => step.stage === 'commit-recovery' && step.operationId === active.operationId);
   };
-  const unfinished = (p, stage) => p.steps.filter(s => s.stage === stage && s.state === 'STARTED' && !s.retrySuperseded);
+  const unfinished = (p, stage) => p.steps.filter(s => s.stage === stage && (s.state === 'STARTED' || ['render','revise','trim'].includes(stage) && s.state === 'UNKNOWN') && !s.retrySuperseded);
   function reopenUnknown(p, stages) {
     const error = p.data.lastError ?? p.steps.findLast(step => stages.includes(step.stage) && UNKNOWN_RETRY.test(step.code ?? ''));
     const commitUnknown = hasRenderCommitUnknown(p, error), canRetryEdit = commitUnknown && commitRecoveryAttempted(p);
@@ -1936,11 +1954,6 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     p.data.unknownRetryAttempt = (p.data.unknownRetryAttempt ?? 0) + 1;
     (p.data.unknownRetries ??= []).push({ attempt: p.data.unknownRetryAttempt, error: structuredClone(error), at: now() });
     p.status = 'RUNNING'; delete p.data.lastError;
-    return true;
-  }
-  function unknownRetryAllowed() {
-    // The model selected this tool call after reading the actual outcome.
-    // Host retains the journal and execution checks, not a wording classifier.
     return true;
   }
   const done = (p, stage) => p.steps.some(s => s.stage === stage && s.state === 'DONE');
@@ -2460,6 +2473,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       }
     }
     if(p.kind==='produce'&&p.status==='NEEDS_ATTENTION'){const recovered=await recoverOriginalProduce(exec,sid,rec,p,epoch);if(recovered)return recovered;}
+    if (p.kind === 'produce' && args.selectionPlan && unfinished(p,'render').length)
+      return p.data.lastError ? attention(sid,rec,p,p.data.lastError) : attentionUnknown(sid,rec,p,'render');
     if (p.status === 'NEEDS_ATTENTION' && LOCAL_PROCESSING_FAILURES.has(p.data.lastError?.code) && p.data.lastError.retryable === false) {
       if (unfinished(p, 'render').length && !done(p, 'render')) {
         const adopted = await adoptIfAdvanced(exec, sid, rec, p, epoch, p.data.baseline);
@@ -2467,6 +2482,8 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       }
       return attention(sid, rec, p, p.data.lastError);
     }
+    if (args.selectionFrames && ['SELECTION_FRAME_OUTCOME_UNKNOWN','SELECTION_FRAME_COMMIT_UNKNOWN'].includes(p.data.lastError?.code))
+      return presentSelectionFrames(args,exec,sid,rec,p,epoch);
     if (p.status === 'NEEDS_ATTENTION' && p.data.lastError?.retryable === false && p.data.lastError.execution?.state !== 'NOT_STARTED'
       && p.steps.some(step=>step.stage==='render'&&['STARTED','PREPARED'].includes(step.state)))
       return attention(sid, rec, p, p.data.lastError);
@@ -2483,7 +2500,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           :Object.hasOwn(plan,'basis')||Object.hasOwn(plan,'evidenceFrames')||typeof plan.transcriptSha256!=='string'))
         return fail('SELECTION_PLAN_INVALID','计划须沿用原准备给出的证据类型、attemptId 和范围；不能混用画面与转写。','selectionPlan');
       if(p.data.selectionPlan&&!sameIdentity(p.data.selectionPlan,plan))return fail('SELECTION_PLAN_CONFLICT','原计划已执行；修改要求应发起明确的新版本。','selectionPlan');
-      if(p.status==='DONE')return reply(p,'这个版本已经产出，不重复出片。',{version:p.data.version,video:p.data.video,manifestPath:p.data.manifestPath});
+      if(p.status==='DONE')return reply(p,'这个版本已经产出，不重复出片。',{...await existingProduction(exec,p),manifestPath:p.data.manifestPath});
       const paging=p.data.selectionPaging;
       if(snapshotOf(rec,p)&&paging?.operationId===cached.operationId&&paging.complete!==true)
         return {...fail('SELECTION_PAGES_UNREAD',`原转写还有未读分页：先传 selectionPage {operationId:"${cached.operationId}",offset:${paging.nextOffset}} 读完全部分页，再传 selectionPlan。`,'selectionPage'),nextOffset:paging.nextOffset};
@@ -2683,12 +2700,6 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         const restored=await recoverOriginalProduce(exec,sid,rec,p,read.value.ownerEpoch,undefined,binding);
         if(restored)return restored;
       }
-      if(p.status==='NEEDS_ATTENTION'||UNKNOWN_RETRY.test(p.data.lastError?.code??'')){
-        const recovered=p.status==='NEEDS_ATTENTION'?await recoverOriginalProduce(exec,sid,rec,p,read.value.ownerEpoch):null;
-        if(recovered)return recovered;
-        if(!originalCalls.has(sid)&&unknownRetryAllowed(p,exec)&&reopenUnknown(p,['render','revise','trim','source-prepare']))save(sid,rec);
-        else if(!originalCalls.has(sid)&&!unknownRetryAllowed(p,exec))return attention(sid,rec,p,p.data.lastError);
-      }
       return resumeSelection(args,exec,sid,rec,p,read.value.ownerEpoch);
     }
     const selectedOriginal=originalCalls.get(sid)?.selected;
@@ -2820,13 +2831,21 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if(p&&(p.data.stop||p.status==='STOPPED'))return fail('TASK_STOPPED','原任务已停止。');
     if(p&&p.status==='SUPERSEDED')
       return reply(p,'原任务状态已保留，可继续查询原结果。',{version:p.data.version,video:p.data.video,manifestPath:p.data.manifestPath,error:p.data.lastError});
+    if (p && ['UNKNOWN','NEEDS_ATTENTION'].includes(p.status) && UNKNOWN_RETRY.test(p.data.lastError?.code ?? '')) {
+      const rendered = p.steps.findLast(step => ['render','revise'].includes(step.stage));
+      const output = p.data.adoptedOutput;
+      if (rendered?.state === 'DONE' && output && output.operationId === rendered.operationId && output.version === p.data.version
+        && output.workId === p.data.workId && sameIdentity(output.task,p.data.task))
+        return reply(p,'原操作已有成片，沿用该次交付。其他未核实的状态保留。',{...producedOf(p),manifestPath:p.data.manifestPath});
+    }
     if (p?.status === 'DONE') { // same request already produced: report, never render twice
+      const produced=await existingProduction(exec,p);
       const publicationArgs=p.data.args?.platforms?.length===0?p.data.args:{...p.data.args,...args};
       if (publicationArgs.platforms?.length) {
-        if (!p.data.manifestPath) return attention(sid, rec, p, { code: 'MANIFEST_BINDING_UNAVAILABLE', message: '原成片可取回，但未找到可核对的发布清单；未发布。' });
-        return publishFlow({ platforms: publicationArgs.platforms, manifestPath: p.data.manifestPath, ...(publicationArgs.publicationModes ? { publicationModes: publicationArgs.publicationModes } : {}) }, exec, { via: 'produce_video', production: p });
+        if (!p.data.manifestPath) return { status:'NEEDS_ATTENTION', error:{code:'MANIFEST_BINDING_UNAVAILABLE',message:'原成片可取回，发布清单尚未核实。'}, produced };
+        return { ...await publishFlow({ platforms: publicationArgs.platforms, manifestPath: p.data.manifestPath, ...(publicationArgs.publicationModes ? { publicationModes: publicationArgs.publicationModes } : {}) }, exec, { via: 'produce_video', production: p }), produced };
       }
-      return reply(p, '这个版本已经产出，不重复出片。', { version: p.data.version, video: p.data.video, manifestPath: p.data.manifestPath });
+      return reply(p, '这个版本已经产出，不重复出片。', { ...produced, manifestPath: p.data.manifestPath });
     }
     // Text-only card repair cannot apply a title. Reject new mixed requests before allocating a pipeline.
     // Existing attempts retain their recorded continuation and uncertainty; never replace their identity.
@@ -2959,8 +2978,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const coverChange = a.coverOnly === true || a.platformCopy !== undefined || titleChanged || a.coverSubtitle !== undefined || a.coverFrameSeconds !== undefined || a.covers !== undefined;
     const coverRevision = coverChange && !a.subtitleOnly && !a.subtitleFixes && !a.trim && !a.editing && !a.backgroundMusic
       && !a.selectionGoal && !a.sourcePlan && !a.sourceTracks && !a.subtitleCues && !a.subtitleTracks && !a.subtitleFile
-      && a.subtitles === undefined && a.subtitleRatio === undefined && a.subtitleFontPx === undefined && a.subtitleFontId === undefined
+      && (a.subtitles === undefined || a.coverOnly === true && a.subtitles === false) && a.subtitleRatio === undefined && a.subtitleFontPx === undefined && a.subtitleFontId === undefined
       && a.subtitleMaxLines === undefined && a.asrLanguage === undefined && (!a.source || previous?.data.source === a.source || a.coverOnly === true);
+    const copyOnly = coverRevision && a.platformCopy !== undefined && a.title === undefined && a.coverSubtitle === undefined
+      && a.coverFrameSeconds === undefined && a.covers === undefined && a.coverDraftRefs === undefined;
     if(coverRevision&&!p.data.coverBase&&baseline&&(settings.currentWork?.workId||previous?.data.workId)){
       const list=await step(exec,sid,rec,p,'cards','video_cards',{request:{action:'list',ownerEpoch:epoch}});
       if(!list.ok)return attention(sid,rec,p,list);
@@ -2979,7 +3000,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const work=detail.value?.work,original=work?.snapshot;
       if(work?.workId!==p.data.coverBase.workId||work?.selectedVersion!==p.data.coverBase.version
         ||original?.task?.sessionId!==p.data.task?.sessionId||original?.task?.taskId!==p.data.task?.taskId
-        ||!original?.styles?.covers||!Array.isArray(original.targets))
+        ||!copyOnly&&(!original?.styles?.covers||!Array.isArray(original.targets)))
         return attention(sid,rec,p,{code:'COVER_BASE_REQUIRED',message:'原作品版本的封面设置不可读，未重新剪辑或更换默认样式。'});
       if(a.coverOnly===true&&a.source){
         const session=exec.agent?.session,header=session?.header,cwd=header?.cwd;
@@ -2996,7 +3017,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           ||videos[0].absolutePath!==(isAbsolute(a.source)?resolve(a.source):resolve(cwd,a.source))&&!originalInput)
           return attention(sid,rec,p,{code:'PIPELINE_SOURCE_MISMATCH',field:'source',message:'指定素材不是本作品原版本已核验的成片，未修改封面或另行制作视频。'});
       }
-      const targets=a.covers?.map(target=>({kind:'cover',...target}))??original.targets.filter(target=>target.kind==='cover');
+      const targets=copyOnly?[]:a.covers?.map(target=>({kind:'cover',...target}))??original.targets.filter(target=>target.kind==='cover');
       const styles=structuredClone(original.styles);
       for(const ref of a.coverDraftRefs??[]){
         const read=await step(exec,sid,rec,p,'settings-check','video_settings',{request:{action:'read',projection:'metadata',draftId:ref.draftId}});
@@ -3010,7 +3031,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         if(!styles.covers[target.platform])styles.covers[target.platform]={};
         styles.covers[target.platform][target.orientation]=draft.style;
       }
-      if(!targets.length||targets.some(t=>typeof styles.covers[t.platform]?.[t.orientation]?.title?.fontId!=='string'))
+      if(!copyOnly&&(!targets.length||targets.some(t=>typeof styles.covers[t.platform]?.[t.orientation]?.title?.fontId!=='string')))
         return attention(sid,rec,p,{code:'COVER_BASE_REQUIRED',message:'原版本缺少本次封面的目标或字体设置。'});
       requirements=requiredEditCapabilities({coverOnly:true,covers:targets},styles,{coverRevision:true});
     }
@@ -3026,11 +3047,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(recovered)return recovered;
     }
     if(p.data.multiSource&&p.data.multiSource.state!=='COMPOSED')return continueMulti(args,exec,sid,rec,p,epoch);
-    if(p.status==='NEEDS_ATTENTION'||UNKNOWN_RETRY.test(p.data.lastError?.code??'')){
-      const recovered=p.status==='NEEDS_ATTENTION'?await recoverOriginalProduce(exec,sid,rec,p,epoch):null;
+    if(p.status==='NEEDS_ATTENTION'){
+      const recovered=await recoverOriginalProduce(exec,sid,rec,p,epoch);
       if(recovered)return recovered;
-      if(!originalCalls.has(sid)&&unknownRetryAllowed(p,exec)&&reopenUnknown(p,['render','revise','trim','source-prepare']))save(sid,rec);
-      else if(!originalCalls.has(sid)&&!unknownRetryAllowed(p,exec))return attention(sid,rec,p,p.data.lastError);
     }
     if(a.selectionGoal||p.data.selectionContext){
       if(!p.data.selectionContext){
@@ -3059,7 +3078,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const card = await selectCard(exec, sid, rec, p, epoch, list.value, settings.currentTask);
       if (!card) return attention(sid, rec, p, { code: 'TASK_HISTORY_UNAVAILABLE', message: '没有找到要修改的作品。' });
       const version = a.redoOfVersion ?? card.latestVersion;
-      let replacements = a.subtitleFixes.filter(f => Number.isInteger(f.wordIndex)).map(f => ({ wordIndex: f.wordIndex, text: f.to }));
+      const replacements = a.subtitleFixes.filter(f => Number.isInteger(f.wordIndex)).map(f => ({ wordIndex: f.wordIndex, text: f.to }));
       const byText = a.subtitleFixes.filter(f => !Number.isInteger(f.wordIndex));
       if (byText.length) {
         const det = await step(exec, sid, rec, p, 'cards', 'video_cards', { request: { action: 'detail', ownerEpoch: epoch, workId: card.workId, version } });
@@ -3069,7 +3088,17 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
           const code=/^[A-Z0-9_:-]{1,100}$/.test(proofread?.reason??'')?proofread.reason:'PROOFREAD_UNAVAILABLE';
           return attention(sid,rec,p,{code,message:'当前版本字幕校对暂不可用，未开始字幕修订。'});
         }
-        for (const f of byText) for (const w of proofread.words) if (f.from && String(w.text).includes(f.from)) replacements.push({ wordIndex: w.wordIndex, text: String(w.text).replaceAll(f.from, f.to) });
+        const explicitIndices = new Set(replacements.map(replacement => replacement.wordIndex));
+        const textReplacements = new Map();
+        for (const { from, to } of byText) {
+          if (!from) continue;
+          for (const { wordIndex, text } of proofread.words) {
+            if (explicitIndices.has(wordIndex)) continue;
+            const current = textReplacements.get(wordIndex) ?? String(text);
+            if (current.includes(from)) textReplacements.set(wordIndex, current.replaceAll(from, to));
+          }
+        }
+        for (const [wordIndex, text] of textReplacements) replacements.push({ wordIndex, text });
         if (!replacements.length) return attention(sid, rec, p, { code: 'SUBTITLE_TEXT_NOT_FOUND', message: `字幕里没有找到“${byText.map(f => f.from).join('、')}”。` });
       }
       p.data.baseline = version; p.data.workId = card.workId; save(sid, rec);
@@ -3101,15 +3130,15 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if(videos.length!==1)return attention(sid,rec,p,{code:'COVER_VIDEO_LINK_UNAVAILABLE',message:'新封面已保留，原视频关联尚未确认；未重新剪辑。'});
       adoptCoverVideo(p,videos[0]);
       finish(sid,rec,p,'DONE');
-      if(a.platforms?.length&&p.data.manifestPath)return publishFlow({platforms:a.platforms,manifestPath:p.data.manifestPath,
-        ...(args.publicationModes?{publicationModes:args.publicationModes}:{})},exec,{via:'produce_video',production:p});
-      return reply(p,'新封面已关联原成片，视频未重新制作，旧版本保留。',{workId:p.data.workId,version:p.data.version,video:p.data.video,cover:p.data.cover,manifestPath:p.data.manifestPath,
+      if(a.platforms?.length&&p.data.manifestPath)return {...await publishFlow({platforms:a.platforms,manifestPath:p.data.manifestPath,
+        ...(args.publicationModes?{publicationModes:args.publicationModes}:{})},exec,{via:'produce_video',production:p}),produced:producedOf(p)};
+      return reply(p,copyOnly?'平台文案已更新，沿用原成片和封面。':'新封面已关联原成片，视频未重新制作，旧版本保留。',{workId:p.data.workId,version:p.data.version,video:p.data.video,cover:p.data.cover,manifestPath:p.data.manifestPath,
         ...(a.platforms?.length?{publication:'NOT_SUBMITTED',reason:'当前封面版本缺少发布清单'}:{})});
     }
     if (a.coverDraftRefs !== undefined) return attention(sid,rec,p,{code:'COVER_BASE_REQUIRED',message:'封面样式修订需要原作品绑定，未创建新成片。'});
     if (unfinished(p, 'render').length && !done(p, 'render')) {
       const adopted = await adoptIfAdvanced(exec, sid, rec, p, epoch, p.data.baseline);
-      if (adopted) return a.platforms?.length ? publishFlow({ platforms: a.platforms, manifestPath: p.data.manifestPath, ...(args.publicationModes ? { publicationModes: args.publicationModes } : {}) }, exec, { via: 'produce_video', production: p }) : adopted;
+      if (adopted) return a.platforms?.length ? { ...await publishFlow({ platforms: a.platforms, manifestPath: p.data.manifestPath, ...(args.publicationModes ? { publicationModes: args.publicationModes } : {}) }, exec, { via: 'produce_video', production: p }), produced: producedOf(p) } : adopted;
       if (LOCAL_PROCESSING_FAILURES.has(p.data.lastError?.code) && p.data.lastError.retryable === false) return attention(sid, rec, p, p.data.lastError);
       return attentionUnknown(sid, rec, p, 'render');
     }
@@ -3360,15 +3389,13 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const det = await step(exec, sid, rec, p, 'verify', 'video_cards', { request: { action: 'detail', ownerEpoch: epoch, workId: card.workId, version: card.latestVersion } });
     if (!det.ok) return null;
     const detail = det.value.work ?? det.value;
-    const started = p.steps.findLast(s => s.state === 'STARTED' && ['render','revise'].includes(s.stage));
-    const operationId = detail.snapshot?.operationId;
-    if (list.value?.items && operationId !== (started?.operationId ?? started?.callId)) return null;
-    const receipt = await recordedRender(exec, rec, card.latestVersion, card.workId);
-    const files = det.value.files ?? [];
-    if (list.value?.items && !receipt) return null;
-    for (const s of p.steps) if (s.state === 'STARTED' && ['render', 'revise'].includes(s.stage)) s.state = 'APPLIED_VERIFIED';
-    Object.assign(p.data, { version: card.latestVersion, workId: card.workId, output_root: det.value.output_root, video: files.find(f => f.kind === 'video')?.path ?? null, manifestPath: files.find(f => f.kind === 'publish-manifest')?.path ?? null });
-    if (receipt) adoptRender(p, receipt);
+    const started = p.steps.findLast(step => ['STARTED','UNKNOWN'].includes(step.state) && ['render','revise'].includes(step.stage));
+    const operationId = started?.operationId ?? started?.callId;
+    if (!operationId || detail.snapshot?.operationId && detail.snapshot.operationId !== operationId) return null;
+    const receipt = await recordedRender(exec, rec, card.latestVersion, card.workId, operationId);
+    if (!receipt) return null;
+    started.state = 'APPLIED_VERIFIED';
+    adoptRender(p, receipt);
     finish(sid, rec, p, 'DONE');
     return reply(p, '上次中断前已经出片，已核对并沿用该版本，未重复出片。', { version: p.data.version, video: p.data.video, manifestPath: p.data.manifestPath });
   }
@@ -3685,7 +3712,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         clearSingle(p);
         const sel = back.ok ? back.value?.selection : null;
         if (!validPage(sel) || sel.operationId !== clip.operationId)
-          return attention(sid, rec, p, { code: 'ASR_PREPARATION_UNKNOWN', message: `素材「${clip.name}」的转写准备在返回前中断，结果未知已保留；允许再次准备。` }, { retryable: true });
+          return attention(sid, rec, p, { code: 'ASR_PREPARATION_UNKNOWN', message: `素材「${clip.name}」的转写准备在返回前中断，结果未知已保留；请查询原准备记录。` }, { retryable: true });
         for (const x of p.steps) if (x.stage === 'source-prepare' && x.operationId === clip.operationId && x.state === 'STARTED') x.state = 'PREPARED';
         clip.selection = pickSelection(sel); shown ??= { clip, sel };
         save(sid, rec); continue;
@@ -3714,7 +3741,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   }
   async function continueMulti(args, exec, sid, rec, p, epoch) {
     const ms = p.data.multiSource, base = p.data.multiSourceBase;
-    if (p.status === 'DONE') return reply(p, '这个版本已经产出，不重复出片。', { version: p.data.version, video: p.data.video, manifestPath: p.data.manifestPath });
+    if (p.status === 'DONE') return reply(p, '这个版本已经产出，不重复出片。', { ...await existingProduction(exec,p), manifestPath: p.data.manifestPath });
     // A preparation whose answer never came is read back first (never prepared again blind); other stops stay stopped.
     const pendingPrepare = ms.clips.some(c => !c.selection && p.steps.some(x => x.stage === 'source-prepare' && x.operationId === c.operationId && x.state === 'STARTED'));
     if (p.status === 'NEEDS_ATTENTION' && p.data.lastError?.retryable === false && !pendingPrepare) return attention(sid, rec, p, p.data.lastError);
@@ -4301,14 +4328,116 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   // ------------------------------------------------------------------ publish
   async function publishFlow(args, exec, { via, production, fresh = false } = {}) {
     const sid = sidOf(exec); const rec = records.get(sid);
+    const events=exec.agent.session.snapshotEvents?.()??exec.agent.session.events??[];
+    const message=Array.isArray(events)?events.findLast(e=>e.type==='user/message'&&e.data?.source?.kind==='user'&&
+      (!exec.agent.session.isOwnSeq||exec.agent.session.isOwnSeq(e.seq))):null;
+    const raw=message?.data?.content?.filter(part=>part.type==='text').map(part=>part.text).join('\n')??'';
+    if(!via){
+      const edit=readTitleEdit(raw);
+      if(args.previewOnly||edit&&!isHumanPublishTask(raw)||raw.includes('只生成发布预览')||raw.includes('Only prepare a preview')){
+        const human=readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace),{resolveContinuation:false});
+        let draft=readWorkCardDraft(human.rawText);
+        const titleEdit=human.rawText===raw?edit:readTitleEdit(human.rawText);
+        if(!draft&&titleEdit&&!human.planContext&&!human.uiAction){
+          const identity=rec.identity??{}, scope=titleEdit.scope;
+          const namedWork=/(?:作品|work)\s*([0-9a-z]+(?:-[0-9a-z]+)*)/iu.exec(scope)?.[1];
+          const namedVersion=/\bV\s*(\d+)\b/iu.exec(scope)??/第\s*(\d+)\s*版/u.exec(scope);
+          const version=namedVersion?Number(namedVersion[1]):identity.latestVersion;
+          if(namedWork&&![identity.workId,identity.displayId].includes(namedWork)||args.version!==undefined&&version!==args.version)
+            return fail('PUBLICATION_WORK_MISMATCH','指定作品或版本与当前对话不一致。','version');
+          const named=PLATFORMS.filter(p=>scope.includes(p)||scope.includes(({douyin:'抖音',wechat_channels:'视频号',kuaishou:'快手'})[p]));
+          const previews=Object.values(rec.pipelines??{}).filter(p=>{
+            const b=p.data?.workCardBinding;
+            return p.kind==='publish'&&b?.sessionId===exec.agent.session.id&&b.taskId===identity.taskId&&
+              b.workId===identity.workId&&b.version===version&&p.data.card?.platforms?.length===1;
+          }).sort((a,b)=>(b.data.previewTurn??0)-(a.data.previewTurn??0)||String(b.createdAt).localeCompare(String(a.createdAt)));
+          const targets=named.length?named:(previews[0]?.data.card.platforms??[]);
+          if(targets.length!==1)return fail('PUBLICATION_DRAFT_PLATFORM_REQUIRED','请指定要改标题的平台。','platforms');
+          const platform=targets[0],previous=previews.find(p=>p.data.card.platforms[0]===platform);
+          if(previous)assertPublication(sid,previous);
+          draft={workId:identity.workId,displayId:identity.displayId,version,platform,title:titleEdit.title,
+            ...(previous?{previous:{path:previous.data.manifestPath,binding:previous.data.workCardBinding}}:{})};
+        }
+        if(!draft||human.planContext||human.uiAction)return fail('PUBLICATION_DRAFT_INVALID','请在原对话发送作品卡的发布草稿。','previewOnly');
+        const prepared=await ctx.get('platformPublishReadback').previewWorkCard(draft,{turn:human.turn,humanMessageId:human.humanMessageId},exec);
+        const p=publishForManifest(rec,prepared.path)??pipe(rec,'publish',digest(prepared.path));
+        p.data.manifestPath=prepared.path;p.data.platforms??={};
+        p.data.manifestBinding={owner:publicationOwner(sid,rec),manifests:{[prepared.path]:prepared.binding.sha256}};
+        p.data.workCardBinding=prepared.binding;
+        p.data.previewTurn=human.turn;
+        p.data.card={card_id:prepared.summary.confirmationId,platforms:[draft.platform]};
+        save(sid,rec);
+        return prepared.summary;
+      }
+      const waiting=args.confirmationId&&Object.values(rec.pipelines??{}).find(p=>p.data?.workCardBinding&&p.data.card?.card_id===args.confirmationId);
+      if(waiting){
+        if(args.manifestPath&&resolve(exec.agent.session.header.cwd??config.workspace,args.manifestPath)!==waiting.data.manifestPath)throw bindingError('PUBLISH_MANIFEST_CHANGED');
+        args={...args,manifestPath:waiting.data.manifestPath};
+      }
+    }
     if (args.manifestPath) args={...args,manifestPath:resolve(exec.agent.session.header.cwd ?? config.workspace, args.manifestPath)};
     // Visibility / 定时 choices are checked first, before any lookup or call (C-6: a refusal makes no call at all).
     if (args.platforms?.length) { const c = validateChoices(args.publicationModes, [...new Set(args.platforms)]); if (c.error) return { status: 'NEEDS_INPUT', ...c }; }
     if (args.expectedPublishBinding !== undefined && !args.manifestPath) throw bindingError('PUBLISH_BINDING_PATH_REQUIRED');
     let manifestPath = args.manifestPath, repairedReceipt;
+    // A version in the native publishing instruction identifies the work before tool-supplied paths.
+    // Quoted examples and editing clauses do not select a publishing version.
+    const namedVersions = new Set(), namedWorks = new Set();
+    for (const clause of taskClauses(raw)) {
+      const work = /(?:作品(?:编?号)?|work(?: id)?)\s*(?:是|为|[：:])?\s*([0-9a-z]+(?:-[0-9a-z]+)*)/iu.exec(clause);
+      const versions = [...clause.matchAll(/\bV\s*(\d+)\b|第\s*(\d+)\s*版/giu)];
+      if (!work && !versions.length) continue;
+      const suffix = work?.index === 0 ? clause.slice(work[0].length).trim() : clause;
+      const separateReference = /^(?:的?\s*(?:V\s*\d+|第\s*\d+\s*版))?$/iu.test(suffix);
+      if (!separateReference && !isHumanPublishTask(clause)) continue;
+      if (work) namedWorks.add(work[1]);
+      for (const match of versions) namedVersions.add(Number(match[1] ?? match[2]));
+    }
+    if (namedWorks.size || namedVersions.size) {
+      const human = readArkTaskSource(exec, createArkSessionAuthority(ctx, config.workspace), {resolveContinuation:false});
+      if (!productionPublishPlatforms(human, PLATFORMS).length) {
+        namedVersions.clear();
+        namedWorks.clear();
+      } else if ([...namedWorks].some(work => work !== rec.identity?.workId && work !== rec.identity?.displayId)) {
+        throw bindingError('WORK_BINDING_MISMATCH');
+      }
+    }
+    if (namedVersions.size) {
+      const [version] = namedVersions, id = rec.identity, sessionId = exec.agent.session.header.id;
+      if (namedVersions.size !== 1 || !Number.isSafeInteger(version) || version < 1
+        || id?.sessionId !== sessionId || !id.taskId || !id.workId) throw bindingError('WORK_BINDING_MISMATCH');
+      const recorded = versions(rec).find(v => v.version === version && v.workId === id.workId
+        && v.taskId === id.taskId && v.sessionId === sessionId);
+      const adopted = latest(rec, 'produce', p => {
+        const output = p.data.adoptedOutput;
+        return output?.version === version && output.workId === id.workId
+          && output.task?.taskId === id.taskId && output.task.sessionId === sessionId;
+      });
+      let original = recorded?.manifestPath ?? adopted?.data.manifestPath;
+      if (!original) {
+        const bound = await ctx.get('videoWorks')?.getBoundExecution?.(id.workId, version, {sessionId}, exec.signal);
+        if (bound?.status === 'COMPLETED' && bound.task?.sessionId === sessionId && bound.task.taskId === id.taskId
+          && bound.reservation?.workId === id.workId && bound.reservation.version === version
+          && bound.receipt?.output_root && bound.receipt.manifest_path) original = resolve(bound.receipt.output_root, bound.receipt.manifest_path);
+      }
+      if (!original || adopted?.data.manifestPath && adopted.data.manifestPath !== original
+        || production && (production.data.adoptedOutput?.version !== version || manifestPath !== original)) throw bindingError('WORK_BINDING_MISMATCH');
+      manifestPath ??= original;
+      if (manifestPath !== original) {
+        const previous = manifestPath && publishForManifest(rec, manifestPath);
+        const card = previous?.data.workCardBinding;
+        if (!(card && card.workId === id.workId && card.version === version && card.taskId === id.taskId && card.sessionId === sessionId)
+          && !(previous && previous === publishForManifest(rec, original))) {
+          if (args.confirmationId || args.expectedPublishBinding) throw bindingError('PUBLISH_BINDING_CHANGED');
+          manifestPath = original;
+        }
+      }
+      if (args.confirmationId && publishForManifest(rec, manifestPath)?.data.card?.card_id !== args.confirmationId)
+        throw bindingError('PUBLISH_BINDING_CHANGED');
+    }
     // A request to finish the original edit and then post targets that edit's output.
     // A standalone request to post a named older version still uses its own manifest.
-    const edit = !production && latest(rec, 'produce', item => item.status !== 'SUPERSEDED'
+    const edit = !namedVersions.size && !production && latest(rec, 'produce', item => item.status !== 'SUPERSEDED'
       && item.data.task?.sessionId === rec.identity?.sessionId && item.data.task?.taskId === rec.identity?.taskId
       && (!item.data.workId || item.data.workId === rec.identity?.workId));
     if (edit && edit.data.args) {
@@ -4355,6 +4484,39 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     }
     if (!manifestPath) return fail('MANIFEST_REQUIRED', '还没有可发布的作品版本，请先出片或给出发布清单路径。', 'manifestPath');
     const previous = publishForManifest(rec, manifestPath);
+    // Both a nested handoff and a separate publish call can target the completed edit.
+    const produced = production ?? latest(rec, 'produce', item => item.data.manifestPath === (previous?.data.manifestPath ?? manifestPath));
+    const stoppedEdit = latest(rec,'produce', item => item.data.stop && item.data.manifestPath === (previous?.data.manifestPath ?? manifestPath));
+    if (produced || namedVersions.size || namedWorks.size) {
+      const human = readArkTaskSource(exec, createArkSessionAuthority(ctx, config.workspace));
+      const card = previous?.data.card;
+      const cardReply = card && args.confirmationId === card.card_id && publishConsentDecision(human.rawText, card.platforms);
+      const requested = args.platforms?.length ? args.platforms : card?.platforms ?? Object.keys(previous?.data.platforms ?? {});
+      if (requested.length && cardReply !== 'APPROVE' && cardReply !== 'APPROVE_AND_REMEMBER') {
+        const platforms = productionPublishPlatforms(human, requested);
+        if (!platforms.length) {
+          if (stoppedEdit || previous?.data.stop) return fail('TASK_STOPPED','原任务已停止，已完成的成片保留。');
+          const message = '已保留成片，本次未执行发布。';
+          const outcome = {status:'DONE', publication:'NO_ACTION_THIS_TURN', manifestPath, upload_attempted:false, submit_attempted:false};
+          return produced ? reply(produced, message, outcome) : {message, ...outcome};
+        }
+        args = {...args, platforms, ...(args.publicationModes ? {publicationModes:Object.fromEntries(
+          Object.entries(args.publicationModes).filter(([platform]) => platforms.includes(platform)))} : {})};
+      }
+    }
+    if (stoppedEdit || previous?.data.stop) {
+      const human = readArkTaskSource(exec,createArkSessionAuthority(ctx,config.workspace),{resolveContinuation:false});
+      const stops = [stoppedEdit?.data.stop, previous?.data.stop].filter(Boolean);
+      const originalPlatforms = stoppedEdit?.data.publicationPlan?.platforms ?? Object.keys(previous?.data.platforms ?? {});
+      const requested = args.platforms ?? Object.keys(previous?.data.platforms ?? {});
+      const destinations = platformsNamedByUser(human.rawText, PLATFORMS, {requireAction:true});
+      const allowed = destinations.length && isHumanPublishTask(human.rawText) ? destinations : originalPlatforms;
+      const instruction = taskClauses(human.rawText).join('，'), hold = chatCancellationScope(instruction);
+      if (!stops.every(stop => Date.parse(human.capturedAt) > Date.parse(stop.requestedAt))
+        || !continuationIntent(human.rawText,pipelineLineage(stoppedEdit ?? previous))
+        || hold?.platforms === null || /(?:只|仅)\s*剪辑/u.test(instruction)
+        || !requested.length || requested.some(pf => !allowed.includes(pf) || hold?.platforms?.includes(pf))) return fail('TASK_STOPPED','原任务已停止，已完成的成片保留。');
+    }
     const expected = args.expectedPublishBinding ?? production?.data.publishBinding;
     if (previous) assertPublication(sid,previous,expected);
     else if (expected !== undefined) throw bindingError('PUBLISH_BINDING_MISSING');
@@ -4406,7 +4568,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const st = pf => (p.data.platforms[pf] ??= { state: null, intentId: null, failures: {} });
     // A platform interrupted mid-call (STARTED, no result) may have uploaded or submitted: status-read only.
     // `interrupted` marks an unknown that came from our own crash (not a platform-reported unknown after a click).
-    for (const s of unfinished(p, 'publish')) { s.state = 'UNKNOWN'; for (const pf of s.platforms ?? []) if (!DONE_STATES.test(String(st(pf).state))) { if (st(pf).state && RESUMABLE.test(st(pf).state)) continue; st(pf).state = 'UNKNOWN'; st(pf).interrupted = true; } }
+    for (const s of unfinished(p, 'publish')) { s.state = 'UNKNOWN'; for (const pf of s.platforms ?? []) if (!DONE_STATES.test(String(st(pf).state))) { st(pf).state = 'UNKNOWN'; st(pf).interrupted = true; } }
     const firstReadWithoutIntent = platforms.every(pf => { const s = st(pf); return s.state === 'READ_UNCERTAIN' && !s.intentId
       && !s.clicked && !s.interrupted && !s.support && !s.stuck && !unfinished(p, 'publish').some(step => step.platforms?.includes(pf)); });
     if(args.reupload===true && !firstReadWithoutIntent){
@@ -4464,7 +4626,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const unsubmittedOutput = () => {
       if (p.data.card || p.data.taskIntentId || p.data.stepsPruned || p.steps.some(step => step.name !== 'platform_publish_status_read' || step.state !== 'DONE')
         || Object.values(p.data.platforms).some(row => row.intentId || row.clicked || row.interrupted || row.support || row.stuck
-          || row.state && row.state !== 'UNKNOWN_AFTER_SUBMIT')) return;
+          || row.state && !['UNKNOWN_AFTER_SUBMIT','READ_UNCERTAIN'].includes(row.state))) return;
       const hash = manifestDigest(manifestPath), candidates = Object.values(rec.pipelines ?? {}).filter(candidate => {
         const d = candidate.data, a = d?.adoptedOutput, v = versions(rec).find(version => version.version === d?.version);
         const restored=candidate.kind==='produce'&&candidate.status==='DONE'&&a&&d.manifestPath===manifestPath&&recoveredCoverVideo(candidate,hash);
@@ -4496,19 +4658,26 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     };
     if (!fresh) for (const pf of platforms) {
       const s = st(pf);
-      const unknown = MAYBE_SUBMITTED.test(String(s.state)) || s.interrupted === true || UNKNOWN_RETRY.test(s.error?.code ?? '');
+      const unknown = MAYBE_SUBMITTED.test(String(s.state)) || s.clicked || s.interrupted === true || UNKNOWN_RETRY.test(s.error?.code ?? '');
       if ((s.state || s.intentId || s.looked === manifestPath) && !unsubmittedOutput() && !unknown) continue;
-      const r = await step(exec, sid, rec, p, 'status', 'platform_publish_status_read', { manifestPath, platform: pf });
+      const r = await step(exec, sid, rec, p, 'status', 'platform_publish_status_read', { manifestPath, platform: pf, ...(s.intentId ? { intentId: s.intentId } : {}) });
       // Cannot see the platform: do not write blind this time; report the error (the next call looks again).
       if (!r.ok) { blind.add(pf); s.error = { code: r.code, message: r.message }; continue; }
       s.looked = manifestPath; s.error = undefined; lookedNow.add(pf);
       const v = r.value ?? {}, produced = Object.values(rec.pipelines ?? {}).find(item => item.kind === 'produce' && item.data.manifestPath === manifestPath);
       const manifestSha256 = produced?.data.adoptedOutput?.manifestSha256, videoSha256 = produced?.data.videoSha256;
-      const exactBoundPage=pf==='wechat_channels'&&v.schema_version==='baishang-management-status-read.v1'&&
-        v.manifest_sha256===p.data.manifestBinding.manifests[manifestPath]&&/^[a-f0-9]{64}$/.test(s.intentId??'')&&
-        v.inspection?.read_completed===true&&v.compose_scope?.status==='BLOCKED'&&/^[a-f0-9]{64}$/.test(v.compose_scope.blocker?.intent_id??'')&&
-        v.compose_scope.blocker.state==='FILE_BOUND'&&v.compose_scope.blocker.submit_attempt_count===0;
-      if (unknown && !exactBoundPage && (v.compose_scope?.status === 'BLOCKED' || !manifestSha256 || manifestSha256 !== p.data.manifestBinding.manifests[manifestPath]
+      const blocker = v.compose_scope?.blocker;
+      const exactBoundPage = pf==='wechat_channels' && v.platform===pf && v.schema_version==='baishang-management-status-read.v1'
+        && v.manifest_sha256===p.data.manifestBinding.manifests[manifestPath] && v.source_video_sha256===videoSha256
+        && v.inspection?.read_completed===true && v.external_writes_performed===false && v.submit_attempted===false
+        && v.compose_scope?.status==='BLOCKED' && /^[a-f0-9]{64}$/.test(s.intentId??'') && blocker?.intent_id===s.intentId
+        && blocker.state==='FILE_BOUND' && blocker.submit_attempt_count===0
+        && !s.clicked && !s.stuck && !s.support;
+      if (unknown && exactBoundPage && !DONE_STATES.test(String(v.state??v.status??''))) {
+        s.state='FILE_BOUND'; s.interrupted=false; s.toolNext='RESUME';
+        continue;
+      }
+      if (unknown && (v.compose_scope?.status === 'BLOCKED' || !manifestSha256 || manifestSha256 !== p.data.manifestBinding.manifests[manifestPath]
         || videoSha256 && v.source_video_sha256 && videoSha256 !== v.source_video_sha256)) { blind.add(pf); continue; }
       if (firstConfirmationRead(v, pf)) { s.state = null; delete s.toolNext; continue; }
       if (/^NOT_SUBMITTED$/.test(String(v.state ?? '')) && !uncertainStatusRead(v) && !v.intent_id && !(v.management_rows > 0) && !v.management_row) continue;
@@ -4529,11 +4698,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       if (s.error?.code === 'DIRECT_PUBLISH_TASK_SNAPSHOT_INVALID' && !args.confirmationId) s.toolNext = 'NEW_CARD';
       if (DONE_STATES.test(String(s.state))) continue;
       const unknown = MAYBE_SUBMITTED.test(String(s.state)) || s.interrupted === true || UNKNOWN_RETRY.test(s.error?.code ?? '');
-      if (s.error?.code === 'DIRECT_PUBLISH_TASK_SNAPSHOT_INVALID') {
-        if (s.intentId) resumes.push(pf); else direct.push(pf);
-      } else if (/MISMATCH|DRIFT|CHANGED|INVALID|UNSAFE|BLOCKED|REQUIRED/u.test(s.error?.code ?? '')) continue;
       if (blind.has(pf)) continue;
-      if (unknown) { reads.push(pf); if (s.intentId) resumes.push(pf); else direct.push(pf); }
+      // Native direct preflight rechecks the signed-in account on this invocation.
+      const recheckLogin = s.error?.code === 'LOGIN_REQUIRED' && s.state === 'PREFLIGHT'
+        && s.toolNext === 'USER_LOGIN' && !s.intentId && !s.clicked && !s.interrupted && !s.stuck && !s.support;
+      if (unknown || s.clicked || s.state === 'READ_UNCERTAIN') reads.push(pf);
+      else if (s.error?.code === 'DIRECT_PUBLISH_TASK_SNAPSHOT_INVALID') {
+        if (s.intentId) resumes.push(pf); else direct.push(pf);
+      } else if (!recheckLogin && /MISMATCH|DRIFT|CHANGED|INVALID|UNSAFE|BLOCKED|REQUIRED/u.test(s.error?.code ?? '')) continue;
       else if (s.state==='FAILED_NO_WRITE'&&(s.toolNext==='STATUS_READ_ONLY'||pf==='kuaishou'&&s.interrupted===true)) reads.push(pf);
       else if (s.stuck || s.support) continue;
       else if (RESUMABLE.test(String(s.state)) && s.intentId) resumes.push(pf);
@@ -4548,7 +4720,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       const v = r.value ?? {};
       if (s.interrupted && /^NOT_SUBMITTED$/.test(String(v.state ?? ''))) continue;
       if(v.schema_version!=='baishang-kuaishou-bound-status-read.v1'||!takeRows(v,[pf],st,false,true))takePlatform(s,v,true);
-      if (!heldBeforeFile&&!MAYBE_SUBMITTED.test(String(s.state))) s.interrupted = false;
+      if (!heldBeforeFile && DONE_STATES.test(String(s.state))) s.interrupted = false;
       if(RESUMABLE.test(String(s.state))&&!s.interrupted&&!s.clicked&&!s.support&&!s.stuck)resumes.push(pf);
       if(heldBeforeFile&&s.interrupted===false&&s.state==='FAILED_NO_WRITE'&&s.toolNext==='NEW_CARD'&&!s.clicked&&!s.support&&!s.stuck)direct.push(pf);
     }
@@ -4704,7 +4876,9 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         && /^[0-9a-f]{64}$/.test(v.results?.[pf]?.effective_manifest_sha256??'')
         && v.results[pf].effective_manifest_sha256!==v.manifest_sha256) continue;
       if (!platforms.includes(pf) && !row?.may_have_submitted) continue;
-      if (onlyFinal && !row?.may_have_submitted && row?.next !== 'NEEDS_SUPPORT') continue; // a card keeps the others open
+      const titleCorrection = pf === 'wechat_channels' && row?.next === 'FIX_INPUT'
+        && ['PUBLISH_COPY_LIMIT_EXCEEDED','DIRECT_PUBLISH_COPY_FORMAT_INVALID'].includes(row.error?.code);
+      if (onlyFinal && !row?.may_have_submitted && row?.next !== 'NEEDS_SUPPORT' && !titleCorrection) continue;
       const s = st(pf);
       if (readOnly && s.support && row?.may_have_submitted === false
         && ['NEW_CARD', 'CONTINUE', 'RESUME'].includes(row.next)) {
@@ -4750,7 +4924,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     return step(exec, sid, rec, p, stage, name, args, { platforms });
   }
   // Only the current live session's own tool events can restore a missing render receipt.
-  async function recordedRender(exec, rec, version, workId) {
+  async function recordedRender(exec, rec, version, workId, operationId) {
     const session = exec.agent?.session, calls = new Map(); let receipt = null;
     if(typeof session?.isOwnSeq!=='function')return null;
     for (const event of session?.snapshotEvents?.() ?? []) {
@@ -4770,6 +4944,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
         raw.ok===true&&raw.action==='retryPreparation'?raw.render:undefined : raw;
       const request=input.arguments?.request,task=request?.task;
       if(retry&&(typeof request.operationId!=='string'||!request.operationId))continue;
+      if(operationId && (request.operationId!==operationId || !retry && value?.operation_id!==operationId))continue;
       if (!value || value.schema_version !== 'baishang-video-settings-render.v1'||value.ok===false
         ||!Number.isSafeInteger(value.version)||value.version<1||typeof value.work_id!=='string'||!value.work_id
         ||value.task_id!==task?.taskId||(rec.identity?.taskId&&value.task_id!==rec.identity.taskId)
@@ -4872,7 +5047,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
   }
 
   function noSubmitEvidence(s, row, result) {
-    return !s.intentId && !s.clicked && !s.interrupted
+    return !s.intentId && !s.clicked && !s.interrupted && !MAYBE_SUBMITTED.test(String(s.state))
       && ['PREFLIGHT', 'READ_UNCERTAIN', 'FAILED_NO_WRITE'].includes(String(row?.state ?? row?.status ?? ''))
       && row?.may_have_submitted !== true && result?.submit_attempted !== true && !(result?.submit_actions > 0)
       && result?.compose_scope?.status !== 'BLOCKED' && result?.external_writes_performed === false;
@@ -4938,19 +5113,21 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     // A click the platform itself reported as unknown stays unknown for the Host for good: even if the management
     // page later shows nothing, the Host never clicks again (the user decides after checking the platform).
     if (!readOnly && MAYBE_SUBMITTED.test(state)) s.clicked = true;
-    if (readOnly && s.clicked && /^(NOT_SUBMITTED|NO_VISIBLE_REMOTE_RESULT|MANAGEMENT_INSPECTED|BOUND_COMPOSE_INSPECTED)$/.test(state)) {
+    if (readOnly && (s.clicked || s.interrupted || MAYBE_SUBMITTED.test(String(s.state))) && !DONE_STATES.test(state)
+      && !(state === 'FAILED_NO_WRITE' && v.external_effect === 'NOT_APPLIED' && v.may_have_submitted === false
+        && s.intentId && (v.intent_id ?? v.intentId) === s.intentId)) {
       s.state = 'UNKNOWN_AFTER_SUBMIT'; s.intentId = v.intent_id ?? v.intentId ?? s.intentId;
-      s.error = { code: 'PUBLISH_OUTCOME_UNKNOWN', message: '已点击发布但管理页暂未找到这条作品；为避免重复发布不会再次点击，请用户在平台确认后再决定。' };
+      s.error = { code: 'PUBLISH_OUTCOME_UNKNOWN', message: '原投稿仍待核实，请按原记录只读查询平台状态。' };
       return;
     }
-    if (readOnly && /NOT_SUBMITTED/.test(state) && !s.state) return;
+    if (readOnly && state === 'NOT_SUBMITTED' && !s.state) return;
     if (state && !(readOnly && state==='MANAGEMENT_INSPECTED' && s.intentId && RESUMABLE.test(String(s.state))))
       s.state = /NOT_FOUND_IN_MANAGEMENT/.test(state) ? 'REMOVED' : state;
     s.intentId = v.intent_id ?? v.intentId ?? s.intentId;
     s.message = v.message ?? v.note ?? undefined;
     s.error = v.error?.code ? { code: v.error.code, message: v.message ?? v.error.message } : undefined;
     if (v.error?.code === 'DIRECT_PUBLISH_TASK_SNAPSHOT_INVALID') s.toolNext = 'NEW_CARD';
-    if (!readOnly && /FAILED/.test(state)) noteFailure(s, { code: v.error?.code ?? 'PUBLISH_FAILED', message: v.message, next: v.next });
+    if (!readOnly && /FAILED/.test(state)) noteFailure(s, { code: v.error?.code ?? 'PUBLISH_FAILED', message: v.message ?? v.error?.message, next: v.next });
   }
   function noteFailure(s, r) {
     s.failures ??= {}; const k = r.code ?? 'PUBLISH_FAILED';
@@ -4981,14 +5158,14 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     for (const pf of platforms) {
       const s = p.data.platforms[pf] ?? {};
       const stored = String(s.state ?? 'NOT_STARTED');
-      const may = MAYBE_SUBMITTED.test(stored) || DONE_STATES.test(stored);
+      const may = MAYBE_SUBMITTED.test(stored) || DONE_STATES.test(stored) || s.clicked === true || s.interrupted === true;
       const currentCard = card && (card.platforms ?? platforms).includes(pf);
       const pending = currentCard && !may && !s.support && !s.stuck && !s.clicked && !s.interrupted &&
         (!s.intentId || ['FAILED_NO_WRITE', 'FILE_SELECTED'].includes(stored) && s.toolNext === 'NEW_CARD');
       const raw = pending ? 'PREFLIGHT' : stored;
-      const unknown = MAYBE_SUBMITTED.test(raw) || raw === 'READ_UNCERTAIN' || raw==='FAILED_NO_WRITE'&&s.toolNext==='STATUS_READ_ONLY';
-      const next = DONE_STATES.test(raw) ? 'NONE' : unknown ? (s.intentId ? 'RESUME' : 'CONTINUE') : (s.support || s.stuck) ? 'NEEDS_SUPPORT' : pending || currentCard && RESUMABLE.test(raw) ? 'CONFIRM_CARD' : !currentCard && (/LOGIN/.test(raw) || s.toolNext === 'USER_LOGIN') ? 'USER_LOGIN' : RESUMABLE.test(raw) ? 'RESUME' : /FAILED/.test(raw) ? (s.toolNext === 'NEW_CARD' ? 'NEW_CARD' : 'FIX_INPUT') : currentCard ? 'CONFIRM_CARD' : 'CONTINUE';
-      out[pf] = { state: ifaceState(raw, s), platform_state: pending ? 'CONFIRMATION_REQUIRED' : raw, may_have_submitted: may, publication: /UNDER_REVIEW|SUBMITTED/.test(raw) ? 'UNDER_REVIEW' : /PUBLISHED|VERIFIED/.test(raw) ? 'PUBLISHED' : raw === 'REMOVED' ? 'REMOVED' : may ? 'UNKNOWN' : 'NOT_SUBMITTED', next,
+      const unknown = MAYBE_SUBMITTED.test(raw) || raw === 'READ_UNCERTAIN' || s.interrupted || s.clicked || s.toolNext==='STATUS_READ_ONLY';
+      const next = DONE_STATES.test(raw) ? 'NONE' : (s.support || s.stuck) ? 'NEEDS_SUPPORT' : unknown ? 'STATUS_READ_ONLY' : pending || currentCard && RESUMABLE.test(raw) ? 'CONFIRM_CARD' : !currentCard && (/LOGIN/.test(raw) || s.toolNext === 'USER_LOGIN') ? 'USER_LOGIN' : RESUMABLE.test(raw) ? 'RESUME' : /FAILED/.test(raw) ? (s.toolNext === 'NEW_CARD' ? 'NEW_CARD' : 'FIX_INPUT') : currentCard ? 'CONFIRM_CARD' : 'CONTINUE';
+      out[pf] = { state: ifaceState(raw, s), platform_state: pending ? 'CONFIRMATION_REQUIRED' : raw, may_have_submitted: may, publication: ['UNDER_REVIEW','SUBMITTED','SUBMITTED_UNDER_REVIEW'].includes(raw) ? 'UNDER_REVIEW' : /PUBLISHED|VERIFIED/.test(raw) ? 'PUBLISHED' : raw === 'REMOVED' ? 'REMOVED' : may ? 'UNKNOWN' : 'NOT_SUBMITTED', next,
         ...(!pending && s.error ? { error: { code: s.error.code, message: String(s.error.message ?? '').slice(0, 120), retryable: next!=='NEEDS_SUPPORT' } } : {}) };
     }
     const vals = Object.values(out);
@@ -5067,7 +5244,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     if (Object.hasOwn(args,'inspectCurrentPreview') && (args.inspectCurrentPreview!==true || args.refresh!==true
         || typeof args.manifestPath!=='string' || !args.manifestPath || args.expectedPublishBinding!==undefined&&!/^[0-9a-f]{64}$/.test(args.expectedPublishBinding)
         || !Array.isArray(args.platforms) || args.platforms.length!==1 || args.platforms[0]!=='douyin'
-        || Object.keys(args).some(key=>!['refresh','manifestPath','expectedPublishBinding','platforms','inspectCurrentPreview'].includes(key))))
+        || Object.keys(args).some(key=>!['refresh','manifestPath','expectedPublishBinding','platforms','inspectCurrentPreview','workId','version'].includes(key))))
       return fail('TASK_STATUS_PREVIEW_ARGUMENTS','当前预览核验使用 refresh=true、原 manifestPath 与 platforms=[douyin]；只读原 intent，不上传或提交。','inspectCurrentPreview');
     if (Object.hasOwn(args,'jobId')) {
       if (Object.keys(args).length!==1 || typeof args.jobId!=='string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(args.jobId))
@@ -5158,13 +5335,81 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       return {schema_version:'huizuo-task-status.v1',generationStatus,...(uncollectedPostprocess?{jobPath:original.data.jobPath,message:'原视频已取回，字幕封面可沿原生成任务承接。'}:capacityWaitMessage(generationStatus)?{message:capacityWaitMessage(generationStatus)}:{}),note:'只读原任务持久状态；未准备、确认、提交、重试或查询供应商。'};
     }
     const summaries = () => Object.values(rec.pipelines ?? {}).filter(x => x.kind !== 'lookup').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).slice(-6)
-      .map(x => ({ id: x.id, kind: x.kind, status: x.status, stage: x.stage, ...(x.kind === 'produce' ? { version: x.data.version ?? null, manifestPath: x.data.manifestPath ?? null, ...(x.data.trim ? { trim: x.data.trim } : {}) } : {}),
+      .map(x => ({ id: x.id, kind: x.kind, status: x.status, stage: x.stage ?? null, ...(x.kind === 'produce' ? { version: x.data.version ?? null, manifestPath: x.data.manifestPath ?? null, ...(x.data.trim ? { trim: x.data.trim } : {}) } : {}),
         ...(x.kind === 'seedance' ? { jobId: x.data.durableJobId ?? null, jobPath: x.data.jobPath ?? null, video: x.data.video ?? null, ...(x.data.postprocess ? { postprocess: postprocessView(x) } : {}) } : {}),
-        ...(x.kind === 'publish' ? { manifestPath:x.data.manifestPath ?? null, publishBinding:publicationBinding(sid,rec,x), platforms: Object.fromEntries(Object.entries(x.data.platforms ?? {}).map(([pf, s]) => [pf, s.state])) } : {}) }));
+        ...(x.kind === 'publish' ? { manifestPath:x.data.manifestPath ?? null, publishBinding:publicationBinding(sid,rec,x), platforms: Object.fromEntries(Object.entries(x.data.platforms ?? {}).map(([pf, s]) => [pf, s.state ?? null])) } : {}) }));
     const reads = {};
-    const refreshRequested=args.refresh || args.manifestPath || args.platforms?.length || args.expectedPublishBinding!==undefined;
+    const identity=rec.identity, explicitWork=args.workId!==undefined||args.version!==undefined;
+    if(args.workId!==undefined&&args.workId!==identity?.workId&&args.workId!==identity?.displayId)
+      return fail('WORK_NOT_FOUND','当前对话中没有这条作品。','workId');
+    const listed=versions(rec).filter(v=>v.workId===identity?.workId&&v.sessionId===exec.agent.session.header.id);
+    const bound=args.manifestPath ? publishForManifest(rec,args.manifestPath) : null;
+    const fromPath=args.manifestPath&&(listed.find(v=>v.manifestPath===args.manifestPath)?.version??bound?.data.workCardBinding?.version);
+    const version=args.version??(args.manifestPath?fromPath:listed.at(-1)?.version)??(explicitWork?identity?.latestVersion:null);
+    if(args.version!==undefined&&args.manifestPath&&fromPath!==undefined&&args.version!==fromPath)
+      return fail('WORK_BINDING_MISMATCH','清单与指定作品版本不一致。','version');
+    let selectedWork=null;
+    let refreshRequested=args.refresh||args.manifestPath||args.platforms?.length||args.expectedPublishBinding!==undefined;
+    // A delivered version has a receipt before it has a publish intent. Read its ledger by
+    // session + work + version; an edited preview has its own path and may share another version's video bytes.
+    const hasOriginalAttempts=bound&&(!bound.data.workCardBinding||Object.keys(bound.data.platforms??{}).length>0);
+    const remoteRead=args.expectedPublishBinding!==undefined||args.inspectCurrentPreview||hasOriginalAttempts&&!explicitWork&&args.manifestPath;
+    if(explicitWork||!remoteRead&&Number.isSafeInteger(version)&&ctx.get('videoWorks')?.getBoundExecution){
+      const sessionId=exec.agent.session.header.id;
+      const works=ctx.get('videoWorks');
+      if(!works?.getBoundExecution||!identity?.workId||identity.sessionId!==sessionId||!Number.isSafeInteger(version))
+        return fail('WORK_BINDING_MISMATCH','无法核对当前对话作品与版本。','version');
+      const selected=await works.getBoundExecution(identity.workId,version,{sessionId},exec.signal);
+      const receipt=selected?.receipt;
+      if(selected?.task?.sessionId!==sessionId||selected.task.taskId!==identity.taskId||
+        selected.reservation?.workId!==identity.workId||selected.reservation.version!==version||!receipt?.output_root||!receipt.manifest_path)
+        return fail('WORK_BINDING_MISMATCH','未取得该对话作品版本的成片回执。','version');
+      const path=join(receipt.output_root,receipt.manifest_path);
+      const publications=Object.values(rec.pipelines??{}).filter(p=>{
+        if(p.kind!=='publish')return false;
+        const card=p.data.workCardBinding;
+        return card?card.workId===identity.workId&&card.version===version&&card.sessionId===sessionId&&card.taskId===identity.taskId
+          :p.data.manifestPath===path||Object.hasOwn(p.data.manifestBinding?.manifests??{},path);
+      });
+      if(args.manifestPath&&args.manifestPath!==path&&!(fromPath===version&&publications.includes(bound)))
+        return fail('WORK_BINDING_MISMATCH','清单与指定作品版本不一致。','manifestPath');
+      const paths=new Set([path,...publications.map(p=>p.data.manifestPath)]);
+      const localPlatforms=remoteRead?[]:args.platforms?.length?args.platforms:PLATFORMS;
+      for(const pf of localPlatforms){
+        const evidence=(selected.publicationStates??[]).filter(row=>row.platform===pf).map(row=>({state:row.state,source:'WORK_LEDGER',at:row.at}));
+        const original=rec.publish?.[pf];
+        if(original?.state&&paths.has(original.manifestPath))evidence.push({state:original.state,source:'PUBLISH_RECORD',at:original.at});
+        for(const p of publications){
+          const row=p.data.platforms?.[pf], preview=p.data.card?.platforms?.includes(pf);
+          if(!row&&!preview)continue;
+          const binding=publicationBinding(sid,rec,p);
+          let state=row?.state??(preview?'LOCAL_PREVIEW_ONLY':'UNKNOWN');
+          if(binding.status!=='VERIFIED'||p.data.workCardBinding&&p.data.workCardBinding.sha256!==p.data.manifestBinding?.manifests?.[p.data.manifestPath])state='UNKNOWN';
+          else if((row?.clicked||row?.interrupted)&&!DONE_STATES.test(state)&&!MAYBE_SUBMITTED.test(state)&&state!=='REMOVED')state='UNKNOWN';
+          evidence.push({state,source:state==='LOCAL_PREVIEW_ONLY'?'LOCAL_PREVIEW':'PUBLISH_PIPELINE',at:p.updatedAt??p.createdAt});
+        }
+        // A newer preview never erases an existing attempt. Among actual submit outcomes
+        // report the most recent observation; a subsequent inconclusive read cannot undo one.
+        const rank=state=>DONE_STATES.test(state)||['REMOVED','REJECTED','DELETED'].includes(state)?4
+          :MAYBE_SUBMITTED.test(state)?3:['NOT_REQUESTED','NOT_SUBMITTED'].includes(state)?0:state==='LOCAL_PREVIEW_ONLY'?1:2;
+        const best=evidence.sort((a,b)=>rank(b.state)-rank(a.state)||String(b.at??'').localeCompare(String(a.at??'')))[0];
+        reads[pf]=best?{state:best.state,source:best.source,observed_at:best.at??null}:{state:'NO_SUBMISSION_RECORD',source:'WORK_LEDGER',observed_at:null};
+        if(args.refresh){
+          const attempts=publications.filter(p=>p.data.platforms?.[pf]);
+          if(attempts.length===1){
+            const observed=await taskStatus({manifestPath:attempts[0].data.manifestPath,platforms:[pf],refresh:true},exec);
+            if(observed.platform_reads?.[pf]?.state){
+              const fresh=observed.platform_reads[pf];
+              reads[pf]=best&&rank(best.state)>rank(fresh.state)?{...fresh,...reads[pf],read_state:fresh.state}:{...fresh,source:'ORIGINAL_PUBLISH_READ'};
+            }
+            else reads[pf].management_read={status:'READ_UNCERTAIN',reason:observed.error?.code??observed.platform_reads?.[pf]?.error??'ORIGINAL_READ_UNAVAILABLE'};
+          }else reads[pf].management_read={status:'NOT_ATTEMPTED',reason:attempts.length?'PUBLISH_BINDING_AMBIGUOUS':'NO_BOUND_PUBLISH_ATTEMPT'};
+        }
+      }
+      selectedWork={workId:identity.workId,displayId:identity.displayId??selected.reservation.displayId??null,version};
+      if(!remoteRead)refreshRequested=false;
+    }
     if (refreshRequested && !args.manifestPath) throw bindingError('PUBLISH_BINDING_PATH_REQUIRED');
-    const bound=args.manifestPath ? publishForManifest(rec, args.manifestPath) : null;
     if (refreshRequested) assertPublication(sid,bound,args.expectedPublishBinding);
     // The work the task already has. Without a Host record (a restart from an older build, a lost record) the editing
     // Host is asked, read-only, so the agent sees that a version exists instead of an empty task (FOLLOWUP-C-5).
@@ -5231,7 +5476,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       save(sid, rec);
     }
     const taskReport=taskReportFor(rec,exec.agent?.session?.id);
-    return { schema_version: 'huizuo-task-status.v1', task: { taskId: rec.identity?.taskId ?? null, work: rec.identity?.displayId ?? rec.identity?.workId ?? null, latestVersion: rec.identity?.latestVersion ?? null }, pipelines: summaries(), ...(taskReport?{taskReport}:{}), ...(existing ? { existing_work: existing } : {}), ...(Object.keys(reads).length ? { platform_reads: reads } : {}), note: '只读结果；不会上传、提交或付费。' };
+    return { schema_version: 'huizuo-task-status.v1', task: { taskId: rec.identity?.taskId ?? null, work: rec.identity?.displayId ?? rec.identity?.workId ?? null, latestVersion: rec.identity?.latestVersion ?? null }, pipelines: summaries(), ...(selectedWork?{work:selectedWork}:{}), ...(taskReport?{taskReport}:{}), ...(existing ? { existing_work: existing } : {}), ...(Object.keys(reads).length ? { platform_reads: reads } : {}), note: '只读结果；不会上传、提交或付费。' };
   }
 
   // ------------------------------------------------------------------ helpers and registration
@@ -5277,6 +5522,16 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     return { version: p.data.version, video: p.data.video, cover: p.data.cover,
       ...(p.data.adoptedOutput ? { adoptedOutput: structuredClone(p.data.adoptedOutput) } : {}),
       ...(p.data.subtitleCoverage ? { subtitleCoverage: structuredClone(p.data.subtitleCoverage) } : {}) };
+  }
+  async function existingProduction(exec,p) {
+    const result = producedOf(p), output = result.adoptedOutput;
+    if (p.kind === 'produce' && p.status === 'DONE' && !p.data.stop && output) {
+      const {task,workId,version,operationId} = output;
+      const technicalQc = await ctx.get('videoWorks')?.refreshTechnicalQc?.(
+        {task,workId,version,operationId}, {sessionId:exec.agent.session.header.id}, exec.signal);
+      if (technicalQc) result.technicalQc = technicalQc;
+    }
+    return result;
   }
   function reply(p, message, data = {}) {
     const coverage = p.data.subtitleCoverage;
@@ -5343,16 +5598,13 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
     const explicitProducerFailure = missingCoverTitle || missingSource || missingPostprocess;
     const ingestHint = Object.hasOwn(INGEST_HINTS, r.code) ? INGEST_HINTS[r.code] : undefined;
     const commitUnknown = p.kind === 'produce' && hasRenderCommitUnknown(p, errorInput);
-    const commitAuthorityFailure = ['ORIGINAL_RENDER_BINDING_INVALID','TASK_NOT_OWNED','MEMBER_CHANGED','MEMBERSHIP_LOGIN_REQUIRED'].includes(errorInput.code);
-    const retryEdit = commitUnknown && !commitAuthorityFailure && !originalCalls.has(sid) && commitRecoveryAttempted(p);
     const next = missingCoverTitle
       ? '当前素材分析尚未提供可用封面主标题。保留原素材、原任务和已保存封面格式，由原分析流程产生标题后再按受支持的原任务恢复方式处理；不要求用户补标题，不关闭封面或换参盲重试。'
       : ingestHint
       ? ingestHint
       : r.code === 'MEMBERSHIP_INSUFFICIENT_BALANCE' ? '会员余额不足：如实告诉用户充值后再继续；本轮不要再提交其他付费生成。'
-      : commitUnknown ? retryEdit
-        ? '原操作未能核定，可沿原任务和参数重新剪辑；旧记录保留，新结果核验前不发布。'
-        : '原操作结果未知已保留；先沿原 operationId 查询并恢复提交，不直接重复渲染。'
+      : commitUnknown ? '原操作结果未知已保留；先沿原 operationId 查询并恢复提交，不直接重复渲染。'
+      : p.kind === 'produce' && UNKNOWN_RETRY.test(r.code ?? '') ? '按原操作查询已保存的制作结果，确认原写入已结束且原任务允许恢复后再继续。'
       : r.code === 'OUTCOME_UNKNOWN' || /UNCERTAIN|UNKNOWN/.test(String(r.code)) ? '上次结果未知已保留；允许按原任务和参数再次调用，新的执行与外部结果单独核验。'
       : r.code === 'FONT_MISSING_GLYPHS' ? '向用户说明缺失字形和已核验的替代字体；明确选择后，字幕传subtitleFontId，封面在相应草稿的title.fontId或subtitle.fontId应用返回的fontId，再生成新版；保留原文，不重放原失败操作。'
       : r.code === 'CHARACTER_NOT_FOUND' ? '该查询名称未匹配：先读取本会员角色目录，核对真实名称或已保存别名；不要据此要求新增、改名或替换原角色。'
@@ -5362,10 +5614,10 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       : r.code === 'GENERATION_PLAN_NOT_READY' && diagnostics?.reasons?.includes('CHARACTER_CREDENTIAL_CHANGED') ? '角色仍绑定此配置的另一凭据版本；已保留角色和素材。先核实当前凭据账户与原素材归属，再由用户明确选择如何更新绑定；不能自动改写、删建角色或把目录已配置当成可生成。不要反复报价或改规格。'
       : r.code === 'GENERATION_PLAN_NOT_READY' ? '保留原角色、规格和创意，核对首次请求的实际解析结果与能力契约；不把本地 ready 当作供应商验证，不让用户改需求、重建或重复授权来绕过。未核验的供应商结果、账单和会员扣费保持未知。'
       : '工具已返回上述真实结果；请结合当前用户指令决定下一步，可修正参数或再次调用。';
-    const mustStop = explicitProducerFailure || ingestHint || commitUnknown && !retryEdit || r.code === 'MEMBERSHIP_INSUFFICIENT_BALANCE';
+    const mustStop = explicitProducerFailure || ingestHint || commitUnknown || r.code === 'MEMBERSHIP_INSUFFICIENT_BALANCE';
     const error = { ...(missingCoverTitle ? { field: 'title', expected: '来自当前素材分析的非空封面主标题' } : {}), ...(p.kind.startsWith('seedance') && SEEDANCE_ERROR_FIELDS[r.code] ? {field:r.field??SEEDANCE_ERROR_FIELDS[r.code],...(Number.isSafeInteger(r.line)?{line:r.line}:{})} : {}), code: errorInput.code ?? 'UNKNOWN', message: String(errorInput.message ?? '').slice(0, 300), ...context,
       hint: commitUnknown ? next : (context.hint ?? next),
-      retryable: mustStop || needsPlanField && !planField ? false : retryEdit ? true : UNKNOWN_RETRY.test(errorInput.code ?? '') ? true : (context.retryable ?? retryable ?? false) };
+      retryable: mustStop || needsPlanField && !planField ? false : UNKNOWN_RETRY.test(errorInput.code ?? '') ? true : (context.retryable ?? retryable ?? false) };
     finish(sid, rec, p, 'NEEDS_ATTENTION', { lastError: { ...error, ...(diagnostics ? { diagnostics } : {}) } });
     return { ...(explicitProducerFailure ? { ok: false } : {}), pipeline: p.id, status: 'NEEDS_ATTENTION', stage: p.stage, error, ...(p.data.problemReceipt?{problemReceipt:structuredClone(p.data.problemReceipt)}:{}), ...(p.kind==='seedance'&&p.data.durableJobId?{jobId:p.data.durableJobId,...(p.data.taskId?{localJobId:p.data.taskId}:{})}:{}), ...(diagnostics ? { diagnostics } : {}), ...(note ? { note } : {}), next: error.hint };
   }
@@ -5522,7 +5774,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       // model-supplied new-version/selection fields cannot replace or rerender it.
       const collectOriginal=name==='produce_video'&&chosen.kind==='produce'&&resumeView.resumeAction==='READ_ORIGINAL';
       if(chosen.status==='DONE'&&!collectOriginal&&Object.keys(args).length&&!sameIdentity(args,chosen.data.args))return null;
-      if(chosen.status==='DONE')return reply(chosen,'原任务已有结果，未重复制作或发布。',{sameTask:'REPORT_EXISTING',version:chosen.data.version,video:chosen.data.video,resume:resumeView});
+      if(chosen.status==='DONE')return reply(chosen,'原任务已有结果，未重复制作或发布。',{sameTask:'REPORT_EXISTING',...await existingProduction(exec,chosen),resume:resumeView});
       if(!collectOriginal&&!sameIdentity(args,chosen.data.args)&&target.reason!=='CHOSEN')return null;
       const pickedOriginal=target.stepOutcomes?.resumeAction==='READ_ORIGINAL'&&pickedContinuation(rec,chosen,exec);
       if(!collectOriginal&&((chosen!==p&&!pickedOriginal)||!sameIdentity(args,chosen.data.args)))
@@ -5540,7 +5792,7 @@ export function registerPipelines({ ctx, records, sidOf, config = {}, turnOf = (
       return resumed&&typeof resumed==='object'?{...resumed,resume:resumeView}:resumed;
     }
     if(p?.status==='DONE'&&(!Object.keys(args).length||sameIdentity(args,p.data.args))&&continuationIntent(human.rawText,{}))
-      return reply(p,'原任务已有结果，未重复制作或发布。',{sameTask:'REPORT_EXISTING',version:p.data.version,video:p.data.video});
+      return reply(p,'原任务已有结果，未重复制作或发布。',{sameTask:'REPORT_EXISTING',...await existingProduction(exec,p)});
     return null;
   }
 

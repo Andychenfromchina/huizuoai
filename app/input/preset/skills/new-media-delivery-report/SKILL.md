@@ -138,14 +138,15 @@ singleFinal 与 reeditSource 保留原源和片段/词界关系；带字幕成�
 
 <!-- BEGIN RUNTIME CAPABILITIES -->
 运行清单声明（由构建输入生成；不是业务能力或验收结果）：
-- manifest SHA-256: c65acb41c57e2ea081c3e071321bd2c12200d90168c8a9d18281b75d1f197f01
-- minimum_macos: 15.0; acceptance_scope: NATIVE_CAPABILITIES_VERIFIED_LOCAL_CONSUMER_TESTS_PENDING_ROOT_SIGNING_AND_INSTALL
-- filters: abuffer, abuffersink, afade, aformat, alimiter, amix, anull, aresample, asetpts, ashowinfo, astats, atrim, avgblur, blackdetect, buffer, buffersink, colorchannelmixer, colorlevels, colorspace, concat, crop, curves, ebur128, fade, format, fps, gblur, hflip, hue, loudnorm, null, overlay, pad, rotate, scale, select, setpts, showinfo, silencedetect, tonemap, transpose, trim, vflip, volume, zscale
-- decoders: aac, flac, h263, h264, hevc, mjpeg, mp3float, mpeg4, opus, pcm_s16le, png, vorbis
-- encoders: aac, h263, h264_videotoolbox, libopenh264, mpeg4, pcm_s16le, png, rawvideo, wrapped_avframe
-- demuxers: concat, flac, image2, image2pipe, mov,mp4,m4a,3gp,3g2,mj2, mp3, ogg, wav
+- manifest SHA-256: 596dc3919e6ad3c96c500894d62e0f3f9019a54fe8c67ef488cb41fe85791622
+- version: 0.1.7-ffmpeg8.0.3.subtitle-silence.1; target: darwin-arm64; ffmpeg_version: 8.0.3-huizuo.11-subtitle-silence
+- minimum_macos: 15.0; acceptance_scope: NATIVE_BUILD_SIGNED_BINDING_AND_TWO_TOOL_RETESTS_ONLY_INSTALL_AND_BUSINESS_NOT_RUN
+- filters: abuffer, abuffersink, afade, aformat, alimiter, ametadata, amix, anull, aresample, asetpts, ashowinfo, ass, astats, atempo, atrim, avgblur, blackdetect, buffer, buffersink, colorchannelmixer, colorlevels, colorspace, concat, crop, curves, ebur128, fade, format, fps, gblur, hflip, hue, loudnorm, null, overlay, pad, rotate, scale, select, setpts, showinfo, silencedetect, subtitles, tonemap, transpose, trim, vflip, volume, zscale
+- decoders: aac, alac, ass, flac, h263, h264, hevc, mjpeg, mp3float, mpeg4, opus, pcm_f32le, pcm_s16le, pcm_s24le, pcm_s32le, png, subrip, vorbis, vp8, vp9
+- encoders: aac, alac, h263, h264_videotoolbox, hevc_videotoolbox, libopenh264, mpeg4, pcm_f32le, pcm_s16le, pcm_s24le, pcm_s32le, png, rawvideo, wrapped_avframe
+- demuxers: ass, concat, flac, image2, image2pipe, matroska,webm, mov,mp4,m4a,3gp,3g2,mj2, mp3, ogg, srt, wav
 - muxers: image2, image2pipe, mov, mp4, null, rawvideo, s16le, wav
-滤镜、编解码器存在不证明 ED-06/07/08/09/10/11 已接通或通过。以本次工具结果及相应验收为准；缺失、未实现、未验能力继续门控，不能承诺调色、响度、HDR 转换、单层字幕、一次最终编码或静音裁剪。
+清单声明与其中历史验收只证明各自记载的范围，不代表本次 App 制作、字幕、封面、交付、人工听辨或平台发布已经通过。以本次实际工具结果及相应验收为准；未执行项保留 NOT_RUN，不能把能力存在当作业务通过。
 <!-- END RUNTIME CAPABILITIES -->
 
 ## 当前预设受控交付入口

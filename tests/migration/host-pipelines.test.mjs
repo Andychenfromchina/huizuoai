@@ -1042,9 +1042,162 @@ test('L produce with platforms reports its adopted render apart from the publica
   assert.equal(r.produced.version,receipts[0].version);assert.equal(r.produced.adoptedOutput.version,receipts[0].version);
   assert.equal(r.produced.adoptedOutput.operationId,receipts[0].operation_id);assert.equal(r.produced.adoptedOutput.workId,receipts[0].work_id);
   const again=await h.produce({platformCopy:{douyin:{title:'本片主题',description:'依据保留素材撰写的发布正文'}},source:'/materials/a.mp4',title:'fixture',coverSubtitle:'原素材副标题',coverFrameSeconds:0,subtitles,platforms:['douyin']});
-  assert.equal(receipts.length,1,JSON.stringify(again));assert.equal(again.produced,undefined);
+  assert.equal(receipts.length,1,JSON.stringify(again));assert.deepEqual(again.produced,r.produced);
  });
 });
+test('F02 overlapping identical productions accept one final render in the original pipeline',async t=>{
+ const {h}=setupHost(t),execute=legacySingleExecutor(h.ctx.tools.execute),entered=Promise.withResolvers(),release=Promise.withResolvers();
+ const receipts=[];
+ h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  if(input.name==='video_settings_render'){entered.resolve();await release.promise;}
+  const r=await execute(input);
+  if(r.value?.schema_version==='baishang-video-settings-render.v1')receipts.push(r.value);
+  return r;
+ });
+ const args={source:'/materials/a.mp4',title:'同一成片',subtitles:false},first=h.produce(args);
+ await entered.promise;
+ try{const overlapping=await h.produce(args);assert.equal(overlapping.error?.code,'PIPELINE_BUSY',JSON.stringify(overlapping));}
+ finally{release.resolve();}
+ const produced=await first,again=await h.produce(args);
+ assert.equal(produced.status,'DONE',JSON.stringify(produced));assert.equal(again.version,produced.version);
+ assert.equal(again.pipeline,produced.pipeline);assert.equal(receipts.length,1);
+ assert.equal(Object.values(h.readRecord().pipelines).filter(p=>p.kind==='produce').length,1);
+});
+
+test('F05 repeated ordinary production only observes an interrupted writer',async t=>{
+ const {h}=setupHost(t),execute=legacySingleExecutor(h.ctx.tools.execute),ops=[],queries=[];
+ h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  const r=input.arguments?.request;
+  if(input.name==='video_settings_render'&&!r.recoveryOnly){
+   ops.push(r.operationId);
+   if(ops.length===1)return {isError:true,content:[{type:'text',text:'Error: OUTCOME_UNKNOWN'}],error:{info:{code:'OUTCOME_UNKNOWN'}}};
+  }
+  if(input.name==='video_settings'&&r.action==='readPreparation')queries.push(r.operationId);
+  return execute(input);
+ });
+ const args={source:'/materials/a.mp4',title:'原片标题',subtitles:false};
+ const first=await h.produce(args),again=await h.produce(args);
+ assert.equal(first.error?.code,'OUTCOME_UNKNOWN');assert.equal(again.error?.code,'OUTCOME_UNKNOWN',JSON.stringify(again));
+ assert.equal(again.pipeline,first.pipeline);assert.deepEqual(ops,[ops[0]]);assert.ok(queries.includes(ops[0]));
+ const p=h.readRecord().pipelines[first.pipeline];
+ assert.ok(p.steps.some(s=>s.stage==='render'&&s.operationId===ops[0]&&s.state==='STARTED'&&!s.retrySuperseded));
+});
+
+test('F04 a newer legacy-format card of the same task cannot acknowledge another render',async t=>{
+ const {h}=setupHost(t),execute=legacySingleExecutor(h.ctx.tools.execute),ops=[];let task;
+ h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  const r=input.arguments?.request;
+  if(input.name==='video_settings_render'&&!r.recoveryOnly){
+   ops.push(r.operationId);task=r.task;
+   return {isError:true,content:[{type:'text',text:'Error: OUTCOME_UNKNOWN'}],error:{info:{code:'OUTCOME_UNKNOWN'}}};
+  }
+  if(task&&input.name==='video_cards'&&r.action==='list')
+   return {value:{ok:true,cards:[{workId:'work-later',taskId:task.taskId,sourceSessionId:task.sessionId,latestVersion:7}]},content:[]};
+  if(task&&input.name==='video_cards'&&r.action==='detail')
+   return {value:{ok:true,work:{snapshot:{task,operationId:'different-render'}},files:[{kind:'video',path:'/other.mp4'}]},content:[]};
+  return execute(input);
+ });
+ const args={source:'/materials/a.mp4',title:'原片标题',subtitles:false};
+ const original=await h.produce(args),repeated=await h.produce(args);
+ assert.equal(original.error?.code,'OUTCOME_UNKNOWN');assert.equal(repeated.error?.code,'OUTCOME_UNKNOWN',JSON.stringify(repeated));
+ assert.equal(ops.length,1);assert.equal(h.readRecord().pipelines[original.pipeline].data.adoptedOutput,undefined);
+});
+
+test('F07 original produce reads the exact completed operation for technical QC',async t=>{
+ const {h}=setupHost(t),args={source:'/materials/a.mp4',title:'原片标题',subtitles:false};
+ const first=await h.produce(args),renders=h.hostCalls('video_settings_render').length;
+ assert.equal(first.status,'DONE',JSON.stringify(first));
+ const calls=[],observation={schemaVersion:1,state:'MEASURED',videoSha256:'b'.repeat(64),durationSeconds:1,
+  blackSpans:[],silenceSpans:[],loudness:{targetLufs:-16,integratedLufs:null,truePeakDbtp:null}};
+ const service=h.services.get('videoWorks');
+ h.services.set('videoWorks',{...service,async refreshTechnicalQc(target,caller,signal){
+  calls.push({target,caller});signal.throwIfAborted();return observation;
+ }});
+ const again=await h.produce(args);
+ const {task,workId,version,operationId}=first.adoptedOutput;
+ assert.deepEqual(calls,[{target:{task,workId,version,operationId},caller:{sessionId:SESSION}}]);
+ assert.deepEqual(again.technicalQc,observation);assert.equal(again.video,first.video);assert.equal(again.version,version);
+ assert.equal(h.hostCalls('video_settings_render').length,renders);assert.equal(h.hostCalls('platform_publish_direct').length,0);
+ const record=h.records.get(SID),original=record.pipelines[first.pipeline];
+ original.status='UNKNOWN';original.data.lastError={code:'OUTCOME_UNKNOWN',execution:{state:'UNKNOWN'}};
+ assert.ok(h.records.save(SID,record));
+ const unknown=await h.produce(args);assert.equal(unknown.status,'UNKNOWN');assert.equal(unknown.video,first.video);
+ assert.equal(calls.length,1);assert.equal(h.hostCalls('video_settings_render').length,renders);
+ mod.records.markTaskStopped(record,[first.pipeline]);assert.ok(h.records.save(SID,record));
+ const stopped=await h.produce(args);assert.equal(stopped.error?.code,'TASK_STOPPED');assert.equal(calls.length,1);
+});
+
+test('F08 Q08 repeated production keeps local delivery and only reads an unknown platform',async t=>{
+ const {h}=setupHost(t,'把素材甲剪好发到抖音和快手。'),execute=legacySingleExecutor(h.ctx.tools.execute);
+ const writes=[],reads=[],reply=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
+ h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  if(input.name==='video_settings_render'){
+   const r=await execute(input);
+   if(r.value?.schema_version==='baishang-video-settings-render.v1'){
+    const {createHash}=await import('node:crypto');
+    r.value.manifest_sha256=createHash('sha256').update('{}').digest('hex');
+    r.content=[{type:'text',text:JSON.stringify(r.value)}];
+   }
+   return r;
+  }
+  if(input.name==='platform_publish_direct'||input.name==='platform_publish_resume_compose'){
+   writes.push({name:input.name,platforms:input.arguments.platforms??[input.arguments.platform]});
+   return reply({publish_task:{task_id:'a'.repeat(64),platforms:{
+    douyin:{state:'PUBLISHED_VERIFIED',intent_id:'b'.repeat(64)},kuaishou:{state:'UNKNOWN_AFTER_SUBMIT',intent_id:'c'.repeat(64),may_have_submitted:true,next:'STATUS_READ_ONLY'}}}});
+  }
+  if(input.name==='platform_publish_status_read'){
+   reads.push(input.arguments.platform);
+   return reply({state:'FILE_SELECTED',platform:input.arguments.platform,intent_id:'c'.repeat(64)});
+  }
+  return execute(input);
+ });
+ const copy={title:'成片标题',description:'依照原素材撰写的发布正文'};
+ const args={source:'/materials/a.mp4',title:'成片标题',coverSubtitle:'素材副标题',coverFrameSeconds:0,subtitles:false,
+  platforms:['douyin','kuaishou'],platformCopy:{douyin:copy,kuaishou:copy}};
+ const first=await h.produce(args),renders=h.hostCalls('video_settings_render').length;
+ assert.equal(first.platforms?.douyin.publication,'PUBLISHED',JSON.stringify(first));
+ assert.equal(first.platforms.kuaishou.next,'STATUS_READ_ONLY');
+ const again=await h.produce(args);
+ assert.deepEqual(again.produced,first.produced);assert.ok(again.produced.video);
+ assert.deepEqual(again.platforms.douyin,first.platforms.douyin);
+ assert.equal(again.platforms.kuaishou.publication,'UNKNOWN');assert.equal(again.platforms.kuaishou.next,'STATUS_READ_ONLY');
+ assert.ok(reads.includes('kuaishou'));assert.deepEqual(writes,[{name:'platform_publish_direct',platforms:['douyin','kuaishou']}]);
+ assert.equal(h.hostCalls('video_settings_render').length,renders);
+});
+
+test('F09 reloaded local delivery respects a stop until a later explicit publication request',async t=>{
+ const {h,w}=setupHost(t,'剪好这个视频，先不发布。');
+ const produced=await h.produce({source:'/materials/a.mp4',title:'原片标题',subtitles:false});
+ assert.equal(produced.status,'DONE',JSON.stringify(produced));
+ const renders=h.hostCalls('video_settings_render').length,record=h.records.get(SID),original=record.pipelines[produced.pipeline];
+ h.human('把这条成片发布到抖音');
+ const event=h.ctx.sessions.get(SESSION).snapshotEvents().findLast(e=>e.type==='user/message');
+ mod.records.markTaskStopped(record,[original.id],new Date(event.time+1).toISOString());
+ const stop=structuredClone(original.data.stop);
+ assert.ok(stop.localBarrierAt);assert.ok(h.records.save(SID,record));
+ const records=mod.records.createTaskRecords({userDataRoot:h.userData});
+ mod.pipelines.registerPipelines({ctx:h.ctx,records,sidOf:()=>SID,config:{workspace:'/ws',readFile:w.readFile}});
+ const execute=legacySingleExecutor(h.ctx.tools.execute),writes=[];
+ h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  if(input.name==='platform_publish_status_read')return {value:{state:'NOT_SUBMITTED'},content:[]};
+  if(input.name==='platform_publish_direct'){
+   writes.push(input.arguments);return {value:{results:{douyin:{state:'PUBLISHED_VERIFIED'}}},content:[]};
+  }
+  return execute(input);
+ });
+ const args={manifestPath:produced.manifestPath,platforms:['douyin']};
+ const replay=await h.call('publish',args);assert.equal(replay.error?.code,'TASK_STOPPED',JSON.stringify(replay));assert.equal(writes.length,0);
+ h.human('只查看这条成片的状态');
+ const held=await h.call('publish',args);assert.equal(held.error?.code,'TASK_STOPPED',JSON.stringify(held));assert.equal(writes.length,0);
+ h.human('另外把另一条视频发到抖音');
+ const unrelated=await h.call('publish',args);assert.equal(unrelated.error?.code,'TASK_STOPPED',JSON.stringify(unrelated));assert.equal(writes.length,0);
+ h.human('继续原任务，把已完成的成片发布到抖音');
+ const resumed=await h.call('publish',args);assert.equal(resumed.platforms?.douyin?.publication,'PUBLISHED',JSON.stringify(resumed));
+ assert.equal(writes.length,1);assert.equal(h.hostCalls('video_settings_render').length,renders);
+ const after=records.get(SID).pipelines[original.id];
+ assert.deepEqual(after.data.stop,stop);assert.equal(after.status,original.status);assert.equal(after.data.video,produced.video);
+});
+
 test('L recovered original render with platforms reports its adopted receipt apart from the publication outcome',async t=>{
  const f=setupHost(t,'把素材甲剪好发到抖音。'),execute=legacySingleExecutor(f.h.ctx.tools.execute);let request,receipt,retried=0;
  const ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
@@ -2737,7 +2890,7 @@ test('unstarted selection corrections reuse the original frame and retain adopti
   f.events.push(...later);f.exec.callId='next-choice';const result=await f.choose();
   assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);
   if(variant==='dialogue-fix')assert.equal(result.error.code,'DIALOGUE_PLAN_INVALID','same frames may be reused, but the real dialogue validator must still reject an invalid correction: '+JSON.stringify(result));
-  assert.equal(f.renderCalls(),['adopted-drift','word-adopted-drift','trim','word-new-dialogue','word-native-stop','word-native-other-boundary','dialogue-fix'].includes(variant)?1:2,JSON.stringify(result));assert.equal(f.children.length,1);
+  assert.equal(f.renderCalls(),['adopted-drift','word-adopted-drift','trim','word-new-dialogue','word-native-stop','word-native-pending','word-native-other-boundary','dialogue-fix'].includes(variant)?1:2,JSON.stringify(result));assert.equal(f.children.length,1);
  });
 });
 test('a corrected dialogue plan resumes the same operation instead of replaying the transcript',async t=>{
@@ -3728,7 +3881,7 @@ test('Build89: model-selected recovery retains the original task and stopped sta
   assert.deepEqual(Object.keys(h.readRecord().taskRuns),Object.keys(before.taskRuns));
   assert.deepEqual(h.readRecord().pipelines[p.id].data.args,before.pipelines[p.id].data.args);
   assert.deepEqual(h.readRecord().pipelines[p.id].data.stop,before.pipelines[p.id].data.stop);
-  assert.equal(h.hostCalls('video_settings_render').length,renders+(['UNKNOWN','NEEDS_ATTENTION'].includes(status)?1:0));assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);assert.equal(w.published??0,0);
+  assert.equal(h.hostCalls('video_settings_render').length,renders);assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);assert.equal(w.published??0,0);
  });
 });
 test('Build89: explicit changed source parameters use the existing producer without mutating completed work',async t=>{
@@ -4740,7 +4893,7 @@ async function remainingCoverFixture41(t,{summaryWithoutTaskId=false}={}){
    if(r.action==='detail')return settle({ok:true,work:{workId,selectedVersion:r.version,snapshot}});
    if(r.action==='repair'){
     repairs.push(structuredClone(r));return settle({schema_version:'baishang-video-settings-render.v1',work_id:workId,session_id:snapshot.task.sessionId,task_id:snapshot.task.taskId,
-     version:base+1,redo_of_version:base,operation_id:r.operationId,reservation_id:'cover-reservation',request_sha256:'c'.repeat(64),manifest_path:'manifest.json',manifest_sha256:'b'.repeat(64),output_root:'/out/cover-revision',artifacts:r.targets.map((x,i)=>({kind:'cover',path:'cover-'+i+'.png'}))});
+     version:base+1,redo_of_version:base,operation_id:r.operationId,reservation_id:'cover-reservation',request_sha256:'c'.repeat(64),manifest_path:'manifest.json',manifest_sha256:'b'.repeat(64),output_root:'/out/cover-revision',artifacts:(r.targets??[]).map((x,i)=>({kind:'cover',path:'cover-'+i+'.png'}))});
    }
    if(r.action==='files')return settle({ok:true,files:[{kind:'video',absolutePath:saved.data.video,downloadUrl:saved.data.video,relativePath:'v1.mp4',sha256:'a'.repeat(64),bytes:100,mime:'video/mp4'}]});
   }
@@ -4748,6 +4901,29 @@ async function remainingCoverFixture41(t,{summaryWithoutTaskId=false}={}){
  });
  return {...f,actual,original:saved,snapshot,repairs};
 }
+test('M13 cover-only with subtitles explicitly off stays on the original card repair',async t=>{
+ const f=await remainingCoverFixture41(t),renders=f.h.hostCalls('video_settings_render').length;
+ const covers=[{platform:'douyin',orientation:'vertical'}];
+ const result=await f.h.produce({redoOfVersion:f.original.data.version,coverOnly:true,subtitles:false,covers,title:'修订封面',coverFrameSeconds:1});
+ assert.equal(result.status,'DONE',JSON.stringify(result));assert.equal(result.video,f.original.data.video);
+ assert.equal(f.h.hostCalls('video_settings_render').length,renders);assert.equal(f.repairs.length,1);
+ const [repair]=f.repairs;assert.deepEqual(repair.targets,[{kind:'cover',...covers[0]}]);
+ assert.deepEqual(repair.coverRevision,{title:'修订封面',frameSeconds:1});
+ assert.equal(repair.workId,f.original.data.workId);assert.equal(repair.version,f.original.data.version);
+});
+
+test('M14 copy-only repair inherits the original video without cover targets or fonts',async t=>{
+ const f=await remainingCoverFixture41(t),renders=f.h.hostCalls('video_settings_render').length;
+ f.snapshot.targets=f.snapshot.targets.filter(x=>x.kind!=='cover');delete f.snapshot.styles.covers;
+ const platformCopy={douyin:{title:'新版正文标题',description:'修订发布正文'}};
+ const result=await f.h.produce({redoOfVersion:f.original.data.version,platformCopy});
+ assert.equal(result.status,'DONE',JSON.stringify(result));assert.equal(result.video,f.original.data.video);
+ assert.equal(f.repairs.length,1);const repair=f.repairs[0];
+ assert.equal(repair.workId,f.original.data.workId);assert.equal(repair.version,f.original.data.version);
+ assert.deepEqual(repair.coverRevision,{platformCopy});assert.equal(repair.targets,undefined);assert.equal(repair.draftRefs,undefined);
+ assert.equal(f.h.hostCalls('video_settings_render').length,renders);
+});
+
 test('R41 actual 1122 collected original continues remaining four covers into the same six-cover work',async t=>{
  const f=await remainingCoverFixture41(t),beforeCalls=f.w.calls.length,renders=f.w.calls.filter(c=>c.name==='video_settings_render').length;
  const result=await f.execute({arguments:f.actual,callId:'actual-327-remaining-covers'}),value=result.value?.value??result.value;
@@ -4975,4 +5151,33 @@ test('oversized model work card keeps enabled actions and its saved dialogue cou
  assert.equal(card.selectedVersion,3);assert.equal(card.currentVersion,4);
  assert.deepEqual(card.progress.actions,[{action:'openSourceSession',enabled:true},{action:'repair',enabled:true}]);
  assert.deepEqual(card.snapshot.dialoguePlan.dialogue,{sentences_count:31,corrections_count:15});
+});
+
+
+test('verified cover-only repair reports every rendered target after receipt shortening', async () => {
+  const {shapeResultText} = await import('../../app/agent-host/lib/result-shaper.mjs');
+  const covers = ['douyin', 'wechat_channels', 'kuaishou'].flatMap(platform =>
+    ['vertical', 'horizontal'].map(orientation => ({kind: 'cover', platform, orientation, width: 100, height: 200})));
+  const artifacts = covers.flatMap(cover => [cover, {...cover, kind: 'preview'}]);
+  const receipt = {schema_version: 'baishang-video-settings-render.v1', display_id: 'work-1', version: 5,
+    redo_of_version: 4, manifest_path: 'media-output/manifest.json', facts: {stage: 'LOCAL_RENDER_COMPLETED',
+      checks: ['ARTIFACT_FILES_VERIFIED']}, diagnostics: 'x'.repeat(5000), artifacts};
+  const project = value => {
+    const full = JSON.stringify(value);
+    const result = shapeResultText({tool: 'video_cards', text: full, writeReceipt: text => {
+      assert.equal(text, full);
+      return '/receipts/original.json';
+    }});
+    assert.ok(result.shortened && result.text.length < 2000);
+    return JSON.parse(result.text);
+  };
+  const view = project(receipt);
+  assert.deepEqual(view.covers, covers.map(({kind, ...target}) => target));
+  assert.equal(view.preview_count, 6);
+  assert.equal(view.version, 5);
+  assert.equal(view.redo_of_version, 4);
+  assert.equal(view.manifest_path, receipt.manifest_path);
+  assert.equal(view._shortened.receipt_path, '/receipts/original.json');
+  assert.equal(project({...receipt, facts: {stage: 'FAILED'}}).covers, undefined);
+  assert.equal(project({...receipt, artifacts: [...artifacts, {kind: 'video'}]}).covers, undefined);
 });

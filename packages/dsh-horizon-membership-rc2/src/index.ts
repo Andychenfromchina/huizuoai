@@ -52,8 +52,9 @@ import {
   type MessagesUsage,
 } from '@horizon/harness-membership'
 import { FileMembershipStore } from '@horizon/harness-membership/file-store'
+import { createPlatformMembershipAdapter } from './platform-proxy-chat.js'
 
-const noRetry: ResolvedRetryPolicy = Object.freeze({
+export const noRetry: ResolvedRetryPolicy = Object.freeze({
   mode: 'normal',
   maxRetries: 0,
   retryableCodes: [],
@@ -97,6 +98,7 @@ export interface MembershipMessagesBinding extends MembershipMessagesCallbacks {
   client: MembershipClient
   /** Same FileMembershipStore owner as the direct client; never a second billing authority. */
   proxyClient?: Pick<MembershipProxyClient, 'createMessagesFetch' | 'recover'>
+    & Partial<Pick<MembershipProxyClient, 'createChatFetch'>>
   /** Explicit proxy-only release selection; accountState must confirm it before dispatch. */
   requirePlatformProxy?: boolean
   /** Private Host capability shared by both controlled provider exits. */
@@ -194,11 +196,11 @@ export function createMembershipHost(options: MembershipMessagesHostOptions) {
   }
   const client = new MembershipClient({ ...common, callMode: 'direct_key', directKeyProtocol: 'messages' })
   const proxySessionClient = new MembershipClient({ ...common, callMode: 'platform_proxy' })
-  const proxyClient = new MembershipProxyClient(proxySessionClient, store.requestStore, options.apiFetch)
+  const proxyClient = new MembershipProxyClient(proxySessionClient, store.requestStore, options.apiFetch, options.onBillingStateChanged)
   return { client, proxySessionClient, proxyClient, requestStore: store.requestStore, directory, oneQuestionAllowance: store.oneQuestionAllowance }
 }
 
-function nativeContext(options: GenerateOptions, callbacks: MembershipMessagesCallbacks): MembershipNativeCallContext {
+export function nativeContext(options: GenerateOptions, callbacks: MembershipMessagesCallbacks): MembershipNativeCallContext {
   const mainTurn = callbacks.getMainTurn?.()
   const auxiliaryCompaction = callbacks.getAuxiliaryCompaction?.()
   const auxiliaryAutoReview = callbacks.getAuxiliaryAutoReview?.()
@@ -376,7 +378,7 @@ function sanitizedError(error: unknown): Error {
   return new MembershipApiError('MEMBERSHIP_DIRECT_STREAM_FAILED', 502)
 }
 
-function sanitized(error: unknown): Error {
+export function sanitized(error: unknown): Error {
   const source = getMembershipPhaseDiagnostic(error) === undefined ? findMembershipError(error) ?? error : error
   return copyMembershipPhaseDiagnostic(sanitizedError(error), source)
 }
@@ -885,5 +887,6 @@ export function createMembershipDeepSeekAdapter<C extends DeepSeekConnectionOpti
   native: DeepSeekAdapterOptions<C>,
   binding: MembershipMessagesBinding,
 ): LlmAdapter {
-  return new MembershipMessagesAdapter(native, binding)
+  const direct = new MembershipMessagesAdapter(native, binding)
+  return binding.requirePlatformProxy ? createPlatformMembershipAdapter(direct, native, binding) : direct
 }

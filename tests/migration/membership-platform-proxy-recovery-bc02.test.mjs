@@ -16,7 +16,7 @@ const deferred = () => {
 };
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 
-async function sdkFinalizedState() {
+async function sdkFinalizedState(onBilling, adapter = false, invalidate = false) {
   const memberId = randomUUID();
   const requestId = randomUUID();
   const authorizationId = randomUUID();
@@ -64,7 +64,26 @@ async function sdkFinalizedState() {
     eventId: randomUUID(),
     chargedCny: '0.012000000',
   };
-  const proxy = new MembershipProxyClient(client, store, async () => Response.json(result));
+  if (adapter) state.serverContractVersion = 'horizon-adapter-v1.1';
+  const wire = adapter ? {
+    contractVersion:'horizon-adapter-v1.1',memberId,request_id:requestId,authorization_id:authorizationId,
+    attempt_id:randomUUID(),request_digest:digest,final_request_digest:digest,readOnly:true,
+    authorization_idempotency_key:state.authorizationIdempotencyKey,usage_idempotency_key:state.usageIdempotencyKey,
+    status:'settled',settlement_status:'finalized',event_id:result.eventId,charged_minor:'12000000',
+    route_id:'deepseek-new-api',content_status:'complete',usage_status:'confirmed',last_cause_code:null,last_outcome:'success',http_status:200,
+  } : result;
+  const originalSave = store.save;
+  store.save = async value => { await originalSave(value); if(invalidate) session.generation++; };
+  const proxy = new MembershipProxyClient(client, store, async () => Response.json(wire), event => {
+    assert.equal(saved.proxyResult.settlementStatus,'finalized');
+    return onBilling?.(event);
+  });
+  if(invalidate) {
+    // A new session object invalidates the captured generation after persistence.
+    client.resolveProxySession = () => ({...session});
+    await assert.rejects(proxy.recover(requestId), /MEMBERSHIP_ACCOUNT_MISMATCH/);
+    return;
+  }
   assert.equal((await proxy.recover(requestId)).settlementStatus, 'finalized');
   assert.equal(saved.lifecycle, 'sending');
   return { memberId, state: saved };
@@ -228,4 +247,15 @@ test('proxy discovery rechecks the owner signal after the durable read', async (
   };
   const proxy = new MembershipProxyClient({ resolveProxySession() { return session; } }, store);
   await assert.rejects(proxy.listRequests({ signal: controller.signal }), error => error === reason);
+});
+
+for (const adapter of [false,true]) test(`proxy ${adapter?'adapter':'legacy'} settlement notifies the captured wallet owner after persistence`, async () => {
+  const events=[];
+  const result=await sdkFinalizedState(event=>events.push(event),adapter);
+  assert.deepEqual(events,[{memberId:result.memberId,requestId:result.state.requestId,generation:1,phase:'settled'}]);
+  await sdkFinalizedState(()=>{throw Error('observer cannot fail billing')},adapter);
+  await sdkFinalizedState(async()=>{throw Error('async observer cannot fail billing')},adapter);
+  const stale=[];
+  await sdkFinalizedState(event=>stale.push(event),adapter,true);
+  assert.deepEqual(stale,[]);
 });

@@ -8,7 +8,7 @@ import { MembershipController } from '../../packages/client/ui-membership/lib/in
 import { TYPERT } from '../../packages/client/ui-membership/lib/typert.host.js';
 import { TypertRegistry } from '../../packages/typert/registry/lib/index.js';
 import remoteDefinition from '../../packages/client/ui-membership/lib/typert.remote-client.js';
-import { React, domFixture } from './membership-login-task-recovery-r1-fixture.mjs';
+import { React, domFixture, sourceModules } from './membership-login-task-recovery-r1-fixture.mjs';
 import { autofillFixture, savedAccounts } from './saved-login-autofill-r1-fixture.mjs';
 
 const desktop = createRequire(new URL('../../apps/desktop/package.json', import.meta.url));
@@ -106,10 +106,13 @@ test('AL01/04/17 normal client factory registers the real form and submits throu
     slots: { inject: (_, register) => register(), register: (descriptor, Component) => { slots.set(descriptor.name, { descriptor, Component }); return () => {}; } },
   };
   t.after(() => { for (const cleanup of cleanups.reverse()) cleanup(); });
+  const primitives = createRequire(new URL('../../packages/client/ui-primitives/package.json', import.meta.url));
+  const { MenuSurface } = sourceModules({ 'react-dom': primitives('react-dom'), clsx: primitives('clsx') })
+    ('core/packages/client/ui-primitives/src/MenuSurface.tsx');
   const dependencies = {
     '@deepseek-ai/dsh-client-store': store, react: React, 'react/jsx-runtime': desktop('react/jsx-runtime'), 'react-dom': desktop('react-dom'),
     // Only shell drawing/layout dependencies are inert; no auth/UI form/mirror implementation is replaced.
-    '@deepseek-ai/dsh-client-ui-primitives': { Modal: ({ children }) => children, IconFolderOpenOutlineRegular: () => null, HuizuoLogo: () => null },
+    '@deepseek-ai/dsh-client-ui-primitives': { MenuSurface, Modal: ({ children }) => children, IconFolderOpenOutlineRegular: () => null, HuizuoLogo: () => null },
     '@deepseek-ai/dsh-client-ui-sidebar/client': { HuizuoLogo: () => null },
   };
   const client = factory('../../packages/client/ui-membership/lib/client.js', '@deepseek-ai/dsh-client-ui-membership')(id => {
@@ -124,18 +127,24 @@ test('AL01/04/17 normal client factory registers the real form and submits throu
   const button = text => [...dom.container.querySelectorAll('button')].find(node => node.textContent === text);
   await dom.run(() => dom.Simulate.click(button('member.entry.goLogin')));
   const phone = dom.container.querySelector('input[autocomplete="username"]'); assert.ok(phone);
+  const password = dom.container.querySelector('input[autocomplete="current-password"]');
+  assert.equal(phone.value, savedAccounts[1].phone);
+  assert.equal(password.dataset.savedCredentialReady, 'true'); assert.equal(password.value, '');
+  assert.equal(dom.container.querySelector('[role="listbox"]'), null);
+  assert.equal(wireCalls.filter(method => method === 'getSavedLoginChoices').length, 1);
+  assert.equal(h.count('password'), 0);
+
   await dom.run(() => dom.Simulate.focus(phone));
   const option = [...dom.container.querySelectorAll('[role="option"]')].find(node => node.textContent.includes(savedAccounts[0].phone));
-  assert.ok(option); assert.equal(option.closest('[popover]')?.getAttribute('popover'), 'manual');
+  assert.ok(option); assert.equal(option.closest('[data-menu-material]')?.getAttribute('data-menu-material'), 'translucent');
   await dom.run(() => dom.Simulate.click(option));
-  const password = dom.container.querySelector('input[autocomplete="current-password"]');
   assert.equal(phone.value, savedAccounts[0].phone); assert.equal(password.value, '');
   assert.equal(password.dataset.savedCredentialReady, 'true'); assert.equal(h.count('password'), 0);
   const agreed = [...dom.container.querySelectorAll('input[type="checkbox"]')]
     .find(node => node.closest('label')?.textContent.includes('member.entry.agreement'));
   await dom.run(() => dom.Simulate.change(agreed, { target: { checked: true } }));
   await dom.run(() => { const form = dom.container.querySelector('form'); dom.Simulate.submit(form); dom.Simulate.submit(form); });
-  assert.equal(wireCalls.filter(method => method === 'getSavedLoginChoices').length, 1);
+  assert.equal(wireCalls.filter(method => method === 'getSavedLoginChoices').length, 2);
   assert.equal(wireCalls.filter(method => method === 'loginSaved').length, 1); assert.equal(h.count('password'), 1);
   assert.equal(h.usedSavedPassword, true); assert.equal(h.owner.getDisplay().identity?.memberId, savedAccounts[0].memberId);
   console.log('T5_EMITTED_COMPLETION ' + JSON.stringify({ wireCalls, wireFailures,

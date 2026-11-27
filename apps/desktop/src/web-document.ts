@@ -57,7 +57,7 @@ export async function authenticateWebHost(url: string): Promise<string> {
  */
 const WITHHELD_RESPONSE_HEADERS = [
   'set-cookie',
-  'content-encoding', 'content-length',
+  'content-encoding',
   'transfer-encoding', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade', 'proxy-authenticate', 'proxy-authorization',
 ]
 
@@ -95,6 +95,10 @@ export async function forwardWebRequest(request: Request, host: string, cookie: 
   const init = { method: request.method, headers, body: request.body, signal: request.signal, duplex: 'half', redirect: 'manual' as const }
   const response = await fetch(target, init)
   const outgoing = new Headers(response.headers)
+  // Chromium uses the length of an identity byte range to build the media seekable timeline.
+  // An encoded response may have been decompressed by fetch, invalidating its wire length.
+  const encoding = outgoing.get('content-encoding')?.toLowerCase()
+  if (response.status !== 206 || (encoding && encoding !== 'identity')) outgoing.delete('content-length')
   for (const name of WITHHELD_RESPONSE_HEADERS) outgoing.delete(name)
   if (PLUGIN_BUNDLE_PATH.test(source.pathname)) outgoing.set('cache-control', 'no-store')
   return new Response(response.body, { status: response.status, headers: outgoing })

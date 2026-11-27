@@ -102,6 +102,25 @@ export function shapeObject(value, budget = 1700) {
   return { out, omitted };
 }
 
+// A cover revision can contain six covers interleaved with six previews. Keep every
+// delivered target before spending the model's budget on per-pixel measurements.
+function verifiedCoverSummary(receipt) {
+  const {facts, artifacts} = receipt;
+  if (receipt.schema_version !== 'baishang-video-settings-render.v1' || facts?.stage !== 'LOCAL_RENDER_COMPLETED'
+      || !Array.isArray(facts.checks) || !facts.checks.includes('ARTIFACT_FILES_VERIFIED')
+      || !Array.isArray(artifacts) || !artifacts.every(item => item?.kind === 'cover' || item?.kind === 'preview')) return;
+  const previews = artifacts.filter(item => item.kind === 'preview');
+  const covers = artifacts.filter(item => item.kind === 'cover').map(({platform, orientation, width, height, sha256}) => {
+    const preview = sha256 && previews.find(item => item.parentSha256 === sha256
+      && item.platform === platform && item.orientation === orientation);
+    return {platform, orientation, width, height, preview_path: preview?.path};
+  });
+  if (!covers.length) return;
+  const {display_id, work_id, version, redo_of_version, operation_id, output_root, manifest_path, manifest_sha256} = receipt;
+  return {display_id, work_id, version, redo_of_version, operation_id, output_root, manifest_path, manifest_sha256,
+    stage: facts.stage, checks: facts.checks, covers, preview_count: previews.length};
+}
+
 function shapeLocalExec(v) {
   const tail = (s, n) => typeof s === 'string' && s.length > n ? '…' + s.slice(-n) : s;
   const base = { schema_version: v.schema_version, status: v.status, exit_code: v.exit_code, output_root: v.output_root, truncated: v.truncated, confinement: v.confinement };
@@ -125,6 +144,13 @@ export function shapeResultText({ tool, text, writeReceipt, limit = RESULT_LIMIT
   try { parsed = JSON.parse(full); } catch {
     // Ark complete returns a JSON block followed by a text block.
     if (full.startsWith('{')) { const end = findJsonEnd(full); if (end > 0) { try { parsed = JSON.parse(full.slice(0, end)); rest = full.slice(end).trim(); } catch { parsed = undefined; } } }
+  }
+  if (tool === 'video_cards' && parsed && !rest) {
+    const summary = verifiedCoverSummary(parsed);
+    if (summary) {
+      const text = JSON.stringify({...summary, _shortened: note});
+      if (text.length < limit) return {text, shortened: true, fullChars: full.length, receiptPath};
+    }
   }
   const compose = budget => {
     let body;

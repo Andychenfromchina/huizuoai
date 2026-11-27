@@ -1,11 +1,12 @@
 /** Guest presentation consumes only the existing Host-verified membership display. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Modal, IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MemberSurfaceProps } from './membership.ts'
 import { SavedLoginFields, useSavedLoginDraft } from './SavedLoginFields.tsx'
 import { MemberBrandMark } from './MemberSurface.tsx'
-import { priorLogoutRecoveryScope, type MembershipSessionView } from './session-display.ts'
+import { priorLogoutRecoveryScope } from './session-display.ts'
+import { MemberSessionStatus } from './MemberSessionPanel.tsx'
 import css from './MemberLogin.module.css'
 
 type LoginProps = Pick<MemberSurfaceProps, 'useMembership' | 'memberActions' | 't'>
@@ -36,9 +37,10 @@ export function MemberAccess(props: LoginProps & { children: ReactNode }) {
 
 /** A guest workspace contains no business controls or prior account content. */
 export function MemberLoginWorkspace(props: LoginProps) {
-  const { t, useMembership } = props
+  const { t, useMembership, memberActions } = props
   const session = useMembership(state => state)
   const [open, setOpen] = useState(false)
+  const restoreFailed = session.display.reason === 'restore_unavailable'
   const trigger = useRef<HTMLButtonElement>(null)
   const guest = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -62,7 +64,10 @@ export function MemberLoginWorkspace(props: LoginProps) {
           <p><svg width="18" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/></svg> {t('member.entry.composer')}</p>
           <div><button type="button" disabled aria-label={t('member.entry.attachment')}>＋</button><button type="button" disabled aria-label={t('member.entry.send')}>↑</button></div>
         </div>
-        <p className={css.hint} role="status">{t(session.display.status === 'verifying' ? 'member.entry.restoring' : 'member.entry.loginHint')}</p>
+        <p className={css.hint} role="status">{t(restoreFailed ? 'member.error.MEMBERSHIP_RESTORE_UNAVAILABLE'
+          : session.display.status === 'verifying' || session.recovery === 'owner_verifying' ? 'member.entry.restoring' : 'member.entry.loginHint')}</p>
+        {restoreFailed && <button type="button" className={css.retry} disabled={!memberActions.refresh || !!session.busy || !!session.recovery}
+          onClick={() => void memberActions.refresh?.(null)}>{t('member.entry.retryConnection')}</button>}
       </main>
     </div>
     {open && <MemberLoginDialog {...props} onClose={close}/>}
@@ -72,31 +77,39 @@ export function MemberLoginWorkspace(props: LoginProps) {
 /** Keep a manual draft through validation; discard it on close, cancellation or successful authentication. */
 export function MemberLoginDialog({ useMembership, memberActions, t, onClose }: LoginProps & { onClose: () => void }) {
   const session = useMembership(state => state)
+  const tabId = useId()
   const [tab, setTab] = useState<'login' | 'register'>('login')
-  const draft = useSavedLoginDraft(session, memberActions)
-  const { phone, password, saved } = draft
   const [agreed, setAgreed] = useState(false)
-  const [rememberPassword, setRememberPassword] = useState(false)
   const [unexpectedFailure, setUnexpectedFailure] = useState(false)
-  const [acknowledgedSnapshot, setAcknowledgedSnapshot] = useState<MembershipSessionView>()
+  const [usePassword, setUsePassword] = useState(false)
+  const phoneField = useRef<HTMLDivElement>(null)
   const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const submitted = useRef(false)
   const recoveryScope = priorLogoutRecoveryScope(session)
-  const confirmationRequired = recoveryScope !== undefined && acknowledgedSnapshot !== session
-  const busy = !!session.busy || !!session.recovery || session.display.status === 'verifying' || confirmationRequired
-  const available = session.display.status === 'signed_out' || session.display.status === 'error'
+  const restoring = session.display.status === 'error' && session.display.reason === 'restore_unavailable'
+  const checkingLoginStatus = session.recovery === 'operation_checking'
+  const showLoginStatusAction = checkingLoginStatus || session.recovery === 'operation_pending'
+    || session.recovery === 'operation_unconfirmed'
+  const busy = !!session.busy || !!session.recovery || session.display.status === 'verifying'
+  const available = session.display.status === 'signed_out' || session.display.status === 'error' && (!restoring || usePassword)
+  const draft = useSavedLoginDraft(session, memberActions,
+    tab === 'login' && available && !busy && !session.loginPending && !session.observedIdentityChange)
+  const { phone, password, saved } = draft
+  const canSubmit = available && !busy && agreed && /^1\d{10}$/.test(phone)
+    && (saved ? !!memberActions.loginSaved : password.length > 0 && password.length <= 128 && !!memberActions.loginPassword)
   useEffect(() => {
     if (session.display.status === 'authenticated' || session.error === 'MEMBERSHIP_LOGIN_CANCELLED'
-      || session.cancelStatus === 'requested') draft.clearPassword()
-  }, [session.display.status, session.error, session.cancelStatus])
+      || session.cancelStatus === 'requested' || session.recovery === 'operation_unconfirmed') draft.clearPassword()
+  }, [session.display.status, session.error, session.cancelStatus, session.recovery])
   useEffect(() => {
     if (session.display.status === 'authenticated' && session.display.identity) onClose()
   }, [session.display.status, session.display.identity, onClose])
   useLayoutEffect(() => {
     const root = body.current
     if (!root) return
-    const focusables = () => [...root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')]
+    const focusables = () => [...root.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href], [tabindex="0"]')]
+      .filter(item => item.tabIndex >= 0 && !item.closest('[hidden]'))
     const first = () => focusables()[0]?.focus()
     first()
     const focus = (event: FocusEvent) => { if (event.target instanceof Node && !root.contains(event.target)) first() }
@@ -109,48 +122,68 @@ export function MemberLoginDialog({ useMembership, memberActions, t, onClose }: 
     document.addEventListener('focusin', focus); root.addEventListener('keydown', key)
     return () => { document.removeEventListener('focusin', focus); root.removeEventListener('keydown', key) }
   }, [])
-  const select = (next: 'login' | 'register') => { setTab(next); draft.clearPassword(); setRememberPassword(false); setLegal(null); setAcknowledgedSnapshot(undefined) }
+  const selectTab = (next: typeof tab) => {
+    if (tab !== next) {
+      setTab(next)
+      draft.clearPassword()
+      setLegal(null)
+    }
+    document.getElementById(`${tabId}-${next}`)?.focus()
+  }
   return <Modal open headless title={t('member.entry.welcome')} onClose={onClose} className={css.modal!}>
     <div ref={body} className={css.dialog}>
       <button type="button" className={css.close} aria-label={t('member.entry.close')} onClick={onClose}>×</button>
-      <header><MemberBrandMark size={64}/><h2>{t('member.entry.welcome')}</h2><p>{t('member.entry.subtitle')}</p></header>
+      <header><h2>{t('member.entry.welcome')}</h2></header>
       <div role="tablist" aria-label={t('member.entry.accountAccess')} className={css.tabs}>
-        {(['login', 'register'] as const).map(id => <button type="button" key={id} id={`member-${id}-tab`} role="tab" aria-selected={tab === id} aria-controls="member-login-panel" tabIndex={tab === id ? 0 : -1} onClick={() => select(id)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); const next = id === 'login' ? 'register' : 'login'; select(next); document.getElementById(`member-${next}-tab`)?.focus() } }}>{t(`member.entry.${id}`)}</button>)}
+        {(['login', 'register'] as const).map(id => <button key={id} id={`${tabId}-${id}`} type="button"
+          role="tab" aria-selected={tab === id} aria-controls={`${tabId}-panel`} tabIndex={tab === id ? 0 : -1}
+          onClick={() => selectTab(id)} onKeyDown={event => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            selectTab(id === 'login' ? 'register' : 'login')
+          }}>{t(`member.entry.${id}`)}</button>)}
       </div>
-      <div role="tabpanel" id="member-login-panel" aria-labelledby={`member-${tab}-tab`}>
-        {tab === 'register' ? <div className={css.register}><p role="status">{t('member.entry.registrationUnavailable')}</p><button type="button" className={css.primary} onClick={() => select('login')}>{t('member.entry.existingLogin')}</button></div> : <form onSubmit={event => {
-          event.preventDefault()
-          if (!available || busy || submitted.current || !/^1\d{10}$/.test(phone) || !(saved ? memberActions.loginSaved : password && memberActions.loginPassword) || !agreed) return
-          submitted.current = true; setUnexpectedFailure(false)
-          const entered = password, acknowledged = acknowledgedSnapshot === session ? recoveryScope : undefined
-          draft.close(); setAcknowledgedSnapshot(undefined)
-          const result = saved ? memberActions.loginSaved!(saved.id, null, acknowledged)
-            : rememberPassword ? memberActions.loginPassword!(phone, entered, null, acknowledged, true)
-            : acknowledged === undefined ? memberActions.loginPassword!(phone, entered, null)
-            : memberActions.loginPassword!(phone, entered, null, acknowledged)
-          void result.catch(() => { if (saved) draft.clearPassword(); setUnexpectedFailure(true) }).finally(() => { submitted.current = false })
-        }}>
-          {recoveryScope !== undefined && <div className={css.note} role="status">
-            <p>{t('member.priorLogout.explanation')}</p>
-            {confirmationRequired
-              ? <button type="button" className={css.primary} onClick={() => {
-                  setAcknowledgedSnapshot(session); draft.close()
-                }}>{t('member.priorLogout.confirm')}</button>
-              : <p>{t('member.priorLogout.ready')}</p>}
+      <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`}>
+        {tab === 'register' ? <div className={css.register}>
+          <p role="status">{t('member.entry.registrationUnavailable')}</p>
+          <button type="button" className={css.primary} onClick={() => selectTab('login')}>{t('member.entry.existingLogin')}</button>
+        </div> : <>
+          {restoring && !busy && <div className={css.note}>
+            <p role="status">{t('member.error.MEMBERSHIP_RESTORE_UNAVAILABLE')}</p>
+            <button className={css.retry} type="button" disabled={!memberActions.refresh}
+              onClick={() => { setUsePassword(false); void memberActions.refresh?.(null) }}>{t('member.entry.retryConnection')}</button>
+            {!usePassword && <button className={css.retry} type="button" onClick={() => {
+              setUsePassword(true); requestAnimationFrame(() => phoneField.current?.querySelector('input')?.focus())
+            }}>{t('member.entry.usePassword')}</button>}
           </div>}
-          <SavedLoginFields draft={draft} memberActions={memberActions} t={t} disabled={!available || busy}/>
-          <div className={css.agreement}><label><input type="checkbox" checked={agreed} disabled={busy} onChange={event => setAgreed(event.target.checked)}/>{t('member.entry.agreement')}</label><button type="button" onClick={() => setLegal('terms')}>{t('member.entry.terms')}</button><button type="button" onClick={() => setLegal('privacy')}>{t('member.privacy')}</button></div>
-          <label className={css.agreement}><input type="checkbox" checked={!!saved || rememberPassword} disabled={busy || !!saved} onChange={event=>setRememberPassword(event.target.checked)}/>{t('member.remember.password')}</label>
-          {legal && <p role="status" className={css.note}>{t('member.entry.legalUnavailable')}</p>}
-          {!session.busy && session.display.status !== 'verifying'
-            && session.recovery !== 'checking' && session.recovery !== 'owner_verifying'
-            && session.recovery !== 'operation_pending' && session.recovery !== 'operation_checking' && (unexpectedFailure
-            || (session.error && session.error !== 'MEMBERSHIP_LOGIN_CANCELLED')
-            || session.recovery
-            || session.display.status === 'error' || session.display.status === 'unavailable')
-            && <p role="alert" className={css.note}>{t('member.loginFailed')}</p>}
-          <button type="submit" className={css.primary} disabled={!available || busy || !/^1\d{10}$/.test(phone) || !(saved ? memberActions.loginSaved : password && memberActions.loginPassword) || !agreed}>{t(session.busy ? 'member.busy' : 'member.entry.login')}</button>
-        </form>}
+          {!showLoginStatusAction &&
+            <MemberSessionStatus useMembership={useMembership} memberActions={memberActions} t={t} loginFailed={unexpectedFailure}/>}
+          {(!restoring || usePassword) && <form onSubmit={event => {
+              event.preventDefault()
+              if (!canSubmit || submitted.current) return
+              submitted.current = true; setUnexpectedFailure(false)
+              const entered = password
+              if (saved || recoveryScope !== undefined) draft.clearPassword(); else draft.close()
+              // The explicit submit acknowledges the exact current Host logout scope.
+              const result = saved ? memberActions.loginSaved!(saved.id, null, recoveryScope)
+                : memberActions.loginPassword!(phone, entered, null, recoveryScope, true)
+              void result.catch(() => setUnexpectedFailure(true)).finally(() => { submitted.current = false })
+            }}>
+              <div ref={phoneField}><SavedLoginFields draft={draft} memberActions={memberActions} t={t} disabled={!available || busy}/></div>
+              <div className={css.agreement}><label><input type="checkbox" checked={agreed} disabled={busy} onChange={event => setAgreed(event.target.checked)}/>{t('member.entry.agreement')}</label><button type="button" onClick={() => setLegal('terms')}>{t('member.entry.terms')}</button><button type="button" onClick={() => setLegal('privacy')}>{t('member.privacy')}</button></div>
+              {legal && <p role="status" className={css.note}>{t('member.entry.legalUnavailable')}</p>}
+              {showLoginStatusAction && session.unconfirmedStage === 'credential_commit'
+                && <p role="status" className={css.note}>{t('member.recovery.credentialCommit')}</p>}
+              <button type={showLoginStatusAction ? 'button' : 'submit'} className={css.primary}
+                disabled={showLoginStatusAction ? checkingLoginStatus || !memberActions.recheck : !canSubmit}
+                aria-busy={checkingLoginStatus || undefined}
+                onClick={showLoginStatusAction ? () => void memberActions.recheck?.() : undefined}>
+                {t(showLoginStatusAction
+                  ? checkingLoginStatus ? 'member.entry.checkingLoginStatus' : 'member.entry.checkLoginStatus'
+                  : session.busy ? 'member.busy' : 'member.entry.login')}
+              </button>
+          </form>}
+        </>}
       </div>
     </div>
   </Modal>

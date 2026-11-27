@@ -43,7 +43,9 @@ async function fixture(t,{directory,ingest}={}){
 }
 test('fixed signed media profile loads the ordinary video-settings service with the complete ingest closure',async t=>{
  const yaml=req('js-yaml');
- const profile=yaml.load((await readFile(new URL('apps/desktop/resources/profile-templates/profile-cordis.patch.yml',root),'utf8')).replaceAll('{{appResources}}','/fixed-source-resources'));
+ const entry=process.env.HUIZUO_INGEST_TEST_ENTRY;
+ const template=await readFile(new URL('apps/desktop/resources/profile-templates/profile-cordis.patch.yml',root),'utf8');
+ const profile=yaml.load(template.replaceAll('{{appResources}}/baishang-entry',entry??'/fixed-source-resources/baishang-entry'));
  const rows=profile.flatMap(op=>op.insert??[]).filter(p=>p.id==='baishang-video-settings-bindings');
  assert.equal(rows.length,1);
  const {validateIngestBinding}=await import('../../app/input/packages/dsh-local-media-drawing/ingest-closure.mjs');
@@ -51,6 +53,17 @@ test('fixed signed media profile loads the ordinary video-settings service with 
  const f=await fixture(t,{ingest});assert(f.b);assert.equal(typeof f.service().check,'function');
  const wrong=structuredClone(ingest);wrong.runtime.ffmpeg.sha256='0'.repeat(64);
  assert.throws(()=>validateIngestBinding(wrong),{code:'EDIT_INGEST_CONTRACT_INVALID'});
+ await t.test('F07 measures the existing silent video with the packaged renderer', {skip:!entry&&'requires assembled HUIZUO_INGEST_TEST_ENTRY'},async()=>{
+  const path=fileURLToPath(new URL('app/input/packages/dsh-local-media-drawing/samples/user-portrait-static-9x16.mp4',root));
+  const sha256=createHash('sha256').update(await readFile(path)).digest('hex');
+  const owner=f.ctx.get('membershipSession').captureBusinessSession();
+  const qc=await f.b.measureTechnicalQc({source:{path,sha256},durationSeconds:2,loudness:{integratedLufs:-16}},
+   owner,{signal:new AbortController().signal,assertCurrent:owner.assertCurrent});
+  assert.equal(qc.state,'MEASURED');assert.equal(qc.videoSha256,sha256);assert.equal(qc.durationSeconds,2);
+  assert.deepEqual(qc.blackSpans,[]);assert.deepEqual(qc.silenceSpans,[{startSeconds:0,endSeconds:2}]);
+  assert.deepEqual(qc.loudness,{integratedLufs:null,truePeakDbtp:null,targetLufs:-16});
+  assert.equal(createHash('sha256').update(await readFile(path)).digest('hex'),sha256);
+ });
 });
 test('F05 ordinary binding mounts readiness and local missing fonts and directories select settings',async t=>{
  const f=await fixture(t);f.fonts([]);const r=await f.check({pipeline:'edit'});assert.equal(r.schema_version,'huizuo-readiness.v1');assert.equal(r.state,'blocked');assert.ok(r.items.some(x=>x.id==='fonts'&&x.code==='FONT_UNAVAILABLE'&&x.page==='video-settings'));assert.ok(r.items.some(x=>x.id==='materials_folder'&&x.state==='blocked'));

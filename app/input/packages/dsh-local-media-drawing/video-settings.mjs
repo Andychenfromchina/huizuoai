@@ -503,7 +503,7 @@ function validateInput(input) {
   if(!snapshot || typeof snapshot.id!=='string' || !snapshot.id || snapshot.sha256!==snapshotSha256(snapshot)) fail('SNAPSHOT_SHA_MISMATCH');
   if(input.mode==='final' && (['ownerKey','sessionId','taskId','workId','operationId','reservationId'].some(key=>typeof snapshot[key]!=='string' || !snapshot[key].trim())
     || !Number.isSafeInteger(snapshot.version) || snapshot.version<1 || !/^[a-f0-9]{64}$/.test(snapshot.defaultsRevision))) fail('FORMAL_SNAPSHOT_REQUIRED');
-  if(!Array.isArray(snapshot.targets) || snapshot.targets.length<1 || snapshot.targets.length>32) fail('INVALID_TARGETS');
+  if(!Array.isArray(snapshot.targets) || snapshot.targets.length<1 && !Array.isArray(input.reusedCovers) || snapshot.targets.length>32) fail('INVALID_TARGETS');
   const seen=new Set();
   let subtitleCount=0;
   for(const t of snapshot.targets) {
@@ -593,6 +593,10 @@ async function imageDimensions(source, identity, check) {
   validateImageSource(width,height,identity.size);
   return {width,height,durationSeconds:null};
 }
+function transcriptPins(input) {
+  return [...(input.content.transcripts ?? []), ...(input.content.wav ? [input.content.wav] : []),
+    ...(input.pauseAsr ? [...input.pauseAsr.transcripts, input.pauseAsr.wav] : [])];
+}
 // The Host runs expensive read-only checks before freezing execution.remainingTimeoutMs.
 export async function prepareVideoSettings(input, { check = () => {} } = {}) {
   validateInput(input); assertEditingColorSupported(input); check();
@@ -600,7 +604,7 @@ export async function prepareVideoSettings(input, { check = () => {} } = {}) {
   const renderer = await rendererIdentity(true); check();
   if (JSON.stringify(sorted(renderer.identity)) !== JSON.stringify(sorted(frozen.snapshot.rendererIdentity))) fail('RENDERER_IDENTITY_CHANGED');
   const musicRef=frozen.editing?.audio?.music?.mode==='selected' ? frozen.editing.audio.music.resource : null;
-  const refs = [frozen.source, ...frozen.snapshot.fonts, ...(frozen.content.transcripts ?? []), ...(frozen.content.wav ? [frozen.content.wav] : []), ...(musicRef ? [musicRef] : []),
+  const refs = [frozen.source, ...frozen.snapshot.fonts, ...transcriptPins(frozen), ...(musicRef ? [musicRef] : []),
     ...((frozen.source.kind === 'video' || frozen.snapshot.targets.some(t => t.kind === 'subtitle')) ? [frozen.runtime.ffmpeg, frozen.runtime.ffprobe] : [])];
   const identities = renderer.identities;
   for (const ref of refs) {
@@ -734,7 +738,7 @@ export async function renderVideoSettings(input,{signal,remainingTimeoutMs,prepa
         || renderFailure.snapshotId!==frozen.snapshot.id || renderFailure.snapshotSha256!==frozen.snapshot.sha256)) fail('RESULT_BINDING_MISMATCH');
       if(mediaStages.length) {
         await verify(frozen.source);
-        for(const ref of [...frozen.snapshot.fonts,...(frozen.content.transcripts ?? []),...(frozen.content.wav?[frozen.content.wav]:[])]) await verify(ref);
+        for(const ref of [...frozen.snapshot.fonts,...transcriptPins(frozen)]) await verify(ref);
         if(musicRef) await verify(musicRef);
         if(frozen.source.kind==='video' || frozen.snapshot.targets.some(t=>t.kind==='subtitle')) {
           await verify(frozen.runtime.ffmpeg); await verify(frozen.runtime.ffprobe);
@@ -756,8 +760,7 @@ export async function renderVideoSettings(input,{signal,remainingTimeoutMs,prepa
     for(const artifact of result.artifacts) await safeArtifact(outputRoot,artifact);
     await verify(frozen.source);
     for(const ref of frozen.snapshot.fonts) await verify(ref);
-    for(const ref of frozen.content.transcripts ?? []) await verify(ref);
-    if(frozen.content.wav) await verify(frozen.content.wav);
+    for(const ref of transcriptPins(frozen)) await verify(ref);
     if(musicRef) await verify(musicRef);
     if(frozen.source.kind==='video' || frozen.snapshot.targets.some(t=>t.kind==='subtitle')) {
       await verify(frozen.runtime.ffmpeg); await verify(frozen.runtime.ffprobe);

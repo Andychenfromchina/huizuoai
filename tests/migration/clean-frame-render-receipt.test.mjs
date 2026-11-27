@@ -1,14 +1,14 @@
 // stage2-r78 migration note: adapted from the R71 source tree
 // (tests/migration/clean-frame-render-receipt.test.mjs, sha256 e2783b8975cc5c13483856e2a1bb5d095b382e0821127491a0211bc6398a513d).
-// The only change is the atomic-write resolve-hook target:
+// The migration changed the atomic-write resolve-hook target:
 // ../../core/packages/util/atomic-write/lib/index.js (R71 layout) ->
 // ../../packages/util/atomic-write/lib/types/index.js (candidate-local tsc emit).
-// Assertions, fixture data and all other bytes are unchanged.
+// The proofreading projection also exercises this fixture's finished Host run.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,realpath,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,relative} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
@@ -64,6 +64,50 @@ export async function receiptFixture(t,{clean=true,change=()=>{}}={}){
 }
 // Imported only as a fixture by the automatic-delivery tests; register these cases once in their own test entry.
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+test('proofreading pages keep the complete rendered cue on the edited clock and every editable word',async t=>{
+ const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
+ const {VideoWorkStore,digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+ const f=await receiptFixture(t),{receipt,cwd}=f,workId='work-original';
+ const accountOwner={platformOrigin:'https://fixture.invalid',memberId:'fixture'},header={id:receipt.session_id,cwd,accountOwner};
+ const bindings={root:join(cwd,'private'),captureOwner:()=>({accountOwner,ownerEpoch:'epoch',assertCurrent(){}}),session:()=>header,
+  workActionCapabilities:()=>[{action:'reviseSubtitle',enabled:true}],executeWorkAction:()=>assert.fail('overlong subtitle reached execution')};
+ const service=createVideoWorks({getBindings:()=>bindings,workspaceRoot:cwd,sessionQuery:{
+  listSessions:async()=>[header],readSession:async()=>({session:header,events:[],inheritedEventCount:0})}});
+ t.after(()=>service.close());
+ const words=['原','词','校','对'].map((word,i)=>({word,start:i,end:i+1}));
+ const cues=[{text:'原词',start:0,end:2,display:{text:'原词',sourceIndices:[10,11]}},
+  {text:'校对',start:2,end:4,display:{text:'校对。',sourceIndices:[17,18]}}];
+ const final=receipt.artifacts[0],mapped={kind:'transcript',role:'mapped-transcript',...await f.put('mapped.json',words)};
+ const store=new VideoWorkStore(join(bindings.root,'video-works')),ownerKey=digest(accountOwner);
+ for(const [name,segments] of [['edited',cues],['split',[
+  {text:'原',start:0,end:0.4},{text:'原',start:0.4,end:1},...cues.slice(1)]],['legacy',null]]){
+  await t.test(name,async()=>{
+   const data={schemaVersion:1,status:'SUBTITLE_DATA_NOT_QC',videoSha256:final.sha256,binding:{requestSha256:receipt.request_sha256,
+    snapshot:{id:receipt.snapshot.id,sha256:receipt.snapshot.sha256,workId,version:1}},transcripts:[{sha256:mapped.sha256}],words,...(segments&&{cues:segments})};
+   const subtitle={kind:'transcript',role:'final-subtitle',...await f.put('subtitles.json',data)};
+   const evidence={...receipt,work_id:workId,artifacts:[final,mapped,subtitle]};
+   const version={version:1,kind:'make',operationId:'render',requestDigest:receipt.request_sha256,status:'COMPLETED',
+    snapshot:{source:{kind:'video',sha256:final.parentSha256},...(name==='edited'?{targets:[{kind:'subtitle',ratio:'16:9'}],
+     styles:{subtitle:{maxCharsPerLine:11},subtitleRatios:{'16:9':{maxCharsPerLine:8}}}}:{})},receipt:evidence,
+    artifacts:evidence.artifacts.map(a=>({kind:a.kind,path:relative(cwd,join(f.run,a.path)),sha256:a.sha256}))};
+   await store.update(ownerKey,()=>{},state=>{state.works[workId]={workId,displayId:workId,title:'字幕',task:{sessionId:header.id,taskId:receipt.task_id},
+    cwd,grants:{[header.id]:{enabled:true,revision:1}},versions:[version]};});
+   const pages=[];
+   for(const offset of [0,3]){
+    const response=await service.call({action:'detail',version:1,workId,ownerEpoch:'epoch',projection:'proofreading',proofreadLimit:3,proofreadOffset:offset},{sessionId:header.id});
+    assert.equal(response.work.proofread.state,'available',response.work.proofread.reason);pages.push(response.work.proofread);
+   }
+   assert.deepEqual(pages.flatMap(p=>p.words.map(w=>w.wordIndex)),[0,1,2,3]);
+   if(name==='edited')assert.deepEqual(pages.map(page=>page.maxCharsPerLine),[8,8]);
+   if(name==='edited'){
+    await assert.rejects(service.call({action:'reviseSubtitle',version:1,workId,ownerEpoch:'epoch',operationId:'too-long',
+     replacements:[{wordIndex:0,endWordIndex:1,text:'一二三四五六七八九'}]},{sessionId:header.id}),{code:'SUBTITLE_CUE_TEXT_TOO_LONG'});
+    const cross={index:1,start:2,end:4,text:'校对。',wordIndices:[2,3]};
+    assert.deepEqual(pages[0].cues,[{index:0,start:0,end:2,text:'原词',wordIndices:[0,1]},cross]);assert.deepEqual(pages[1].cues,[cross]);
+   }else for(const page of pages)assert.deepEqual(page.cues??[],[]);
+  });
+ }
+});
 test('actual reader accepts independently pinned final graph without clean frame',async t=>{
  const f=await receiptFixture(t,{clean:false});const result=await f.read();assert.equal(result.metadata.source_sha256,hash('original source'));
 });
@@ -71,12 +115,40 @@ test('actual reader accepts source-parent clean PNG with unique final and cover 
  const f=await receiptFixture(t);const result=await f.read();assert.ok(result.declared.some(a=>a.path.endsWith('frame.png')));
  assert.notEqual(f.receipt.artifacts[0].sha256,hash('original source'));
 });
+test('copy revision reads the authorized original cover and rejects cross-run substitution',async t=>{
+ const f=await receiptFixture(t);
+ const runs=createHostRuns(join(f.cwd,'media-output')), run=runs.allocate();
+ const cover=f.receipt.artifacts.find(item=>item.kind==='cover');
+ const pin={platform:cover.platform,orientation:cover.orientation,path:join(f.run,cover.path),
+  sha256:cover.sha256,snapshotSha256:f.receipt.snapshot.sha256};
+ const write=async(path,value)=>{const bytes=Buffer.from(canonical(value));await writeFile(join(run,path),bytes);return {path,sha256:hash(bytes),bytes:bytes.length};};
+ const snapshot={id:'copy',sessionId:'session',taskId:'task',version:2};snapshot.sha256=hash(canonical(snapshot));
+ const snap=await write('snapshot.json',snapshot),snapshotRef={id:snapshot.id,sha256:snapshot.sha256,path:snap.path,file_sha256:snap.sha256};
+ const source={kind:'video',path:join(f.run,'final.mp4'),sha256:f.receipt.artifacts[0].sha256};
+ const request={snapshot,source,outputRoot:run,reusedCovers:[pin]};
+ request.requestSha256=hash(canonical(request));const host=await write('host-request.json',request);
+ const artifacts=[{kind:'receipt',role:'platform-copy',...await write('copy.json',{title:'修订标题'})}];
+ const manifest={schema_version:'baishang-video-settings-manifest.v1',session_id:'session',task_id:'task',version:2,
+  request_sha256:request.requestSha256,snapshot:snapshotRef,artifacts,platforms:{douyin:{covers:{portrait_3_4:{
+   path:relative(run,pin.path),sha256:pin.sha256,orientation:pin.orientation,snapshot_sha256:pin.snapshotSha256}}}}};
+ const m=await write('manifest.json',manifest);
+ const receipt={...f.receipt,version:2,redo_of_version:1,output_root:run,request_sha256:request.requestSha256,
+  snapshot:snapshotRef,manifest_path:m.path,manifest_sha256:m.sha256,artifacts};
+ runs.finish(run);
+ const read=coverPins=>readRenderReceipt(f.cwd,'session','task',receipt,undefined,{forRenderReceipt:async()=>({
+  check:()=>{},assertCurrent:async()=>{},assertFile:path=>path===join(run,host.path)?host:null,reusedCovers:coverPins})});
+ const result=await read([pin]);
+ assert.ok(result.declared.some(file=>file.sha256===pin.sha256&&file.path===relative(f.cwd,pin.path)));
+ await assert.rejects(read([{...pin,path:join(f.run,'frame.png')}]),/DELIVERY_RENDER_NOT_VERIFIED/);
+ await assert.rejects(read(undefined),/DELIVERY_RENDER_NOT_VERIFIED/);
+});
 test('actual reader refuses wrong clean-frame graph, path, file and owner bindings',async t=>{
  for(const [name,options,after] of [
   ['wrong-parent',{change:({frame})=>frame.parentSha256='f'.repeat(64)}],
   ['non-PNG',{change:({frame})=>frame.path='frame.jpg'}],
   ['no-final',{change:({video})=>delete video.renderGraphVersion}],
   ['no-cover-target',{change:({snapshot})=>snapshot.targets=[]}],
+  ['sentence-edits-require-subtitle-target',{change:({snapshot})=>snapshot.cueEdits=[{wordIndex:0,endWordIndex:0,text:''}]}],
   ['path-escape',{change:({frame})=>frame.path='../frame.png'}],
   ['PNG-name-with-non-PNG-bytes',{change:({frame})=>frame.sha256=hash('not png')},f=>writeFile(join(f.run,'frame.png'),'not png')],
   ['replaced-file',{},f=>writeFile(join(f.run,'frame.png'),'changed')],

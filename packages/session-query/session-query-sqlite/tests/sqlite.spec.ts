@@ -1878,3 +1878,30 @@ describe('SQLite schema, cancellation, and real persistence integration', () => 
     await persistenceB.dispose()
   })
 })
+
+it('indexes only cold history belonging to the captured member and origin', async () => {
+  const owner = { memberId: 'member-a', platformOrigin: 'https://membership.example' }
+  const other = { ...owner, memberId: 'member-b' }
+  const rows = [owner, other, { ...owner, platformOrigin: 'http://localhost' }].map((accountOwner, i) => ({
+    meta: { ...header('history-' + i), accountOwner }, events: messageEvents('shared needle'),
+  }))
+  TestPersistence.reset(rows)
+  const ctx = await liveContext()
+  let current = owner
+  ctx.provide('membershipSession', { captureBusinessSession() {
+    const captured = current
+    return { accountOwner: captured, assertCurrent() { if (captured !== current) throw new Error('owner changed') } }
+  } } as never)
+  await ctx.plugin(TestPersistence)
+  try {
+    const search = async () => (await ctx.sessionQuery.searchSessions({ query: 'needle' })).items.map(hit => hit.header.id)
+    expect(await search()).toEqual([SessionId('history-0')])
+    expect([...TestPersistence.reads.keys()]).toEqual([SessionId('history-0')])
+    current = other
+    expect(await search()).toEqual([SessionId('history-1')])
+    current = owner
+    expect(await search()).toEqual([SessionId('history-0')])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

@@ -1,6 +1,6 @@
 import { PLATFORMS, PLATFORM_ORIGINS, getPlatformRegistration } from './platform-registry.js';
 import { publishTaskRootId } from './publish-task-dialogue-authority.js';
-import { wechatShortTitle, readStructuredPublishCopy, assertPublishCopyFields, checkCopyLimits, copyLimitError, effectiveCopyLimits } from './publish-copy.js';
+import { wechatRenderSource, wechatRenderCopySource, copyAssetText, readStructuredPublishCopy, assertPublishCopyFields, checkCopyLimits, copyLimitError, effectiveCopyLimits } from './publish-copy.js';
 import { readMp4DurationSeconds } from './media-facts.js';
 import { verifiedApprovalOf } from './intent-brand.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -357,7 +357,7 @@ async function readManifest(workspaceRoot, manifestPath, frozenBytes = null, hos
   if (bound && frozenBytes === null) {
     for (const platform of PLATFORMS) for (const kind of ['video','copy','portrait','landscape']) {
       const asset = sourceAsset(value, platform, kind);
-      if (typeof asset?.path === 'string') bound.assertAssetPath(resolve(dirname(path), asset.path));
+      if (typeof asset?.path === 'string' && !asset[wechatRenderSource]) bound.assertAssetPath(resolve(dirname(path), asset.path));
     }
     await bound.assertCurrent();
   }
@@ -483,10 +483,11 @@ function manifestPlatforms(manifest, adapterPlatforms) {
 function sourceAsset(manifest, platform, kind) {
   if (kind === "video") return manifest.video ?? manifest.final_video ?? null;
   if (kind === "copy") {
-    return manifest.platforms?.[platform]?.copy
-      ?? manifest.platform_copy?.[platform]
-      ?? Object.values(manifest.platform_copy ?? {})[0]
-      ?? null;
+    const copy = manifest.platforms?.[platform]?.copy ?? manifest.platform_copy?.[platform];
+    if (copy != null) return copy;
+    const rendered = wechatRenderCopySource(manifest,platform);
+    if (rendered) return rendered;
+    return Object.values(manifest.platform_copy ?? {})[0] ?? null;
   }
   if (kind === "portrait") {
     return manifest.platforms?.[platform]?.covers?.portrait_3_4
@@ -539,6 +540,7 @@ async function resolveAsset(baseDir, asset, label) {
   return {
     path: actualPath,
     sha256: actualSha256,
+    ...(asset[wechatRenderSource] ? {[wechatRenderSource]:asset[wechatRenderSource]} : {}),
     declaredSha256: typeof asset.sha256 === "string" ? asset.sha256 : null,
     size: info.size,
   };
@@ -611,12 +613,11 @@ function normalizeDirectCopy(platform, raw, { validatePublication = true } = {})
     };
   }
   if (platform === "wechat_channels") {
-    const shortTitle = validatePublication ? wechatShortTitle(title) : title;
-    const normalized = serializeDirectCopy({title:shortTitle,description}, `短标题：${shortTitle}\n描述：${description}`);
+    const normalized = serializeDirectCopy({title,description}, `短标题：${title}\n描述：${description}`);
     // Channels management renders the description, not the short title.
     // Use the sealed description for conservative deduplication; matching a
     // row still grants neither publication evidence nor retry permission.
-    return { text: normalized, fields: { short_title: shortTitle, description }, workMatch: { mode: "description_contains", text: [...description].slice(0,32).join('') } };
+    return { text: normalized, fields: { short_title: title, description }, workMatch: { mode: "description_contains", text: [...description].slice(0,32).join('') } };
   }
   if (platform === "kuaishou") {
     const normalized = serializeDirectCopy({title,description}, `标题：${title}\n描述：${description}`);
@@ -2642,10 +2643,14 @@ export async function recoverKuaishouPrefileFailure({hostStateRoot,composeBindin
 
 // PB-06: read every selected platform's final copy and compare it with the
 // registry limits. Runs before any adapter call; never truncates.
-async function readPlatformCopy(loaded, platform) {
-  const source = await resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "copy"), `${platform}.copy`);
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(source.path));
-  return normalizeDirectCopy(platform, text);
+async function readPlatformCopy(loaded, platform, { validatePublication = true } = {}) {
+  const source = await resolveManifestAsset(loaded, platform, "copy");
+  const bytes = await readFile(source.path);
+  if ((loaded.assertAssetPath || !validatePublication) && source.declaredSha256 && bytesDigest(bytes) !== source.declaredSha256)
+    fail("DIRECT_PUBLISH_ASSET_HASH_MISMATCH", "文案与作品清单不一致", 409);
+  const text = copyAssetText(source, bytes);
+  // The identity projection returns only the verified video digest. No copy from it can authorize a write.
+  return validatePublication ? normalizeDirectCopy(platform, text) : { text };
 }
 
 // Blocking violations throw before any page opens; warn-only ones are returned
@@ -2714,15 +2719,17 @@ async function priorPublishAttempts(hostStateRoot, loaded, videoSha256 = null) {
 
 // PB-01: everything that will reach the platforms, as digests. The card and the
 // intent carry content_sha256; the publisher re-checks each sealed byte stream.
-async function approvedContent(loaded, platforms) {
+async function approvedContent(loaded, platforms, { validatePublication = true } = {}) {
   const video = await resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platforms[0], "video"), "video");
   const perPlatform = {}, normalizedByPlatform = {};
   for (const platform of [...platforms].sort()) {
-    const normalized = await readPlatformCopy(loaded, platform);
+    const normalized = await readPlatformCopy(loaded, platform, { validatePublication: validatePublication || platform !== 'wechat_channels' });
     const portrait = await resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "portrait"), `${platform}.portrait_cover`);
     const landscape = await resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "landscape"), `${platform}.landscape_cover`);
     const supplied = isRecord(loaded.manifest.platforms?.[platform]) ? loaded.manifest.platforms[platform] : {};
     assertScheduleOffered(platform, supplied);
+    if ((loaded.assertAssetPath || !validatePublication) && [video,portrait,landscape].some(asset => asset.declaredSha256 && asset.sha256 !== asset.declaredSha256))
+      fail('DIRECT_PUBLISH_ASSET_HASH_MISMATCH','成片或封面与作品清单不一致',409);
     normalizedByPlatform[platform] = normalized;
     perPlatform[platform] = {
       copy_text_sha256: bytesDigest(Buffer.from(normalized.text, "utf8")),
@@ -3673,10 +3680,10 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     for(const kind of ['copy','portrait','landscape']) {
       const declared=sourceAsset(loaded.manifest,platform,kind);
       const sealedPath=retainedStaging ? join(retainedStaging,platform,kind==='copy'?'copy.txt':`${kind}${extname(declared?.path??'')||'.png'}`) : null;
-      const asset=loaded.snapshotAssets ? await resolveManifestAsset(loaded,platform,kind) :
-        await resolveAsset(loaded.baseDir,sealedPath?{path:sealedPath}:declared,`${platform}.${kind}`);
+      const asset=sealedPath && !loaded.snapshotAssets ? await resolveAsset(loaded.baseDir,{path:sealedPath},`${platform}.${kind}`) :
+        await resolveManifestAsset(loaded,platform,kind);
       if(kind==='copy') {
-        copy=normalizeDirectCopy(platform,new TextDecoder('utf-8',{fatal:true}).decode(await readFile(asset.path)), { validatePublication });
+        copy=normalizeDirectCopy(platform,copyAssetText(asset,await readFile(asset.path)), { validatePublication });
         // Run the same pure parser used by upload before any task child or
         // upload claim. Local copy repair must not spend an external retry.
         if(platform==='douyin')parseApprovedCopy(copy.text,copy.workMatch);
@@ -4359,13 +4366,14 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         source&&old.source_video_sha256&&!await taskSourceMatches(old)))
       fail('DIRECT_PUBLISH_TASK_SOURCE_MISMATCH','同一消息不能替换为另一条视频',409);
     await ensurePrivateDirectory(join(hostStateRoot, 'compose-page-bindings'));
-    const approval=verifiedApprovalOf(authority),waiting=approval?.deferred_platforms??{};
+    const approval=verifiedApprovalOf(authority);
+    const waiting={...approval?.deferred_platforms, ...(approval?.copyRepair ? {wechat_channels:approval.copyRepair} : {})};
     const originalPlatforms=revision?.originalTask.requested_platforms??previousTask?.requested_platforms??prior?.requested_platforms
-      ??(Object.keys(waiting).length?approval.platforms:requested);
+      ??(Object.keys(waiting).length?[...new Set([...approval.platforms,...(approval.copyRepair?['wechat_channels']:[])])]:requested);
     if(!Array.isArray(originalPlatforms)||!platformSubset(requested,originalPlatforms)
       ||Object.keys(waiting).some(p=>!originalPlatforms.includes(p)||requested.includes(p)))
       fail('DIRECT_PUBLISH_PLATFORM_SCOPE_MISMATCH','预检平台范围与原授权不一致',409);
-    const waitingResult=platform=>({status:waiting[platform]??'LOGIN_REQUIRED',code:waiting[platform]??'LOGIN_REQUIRED',
+    const waitingResult=platform=>platform==='wechat_channels' && approval?.copyRepair ? approval.copyRepair : ({status:waiting[platform]??'LOGIN_REQUIRED',code:waiting[platform]??'LOGIN_REQUIRED',
       external_effect:'NOT_ATTEMPTED',upload_attempted:false,submit_attempted:false,next_action:'WAIT_FOR_LOGIN'});
     // Persist the full original task before any ready platform can write. A
     // crash cannot forget its deferred platforms or turn a prior UNKNOWN into 0.
@@ -5046,7 +5054,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           !HEX64.test(copy.declaredSha256 ?? '') || copy.sha256 !== copy.declaredSha256) return result;
       const copyBytes = await readFile(copy.path);
       if (bytesDigest(copyBytes) !== copy.sha256) return result;
-      workMatch = normalizeDirectCopy(platform, new TextDecoder('utf8',{fatal:true}).decode(copyBytes), { validatePublication: false }).workMatch;
+      workMatch = normalizeDirectCopy(platform, copyAssetText(copy,copyBytes), { validatePublication: false }).workMatch;
       // A manifest's account label cannot prove which logged-in account sent it.
       if(original.execution_kind==='BOUND_COPY_REVISION')revisionProof=await verifyCopyRevisionReceipt(original,loaded);
       if(binding.resume)resumed=await verifiedOriginalResume(binding,original,loaded);
@@ -5294,7 +5302,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       } catch { /* unknown task */ }
       return null;
     },
-    async readManifestBinding(manifestPath, platforms = null) {
+    async readManifestBinding(manifestPath, platforms = null, { workIdentityOnly = false } = {}) {
       const loaded = await loadManifest(workspaceRoot, manifestPath);
       const binding = { manifest_path: loaded.relativePath, manifest_sha256: loaded.digest, package_id: loaded.manifest.package_id,
         // Routing only: runTask still verifies the complete original/new work proof.
@@ -5302,7 +5310,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       // 'manifest': the platforms the manifest itself lists (for a call without a platform list).
       if (platforms === 'manifest') return { ...binding, platforms: manifestPlatforms(loaded.manifest, PLATFORMS) };
       if (!Array.isArray(platforms)) return binding;
-      const { content, content_sha256 } = await approvedContent(loaded, platforms);
+      const { content, content_sha256 } = await approvedContent(loaded, platforms, { validatePublication: !workIdentityOnly });
+      if (workIdentityOnly) return { ...binding, content: { video_sha256: content.video_sha256 } };
       // Same video already published (or same manifest bytes for claims without a video digest).
       const prior = await priorPublishAttempts(hostStateRoot, loaded, content.video_sha256);
       return { ...binding, content_sha256, content, prior_same_work: prior.some(attempt => attempt.same_video || attempt.same_bytes),
@@ -5723,7 +5732,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         const platform = input.platform;
         const video = await resolveManifestAsset(loaded, platform, "video");
         const copy = await resolveManifestAsset(loaded, platform, "copy");
-        const normalized = normalizeDirectCopy(platform, new TextDecoder("utf-8", { fatal: true }).decode(await readFile(copy.path)), { validatePublication: false });
+        const normalized = normalizeDirectCopy(platform, copyAssetText(copy,await readFile(copy.path)), { validatePublication: false });
         const supplied = loaded.manifest.platforms?.[platform];
         let inspection;
         let inspectionStage = "MANAGEMENT_READ";
@@ -5737,7 +5746,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
             ...(input.inspectVisibility===true?{inspectVisibility:true}:{}),
           });
           const evidence = raw?.evidence ?? {};
-          const visibleEvidence = raw?.sessionVerified === true && raw?.operatorVerified === true && raw?.duplicateFound === true
+          // Editions can share cover text. A matching description still blocks a duplicate, but cannot identify the published cut.
+          const visibleEvidence = !copy[wechatRenderSource] && raw?.sessionVerified === true && raw?.operatorVerified === true && raw?.duplicateFound === true
             ? validateVisibleManagementEvidence(evidence.management_visible_evidence,
               {platform,workMatchText:normalized.workMatch.text,source:'STATUS_READ',now:clock()}) : null;
           inspection = {
@@ -5933,7 +5943,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         resolveManifestAsset(loaded, "douyin", "video"),
         resolveManifestAsset(loaded, "douyin", "copy"),
       ]);
-      const copyText = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(copySource.path));
+      const copyText = copyAssetText(copySource,await readFile(copySource.path));
       const normalizedCopy = normalizeDirectCopy("douyin", copyText);
       const supplied = isRecord(loaded.manifest.platforms?.douyin) ? loaded.manifest.platforms.douyin : {};
       const account = typeof supplied.account === "string" && supplied.account
@@ -6177,6 +6187,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         // Inspect only the original target. This selects a continuation path;
         // the adapter still rechecks the current UI immediately before acting.
         const coverLoaded=await taskInputManifest(normalizedInput.manifestPath, internalToken);
+        if(normalizedInput.platform==='wechat_channels')await assertCopyWithinLimits(coverLoaded,['wechat_channels'],copyLimits);
         const coverVideo=await resolveManifestAsset(coverLoaded,normalizedInput.platform,'video');
         if(stored.owner.package_id!==coverLoaded.manifest.package_id || stored.owner.source_video_sha256!==coverVideo.sha256 ||
           stored.owner.platform!==normalizedInput.platform || stored.owner.origin!==PLATFORM_ORIGINS[normalizedInput.platform] ||
@@ -6573,7 +6584,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           resolveManifestAsset(loaded, platform, "portrait"),
           resolveManifestAsset(loaded, platform, "landscape"),
         ]);
-        const sourceText = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(copySource.path));
+        const sourceText = copyAssetText(copySource,await readFile(copySource.path));
         const normalizedCopy = normalizeDirectCopy(platform, sourceText);
         const historicalCopy=platform==='wechat_channels' && stored.prepared_state
           ? normalizeDirectCopy(platform,sourceText,{validatePublication:false}) : null;
@@ -7071,11 +7082,11 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
             try {
               await ensurePrivateDirectory(platformRoot);
               const [copySource, portraitSource, landscapeSource] = await Promise.all([
-                resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "copy"), `${platform}.copy`),
+                resolveManifestAsset(loaded, platform, "copy"),
                 resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "portrait"), `${platform}.portrait_cover`),
                 resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "landscape"), `${platform}.landscape_cover`),
               ]);
-              const sourceText = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(copySource.path));
+              const sourceText = copyAssetText(copySource,await readFile(copySource.path));
               const normalizedCopy = normalizeDirectCopy(platform, sourceText);
               if (normalizedCopy.text !== cleanCopyText(sourceText)) warnings.push(`${platform.toUpperCase()}_COPY_NORMALIZED_FOR_DIRECT_EXECUTION`);
               const copy = await sealedText(normalizedCopy.text, join(platformRoot, "copy.txt"));
@@ -7391,7 +7402,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     },
     observeEffects,
     prepareConfirmationCard: (input, { signal } = {}) => operations.run(signal, () => api.prepareConfirmationCard(input)),
-    readManifestBinding: (manifestPath, platforms) => api.readManifestBinding(manifestPath, platforms),
+    readManifestBinding: (...args) => api.readManifestBinding(...args),
     applyPublicationChoice: (input) => applyPublicationChoiceToManifest(workspaceRoot, clock, input, { loadManifest, locked: platform => modeLocked(input?.manifestPath, platform) }),
     taskOrigin: (intentId) => api.taskOrigin(intentId),
     taskPlatforms: (intentId) => api.taskPlatforms(intentId),

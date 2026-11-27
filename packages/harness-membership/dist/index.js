@@ -667,7 +667,7 @@ function validateAccountAccess(value, site) {
         throw accountContractError(site, accountViolation('account.freezeReason', 'nullable_string', account.freezeReason));
     if (!validMoney(account.frozenCny))
         throw accountContractError(site, accountViolation('account.frozenCny', 'unsigned_decimal_9', account.frozenCny));
-    if (!['ACTIVE', 'RECHARGE_REQUIRED', 'MEMBERSHIP_NOT_ACTIVE', 'OFFICIAL_KEY_REBIND_REQUIRED', 'SERVICE_NOT_READY'].includes(access.code))
+    if (!['ACTIVE', 'RECHARGE_REQUIRED', 'MEMBERSHIP_NOT_ACTIVE', 'OFFICIAL_KEY_REBIND_REQUIRED', 'SERVICE_NOT_READY', 'PLATFORM_ROUTE_NOT_READY', 'INSUFFICIENT_MEMBER_BALANCE'].includes(access.code))
         throw accountContractError(site, accountViolation('access.code', 'access_code_enum', access.code));
     if (typeof access.canAuthorize !== 'boolean')
         throw accountContractError(site, accountViolation('access.canAuthorize', 'boolean', access.canAuthorize));
@@ -675,7 +675,7 @@ function validateAccountAccess(value, site) {
         throw accountContractError(site, accountViolation('access.officialKeyStatus', 'string', access.officialKeyStatus));
     if (typeof access.rechargeRequired !== 'boolean')
         throw accountContractError(site, accountViolation('access.rechargeRequired', 'boolean', access.rechargeRequired));
-    if (!['none', 'top_up', 'await_admin_key_binding', 'contact_support', 'await_service'].includes(access.nextAction))
+    if (!['none', 'top_up', 'await_admin_key_binding', 'contact_support', 'await_service', 'await_route'].includes(access.nextAction))
         throw accountContractError(site, accountViolation('access.nextAction', 'access_action_enum', access.nextAction));
     if (![null, 'ACCOUNT_RESTRICTED', 'SERVICE_NOT_READY', 'PAYMENT_NOT_ENABLED'].includes(access.topupReason))
         throw accountContractError(site, accountViolation('access.topupReason', 'topup_reason_enum', access.topupReason));
@@ -1078,7 +1078,7 @@ export class MembershipClient {
                     ? facts.code : 'MEMBERSHIP_API_FAILED';
                 throw copyApiDiagnostic(new MembershipApiError(code, facts.status), error);
             }
-            throw error;
+            throw copyApiDiagnostic(new MembershipApiError('MEMBERSHIP_API_FAILED', 502), error);
         }
         options.signal?.throwIfAborted();
         if (asObject(raw)?.ok !== true)
@@ -1108,7 +1108,7 @@ export class MembershipClient {
         const body = await this.request('/v1/harness/account-state', { method: 'GET', ...options });
         try {
             validateAccountAccess(body, 'account_state');
-            if (body.contractVersion !== undefined && body.contractVersion !== HARNESS_MEMBERSHIP_CONTRACT_VERSION) {
+            if (body.contractVersion !== undefined && ![HARNESS_MEMBERSHIP_CONTRACT_VERSION, 'horizon-adapter-v1.1'].includes(body.contractVersion)) {
                 throw accountContractError('account_state', accountViolation('contractVersion', 'contract_version', body.contractVersion));
             }
             const key = asObject(body.key);
@@ -1120,7 +1120,7 @@ export class MembershipClient {
                 throw accountContractError('account_state', accountViolation('key.origin', 'key_origin_enum', key.origin));
             const delivery = asObject(key.delivery);
             if (key.delivery !== undefined && key.delivery !== null && (!delivery || typeof delivery.eligible !== 'boolean'
-                || !['READY', 'KEY_NOT_ACTIVE', 'KEY_BINDING_REQUIRED', 'KEY_NOT_MANAGED', 'KEY_ENCRYPTED_VALUE_MISSING', 'KEY_VERSION_MISMATCH'].includes(delivery.reasonCode)
+                || !['READY', 'NOT_REQUIRED', 'KEY_NOT_ACTIVE', 'KEY_BINDING_REQUIRED', 'KEY_NOT_MANAGED', 'KEY_ENCRYPTED_VALUE_MISSING', 'KEY_VERSION_MISMATCH'].includes(delivery.reasonCode)
                 || delivery.eligible !== (delivery.reasonCode === 'READY'))) {
                 throw new MembershipApiError('MEMBERSHIP_ACCOUNT_CONTRACT_INVALID', 502);
             }

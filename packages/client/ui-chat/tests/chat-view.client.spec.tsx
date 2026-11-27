@@ -2628,6 +2628,14 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('identifies an interrupted model reply in a completed turn error row', () => {
+    const h = makeHarness({ nodes: [user(1, '封面'), turnError(2, 'TRANSPORT')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('模型回复中断')).toBeTruthy()
+    expect(view.getByText('TRANSPORT')).toBeTruthy()
+    expect(view.queryByText('本轮运行失败')).toBeNull()
+  })
+
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
     const view = render(<h.ChatView {...h.props} />)

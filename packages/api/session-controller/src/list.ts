@@ -8,7 +8,7 @@ import type { ImageAttachmentLimits } from '@deepseek-ai/dsh-attachment'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle, ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
-import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
+import { SessionAccessScope, SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 import {
@@ -76,13 +76,16 @@ export function truncateUnicodeCodePoints(value: string, maximum: number): strin
 
 /** Owns list projection registration, bounded cold summaries, and authorized search. */
 export class ApiSessionList {
+  private readonly accessScope: SessionAccessScope
   private listMetadata!: ProjectionHandle<SessionListMetadata>
 
   /**
    * @param ctx - Host context carrying Session, query, persistence, and projection services.
    * @param workSliceMs - Resolved positive integral list-work budget in milliseconds.
    */
-  constructor(private readonly ctx: Context, private readonly workSliceMs: number) {}
+  constructor(private readonly ctx: Context, private readonly workSliceMs: number) {
+    this.accessScope = new SessionAccessScope(ctx)
+  }
 
   /**
    * Acquire projection readers before exposing dependent operations.
@@ -144,6 +147,7 @@ export class ApiSessionList {
    */
   async list(signal?: AbortSignal): Promise<SessionSummary[]> {
     signal?.throwIfAborted()
+    const access = this.accessScope.capture(signal, { preserveAbortReason: true })
     const records = await this.ctx.sessionQuery.listSessions(signal)
     signal?.throwIfAborted()
     const items: SessionSummary[] = []
@@ -152,10 +156,9 @@ export class ApiSessionList {
     for (const record of records) {
       signal?.throwIfAborted()
       const live = this.ctx.sessions.get(record.header.id)
-      if (live !== undefined) {
-        items.push(this.summaryFor(live))
-      } else if (record.header.cwd !== undefined) {
-        cold.push(record)
+      if (access.belongsTo(live?.header ?? record.header)) {
+        if (live !== undefined) items.push(this.summaryFor(live))
+        else if (record.header.cwd !== undefined) cold.push(record)
       }
       if (performance.now() >= yieldDeadline) {
         await scheduler.yield()
@@ -173,6 +176,7 @@ export class ApiSessionList {
       }
     }
     signal?.throwIfAborted()
+    access.assertCurrent()
     items.sort((left, right) => right.updatedAt - left.updatedAt)
     return items
   }
@@ -211,10 +215,12 @@ export class ApiSessionList {
       )
     }
     try {
+      const access = this.accessScope.capture(signal, { preserveAbortReason: true })
       const visible = await provider.listSessions(signal)
+      access.assertCurrent()
       signal.throwIfAborted()
       const visibleIds = new Set(visible
-        .filter(record => record.header.cwd !== undefined)
+        .filter(record => record.header.cwd !== undefined && access.belongsTo(record.header))
         .map(record => record.header.id))
       if (visibleIds.size === 0) return { items: [], hasMore: false }
       const authorized: SessionSearchItem[] = []
@@ -263,12 +269,14 @@ export class ApiSessionList {
           }
           throw error
         }
+        access.assertCurrent()
         if (page.items.length > requestedLimit) {
           throw new Error(`session search provider returned ${String(page.items.length)} items; maximum is ${String(requestedLimit)}`)
         }
         for (const hit of page.items) {
           if (authorized.length > SESSION_SEARCH_RESULT_LIMIT) continue
-          if (!visibleIds.has(hit.header.id)
+          // SQLite returns projected hit headers. The listed source header owns the ID.
+          if (!visibleIds.has(hit.header.id) || (hit.header.accountOwner !== undefined && !access.belongsTo(hit.header))
             || hit.bestMatch.sessionId !== hit.header.id
             || hit.bestMatch.surface !== 'current'
             || !MESSAGE_TYPES.has(hit.bestMatch.type)

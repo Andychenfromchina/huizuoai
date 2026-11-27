@@ -64,8 +64,10 @@ export interface UiWorkspace {
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
+   * @param navigation - accepted navigation to consume after preparing the Session.
+   * @param draft - optional unsent content, initialized before showing the conversation.
    */
-  openSession(target: SessionTarget): void
+  openSession(target: SessionTarget, navigation?: AbortSignal, draft?: DraftInitializationOptions): void
   /**
    * Connect a Workspace and open its Session unless a later navigation supersedes it.
    * @param workspaceId - target Workspace.
@@ -401,8 +403,22 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
   }
 
-  openSession(target: SessionTarget): void {
-    this.replaceMain(target, this.lifetime.signal, 'reveal')
+  openSession(target: SessionTarget, navigation?: AbortSignal, draft?: DraftInitializationOptions): void {
+    const signal = navigation === undefined ? this.lifetime.signal : AbortSignal.any([navigation, this.lifetime.signal])
+    let draftBinding: SessionBinding | undefined
+    this.replaceMain(target, signal, 'reveal', draft === undefined ? undefined : sessionId => {
+      const binding = this.sessions.binding(sessionId)
+      if (binding === undefined) this.draftPreparationFailed()
+      this.prepareDraft(binding, draft)
+      draftBinding = binding
+    }, navigation)
+    const binding = draftBinding
+    if (binding !== undefined) requestAnimationFrame(() => {
+      if (this.mainReference?.binding === binding && !this.lifetime.signal.aborted
+        && this.ctx.layout.panelInfo.getSnapshot().activePanelId === null) {
+        this.ctx.get('conversation')?.input.for(binding.ctx).focus()
+      }
+    })
   }
 
   openWorkspace(
@@ -647,6 +663,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     signal: AbortSignal,
     panel: 'reveal' | 'preserve',
     beforeOpen?: (sessionId: SessionId) => void,
+    navigation?: AbortSignal,
   ): void {
     signal.throwIfAborted()
     const reference = this.sessions.retain(target, { source: 'mainView' })
@@ -660,18 +677,27 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       const subagentAddress = typeof target === 'string'
         ? this.sessions.subagentAddress(reference.sessionId)
         : target
+      const previous = this.mainReference
+      if (previous !== undefined && previous.sessionId !== reference.sessionId) {
+        // Do not leave the previous Session/owner rendered while the replacement source is opening.
+        this.mainReference = undefined
+        this.selection.set({})
+        previous.release()
+      }
       this.selection.set({
         sessionId: reference.sessionId,
         ...(subagentAddress === undefined ? {} : { subagentAddress }),
       })
+      this.mainReference = reference
+      if (previous?.sessionId === reference.sessionId) previous.release()
     } catch (error: unknown) {
       reference.release()
       throw error
     }
-    const previous = this.mainReference
-    this.mainReference = reference
-    previous?.release()
-    if (panel === 'reveal') this.ctx.layout.selectPanel(null)
+    if (panel === 'reveal') {
+      if (navigation === undefined) this.ctx.layout.selectPanel(null)
+      else this.ctx.layout.selectPanel(null, navigation)
+    }
   }
 
 }

@@ -140,8 +140,15 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
         await createSelectorRuntime({ platform }).checkLandmarks(held, "preflight", { timeoutMs: 5_000, signal: input.signal ?? null });
         const result = await driver.preflight(held);
         // Logged in: stop watching that page, and leave it open for the user.
-        if (result.loggedIn) loginPages.delete(platform);
-        return result;
+        if (result.loggedIn) {
+          loginPages.delete(platform);
+          return result;
+        }
+        if (platform !== 'douyin' || !sharedSession.pagesForOrigin) return result;
+        const homes = await sharedSession.pagesForOrigin({ origin: page.origin, pathPrefixes: [new URL(page.url).pathname] });
+        if (!homes.some(other => other !== held && other.url() === page.url)) return result;
+        // Another home may have completed login. Verify the current session on a
+        // fresh inspection page; leave both the QR and the operator's tab alone.
       } catch (error) {
         if (input.signal?.aborted) throw error;
         // The page went somewhere else (or was closed): fall back to a fresh inspection tab.
@@ -158,6 +165,7 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
       for (;;) {
         input.signal?.throwIfAborted?.();
         const result = await driver.preflight(opened.page);
+        if (result.loggedIn && held && loginPages.get(platform) === held) loginPages.delete(platform);
         if (!result.loggedIn || result.accountName !== null || Date.now() >= deadline) return result;
         await new Promise(resolve => setTimeout(resolve, 500));
       }

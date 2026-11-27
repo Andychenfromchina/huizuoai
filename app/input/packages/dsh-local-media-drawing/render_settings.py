@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import wave
+from fractions import Fraction
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -178,7 +179,7 @@ def write_json(path, value):
         json.dump(value, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
 
-def publication_copy_artifacts(root, copies):
+def publication_copy_artifacts(root, copies, wechat_title_draft=False):
     fields(copies, ("douyin", "wechat_channels", "kuaishou"), "platformCopy")
     if not copies:
         raise ValueError("PLATFORM_COPY_INVALID")
@@ -187,7 +188,8 @@ def publication_copy_artifacts(root, copies):
         fields(copy, ("title", "description", "lead") if platform == "douyin" else ("title", "description"), "platformCopy." + platform)
         for key in ("title", "description", *(("lead",) if "lead" in copy else ())):
             text = copy.get(key)
-            if not isinstance(text, str) or not text.strip() or len(text) > (16000 if key == "description" else 4096) or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text) or key != "description" and ("\n" in text or "\r" in text):
+            deferred_title = wechat_title_draft and platform == "wechat_channels" and key == "title"
+            if not isinstance(text, str) or (not text.strip() and not deferred_title) or len(text) > (16000 if key == "description" else 4096) or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text) or key != "description" and ("\n" in text or "\r" in text):
                 raise ValueError("PLATFORM_COPY_INVALID")
         path = root / ("publish-copy-" + platform + ".json")
         write_json(path, copy)
@@ -279,7 +281,8 @@ def _legacy_editing_scratch(root, commands):
 
 def validate_request(request):
     fields(request, ("schemaVersion", "mode", "snapshot", "source", "content", "outputRoot", "runtime",
-                    "editing", "clip", "subtitleRevision", "subtitleDisplay", "lockedDialogue", "requestSha256", "execution"), "request")
+                    "editing", "clip", "subtitleRevision", "subtitleDisplay", "lockedDialogue", "pauseAsr", "requestSha256", "execution",
+                    "coverSource", "reusedCovers"), "request")
     if request.get("schemaVersion") != 1 or request.get("mode") not in ("preview", "final"):
         raise ValueError("INVALID_RENDER_REQUEST")
     snapshot = request.get("snapshot")
@@ -294,11 +297,23 @@ def validate_request(request):
         for key in ("sha256", "defaultsRevision"):
             if not isinstance(snapshot.get(key), str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot[key]):
                 raise ValueError("FORMAL_SNAPSHOT_REQUIRED: " + key)
-    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "subtitleProvenance", "transcripts", "wav", "editedCover", "platformCopy"), "content")
+    fields(request["content"], ("title", "subtitle", "subtitleText", "subtitleCues", "subtitleProvenance", "transcripts", "wav", "editedCover", "platformCopy", "wechatTitleDraft"), "content")
+    if "pauseAsr" in request:
+        recognition = request["pauseAsr"]
+        fields(recognition, ("wav", "transcripts"), "pauseAsr")
+        if (request["mode"] != "final" or not request["content"].get("subtitleCues")
+                or (request.get("editing") or {}).get("pause") not in ("moderate", "tight")
+                or not isinstance(recognition.get("wav"), dict)
+                or not isinstance(recognition.get("transcripts"), list) or not recognition["transcripts"]):
+            raise ValueError("AUTO_EDITOR_BOUND_ASR_REQUIRED")
     fields(request["source"], ("path", "sha256", "bytes", "kind", "frameSeconds"), "source")
     if request["source"].get("kind") not in ("video", "image"):
         raise ValueError("INVALID_SOURCE_KIND")
-    if not isinstance(snapshot.get("targets"), list) or not 1 <= len(snapshot["targets"]) <= 32:
+    copy_only = "reusedCovers" in request
+    if copy_only and (not isinstance(request["reusedCovers"], list) or not request["content"].get("platformCopy")
+                      or any(t["kind"] != "cover" for t in snapshot["targets"]) or request.get("editing") or request.get("clip")):
+        raise ValueError("COVER_VERSION_BINDING_INVALID")
+    if not isinstance(snapshot.get("targets"), list) or not (0 if copy_only else 1) <= len(snapshot["targets"]) <= 32:
         raise ValueError("INVALID_TARGETS")
     if 'subtitleDisplay' in request and not any(t.get('kind') == 'subtitle' for t in snapshot['targets']):
         raise ValueError('SUBTITLE_DISPLAY_BINDING_INVALID')
@@ -321,13 +336,13 @@ def validate_request(request):
     # Release gate before any probe, scratch directory or media command.
     from render_editing import refuse_unsupported_color
     refuse_unsupported_color(request.get("editing"), request.get("runtime"))
-    validate_styles(snapshot)
+    validate_styles({**snapshot, "targets": []} if copy_only else snapshot)
     # Reject missing cover intent before allocating scratch or executing media.
     # A selected frame proves only coordinates, never a person's identity/quality.
     if "editedCover" in request["content"]:
         from edited_cover import validate_edited_cover
         validate_edited_cover(request)
-    if request["mode"] == "final" and "editedCover" not in request["content"]:
+    if request["mode"] == "final" and "editedCover" not in request["content"] and "reusedCovers" not in request:
         covers = [t for t in snapshot["targets"] if t["kind"] == "cover"]
         if covers:
             title = request["content"].get("title")
@@ -421,7 +436,7 @@ def render(request_path):
     runtime = request["runtime"]
     commands, artifacts, measurements, warnings = [], [], [], []
     if "platformCopy" in request["content"]:
-        artifacts.extend(publication_copy_artifacts(root, request["content"]["platformCopy"]))
+        artifacts.extend(publication_copy_artifacts(root, request["content"]["platformCopy"], request["content"].get("wechatTitleDraft") is True))
     def stage_receipt(target, stage_measurements=None):
         # Append-only completed-stage facts survive a later preview/extract failure.
         result = {"schemaVersion": 1, "status": "RENDERED_LOCAL", "mode": request["mode"],
@@ -474,9 +489,11 @@ def render(request_path):
             number(float(video_stream.get("duration", duration)), "video.duration", .001, POLICY["maxSourceDurationSeconds"])
         return dimensions, duration, geometry, video_stream["index"]
 
-    def extract(video, seconds, dest, label, stream_index):
+    def extract(video, seconds, dest, label, stream_index, *, source_frame=None, visual_filter=None):
+        seek = ["-ss", str(seconds)] if source_frame is None else []
+        filters = [] if source_frame is None else ["-vf", f"select=eq(n\\,{source_frame}),{visual_filter}", "-vsync", "0"]
         command([checked(runtime["ffmpeg"]), "-hide_banner", "-nostdin", "-v", "error",
-                 "-ss", str(seconds), "-i", video, "-map", "0:" + str(stream_index), "-frames:v", "1",
+                 *seek, "-i", video, "-map", "0:" + str(stream_index), *filters, "-frames:v", "1",
                  "-an", "-c:v", "png", dest], label)
         with Image.open(dest) as image:
             image.load()
@@ -488,9 +505,12 @@ def render(request_path):
         if name in content and (not isinstance(content[name], str) or len(content[name]) > 4096 or any((ord(c) < 32 and c != "\n") or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in content[name])):
             raise ValueError("INVALID_CONTENT: " + name)
 
+    targets_to_draw = [] if "reusedCovers" in request else snapshot["targets"]
+    for cover in request.get("reusedCovers", []):
+        checked(cover)
     cover_wrapper = None
     cover_preflights = {}
-    for target in snapshot["targets"]:
+    for target in targets_to_draw:
         if target["kind"] != "cover" or "editedCover" in content:
             continue
         if cover_wrapper is None:
@@ -535,7 +555,7 @@ def render(request_path):
         content, revision_artifacts = prepare_subtitle_revision(request, root)
         artifacts.extend(revision_artifacts)
     rendered_source_sha = sha(source)
-    video_info = probe(source) if request["source"]["kind"] == "video" and "editedCover" not in content else None
+    video_info = probe(source) if request["source"]["kind"] == "video" and "editedCover" not in content and "coverSource" not in request and "reusedCovers" not in request else None
     frame_seconds = request["source"].get("frameSeconds", 0)
     if editing is not None and editing.get("cleanCoverFrame"):
         frame_seconds = edited_cover_seconds(request, editing)
@@ -543,17 +563,61 @@ def render(request_path):
         number(frame_seconds, "frameSeconds", 0, video_info[1])
         if frame_seconds >= video_info[1]:
             raise ValueError("FRAME_OUTSIDE_DURATION")
-    elif "frameSeconds" in request["source"] and "editedCover" not in content:
+    elif "frameSeconds" in request["source"] and "editedCover" not in content and "coverSource" not in request and "reusedCovers" not in request:
         raise ValueError("FRAME_REQUIRES_VIDEO")
     cover_source = source
-    if video_info and any(t["kind"] == "cover" for t in snapshot["targets"]):
+    revision_frame = None
+    if "coverSource" in request and "reusedCovers" not in request and "editedCover" not in content:
+        clean = request["coverSource"]
+        if clean.get("image"):
+            cover_source = checked(clean["image"])
+        elif clean.get("master"):
+            master = checked(clean["master"])
+            _, duration, _, stream_index = probe(master)
+            if not 0 <= frame_seconds < duration:
+                raise ValueError("FRAME_OUTSIDE_DURATION")
+            cover_source = root / "source-frame.png"
+            extract(master, frame_seconds, cover_source, "cover-clean-master-frame", stream_index)
+            revision_frame = {"parentSha256": clean["master"]["sha256"]}
+        elif clean.get("editing"):
+            edit_bytes = checked(clean["editing"]).read_bytes()
+            if hashlib.sha256(edit_bytes).hexdigest() != clean["editing"]["sha256"]:
+                raise ValueError("RESOURCE_CHANGED")
+            edited = json.loads(edit_bytes)
+            graph = (edited.get("cleanCoverFrame") or {}).get("colorFilter") or edited.get("coverVisualFilter")
+            if not graph or (edited.get("singleFinal") or {}).get("video", {}).get("sha256") != request["source"]["sha256"]:
+                raise ValueError("COVER_FRAME_MAPPING_UNAVAILABLE")
+            technical = edited["qc"]["technical"]
+            output_frame = math.ceil(frame_seconds * float(Fraction(technical["frameRate"])) - 1e-8)
+            if not 0 <= output_frame < technical["frameCount"]:
+                raise ValueError("FRAME_OUTSIDE_DURATION")
+            matches = [s for s in edited["segments"] if s["outputStartFrame"] <= output_frame < s["outputEndFrame"]]
+            if len(matches) != 1 or matches[0]["sourceEndFrame"] - matches[0]["sourceStartFrame"] != matches[0]["outputEndFrame"] - matches[0]["outputStartFrame"]:
+                raise ValueError("COVER_FRAME_MAPPING_UNAVAILABLE")
+            segment = matches[0]
+            source_frame = segment["sourceStartFrame"] + output_frame - segment["outputStartFrame"]
+            original = checked(edited["source"])
+            if original == source:
+                raise ValueError("COVER_FRAME_MAPPING_UNAVAILABLE")
+            stream_index = probe(original)[3]
+            cover_source = root / "source-frame.png"
+            extract(original, frame_seconds, cover_source, "cover-clean-source-frame", stream_index,
+                    source_frame=source_frame, visual_filter=graph)
+            checked(edited["source"])
+            revision_frame = {"sourceFrame": source_frame, "outputFrame": output_frame, "parentSha256": edited["source"]["sha256"],
+                              "colorFilter": graph}
+        else:
+            raise ValueError("COVER_FRAME_MAPPING_UNAVAILABLE")
+        if revision_frame is not None:
+            revision_frame.update(path=cover_source.name, sha256=sha(cover_source))
+    elif video_info and any(t["kind"] == "cover" for t in snapshot["targets"]):
         if editing is not None and editing.get("cleanCoverFrame"):
             cover_source = checked(editing["cleanCoverFrame"])
         else:
             cover_source = root / "source-frame.png"
             extract(source, frame_seconds, cover_source, "cover-source-frame", video_info[3])
 
-    for target in snapshot["targets"]:
+    for target in targets_to_draw:
         if target["kind"] == "editing":
             if editing is None:
                 raise ValueError("EDITING_SETTINGS_REQUIRED")
@@ -622,11 +686,13 @@ def render(request_path):
     result = {"schemaVersion": 1, "status": "RENDERED_LOCAL",
         "snapshotId": snapshot["id"], "snapshotSha256": snapshot["sha256"],
         "requestSha256": request["requestSha256"], "requestFileSha256": hashlib.sha256(request_bytes).hexdigest(),
-        "sourceSha256": request["source"]["sha256"], "sourceFrameSeconds": frame_seconds if video_info else None,
+        "sourceSha256": request["source"]["sha256"], "sourceFrameSeconds": frame_seconds if video_info or request.get("coverSource") and "reusedCovers" not in request else None,
         "fontPins": fonts, "artifacts": artifacts, "measurements": {"targets": measurements,
             **({"technicalQc": editing["technicalQc"]} if editing is not None and "technicalQc" in editing else {})},
         "warnings": [w if isinstance(w, str) else json.dumps(w, ensure_ascii=False, sort_keys=True) for w in warnings],
         "asrAccuracy": "UNVERIFIED", "commands": commands}
+    if revision_frame is not None:
+        result["cleanCoverFrame"] = revision_frame
     if editing is not None:
         result["sourceGeometry"] = editing["sourceGeometry"]
     elif video_info and video_info[2] is not None:

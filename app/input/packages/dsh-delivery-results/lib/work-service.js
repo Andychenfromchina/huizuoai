@@ -1,8 +1,8 @@
 import {verifyEditedCoverDecode} from './audio-tail-clock.js';
 import { sameIdentity } from './same-identity.js';
-import {visualFullSourceProjection, contextCorrectionApplies, PLAN_LIMITS} from '../../../../../core/packages/settings/video-settings/src/selection-plan-contract.js';
+import {visualFullSourceProjection, contextCorrectionApplies, reconcileSubtitleCueWords, PLAN_LIMITS} from '../../../../../core/packages/settings/video-settings/src/selection-plan-contract.js';
 import {selectPlaybackArtifact} from './quicktime.js';
-import {inheritedCoverVideo} from './cover-revision.js';
+import {inheritedCopyCovers, inheritedCoverVideo, matchesReusedCoverMappings} from './cover-revision.js';
 import {validateGenerationStatus} from './generation-status.js';
 import { publicationAccess, verifyPublicationFiles, validateArtifactPublication } from './artifact-publication.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -14,9 +14,9 @@ import { VideoWorkStore, VideoWorksError, canonical, digest, fail, object, HASH,
 import { createDeliveryPathPolicy, createDeliveryFileAccess, canonicalDeliveryPath, deliveryLocator, deliveryArtifactPath, assertDeliveryPath, deliveryFileIdentity, deliveryFileIdentityMatches, openVerifiedDeliveryFile } from './files.js';
 import { isGenerationWork, preparationPlanCurrent, readWorkPlan, saveWorkPlan, sanitizePlanInspection, workPlanSnapshotRef } from './work-plan.js';
 import { deliveryProjectionRecordFromEvent, validDeliveryProjectionRecord, normalizeDeliveryProjectionText } from './projection.js';
-import { harvestGenerationResult, harvestPublicationResults, readPublicationPreview, snapshotGenerationArtifacts } from './work-tool-binding.js';
+import { harvestGenerationResult, harvestPublicationResults, readPublicationPreview, readPublicationReceipt, snapshotGenerationArtifacts } from './work-tool-binding.js';
 import { isSingleFinalArtifact, validArtifactGraph } from './production-record.js';
-import { verifySingleFinalReceipt, TECHNICAL_WARNING_MESSAGES } from './render-receipt.js';
+import { readPauseAsrEvidence, verifySingleFinalReceipt, TECHNICAL_WARNING_MESSAGES } from './render-receipt.js';
 import { verifyEachDeclaredFile } from './delivery-file-results.js';
 import { createDurableWorkDelivery } from './durable-work-delivery.js';
 import { profileVideoRequest, recordPerformance, validVideoTrace } from './performance.js';
@@ -237,6 +237,7 @@ function workOutcome(work,version) {
     const declaration=Array.isArray(artifactReceipt?.artifacts)&&artifactReceipt.artifacts.find(item=>object(item)&&item.sha256===file.sha256&&
       text(item.path,1024)&&typeof artifactReceipt.output_root==='string'&&isAbsolute(artifactReceipt.output_root)&&deliveryArtifactPath(work.cwd,artifactReceipt.output_root,item.path)===file.path);
     if(declaration) {
+      if(['cover','preview'].includes(declaration.kind))value.declarationKind=declaration.kind;
       if(typeof declaration.platform==='string'&&/^[a-z][a-z0-9_-]{0,63}$/.test(declaration.platform))value.platform=declaration.platform;
       if(['vertical','horizontal'].includes(declaration.orientation))value.orientation=declaration.orientation;
       if(typeof declaration.role==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(declaration.role))value.artifactRole=declaration.role;
@@ -254,6 +255,12 @@ function workOutcome(work,version) {
       (item.bytes===undefined||item.bytes===file.size))));
     value.verification={state:'verified_scoped',stage:facts.stage,checks:facts.checks.map(code=>({code,state:'passed',reason:null})),reason:null};
     value.measurements=structuredClone(facts.measurements);value.warnings=structuredClone(facts.warnings);
+    const qc=version.technicalQcObservations?.at(-1);
+    if(qc?.originalReceiptSha256===digest(receipt)&&qc.measurement?.state==='MEASURED'&&
+      version.artifacts.some(file=>file.kind==='video'&&file.sha256===qc.measurement.videoSha256)){
+      value.originalTechnicalQc=value.measurements.renderer.technicalQc;
+      value.measurements.renderer.technicalQc=structuredClone(qc.measurement);
+    }
     const inferred = receipt.editing?.integratedSubtitle?.scriptInferred ?? receipt.editing?.subtitleCoverage?.summary?.scriptInferred;
     if (inferred?.count > 0) value.subtitleNotice = inferred.notice;
     if(facts.asr!==undefined)value.asr=structuredClone(facts.asr);
@@ -363,36 +370,75 @@ function publicMetadata(value, recordMode=false) {
 function detail(work, version, available) {
   const selected = version === undefined ? work.versions.at(-1) : work.versions.find(v => v.version === version);
   if (!selected) fail('VERSION_NOT_FOUND', 404);
-  const artifacts=deliveryArtifacts(work,selected).map(file=>({
+  const outcome=workOutcome(work,selected), inherited=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
+  const carried=inheritedDelivery(work,inherited), reused=selected.status==='COMPLETED'?inheritedCopyCovers(work,selected):[];
+  const parentOutcome=inherited?workOutcome(work,inherited.version):null;
+  const knownArtifacts=new Map(outcome.artifacts.map(file=>[file.relativePath,file]));
+  const coverOwner=reused[0]?.version??selected;
+  if(reused.length){
+    const refs=reused.flatMap(({artifact,projectArtifact})=>projectArtifact?[artifact,projectArtifact]:[artifact]);
+    for(const file of workOutcome(work,coverOwner).artifacts)
+      if(refs.some(ref=>ref.path===file.relativePath&&ref.sha256===file.sha256))knownArtifacts.set(file.relativePath,file);
+  }
+  for(const artifact of carried)
+    knownArtifacts.set(artifact.path,parentOutcome.artifacts.find(file=>file.relativePath===artifact.path&&file.sha256===artifact.sha256));
+  const artifacts=[...deliveryArtifacts(work,selected),...carried].map(file=>knownArtifacts.get(file.path)??({
     relativePath:file.path,kind:file.kind,sha256:file.sha256,bytes:Number.isSafeInteger(file.size)?file.size:null,
     role:['video','master','subtitle','transcript','audio','receipt'].includes(file.kind)?file.kind:file.kind==='image'||file.kind==='cover'?'cover':'other'}));
   const master=artifacts.find(file=>file.role==='master')??null,transcripts=artifacts.filter(file=>['transcript','subtitle'].includes(file.role));
   const checks=(selected.record?.production?.checks??[]).map(c=>({code:c.name,state:c.status==='PASS'?'passed':c.status==='FAIL'?'failed':'unknown',reason:['PASS','FAIL'].includes(c.status)?null:c.status}));
-  const publishing=(selected.publishing??[]).map(p=>({platform:p.platform??p.name??null,account:p.accountId??p.account_id??p.account??null,
-    status:p.status,at:Number.isFinite(Date.parse(p.at??p.observed_at))?p.at??p.observed_at:null,
-    evidenceId:p.eventId??p.evidence?.call_id??p.evidence?.sha256??null,reason:p.accountId||p.account_id||p.account?null:'ACCOUNT_BINDING_UNAVAILABLE'}));
+  const intents=new Map();
+  const publishing=(selected.publishing??[]).map(p=>{
+    const platform=p.platform??p.name??null,account=p.accountId??p.account_id??p.account??null;
+    const key=canonical([platform,account,p.artifactSha256??null]);
+    const intent=p.publicationBinding?.intentId;
+    if(HASH.test(intent??''))intents.set(key,intents.has(key)&&intents.get(key)!==intent?null:intent);
+    return {platform,account,status:p.status,at:Number.isFinite(Date.parse(p.at??p.observed_at))?p.at??p.observed_at:null,
+      visibility:['PUBLIC','ONLY_SELF'].includes(p.visibility)?p.visibility:null,
+      intentId:HASH.test(intent??'')?intent:intents.get(key)??null,
+      videoSha256:HASH.test(p.artifactSha256??'')?p.artifactSha256:null,
+      managementVerification:p.evidence&&['PUBLISHED_VERIFIED','SUBMITTED_PRESENT','SUBMITTED_PROCESSING','SUBMITTED_UNDER_REVIEW','PLATFORM_REJECTED'].includes(p.status)?p.status:null,
+      evidenceId:p.eventId??p.evidence?.call_id??p.evidence?.sha256??null,reason:code(p.reason)??(account?null:'ACCOUNT_BINDING_UNAVAILABLE')};
+  });
+  const plannedCopy=Object.fromEntries(['douyin','wechat_channels','kuaishou'].flatMap(platform=>{
+    const copy=selected.snapshot?.content?.platformCopy?.[platform];
+    return typeof copy?.title==='string'&&typeof copy.description==='string'?[[platform,{title:copy.title,description:copy.description,
+      topics:copy.description.match(/#[^#\s]+/gu)??[]}]]:[];
+  }));
   const diagnostics=(selected.diagnostics??[]).map(d=>({eventId:d.eventId??null,at:d.at??null,kind:d.kind,
     category:DIAGNOSTIC_CATEGORIES.includes(d.category)?d.category:d.kind==='environment'?'environment':
       ['failed','submission_unknown'].includes(d.kind)?'execution':'unknown',code:d.code,message:null,...(mediaFailureDetails(d.code,d.details)?{details:mediaFailureDetails(d.code,d.details)}:{})}));
   const {workActionRequest:_privateRequest,workOperations:_untrustedOperations,inputUploadBindings:_privateUploads,inputAuthorityDependencies:_privateDependencies,...identities}=selected.identities??{};
   return { ...summary(work, available, selected), selectedVersion: selected.versionKnown===false?null:selected.version, snapshot: publicMetadata(selected.snapshot ?? null),
-    coverEditorSources:selected.status==='COMPLETED'?(selected.receipt?.artifacts??[]).filter(a=>a.kind==='cover').map(a=>({
+    coverEditorSources:selected.status==='COMPLETED'?(coverOwner.receipt?.artifacts??[]).filter(a=>a.kind==='cover').map(a=>({
       target:{platform:a.platform,orientation:a.orientation},canvas:{width:a.width,height:a.height},sha256:a.sha256,
-      projectSha256:(selected.receipt.artifacts.find(p=>p.kind==='receipt'&&p.role==='cover-project'&&p.platform===a.platform&&p.orientation===a.orientation)?.sha256)??null})):[],
-    outcome:workOutcome(work,selected),
+      projectSha256:(coverOwner.receipt.artifacts.find(p=>p.kind==='receipt'&&p.role==='cover-project'&&p.platform===a.platform&&p.orientation===a.orientation)?.sha256)??null})):[],
+    outcome,
+    ...(inherited?.version.snapshot?.targets?.some(t=>t.kind==='editing')&&inherited.version.snapshot.styles?.editing
+      ?{inheritedMusicEditing:publicMetadata(inherited.version.snapshot.styles.editing)}:{}),
+    ...(parentOutcome?.verification.state==='verified_scoped'&&parentOutcome.measurements?.renderer?.technicalQc?.videoSha256===inherited?.artifact.sha256
+      ?{inheritedTechnicalQc:parentOutcome.measurements.renderer.technicalQc}:{}),
+    sourceTaskId:work.task.taskId,
     identities: {...publicMetadata(identities),workOperations:workOperations(work)},
     readiness:{state:'unknown',checks:null,reason:'NO_VERIFIED_READINESS'},
     postprocess:postprocessView(work,selected),
-    progress:{state:displayedWorkState(selected),stage:text(selected.progress?.stage,100)?selected.progress.stage:null,
+    progress:{state:displayedWorkState(selected),stage:text(selected.progress?.stage,100)?selected.progress.stage:
+      selected.diagnostics?.findLast(item=>item.kind==='failed')?.details?.stage??outcome.verification.stage,
       providerTaskId:text(selected.identities?.providerTaskId)?selected.identities.providerTaskId:null,
       actions:[{action:'files',enabled:artifacts.length>0,reason:artifacts.length?null:'NO_RECORDED_ARTIFACTS'},
         {action:'openSourceSession',enabled:available,reason:available?null:'SOURCE_SESSION_UNAVAILABLE'},
         ...['resumeGeneration','readPublication','reviseSubtitle','repair'].map(action=>({action,enabled:false,reason:'CONSUMER_NOT_CONNECTED'}))]},
     proofread:{state:'unavailable',master,transcripts,checks,sourceSha256:null,transcriptSha256s:[],words:[],reason:'TIMELINE_NOT_VERIFIED'},
-    publishing:{state:publishing.length?'known':'unknown',items:publishing,reason:publishing.length?null:'NO_PUBLICATION_EVIDENCE'},
+    publishing:{state:publishing.length?'known':'unknown',items:publishing,plannedCopy,reason:publishing.length?null:'NO_PUBLICATION_EVIDENCE'},
     delivery:{state:artifacts.length?(selected.status==='FAILED'&&selected.partialMedia?'partial':'available'):'unavailable',artifacts,reason:artifacts.length?null:'NO_RECORDED_ARTIFACTS'},
     diagnostics:{state:diagnostics.length?'recorded':'unavailable',items:diagnostics,reason:diagnostics.length?null:'NO_RECORDED_DIAGNOSTICS'},
     record: selected.record ? publicMetadata(normalizeDeliveryProjectionText(selected.record),true) : null };
+}
+const SUBTITLE_LINE_LIMIT=12;
+function subtitleLineLimit(version){
+  const snapshot=version.snapshot, ratio=snapshot?.targets?.find(target=>target.kind==='subtitle')?.ratio;
+  const style=ratio&&ratio!=='9:16'?snapshot?.styles?.subtitleRatios?.[ratio]:snapshot?.styles?.subtitle;
+  return Math.min(style?.maxCharsPerLine??SUBTITLE_LINE_LIMIT,SUBTITLE_LINE_LIMIT);
 }
 const EXECUTION_ACTIONS=['resumeGeneration','readPublication','reviseSubtitle','repair'];
 function validateActionRequest(request,withOwnerEpoch=true) {
@@ -400,7 +446,7 @@ function validateActionRequest(request,withOwnerEpoch=true) {
   if(request.action==='readPublication')required.push('platform','account');
   if(request.action==='reviseSubtitle')required.push('operationId','replacements');
   if(request.action==='repair')required.push('operationId');
-  shape(request,required,request.action==='repair'?['draftRefs','targets','outputDirectory','coverRevision',...(withOwnerEpoch?['recoveryOnly']:[])]:request.action==='reviseSubtitle'?['outputDirectory',...(withOwnerEpoch?['recoveryOnly']:[])]:[]);
+  shape(request,required,request.action==='repair'?['draftRefs','targets','outputDirectory','coverRevision','musicOnly',...(withOwnerEpoch?['recoveryOnly']:[])]:request.action==='reviseSubtitle'?['outputDirectory',...(withOwnerEpoch?['recoveryOnly']:[])]:[]);
   if(request.recoveryOnly!==undefined&&request.recoveryOnly!==true)fail('INVALID_REQUEST',400);
   if(request.outputDirectory!==undefined) {
     try {if(!isAbsolute(canonicalDeliveryPath(request.outputDirectory)))fail('INVALID_REQUEST',400);} catch {fail('INVALID_REQUEST',400);}
@@ -411,13 +457,22 @@ function validateActionRequest(request,withOwnerEpoch=true) {
   if(request.action==='reviseSubtitle') {
     if(!Array.isArray(request.replacements)||!request.replacements.length||request.replacements.length>1000)fail('INVALID_REQUEST',400);
     const seen=new Set();
+    const sentences=Object.hasOwn(request.replacements[0]??{},'endWordIndex');
+    let last=-1;
     for(const replacement of request.replacements) {
-      shape(replacement,['wordIndex','text']);
-      if(!Number.isSafeInteger(replacement.wordIndex)||replacement.wordIndex<0||seen.has(replacement.wordIndex)||!text(replacement.text,1000))fail('INVALID_REQUEST',400);
+      shape(replacement,sentences?['wordIndex','endWordIndex','text']:['wordIndex','text']);
+      if(!Number.isSafeInteger(replacement.wordIndex)||replacement.wordIndex<0||seen.has(replacement.wordIndex))fail('INVALID_REQUEST',400);
+      if(sentences){
+        if(replacement.wordIndex<=last||!Number.isSafeInteger(replacement.endWordIndex)||replacement.endWordIndex<replacement.wordIndex||
+          typeof replacement.text!=='string'||[...replacement.text].length>SUBTITLE_LINE_LIMIT||replacement.text!==''&&!text(replacement.text,24)||
+          /[\u0000-\u001f\u007f]/u.test(replacement.text))fail('INVALID_REQUEST',400);
+        last=replacement.endWordIndex;
+      }else if(!text(replacement.text,1000))fail('INVALID_REQUEST',400);
       seen.add(replacement.wordIndex);
     }
   }
   if(request.action==='repair') {
+    if(request.musicOnly!==undefined&&(request.musicOnly!==true||request.coverRevision!==undefined||request.targets!==undefined||request.draftRefs?.length!==1))fail('INVALID_REQUEST',400);
     if(request.coverRevision!==undefined){
       shape(request.coverRevision,[],['title','subtitle','frameSeconds','editedCover','platformCopy']);
       if(request.coverRevision.editedCover!==undefined){
@@ -462,7 +517,8 @@ function workOperations(work) {
     try {
       validateActionRequest(request,false);
       rows.push({operationId:version.operationId,baseVersion:version.baseVersion,resultVersion:version.version,
-        status:version.status,requestDigest:version.requestDigest,request:json(request),outcome:workOutcome(work,version)});
+        status:version.status,requestDigest:version.requestDigest,request:json(request),outcome:workOutcome(work,version),
+        ...(version.status==='FAILED'&&version.diagnostics?.some(d=>d.kind==='failed'&&d.code==='RENDER_CANCELLED')?{failureCode:'RENDER_CANCELLED'}:{})});
     } catch(error) {
       if(!(error instanceof VideoWorksError))throw error;
       // Old/incomplete bindings cannot authorize reconstruction of a retry.
@@ -480,14 +536,30 @@ function failedPreparation(version) {
 function executionWorkspace(work, version) {
   return version?.identities?.executionCwd ?? work.cwd;
 }
+// A cover-only revision reuses the same final picture and subtitle timeline.
+function inheritedDelivery(work,inherited){
+  if(!inherited)return [];
+  const parent=inherited.version, receipt=parent.receipt;
+  return parent.artifacts.filter(artifact=>receipt?.artifacts?.some(item=>item.sha256===artifact.sha256&&
+    (['subtitle','transcript','master'].includes(item.kind)||item.kind==='receipt'&&
+      ['content-qc','technical-qc'].includes(item.role)||item.kind==='preview'&&item.role==='after-editing-video')&&
+    deliveryArtifactPath(work.cwd,receipt.output_root,item.path)===artifact.path));
+}
 function deliveryArtifacts(work,version){
   const own=version.artifacts.length?version.artifacts:work.legacy?version.record?.files??[]:[];
   const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
-  return inherited?[...own,inherited.artifact]:own;
+  const covers=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
+  return [...own,...(inherited?[inherited.artifact]:[]),...covers.flatMap(cover=>cover.projectArtifact?[cover.artifact,cover.projectArtifact]:[cover.artifact])];
 }
 function privateBound(work,selected) {
+  const timeline=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
+  const covers=selected.status==='COMPLETED'?inheritedCopyCovers(work,selected):[];
   return structuredClone({task:work.task,cwd:executionWorkspace(work,selected),
+    ...(covers.length?{inheritedEditorCovers:covers.map(({declared,pin})=>({...declared,path:pin.path}))}:{}),
+    ...(timeline?{subtitleSourceVersion:timeline.version.version}:{}),
     completedAt:selected.completedAt,latestVersion:work.versions.at(-1)?.version,
+    publicationStates:(selected.publishing??[]).filter(p=>typeof p.status==='string').map(p=>({
+      platform:p.platform??p.name??null,state:p.status,at:p.at??p.observed_at??null})),
     reservation:{workId:work.workId,displayId:work.displayId,version:selected.version,reservationId:selected.reservationId,
       operationId:selected.operationId,replayed:true,status:selected.status,...(failedPreparation(selected)?{preparationRetryable:true}:{}),...(selected.receipt?{receipt:selected.receipt}:{})},
     ...(selected.partialMedia?.failure?{failure:{status:selected.partialMedia.failure.status,code:selected.partialMedia.failure.code,stage:selected.partialMedia.failure.stage}}:{}),
@@ -518,6 +590,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   const grantChanges = new Map();
   const registrations = new WeakMap(), durableAuthorities = new WeakMap();
   const activeGenerationPostprocess = new Set();
+  const activeTechnicalQc = new Set();
   const captureDurableDelivery = createDurableWorkDelivery({captureDelivery:captureGenerationDelivery,workspaceRoot,pathPolicy});
   let closed = false;
   function capture(caller, signal, generation = false, includeTaskContext = true) {
@@ -960,7 +1033,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const selected=candidates.find(v=>object(v.snapshot?.styles));
       if(selected) {
         if(digest(selected.snapshot)!==selected.requestDigest||!sameTask(selected.snapshot.task??{},task))fail('EXECUTION_BINDING_CHANGED');
-        const asr=version===undefined||!inputs?undefined:inheritedAsr(state,work,selected,auth,inputs);
+        const asr=version===undefined||!inputs?undefined:inheritedAsr(state,work,selected,auth,{pauseAsr:selected.snapshot.pauseAsr,...inputs});
         check();
         return {exists:true,frozen:{styles:structuredClone(selected.snapshot.styles),revision:digest(selected.snapshot.styles),version:selected.version,
           ...(asr?{asr}: {})}};
@@ -1093,7 +1166,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   }
   // File redo inherits only the adopted original inputs, including their original operation and source grant.
   function sameAsrInputs(left,right) {
-    return sameIdentity([left?.source??null,left?.content?.transcripts??[],left?.content?.wav??null,left?.ingest??null,left?.composition??null],[right?.source??null,right?.content?.transcripts??[],right?.content?.wav??null,right?.ingest??null,right?.composition??null]);
+    return sameIdentity([left?.source??null,left?.content?.transcripts??[],left?.content?.wav??null,left?.pauseAsr??null,left?.ingest??null,left?.composition??null],[right?.source??null,right?.content?.transcripts??[],right?.content?.wav??null,right?.pauseAsr??null,right?.ingest??null,right?.composition??null]);
   }
   function inheritedAsr(state,work,base,auth,inputs) {
     const evidence=base?.snapshot?.asr;
@@ -1123,8 +1196,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const selected=selectedRenderInputs(record),source=selected.source,
       // New authored reservations pin cues alone; older reservations pinned the
       // combined ASR inputs. Reconstruct the exact recorded contract for each.
-      content=selected.content.subtitleCues?.length&&original.identities?.displayOriginalContentSha256===digest(selected.content)
+      content=selected.content.subtitleCues?.length&&(original.snapshot.pauseAsr!==undefined||original.identities?.displayOriginalContentSha256===digest(selected.content))
         ?selected.content:{...selected.content,transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav};
+    const pauseAsr=original.snapshot.pauseAsr;
+    if(pauseAsr!==undefined&&!sameIdentity(pauseAsr,{transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav}))fail('ASR_EVIDENCE_CONFLICT');
     const frozenContent=original.snapshot.content;
     const {title:rawTitle,subtitle:rawSubtitle,subtitleText:rawSubtitleText,...rawBody}=content;
     const {title:frozenTitle,subtitle:frozenSubtitle,subtitleText:frozenSubtitleText,...frozenBody}=frozenContent;
@@ -1135,7 +1210,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if(!object(sourceBinding)||Object.keys(sourceBinding).length!==1||
       !(text(sourceBinding.sourceId)||sourceBinding.sessionId===work.task.sessionId))fail('ASR_SELECTION_CHANGED');
     auth.check();
-    return structuredClone({evidence,source,content,sourceBinding,...(selected.composition?{composition:selected.composition}:{}),...(selected.ingest?{ingest:selected.ingest}:{})});
+    return structuredClone({evidence,source,content,sourceBinding,...(pauseAsr?{pauseAsr}:{}),...(selected.composition?{composition:selected.composition}:{}),...(selected.ingest?{ingest:selected.ingest}:{})});
   }
   async function failureObservation(record,previous,observation,auth) {
     shape(observation,['result','writer','writerQuiescent']);asrWriter(observation.writer);
@@ -1401,11 +1476,12 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         (input.baseVersion !== undefined && (!Number.isSafeInteger(input.baseVersion) || input.baseVersion < 1))) fail('INVALID_REQUEST', 400);
     const auth = capture(caller, signal, input.kind==='generate'), subject = auth.session(input.task.sessionId);
     const body = json(input), opKey = digest(input.operationId), inputDigest = digest(body);
+    const copyOnly=body.snapshot?.reusedCovers!==undefined;
 
     // Reconstruct visible text independently before entering the synchronous store CAS.
     // The original preparation remains raw; only the execution snapshot is projected.
     const readDisplay=auth.bindings.readTaskDisplayInputs;
-    let displayProof=null,displayStatePin,displayContent,preparedRenderer,readCapabilities;
+    let displayProof=null,displayStatePin,displayContent,preparedRenderer,readCapabilities,priorCueWords;
     const displayState=state=>({preparation:state.preparations?.[opKey]??null,
       inheritedPreparation:body.snapshot?.asr?.operationId?state.preparations?.[digest(body.snapshot.asr.operationId)]??null:null,
       work:Object.values(state.works).find(w=>sameTask(w.task,body.task))??null,operation:state.operations[opKey]??null});
@@ -1427,9 +1503,23 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           displayContent=json(frozen.snapshot.content);
         }
       }
-      if(!historicalReplay){
+      if(!historicalReplay&&!copyOnly){
         if(typeof readDisplay!=='function')fail('DISPLAY_INPUT_READER_UNAVAILABLE');
         displayStatePin=digest(displayState(state));
+        const action=body.identities?.workActionRequest;
+        if(action?.action==='reviseSubtitle'&&Array.isArray(action.replacements)&&action.replacements[0]?.endWordIndex===undefined){
+          const work=state.works[action.workId],base=work?.versions.find(v=>v.version===body.baseVersion);
+          const media=base?inheritedCoverVideo(work,base)?.version??base:null;
+          if(media?.snapshot?.cueEdits?.some(row=>action.replacements.some(change=>change.wordIndex>=row.wordIndex&&change.wordIndex<=row.endWordIndex))){
+            authorize(work,auth);
+            const files=media.receipt?.artifacts.filter(file=>file.kind==='transcript'&&file.role==='final-subtitle')??[];
+            if(files.length!==1)fail('SUBTITLE_CUE_TIMELINE_INVALID');
+            const [file]=files,track=await readFactFile(work,media.receipt,file.path,file.sha256,auth,file.bytes);
+            checkDisplay();
+            if(track.binding?.snapshot?.workId!==work.workId||track.binding.snapshot.version!==media.version||!Array.isArray(track.words))fail('SUBTITLE_CUE_TIMELINE_INVALID');
+            priorCueWords=track.words.map(word=>word.word);
+          }
+        }
         const preparation=state.preparations?.[opKey],attempt=preparation?.attempts.at(-1);
         let source=body.snapshot?.source,content=body.snapshot?.content,ingest=body.snapshot?.ingest,subtitleRevision=body.snapshot?.subtitleRevision??undefined,historicalProducer;
         if(preparation){
@@ -1466,7 +1556,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           const work=Object.values(state.works).find(item=>sameTask(item.task,body.task)),base=work?.versions.find(version=>version.version===body.baseVersion);
           if(work&&base){
             authorize(work,auth);
-            const inherited=inheritedAsr(state,work,base,auth,body.snapshot);
+            const request=body.identities?.workActionRequest;
+            const sourceVersion=request?.action==='reviseSubtitle'||request?.musicOnly===true?inheritedCoverVideo(work,base)?.version:null;
+            const inherited=inheritedAsr(state,work,sourceVersion??base,auth,body.snapshot);
             if(inherited){
               if(!sameIdentity(body.snapshot.asr??null,inherited.evidence))fail('ASR_EVIDENCE_CONFLICT');
               const original=state.preparations[digest(inherited.evidence.operationId)];
@@ -1507,6 +1599,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       }
       if(caller&&caller.sessionId!==input.task.sessionId&&(!taskWork||input.kind!=='repair'||input.baseVersion===undefined))fail('WORK_NOT_GRANTED',403);
       const preparation=state.preparations?.[opKey],attempt=preparation?.attempts.at(-1);
+      const needsPauseAsr=Boolean(body.snapshot?.content?.subtitleCues?.length&&body.snapshot.editing&&body.snapshot.editing.pause!=='preserve');
+      if(state.operations[opKey]?.digest!==inputDigest&&needsPauseAsr!==(body.snapshot?.pauseAsr!==undefined))fail('ASR_EVIDENCE_CONFLICT');
       if(preparation) {
         if(!sameTask(preparation.task,input.task)||preparation.cwd!==subject.cwd)fail('ASR_PREPARATION_CONFLICT');
         if(preparation.cancelled)fail('ASR_PREPARATION_CANCELLED');
@@ -1522,6 +1616,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           if(!sameIdentity(body.snapshot.asr,attempt.evidence))fail('ASR_EVIDENCE_CONFLICT');
         }
         const saved=preparation.selection,selected=selectedRenderInputs(preparation),snapshot=body.snapshot;
+        if(snapshot.pauseAsr!==undefined&&(!sameIdentity(saved.request.lockedDialogue??null,snapshot.lockedDialogue??null)
+          ||!sameIdentity(snapshot.pauseAsr,{transcripts:attempt.result.content.transcriptRefs,wav:attempt.result.content.wav})))fail('ASR_EVIDENCE_CONFLICT');
         // Mirror only the old absent-loudness semantics in the new render snapshot.
         // The stored selection and every failed attempt remain unchanged.
         if(selected.editing?.audio&&!Object.hasOwn(selected.editing.audio,'loudness')) {
@@ -1576,12 +1672,17 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
             selected.fonts?.map(({fontId,faceIndex,sha256})=>({fontId,faceIndex,sha256}))))fail('ASR_SELECTION_CHANGED');
       } else {
         const base=taskWork?.versions.find(v=>v.version===input.baseVersion),workAction=body.identities?.workActionRequest;
+        if(body.snapshot?.pauseAsr!==undefined){
+          const inherited=base&&inheritedAsr(state,taskWork,base,auth,body.snapshot);
+          if(!inherited||!sameIdentity(body.snapshot.pauseAsr,inherited.pauseAsr??null)||!sameIdentity(body.snapshot.asr??null,inherited.evidence))fail('ASR_EVIDENCE_CONFLICT');
+        }
         if(workAction!==undefined&&body.snapshot?.asr!==undefined) {
           // Receipt-backed repair and word correction retain their checked clean-master path.
           validateActionRequest(workAction,false);
           const failed=base?.status==='FAILED'&&!base.receipt&&workAction.action==='repair'
             ?inheritedAsr(state,taskWork,base,auth,body.snapshot):undefined;
-          const original=base?.receipt?.facts?.asr??failed?.evidence;
+          const sourceVersion=(workAction.action==='reviseSubtitle'||workAction.musicOnly===true)&&base?inheritedCoverVideo(taskWork,base)?.version:null;
+          const original=(sourceVersion??base)?.receipt?.facts?.asr??failed?.evidence;
           if(input.kind!=='repair'||!['repair','reviseSubtitle'].includes(workAction.action)||workAction.workId!==taskWork?.workId||
             workAction.version!==input.baseVersion||workAction.operationId!==input.operationId||!original||!sameIdentity(original,body.snapshot.asr))fail('ASR_EVIDENCE_CONFLICT');
           if(failed&&(!sameAsrInputs(body.snapshot,failed)||!sameIdentity(body.snapshot.sourceBinding??null,failed.sourceBinding)))fail('ASR_EVIDENCE_CONFLICT');
@@ -1634,10 +1735,25 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         startedAt: new Date(now()).toISOString(), completedAt: null, artifacts: [], publishing: [], diagnostics: [],
         ...(input.baseVersion === undefined ? {} : { baseVersion: input.baseVersion }),
         ...(body.identities ? { identities: body.identities } : {}), ...(body.snapshot ? { snapshot: body.snapshot } : {}) };
-      if(version.identities?.workActionRequest?.coverRevision!==undefined){
+      if(version.identities?.workActionRequest?.coverRevision!==undefined||copyOnly){
+        if(copyOnly&&version.identities?.workActionRequest?.coverRevision===undefined)fail('COVER_VERSION_BINDING_INVALID');
         validateActionRequest(version.identities.workActionRequest,false);
         inheritedCoverVideo(work,version,{pending:true});
+        inheritedCopyCovers(work,version);
       }
+      const action=version.identities?.workActionRequest;
+      const base=work.versions.find(v=>v.version===version.baseVersion);
+      const media=(action?.action==='reviseSubtitle'||action?.musicOnly===true)&&base?inheritedCoverVideo(work,base)?.version??base:base;
+      const lineChanges=action?.replacements?.filter(row=>Object.hasOwn(row,'endWordIndex'))??[];
+      if(version.snapshot?.cueEdits!==undefined||lineChanges.length||(action?.action==='reviseSubtitle'||action?.musicOnly===true)&&media?.snapshot?.cueEdits){
+        if(!media||version.kind!=='repair'||!action||action.coverRevision!==undefined||action.workId!==work.workId||
+          action.version!==version.baseVersion||action.operationId!==version.operationId)fail('SUBTITLE_CUE_BINDING_INVALID');
+        validateActionRequest(action,false);
+        const carried=(media.snapshot?.cueEdits??[]).filter(old=>!lineChanges.some(row=>row.wordIndex<=old.endWordIndex&&old.wordIndex<=row.endWordIndex));
+        const expected=priorCueWords?reconcileSubtitleCueWords(carried,action.replacements,priorCueWords):[...carried,...lineChanges].sort((a,b)=>a.wordIndex-b.wordIndex);
+        if(!expected.length||!sameIdentity(expected,version.snapshot?.cueEdits??null))fail('SUBTITLE_CUE_BINDING_INVALID');
+      }
+      if(version.snapshot?.subtitleCoverPins!==undefined)inheritedCopyCovers(work,version);
       work.versions.push(version);
       work.updatedAt=version.startedAt;
       state.operations[opKey] = { workId: work.workId, version: version.version, digest: inputDigest };
@@ -1699,7 +1815,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const {requestSha256,...unsignedRequest}=request;
     fact(request.schemaVersion===1&&request.mode==='final'&&request.outputRoot===receipt.output_root&&requestSha256===receipt.request_sha256&&object(request.snapshot)&&
       digest(unsignedRequest)===receipt.request_sha256&&digest(request.snapshot)===digest(snapshot));
-    for(const key of ['source','content','editing','runtime','subtitleRevision','subtitleDisplay','clip'])fact(digest(request[key]??null)===digest(version.snapshot[key]??null));
+    for(const key of ['source','content','editing','runtime','subtitleRevision','subtitleDisplay','clip','reusedCovers','coverSource','pauseAsr'])fact(digest(request[key]??null)===digest(version.snapshot[key]??null));
     if(requireHost) {
       const host=await readFactFile(work,receipt,'host-request.json',null,auth),{requestSha256:ignored,...hostBody}=host;
       fact((ignored===undefined||ignored===receipt.request_sha256)&&digest(hostBody)===receipt.request_sha256&&digest(hostBody)===digest(unsignedRequest));
@@ -1748,8 +1864,23 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       'snapshot','request_sha256','artifacts','facts'])fact(Object.hasOwn(manifest,key)&&digest(manifest[key]??null)===digest(receipt[key]??null));
     fact(digest(manifest.editing??null)===digest(receipt.editing??null));
     const {request,snapshot}=await boundRenderInput(work,version,receipt,auth,Boolean(facts.rendererResult));
+    if(version.snapshot?.subtitleCoverPins!==undefined){
+      const pins=inheritedCopyCovers(work,version).map(c=>c.pin);
+      const final=receipt.artifacts.find(isSingleFinalArtifact)??receipt.artifacts.find(a=>a.kind==='video');
+      fact(final&&manifest.video?.path===final.path&&manifest.video.sha256===final.sha256
+        &&matchesReusedCoverMappings(manifest.platforms,receipt.output_root,pins));
+      for(const pin of pins)await verifyInputPin(pin,auth);
+    }
+    if(request.reusedCovers!==undefined){
+      const {artifact}=inheritedCoverVideo(work,version,{pending:true});
+      const pins=inheritedCopyCovers(work,version).map(cover=>cover.pin);
+      fact(digest(request.reusedCovers)===digest(pins)&&matchesReusedCoverMappings(manifest.platforms,receipt.output_root,pins)
+        &&manifest.video?.path===relative(receipt.output_root,resolve(work.cwd,artifact.path))&&manifest.video.sha256===artifact.sha256
+        &&receipt.artifacts.every(file=>file.kind==='receipt'&&file.role==='platform-copy'));
+      for(const pin of pins)await verifyInputPin(pin,auth);
+    }
     if(facts.rendererResult) {
-      for(const target of version.snapshot.targets??[])factTarget(target,version,receipt);
+      if(request.reusedCovers===undefined)for(const target of version.snapshot.targets??[])factTarget(target,version,receipt);
       const pin=facts.rendererResult,renderer=await readFactFile(work,receipt,pin.path,pin.sha256,auth,pin.bytes);
       fact(renderer.schemaVersion===1&&renderer.status==='RENDERED_LOCAL'&&renderer.snapshotId===snapshot.id&&renderer.snapshotSha256===snapshot.sha256
         &&renderer.sourceSha256===request.source?.sha256&&renderer.requestSha256===receipt.request_sha256&&renderer.requestFileSha256===facts.requestFileSha256);
@@ -1862,7 +1993,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       fact(row&&digest(row.editedCover)===digest(edited)&&row.boxes?.length===0&&row.text?.length===0);
       verifyEditedCoverDecode(edited,row,renderer.commands);
     }
-    const inputPins=[request.source,...(snapshot.fonts??[]),...(request.content?.transcripts??[]),...(request.content?.wav?[request.content.wav]:[])];
+    const coverSource=request.reusedCovers===undefined&&!request.content?.editedCover
+      ?request.coverSource?.image??request.coverSource?.master??request.coverSource?.editing
+      :undefined;
+    const inputPins=[request.source,...(coverSource?[coverSource]:[]),...(snapshot.fonts??[]),...(request.content?.transcripts??[]),...(request.content?.wav?[request.content.wav]:[])];
     let boundAnalysisSamples;
     for(const pin of inputPins){
       const originalTranscript=declarations.some(isSingleFinalArtifact)&&(request.content?.transcripts??[]).some(ref=>ref.path===pin.path&&ref.sha256===pin.sha256);
@@ -1882,10 +2016,12 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     }
     if(declarations.some(isSingleFinalArtifact)) {
       let evidence;
-      try { evidence=await verifySingleFinalReceipt(declarations,request,
+      try {
+        const pauseEvidence=request.pauseAsr===undefined?undefined:await readPauseAsrEvidence(request.pauseAsr,(pin,parse)=>verifyInputPin(pin,auth,parse));
+        evidence=await verifySingleFinalReceipt(declarations,request,
         (path,sha,bytes)=>readFactFile(work,receipt,path,sha,auth,bytes),
         (path,sha,bytes,asText=false)=>readFactFile(work,receipt,path,sha,auth,bytes,asText?'text':'pin'),
-        renderer.measurements,renderer.target?[renderer.target]:snapshot.targets,boundAnalysisSamples,renderer.commands);
+        renderer.measurements,renderer.target?[renderer.target]:snapshot.targets,pauseEvidence?.samples??boundAnalysisSamples,renderer.commands,pauseEvidence?.words);
       } catch(error) {if(error?.message==='DELIVERY_RENDER_NOT_VERIFIED')fail('INVALID_RENDER_FACTS',400);throw error;}
       fact(object(renderer.editing)&&digest({...renderer.editing,artifacts:renderer.editing.artifacts?.filter(a=>a.role!=='editing')})===digest(evidence));
       return;
@@ -3067,6 +3203,11 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       authorize(work,auth);
       const capability=actions(work,version,auth,current.available.has(work.task.sessionId)).find(item=>item.action===request.action);
       if(!capability?.enabled)fail(capability?.reason??'ACTION_UNAVAILABLE');
+      if(request.action==='reviseSubtitle'&&request.replacements[0].endWordIndex!==undefined){
+        const timeline=version.status==='COMPLETED'?inheritedCoverVideo(work,version)?.version:null;
+        const limit=subtitleLineLimit(timeline??version);
+        if(request.replacements.some(row=>[...row.text].length>limit))fail('SUBTITLE_CUE_TEXT_TOO_LONG',400);
+      }
       const access=makeAccess(auth,work,version,{artifacts:request.action!=='resumeGeneration',generationContinuation:request.action==='resumeGeneration'});
       await access.assertCurrent();
       const bound=await getBoundExecution(work.workId,version.version,caller,signal);
@@ -3164,6 +3305,46 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           value.taskReport=json({...report,stopBinding:report.stopBinding??null});
         }
       }
+      if(includes('progress')) {
+        const generation=value.generation?.status, effects={model:null,encoding:null,upload:null,submit:null};
+        if(value.progress.providerTaskId||generation?.lifecycle?.providerTaskId||generation?.recovery?.providerTaskId)effects.model=true;
+        const receipt=selected.receipt,pin=receipt?.facts?.rendererResult;
+        if(value.outcome.verification.state==='verified_scoped'&&pin) {
+          let count=receipt.editing?.encoding?.finalEncodeCount;
+          if(count===undefined) {
+            try {
+              const source=await readOnlySourceAuthority(auth,work,selected),checkRun=mediaArtifactAuthority(work,selected,receipt,true,source.auth);
+              const check=()=>{detailAccess.check();source.check();checkRun?.();};
+              check();
+              const rendered=await readFactFile(work,receipt,pin.path,pin.sha256,{...source.auth,check},pin.bytes);
+              if(rendered.requestSha256===receipt.request_sha256&&rendered.snapshotSha256===receipt.snapshot.sha256)
+                count=rendered.encoding?.finalEncodeCount;
+            } catch(error) {await detailAccess.assertCurrent();if(error?.status===403||error?.name==='AbortError')throw error;}
+          }
+          if(Number.isSafeInteger(count)&&count>=0)effects.encoding=count>0;
+        }
+        // A resumed submission can reuse an earlier upload. Read both receipts pinned to this version.
+        const attempts=[];
+        for(const ref of selected.publicationPreviews??[]) {
+          const b=ref.binding;
+          if(b.workId!==work.workId||b.taskId!==work.task.taskId||b.version!==selected.version)continue;
+          for(const [folder,id,hash] of [['direct-human-receipts',b.intentId,b.originalReceiptSha256],
+            ...(ref.resume?[['direct-human-resume-receipts',ref.resume.id,ref.resume.sha256]]:[])]) {
+            try {
+              const read=await readPublicationReceipt(publishReceiptRoot,folder,id,()=>detailAccess.check());
+              const match=read.sha256===hash&&read.value.intent_id===b.intentId&&read.value.manifest_sha256===b.manifestSha256&&read.value.source_video_sha256===b.videoSha256;
+              attempts.push(match?(folder==='direct-human-receipts'?read.value.results?.[b.platform]:read.value.platform===b.platform?read.value.result:null):null);
+            } catch(error) {await detailAccess.assertCurrent();if(error?.status===403||error?.name==='AbortError')throw error;attempts.push(null);}
+          }
+        }
+        for(const key of ['upload','submit']) {
+          const field=key+'_attempted';
+          if(attempts.some(row=>row?.[field]===true))effects[key]=true;
+          else if(attempts.length&&attempts.every(row=>row?.[field]===false)&&selected.publishing?.every(row=>row.publicationBinding))effects[key]=false;
+        }
+        if(value.publishing.items.some(row=>['SUBMITTED','SUBMITTED_PRESENT','SUBMITTED_PROCESSING','SUBMITTED_UNDER_REVIEW','UNDER_REVIEW','PUBLISHED_VERIFIED','PLATFORM_REJECTED'].includes(row.status)))effects.submit=true;
+        value.progress.effects=effects;
+      }
       if(includes('readiness'))value.readiness=await readiness(work,selected,auth,detailAccess,current.available.has(work.task.sessionId));
       if(includes('publishing'))for(let i=0;i<value.publishing.items.length;i++)value.publishing.items[i].preview=
         await publicationPreview(work,selected,selected.publishing[i],auth,detailAccess);
@@ -3171,17 +3352,62 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       value.progress.actions=[...value.progress.actions.filter(item=>!EXECUTION_ACTIONS.includes(item.action)),
         ...actions(work,selected,auth,current.available.has(work.task.sessionId))];
       if(!current.available.has(work.task.sessionId))value.proofread.reason='SOURCE_SESSION_UNAVAILABLE';
-      else if(includes('proofreading')&&!work.legacy&&selected.kind!=='generate'&&typeof auth.bindings.proofreadWork==='function') {
+      else if(includes('proofreading')&&!work.legacy&&selected.kind!=='generate') {
         const access=detailAccess;await access.assertCurrent();
         try {
-          const source=await readOnlySourceAuthority(auth,work,selected),checkRun=mediaArtifactAuthority(work,selected,selected.receipt,true,source.auth);
+          const inherited=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
+          const timelineOwner=inherited?.version??selected;
+          const source=await readOnlySourceAuthority(auth,work,timelineOwner);
+          const timelineAccess=timelineOwner===selected?access:makeAccess(auth,work,timelineOwner,{readOnlySource:true});
+          await timelineAccess.assertCurrent();
+          const checkRun=mediaArtifactAuthority(work,timelineOwner,timelineOwner.receipt,true,source.auth);
           checkRun?.();
-          // This read returns only after the ledger and source are refreshed below.
-          // Inner file/process checks retain live identity, grants and cancellation
-          // without repeatedly cloning the complete receipt for each hash chunk.
-          const timeline=await auth.bindings.proofreadWork(privateBound(work,selected),{captured:auth.captured,caller,signal,readSourceSession:()=>({...source.auth.session(work.task.sessionId),currentTask:null}),assertCurrent:async()=>{access.check();source.check();checkRun?.();}});
-          await access.assertCurrent();await source.assertCurrent();checkRun?.();
-          shape(timeline,['sourceSha256','transcriptSha256s','words']);
+          const assertTimelineCurrent=()=>{access.check();timelineAccess.check();source.check();checkRun?.();};
+          const receipt=timelineOwner.receipt;
+          const final=receipt?.artifacts?.find(isSingleFinalArtifact);
+          const subtitle=receipt?.artifacts?.find(item=>item.kind==='transcript'&&item.role==='final-subtitle');
+          const mapped=receipt?.artifacts?.filter(item=>item.kind==='transcript'&&item.role==='mapped-transcript')??[];
+          let timeline,cues;
+          if(final&&subtitle&&mapped.length){
+            // The renderer's final subtitle document already binds the edited clock to the final video.
+            // Read the sealed evidence; a read never replays a render, an ASR or a technical probe.
+            const data=await readFactFile(work,receipt,subtitle.path,subtitle.sha256,
+              {...source.auth,check:assertTimelineCurrent},subtitle.bytes);
+            const pin=data.binding?.snapshot;
+            if(receipt.session_id!==work.task.sessionId||receipt.task_id!==work.task.taskId||
+              receipt.work_id!==work.workId||receipt.version!==timelineOwner.version||
+              data.schemaVersion!==1||data.status!=='SUBTITLE_DATA_NOT_QC'||data.videoSha256!==final.sha256||
+              data.binding.requestSha256!==receipt.request_sha256||pin?.id!==receipt.snapshot.id||pin?.sha256!==receipt.snapshot.sha256||
+              pin?.workId!==work.workId||pin?.version!==timelineOwner.version||
+              !Array.isArray(data.words)||!data.words.length||data.words.length>100000||
+              canonical(data.transcripts?.map(item=>item.sha256)??[])!==canonical(mapped.map(item=>item.sha256)))fail('TIMELINE_NOT_VERIFIED');
+            timeline={sourceSha256:timelineOwner.snapshot?.source?.sha256,playbackSha256:final.sha256,
+              transcriptSha256s:mapped.map(item=>item.sha256),words:data.words.map((word,wordIndex)=>
+                ({wordIndex,text:word.word,startSeconds:word.start,endSeconds:word.end}))};
+            if(Array.isArray(data.cues)&&data.cues.length&&data.cues.length<=data.words.length){
+              // display.sourceIndices refer to the uncut source. Match each cue to whole words on the edited clock.
+              const segments=[];let cursor=0;
+              for(const [index,cue] of data.cues.entries()){
+                const visible=cue?.display===undefined?cue?.text:cue.display?.text;
+                if(typeof visible!=='string'||!Number.isFinite(cue?.end)||cue.end<=cue.start||data.words[cursor]?.start!==cue.start)break;
+                const first=cursor;
+                while(cursor<data.words.length&&data.words[cursor].start>=cue.start&&data.words[cursor].end<=cue.end)cursor++;
+                const words=timeline.words.slice(first,cursor);
+                if(!words.length||words.at(-1).endSeconds!==cue.end||words.map(word=>word.text).join('')!==cue.text)break;
+                segments.push({index,start:cue.start,end:cue.end,text:visible,wordIndices:words.map(word=>word.wordIndex)});
+              }
+              if(segments.length===data.cues.length&&cursor===data.words.length)cues=segments;
+            }
+          }else{
+            if(typeof auth.bindings.proofreadWork!=='function')fail('TIMELINE_NOT_VERIFIED');
+            timeline=await auth.bindings.proofreadWork(privateBound(work,timelineOwner),{captured:auth.captured,caller,signal,
+              readSourceSession:()=>({...source.auth.session(work.task.sessionId),currentTask:null}),
+              assertCurrent:async()=>assertTimelineCurrent()});
+          }
+          await access.assertCurrent();await timelineAccess.assertCurrent();await source.assertCurrent();checkRun?.();
+          shape(timeline,['sourceSha256','transcriptSha256s','words'],['playbackSha256']);
+          if(timeline.playbackSha256!==undefined&&(!HASH.test(timeline.playbackSha256)||
+            !timelineOwner.artifacts.some(item=>item.kind==='video'&&item.sha256===timeline.playbackSha256)))fail('TIMELINE_NOT_VERIFIED');
           if(!HASH.test(timeline.sourceSha256??'')||!Array.isArray(timeline.transcriptSha256s)||!timeline.transcriptSha256s.length||
             timeline.transcriptSha256s.some(hash=>!HASH.test(hash))||!Array.isArray(timeline.words)||timeline.words.length>100000)fail('TIMELINE_NOT_VERIFIED');
           const seen=new Set();
@@ -3191,7 +3417,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
               !Number.isFinite(word.startSeconds)||word.startSeconds<0||!Number.isFinite(word.endSeconds)||word.endSeconds<word.startSeconds)fail('TIMELINE_NOT_VERIFIED');
             seen.add(word.wordIndex);
           }
-          Object.assign(value.proofread,json(timeline),{state:'available',reason:null});
+          Object.assign(value.proofread,json(timeline),{state:'available',reason:null,timelineVersion:timelineOwner.version});
+          if(cues)Object.assign(value.proofread,{cues,maxCharsPerLine:subtitleLineLimit(timelineOwner)});
         } catch(error) {
           await access.assertCurrent();
           value.proofread.reason=/^[A-Z0-9_:-]{1,100}$/.test(error.code??'')?error.code:'TIMELINE_NOT_VERIFIED';
@@ -3201,6 +3428,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         const offset=request.proofreadOffset??0,limit=request.proofreadLimit??200,total=value.proofread.words.length;
         if(offset>total)fail('INVALID_REQUEST',400);
         value.proofread.words=value.proofread.words.slice(offset,offset+limit);
+        if(value.proofread.cues)value.proofread.cues=value.proofread.cues.filter(cue=>
+          cue.wordIndices[0]<offset+limit&&cue.wordIndices.at(-1)>=offset);
         value.proofread.paging={offset,total,nextOffset:offset+limit<total?offset+limit:null};
       }
       for(const key of ['readiness','progress','proofreading','publishing'])if(includes(key))value.sections[key]='ready';
@@ -3212,7 +3441,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       if(!version)fail('VERSION_NOT_FOUND',404);
       if(control.playbackOnly&&work.legacy&&!legacyVersionKnown(version))fail('VERSION_NOT_FOUND',404);
       const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
-      const declarations=control.playbackOnly?[inherited?.artifact??selectPlaybackArtifact(version)]:deliveryArtifacts(work,version);
+      const reused=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
+      const carried=inheritedDelivery(work,inherited);
+      const declarations=control.playbackOnly?[inherited?.artifact??selectPlaybackArtifact(version)]:[...deliveryArtifacts(work,version),...carried];
       if(!declarations.length)return result('files',{files:[]});
       // Authority and record failures are request-wide; only the file checks below
       // can become per-file rejections. Retained tokens each own their file checks.
@@ -3225,7 +3456,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       await requestAccess.assertCurrent();
       const checkRun=mediaArtifactAuthority(work,version,version.receipt,true,auth);checkRun?.();
       for(const item of declarations) {
-        const owner=inherited?.artifact===item?inherited.version:version;
+        const owner=inherited?.artifact===item||carried.includes(item)?inherited.version:reused.find(cover=>cover.artifact===item||cover.projectArtifact===item)?.version??version;
         const ownerManaged=owner===version?managed:await artifactAuthority(work,owner,sourceAuthority?.auth??auth);
         const parent=makeAccess(auth,work,owner,{initialManaged:ownerManaged,readOnlySource});
         const access=owner===version?parent:{...parent,
@@ -3271,19 +3502,21 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const version=work.versions.find(item=>item.version===number);
     const none={state:'none',version:number};
     if(!version)return none;
-    const declarations=version.artifacts.length?version.artifacts:work.legacy?version.record?.files??[]:[];
+    const reused=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
+    const declarations=deliveryArtifacts(work,version);
     const item=declarations.find(file=>['image','cover'].includes(file.kind)&&HASH.test(file.sha256??'')&&/\.(png|jpe?g|webp)$/iu.test(file.path??''));
     if(!item)return none;
     if(!registry)return {state:'unavailable',version:number};
     try{
-      const reader=version.kind==='generate'?generationFiles:{resolveDeliveryFile};
-      const entry=await reader.resolveDeliveryFile(executionWorkspace(work,version),item.path,'image','cover');
+      const owner=reused.find(cover=>cover.artifact===item)?.version??version;
+      const reader=owner.kind==='generate'?generationFiles:{resolveDeliveryFile};
+      const entry=await reader.resolveDeliveryFile(executionWorkspace(work,owner),item.path,'image','cover');
       auth.check();
-      const access=makeAccess(auth,work,version,{readOnlySource:version.kind!=='generate'||!version.durableGeneration});
+      const access=makeAccess(auth,work,owner,{readOnlySource:owner.kind!=='generate'||!owner.durableGeneration});
       const current=access.assertCurrent.bind(access);let proof;
       access.assertCurrent=async()=>{
         const state=await current();
-        proof??=verifyArtifact(work,item,auth,version,access.workspaceRoot??work.cwd,undefined,undefined,true);
+        proof??=verifyArtifact(work,item,auth,owner,access.workspaceRoot??work.cwd,undefined,undefined,true);
         const file=await proof;
         if(await realpath(resolve(access.workspaceRoot??work.cwd,file.path))!==entry.realPath||file.size!==entry.size)fail('FILE_IDENTITY_CHANGED');
         access.assertFiles([file]);return state;
@@ -3322,11 +3555,15 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       if(!info.isFile()||info.isSymbolicLink()||info.nlink!==1n||
         file.identity!==undefined&&!deliveryFileIdentityMatches(file.identity,identity))fail('FILE_IDENTITY_CHANGED');
       let checkRun;
-      const original=mediaRun(version);
+      const reused=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
+      const inherited=version.status==='COMPLETED'&&version.snapshot?.reusedCovers!==undefined?inheritedCoverVideo(work,version):null;
+      const owner=reused.find(cover=>cover.pin.path===path&&cover.pin.sha256===file.sha256)?.version??
+        (inherited?.artifact.sha256===file.sha256&&resolve(work.cwd,inherited.artifact.path)===path?inherited.version:version);
+      const original=mediaRun(owner);
       if(original) {
         if(contains(original,path)){
-          checkRun=mediaArtifactAuthority(work,version,version.receipt,true,auth);
-          if(version.artifactPublication){const published=auth.publications?.get(version.receipt.output_root)??publicationAccess(version.artifactPublication,work,version,auth.ownerKey);
+          checkRun=mediaArtifactAuthority(work,owner,owner.receipt,true,auth);
+          if(owner.artifactPublication){const published=auth.publications?.get(owner.receipt.output_root)??publicationAccess(owner.artifactPublication,work,owner,auth.ownerKey);
             published.assertFile(path,file.sha256);checkRun=()=>published.assertFile(path,file.sha256);}
         }
         else {
@@ -3415,7 +3652,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(!version.artifactPublication)return null;
         if(version.status!=='COMPLETED'||digest(receipt)!==digest(version.receipt))fail('RECEIPT_MISMATCH');
         await this.assertCurrent();const access=auth.publications?.get(version.receipt.output_root)??publicationAccess(version.artifactPublication,work,version,auth.ownerKey);
-        return {check:()=>{this.check();access.check();},assertCurrent:()=>this.assertCurrent(),assertFile:(path,hash,capability)=>access.assertFile(path,hash,capability)};
+        const inherited=version.snapshot?.reusedCovers===undefined?null:inheritedCoverVideo(work,version);
+        return {check:()=>{this.check();access.check();},assertCurrent:()=>this.assertCurrent(),assertFile:(path,hash,capability)=>access.assertFile(path,hash,capability),
+          ...(inherited||version.snapshot?.subtitleCoverPins!==undefined?{reusedCovers:inheritedCopyCovers(work,version).map(cover=>cover.pin)}:{}),...(inherited?{inheritedVideo:inherited.artifact}:{})};
       },
       assertFiles(files) {
         this.check();
@@ -3910,6 +4149,52 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       ...(deliveryValue?{deliveryValue}:{}),
       work_ref:{workId:work.workId,displayId:work.displayId,version:selected.version,operationId:selected.operationId}};
   }
+
+  async function refreshTechnicalQc({task,workId,version,operationId},caller,signal) {
+    const auth=capture(caller,signal), measure=auth.bindings.measureTechnicalQc;
+    if(typeof measure!=='function')return null;
+    const state=await auth.store.read(auth.ownerKey,auth.check),work=state.works[workId],selected=work?.versions.at(-1);
+    if(!work||work.legacy||!sameTask(work.task,task)||selected?.version!==version||
+      selected.operationId!==operationId||selected.status!=='COMPLETED')return null;
+    authorize(work,auth);
+    const receipt=selected.receipt,originalQc=receipt?.facts?.measurements?.renderer?.technicalQc;
+    if(!['NOT_RUN','UNKNOWN'].includes(originalQc?.state))return null;
+    const originalReceiptSha256=digest(receipt);
+    const existing=selected.technicalQcObservations?.at(-1);
+    if(existing?.originalReceiptSha256===originalReceiptSha256&&existing.measurement.state==='MEASURED')
+      return structuredClone(existing.measurement);
+    const key=digest([auth.ownerKey,workId,version,operationId]);
+    if(activeTechnicalQc.has(key))return null;
+    activeTechnicalQc.add(key);
+    try{
+      const playback=selectPlaybackArtifact({...selected,record:null});
+      const access=makeAccess(auth,work,selected,{readOnlySource:true});
+      await access.assertCurrent();
+      const file=await verifyArtifact(work,playback,auth,selected,access.workspaceRoot??work.cwd,undefined,undefined,true);
+      const source={path:await realpath(resolve(access.workspaceRoot??work.cwd,file.path)),sha256:file.sha256};
+      const durationSeconds=receipt.editing?.after?.durationSeconds,loudness=receipt.editing?.settings?.audio?.loudness;
+      fact(Number.isFinite(durationSeconds)&&durationSeconds>0&&Number.isFinite(loudness?.integratedLufs));
+      const assertCurrent=async()=>{await access.assertCurrent();access.assertFiles([file]);};
+      await assertCurrent();
+      const measurement=json(await measure.call(auth.bindings,{source,durationSeconds,loudness},auth.captured,{signal,assertCurrent}));
+      await assertCurrent();
+      fact(measurement.schemaVersion===1&&(measurement.state==='NOT_RUN'&&text(measurement._reason,200)||
+        measurement.state==='MEASURED'&&measurement.videoSha256===source.sha256&&
+        measurement.durationSeconds===Math.round(durationSeconds*1000000)/1000000&&
+        measurement.loudness?.targetLufs===loudness.integratedLufs));
+      return await auth.store.update(auth.ownerKey,auth.check,current=>{
+        const currentWork=current.works[workId],currentVersion=currentWork?.versions.at(-1);
+        if(currentVersion?.version!==version||currentVersion.operationId!==operationId||currentVersion.status!=='COMPLETED'||
+          currentVersion.requestDigest!==selected.requestDigest||digest(currentVersion.receipt??null)!==originalReceiptSha256)fail('EXECUTION_BINDING_CHANGED');
+        authorize(currentWork,auth);access.assertFiles([file]);
+        const observations=currentVersion.technicalQcObservations??=[];
+        if(observations.at(-1)?.measurement.state==='MEASURED')return structuredClone(observations.at(-1).measurement);
+        if(!sameIdentity(observations.at(-1)?.measurement??null,measurement))
+          observations.push({originalReceiptSha256,mediaSha256:source.sha256,at:new Date(now()).toISOString(),measurement});
+        return structuredClone(measurement);
+      });
+    }finally{activeTechnicalQc.delete(key);}
+  }
   // The fixed Host consumer obtains a ledger capability; no fake tool event is
   // inserted into the conversation. The original session must already be live.
   async function readGenerationSelection(managed,work,version,auth,expected) {
@@ -4196,7 +4481,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return call(request,...args);
     },request?.traceId), asrPreparation, lookupExecution, reserveExecution, readTaskSettings, ingestExecution, accessForSession, captureReadAuthority, linkPresentation,
     registerGenerationCompletion,verifyGenerationRegistration,observeGenerationProgress,resumeGenerationPostprocess,
-    getBoundExecution,resolveToolResult,observeToolResult,readDeliveryCard,notifyCardDelivered,recoverDeliveryCard,sweepDeliveryChecks,
+    getBoundExecution,resolveToolResult,observeToolResult,refreshTechnicalQc,readDeliveryCard,notifyCardDelivered,recoverDeliveryCard,sweepDeliveryChecks,
     workPlanSnapshot, assertPreparationPlanCurrent, registerPreSubmitPlanCheck, close() { closed=true;playbackProofs.clear();historyProjection.clear();for(const notify of listeners)notify();listeners.clear();
       return Promise.allSettled([...deliveryQueues.values()].map(queue=>queue.close())); } };
 }

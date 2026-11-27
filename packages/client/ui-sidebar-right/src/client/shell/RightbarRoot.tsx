@@ -3,12 +3,18 @@ import { useLayoutEffect } from 'react'
 import type { HostObservable, InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SidebarSessionViewSnapshot } from '../session-views.ts'
+import type { SidebarRightOpenTab } from '../tab-inventory.ts'
+import type { SidebarRightTabDefinition } from '../tab-registry.ts'
 import type {} from '../contract/slots.ts'
 import css from './SidebarRight.module.css'
 
 /** Root-only retained Session targets and their committed mount lifetimes. */
 export interface RightbarRootInjected {
-  readonly hooks: { readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]> }
+  readonly hooks: {
+    readonly views: HostObservable<readonly SidebarSessionViewSnapshot[]>
+    readonly openTabs: HostObservable<readonly SidebarRightOpenTab[]>
+    readonly tabTypes: HostObservable<readonly SidebarRightTabDefinition[]>
+  }
   readonly mountView: (reference: SessionReference) => () => void
 }
 
@@ -31,8 +37,12 @@ function SessionView({ view, visible, SessionProvider, renderSlot, mountView, wi
  * @param props - frame geometry, view targets and the authorized Session renderer.
  * @returns the foreground and retained background Sidebars.
  */
-export function RightbarRoot({ usePanelInfo, useViews, ...props }: RootProps) {
-  const visible = usePanelInfo(info => info.activePanelId === null)
+export function RightbarRoot({ usePanelInfo, useViews, useOpenTabs, useTabTypes, ...props }: RootProps) {
+  const panel = usePanelInfo(info => info.activePanelId)
   const views = useViews(value => value)
+  const types = useTabTypes(value => value)
+  const visible = useOpenTabs(tabs => panel === null || tabs.some(tab =>
+    views.some(view => view.selected && view.sessionId === tab.sessionId)
+    && types.some(type => type.kind === tab.kind && type.mainPanel === panel)))
   return <>{views.map(view => <SessionView key={view.sessionId} {...props} view={view} visible={visible} />)}</>
 }

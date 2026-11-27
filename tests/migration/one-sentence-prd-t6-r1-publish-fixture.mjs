@@ -11,7 +11,7 @@ const {createPublishSessionAuthority}=await platform('publish-session-authority.
 const {getPlatformRegistration}=await platform('platform-registry.js');
 const {bytesDigest}=await platform('contracts.js');
 
-export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts={},onUpload=async()=>{},unknown=[]}={}) {
+export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts={},canPublish={},onUpload=async()=>{},unknown=[]}={}) {
   const assets=realpathSync(mkdtempSync(join(tmpdir(),'one-sentence-prd-t6-r1-publish-')));
   const world=createWorld(),host=createHost(mod,world,{text,workspace:assets});
   const session=host.ctx.sessions.get(SESSION),agent={id:SESSION,session},counts={confirm:0,upload:[],submit:[],login:[],preflight:[],read:[],grant:0};
@@ -26,7 +26,7 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts
   // Only browser/CDP/remote site operations below are fixtures. The complete
   // publisher, consent, preflight, lifecycle and file-backed ledgers are real.
   const adapter={platforms:['douyin','kuaishou','wechat_channels'],
-    async preflight({platform,origin}) {counts.preflight.push(platform);return {loggedIn:loggedIn[platform]!==false,canPublish:true,
+    async preflight({platform,origin}) {counts.preflight.push(platform);return {loggedIn:loggedIn[platform]!==false,canPublish:Object.hasOwn(canPublish, platform) ? canPublish[platform] : true,
       accountName:accounts[platform]??'fixture-user',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
     async openLoginPage({platform}) {counts.login.push(platform);return {opened:true};},
     async upload(input) {
@@ -71,10 +71,13 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts
   const work=join(assets,'work');mkdirSync(work);
   const put=(name,bytes)=>{writeFileSync(join(work,name),bytes);return {path:name,sha256:bytesDigest(Buffer.from(bytes))};};
   const video=put('v1.mp4','inert media fixture'),cover=put('cover.png','inert cover fixture');
-  const copy=put('copy.json',JSON.stringify({title:'契约回归',lead:'同一作品',description:'测试夹具正文'}));
+  const wechatTitle='视频号发布契约回归',description='测试夹具正文';
+  const copy=put('copy.json',JSON.stringify({title:'契约回归',lead:'同一作品',description}));
+  const manifestPlatforms=Object.fromEntries(platforms.map(p=>[p,{copy:p==='wechat_channels'
+    ?put('wechat-copy.json',JSON.stringify({short_title:wechatTitle,description})):copy}]));
   const manifestPath='work/v1-manifest.json';
   writeFileSync(join(assets,manifestPath),JSON.stringify({package_id:'one-sentence-original-work',video,
-    covers:{portrait_3_4:cover,landscape_4_3:cover},platforms:Object.fromEntries(platforms.map(p=>[p,{copy}]))}));
+    covers:{portrait_3_4:cover,landscape_4_3:cover},platforms:manifestPlatforms}));
   const execute=host.ctx.tools.execute;
   host.ctx.tools.execute=async input=>{
     if(input.name===tool.name) {const value=await tool.execute(input.arguments,exec),result={value,content:[{type:'text',text:JSON.stringify(value)}]};
@@ -94,5 +97,6 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts
     return direct({...args,confirmationId:shown.confirmationId});
   };
   return {host,world,counts,publisher,tool,exec,consent,grants,loggedIn,manifestPath,direct,confirmed,assets,preflight,sessionAuthority,
-    produce:args=>host.produce({source:'/materials/a.mp4',title:'素材标题',platforms,platformCopy:Object.fromEntries(platforms.map(p=>[p,{title:'契约回归',description:'测试夹具正文',...(p==='douyin'?{lead:'同一作品'}:{})}])),...args})};
+    produce:args=>host.produce({source:'/materials/a.mp4',title:'素材标题',platforms,platformCopy:Object.fromEntries(platforms.map(p=>[p,
+      {title:p==='wechat_channels'?wechatTitle:'契约回归',description,...(p==='douyin'?{lead:'同一作品'}:{})}])),...args})};
 }

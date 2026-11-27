@@ -8,7 +8,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { SavedLoginChoice } from '../types.ts'
-import type { MembershipDisplay, MembershipFailureReason, MembershipLogoutResult, MembershipOperationMethod, MembershipOperationRef, MembershipOperationOutcome, MembershipDisplayNotification } from '../types.ts'
+import type { MembershipDisplay, MembershipFailureReason, MembershipLogoutResult, MembershipOperationMethod, MembershipUnconfirmedStage, MembershipOperationRef, MembershipOperationOutcome, MembershipDisplayNotification } from '../types.ts'
 export type MembershipOperation = 'sms' | 'login' | 'refresh' | 'logout'
 /** Opt-in report of a saved-choice read: set when the read itself did not answer, as opposed to an empty store. */
 export interface SavedLoginChoiceRead { unavailable?: boolean }
@@ -16,7 +16,7 @@ export interface SavedLoginChoiceRead { unavailable?: boolean }
 export type MembershipRecovery = 'checking' | 'operation_pending' | 'operation_unconfirmed' | 'operation_checking' | 'operation_unrecoverable' | 'display_unavailable' | 'owner_verifying' | 'component_unavailable'
 export type MembershipCancelStatus = 'requesting' | 'requested' | 'settled' | 'unknown' | 'cleanup_pending' | 'commit_started' | 'unsupported'
 const DISPLAY_WAIT_MS = 15_000
-const operationFailures: readonly MembershipFailureReason[] = ['MEMBERSHIP_LOGIN_CANCELLED','MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE','MEMBERSHIP_CREDENTIALS_UNAVAILABLE','MEMBERSHIP_SESSION_CHANGED','MEMBERSHIP_PHONE_INVALID','MEMBERSHIP_LOGIN_INPUT_INVALID','MEMBERSHIP_SMS_UNAVAILABLE','MEMBERSHIP_SESSION_UNAVAILABLE','MEMBERSHIP_LOGIN_CREDENTIALS_INVALID','MEMBERSHIP_PASSWORD_SETUP_REQUIRED','MEMBERSHIP_LOGIN_DENIED','MEMBERSHIP_LOGOUT_UNCONFIRMED','MEMBERSHIP_SESSION_EXPIRED','MEMBERSHIP_CREDENTIAL_INVALID']
+const operationFailures: readonly MembershipFailureReason[] = ['MEMBERSHIP_RESTORE_UNAVAILABLE','MEMBERSHIP_LOGIN_RATE_LIMITED','MEMBERSHIP_LOGIN_IDENTITY_UNAVAILABLE','MEMBERSHIP_LOGIN_CANCELLED','MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE','MEMBERSHIP_CREDENTIALS_UNAVAILABLE','MEMBERSHIP_SESSION_CHANGED','MEMBERSHIP_PHONE_INVALID','MEMBERSHIP_LOGIN_INPUT_INVALID','MEMBERSHIP_SMS_UNAVAILABLE','MEMBERSHIP_SESSION_UNAVAILABLE','MEMBERSHIP_LOGIN_CREDENTIALS_INVALID','MEMBERSHIP_PASSWORD_SETUP_REQUIRED','MEMBERSHIP_LOGIN_DENIED','MEMBERSHIP_LOGOUT_UNCONFIRMED','MEMBERSHIP_SESSION_EXPIRED','MEMBERSHIP_CREDENTIAL_INVALID']
 export type UsageRecoveryFeedback = 'attempted' | 'unavailable' | 'failed' | 'timeout' | 'stale'
 export interface MembershipSessionView {
   /** In-flight explicit reporting attempt; timeout does not release this fence. */
@@ -29,6 +29,7 @@ export interface MembershipSessionView {
   cancelStatus: MembershipCancelStatus | null
   busy: MembershipOperation | null
   recovery: MembershipRecovery | null
+  unconfirmedStage?: MembershipUnconfirmedStage | undefined
   error: MembershipFailureReason | null
   smsExpiresAt: string | null
   logout: MembershipLogoutResult | null
@@ -199,7 +200,7 @@ export class MembershipSessionDisplay {
         // that local credentials were cleared and offer its existing ACK flow.
         pending.state='unknown';checkPriorLogout=true
       } else {
-        pending.state=evidence.state;this.readUnavailable();return
+        pending.state=evidence.state;this.readUnavailable(evidence.state==='unknown' ? evidence.unconfirmedStage : undefined);return
       }
     } else if(!pending && !this.canRefreshDisplay()) {
       // A settled signed-out display stays usable while its scope is read again: the form and an open saved-account
@@ -266,7 +267,7 @@ export class MembershipSessionDisplay {
         s.logout={local:'signed_out',remote:'unconfirmed'}
       }
       if(terminal) {
-        s.loginPending=false;s.cancelBusy=false;s.cancelStatus=null
+        s.loginPending=false;s.cancelBusy=false;s.cancelStatus=null;s.unconfirmedStage=undefined
         s.busy=null;s.error=terminal.state==='failed'?terminal.reason:null
         if(terminal.state==='succeeded') {
           if(terminal.value.kind==='sms')s.smsExpiresAt=terminal.value.expiresAt
@@ -285,11 +286,12 @@ export class MembershipSessionDisplay {
       }
     })
   }
-  private readUnavailable(): void {
+  private readUnavailable(unconfirmedStage?: MembershipUnconfirmedStage): void {
     this.accessVersion++
     this.source.update(s=>{
       s.cancelBusy=!!this.operation?.cancelFlight
       s.display=empty('unavailable',Math.max(0,this.revision));s.busy=null
+      s.unconfirmedStage=unconfirmedStage
       s.recovery=this.operation ? !this.operation.ref?'operation_unrecoverable':this.operation.state==='pending'?'operation_pending':'operation_unconfirmed' : 'display_unavailable'
       s.error??='MEMBERSHIP_SESSION_UNAVAILABLE'
     })
@@ -455,7 +457,7 @@ export class MembershipSessionDisplay {
     const epoch=this.epoch,id=++this.operationId
     const pending={id,state:'pending' as 'pending'|'unknown',ref,fromGuest:(view.display.status==='signed_out' || view.display.status==='error') && view.display.identity===null}
     this.operation=pending;this.readId++
-    this.source.update(s=>{s.loginPending=this.isLoginPending();s.cancelBusy=false;s.cancelStatus=null;s.busy=operation;s.error=null;s.logout=null;if(operation!=='sms')s.display=empty('verifying',Math.max(0,this.revision))})
+    this.source.update(s=>{s.loginPending=this.isLoginPending();s.cancelBusy=false;s.cancelStatus=null;s.busy=operation;s.error=null;s.logout=null;s.unconfirmedStage=undefined;if(operation!=='sms')s.display=empty('verifying',Math.max(0,this.revision))})
     if(this.closed || epoch!==this.epoch || id!==this.operationId){this.operation=null;if(!this.closed)void this.load();return}
     // Even a delivered Remote answer needs the Host's attributable evidence.
     const completed=async (unknown: boolean)=>{

@@ -989,14 +989,9 @@ export function createLocalEditFixedMediaProvider(options = {}) {
       let evidence;
       let primaryError;
       try {
-        let bundled;
-        try {
-          bundled = await resolveBundledMediaRuntime({ needs: LOCAL_EDIT_FIXED_MEDIA_RUNTIME_NEEDS });
-        } catch (error) {
-          fail("LOCAL_EDIT_FIXED_MEDIA_RUNTIME_UNAVAILABLE", `${error?.code ?? "MEDIA_RUNTIME_UNAVAILABLE"}: ${error?.message ?? "bundled media runtime unavailable"}`);
-        }
-        ffmpeg = await openPinnedExecutableBinding({ path: bundled.ffmpeg.path, sha256: LOCAL_EDIT_FIXED_FFMPEG.sha256, label: "ffmpeg" });
-        ffprobe = await openPinnedExecutableBinding({ path: bundled.ffprobe.path, sha256: LOCAL_EDIT_FIXED_FFPROBE.sha256, label: "ffprobe" });
+        const bundled = await resolveBundledMediaRuntime({ needs: LOCAL_EDIT_FIXED_MEDIA_RUNTIME_NEEDS });
+        ffmpeg = await openPinnedExecutableBinding({ ...bundled.ffmpeg, label: "ffmpeg" });
+        ffprobe = await openPinnedExecutableBinding({ ...bundled.ffprobe, label: "ffprobe" });
         ffmpegExecutionCopy = await ffmpeg.createPrivateExecutionCopy();
         ffprobeExecutionCopy = await ffprobe.createPrivateExecutionCopy();
         const runtime = { ffmpeg: ffmpegExecutionCopy, ffprobe: ffprobeExecutionCopy, timeoutMs };

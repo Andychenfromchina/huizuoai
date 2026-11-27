@@ -26,10 +26,11 @@ test('M26 real fence factory writes only private nonsecret markers and reads exa
  await assert.rejects(f.fence.write({password:password('B')}));assert.equal(await f.fence.read(),value);
 });
 
-test('M26 real fence factory rejects mismatched trusted home and origin',async t=>{
+test('M26 real fence factory rejects mismatched home and isolates another origin',async t=>{
  const f=await diskFence(t);await f.fence.write('blocked');const before=await readFile(f.path);
  await assert.rejects(createMembershipRestoreFence(f.ctx,origin,f.base+'-other').write('blocked'));
- await assert.rejects(createMembershipRestoreFence(f.ctx,'https://other.invalid',f.base).read());
+ const other=createMembershipRestoreFence(f.ctx,'http://127.0.0.1:3101',f.base);
+ assert.equal(await other.read(),null);await other.write('blocked');assert.equal(await other.read(),'blocked');
  assert.deepEqual(await readFile(f.path),before);
 });
 

@@ -12,12 +12,14 @@ export type LedgerReadState = MemberReadState & { items: MemberLedgerItem[]; fil
 export interface MemberReadView {
   turn: MemberReadState & { coverage: MemberTurnRequestsResult['coverage'] | null; query: MemberTurnQuery | null; attempts: MemberTurnRequestsResult['attempts']; requestId: string | null; ledger: LedgerReadState }
   ledger: LedgerReadState
+  manualCredits: LedgerReadState
   recent: LedgerReadState
   detail: MemberReadState & { id: string | null; value: MemberLedgerDetail | null }
   notifications: MemberReadState & { value: MemberNotificationSnapshot | null }
 }
 export function emptyMemberReads(status: ReadStatus = 'unavailable'): MemberReadView {
-  return { turn:{status,error:null,coverage:null,query:null,attempts:[],requestId:null,ledger:{status,error:null,items:[],filters:null,hasMore:false,nextCursor:null,loadingMore:false}}, recent: { status, error:null,items:[],filters:null,hasMore:false,nextCursor:null,loadingMore:false }, ledger: { status, error:null,items:[],filters:null,hasMore:false,nextCursor:null,loadingMore:false },detail:{status,error:null,id:null,value:null},notifications:{status,error:null,value:null} }
+  const emptyLedger: LedgerReadState = { status, error:null, items:[], filters:null, hasMore:false, nextCursor:null, loadingMore:false }
+  return { manualCredits: {...emptyLedger}, turn:{status,error:null,coverage:null,query:null,attempts:[],requestId:null,ledger:{status,error:null,items:[],filters:null,hasMore:false,nextCursor:null,loadingMore:false}}, recent: {...emptyLedger}, ledger: {...emptyLedger},detail:{status,error:null,id:null,value:null},notifications:{status,error:null,value:null} }
 }
 function validDirectUsage(value: unknown): boolean {
   if (value === undefined) return true
@@ -49,7 +51,7 @@ function validTurnCoverage(value: MemberTurnRequestsResult): boolean {
 export class MemberReads {
   readonly source = createSnapshotStore<MemberReadView>(emptyMemberReads())
   private epoch = 0
-  private listIds = {ledger:0,recent:0}
+  private listIds = {ledger:0,recent:0,manualCredits:0}
   private detailId = 0
   private noticeId = 0
   private turnId = 0
@@ -74,7 +76,7 @@ export class MemberReads {
   }
   private invalidate(status: ReadStatus): void {
     for(const finish of this.waits)finish()
-    this.epoch++;this.listIds.ledger++;this.listIds.recent++;this.detailId++;this.noticeId++;this.turnId++;this.requestPageId++
+    this.epoch++;this.listIds.ledger++;this.listIds.recent++;this.listIds.manualCredits++;this.detailId++;this.noticeId++;this.turnId++;this.requestPageId++
     this.source.set(emptyMemberReads(status))
   }
   private identity(): MemberReadIdentity | null {
@@ -89,7 +91,8 @@ export class MemberReads {
   enter(page: string, entryId: string | null): void {
     if(!this.identity())return
     if(page==='ledger'&&!this.source.getSnapshot().turn.query&&this.source.getSnapshot().ledger.status==='idle')void this.loadLedger()
-    if(page==='overview'&&this.source.getSnapshot().recent.status==='idle')void this.loadPage('recent',{},false)
+    if(page==='topup' && this.source.getSnapshot().manualCredits.status!=='loading') void this.loadManualCredits()
+    if(page==='overview'&&this.source.getSnapshot().recent.status!=='loading')void this.loadPage('recent',{},false)
     if(page==='overview'&&this.source.getSnapshot().notifications.status==='idle')void this.loadNotifications()
     if(page==='ledger'&&entryId&&entryId!==this.source.getSnapshot().detail.id)void this.selectDetail(entryId)
   }
@@ -107,6 +110,8 @@ export class MemberReads {
     if(!result?.ok){await this.failed('turn',result,false,localFailure);return}
     if(result.value.memberId!==identity.memberId||result.value.revision!==identity.revision||!this.sameTurn(result.value.query,captured)||!validTurnCoverage(result.value)||result.value.totalCny!==null){await this.failed('turn',null);return}
     this.source.update(s=>{s.turn={...s.turn,status:'ready',error:null,localFailure:undefined,coverage:result.value.coverage,attempts:result.value.attempts,ledger:emptyMemberReads('idle').ledger}})
+    const main = result.value.attempts.find(attempt => attempt.callKind === 'main' && !attempt.directUsage)
+    if (main) await this.loadTurnRequest(main.requestId)
   }
   refreshTurn(): Promise<void> {
     const identity=this.identity(),query=this.source.getSnapshot().turn.query
@@ -144,7 +149,11 @@ export class MemberReads {
   async loadLedger(filters: MemberLedgerQuery = this.query, more = false): Promise<void> {
     return this.loadPage('ledger',filters,more)
   }
-  private async loadPage(part: 'ledger' | 'recent', filters: MemberLedgerQuery, more: boolean): Promise<void> {
+  loadManualCredits(more = false): Promise<void> {
+    // The history spans the whole membership, independent of the ledger tab's date filters.
+    return this.loadPage('manualCredits', { type: 'manual_topup', from: '1970-01-01' }, more)
+  }
+  private async loadPage(part: 'ledger' | 'recent' | 'manualCredits', filters: MemberLedgerQuery, more: boolean): Promise<void> {
     const identity=this.identity();if(!identity)return
     const previous=this.source.getSnapshot()[part]
     if(more&&(previous.loadingMore||previous.status==='loading'||!previous.hasMore||!previous.nextCursor||!previous.filters))return
@@ -211,7 +220,7 @@ export class MemberReads {
       if(epoch===this.epoch)this.blocked=false
       return
     }
-    this.source.update(s=>{if(requestPage){s.turn.ledger.status='error';s.turn.ledger.error=reason;s.turn.ledger.localFailure=localFailure;s.turn.ledger.loadingMore=false}else{s[part].status='error';s[part].error=reason;s[part].localFailure=localFailure;if(part==='ledger'||part==='recent')s[part].loadingMore=false}})
+    this.source.update(s=>{if(requestPage){s.turn.ledger.status='error';s.turn.ledger.error=reason;s.turn.ledger.localFailure=localFailure;s.turn.ledger.loadingMore=false}else{s[part].status='error';s[part].error=reason;s[part].localFailure=localFailure;if(part==='ledger'||part==='recent'||part==='manualCredits')s[part].loadingMore=false}})
   }
   dispose(): void {this.closed=true;this.unsubscribe();this.invalidate('unavailable')}
 }

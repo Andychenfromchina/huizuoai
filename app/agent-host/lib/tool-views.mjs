@@ -18,7 +18,7 @@ const REF = '字段详见技能 video-ip-editing 的 references/';
 
 export const MODEL_TOOL_VIEWS = Object.freeze({
   produce_video: {
-    description: '剪辑/字幕/封面按原操作执行与续接。给source或sourceFolder开始内容准备；按人设传roles，按内容传selectionGoal。转写可用时读完selectionPage；无音轨或空转写仍按原准备查看同源真实图片，由模型按主角清楚正面等规则自主选帧并从当前内容提炼标题。只传selectionFrames取帧、selectionPlan续接；视觉计划用返回的VISUAL_FRAMES分支，不能伪造转写。横竖双封面分别构图检查，不索选帧。最终可见字幕和主副标题默认无标点，只有原用户明确要求使用或保留才覆盖；保数字含义、换行与原转录时间码，不改旧冻结内容。OUTCOME_UNKNOWN保留原记录并允许按原参数再次调用，Host追加新尝试号，结果单独核验。给platforms则进入发布；设置沿用冻结值。' + REF + 'produce-video-fields.md。',
+    description: '剪辑/字幕/封面按原操作执行与续接。给source或sourceFolder开始内容准备；按人设传roles，按内容传selectionGoal。转写可用时读完selectionPage；无音轨或空转写仍按原准备查看同源真实图片，由模型按主角清楚正面等规则自主选帧并从当前内容提炼标题。只传selectionFrames取帧、selectionPlan续接；视觉计划用返回的VISUAL_FRAMES分支，不能伪造转写。横竖双封面分别构图检查，不索选帧。最终可见字幕和主副标题默认无标点，只有原用户明确要求使用或保留才覆盖；保数字含义、换行与原转录时间码，不改旧冻结内容。OUTCOME_UNKNOWN先核对原操作，确认原写入已结束且原任务允许恢复后再继续。给platforms则进入发布；设置沿用冻结值。' + REF + 'produce-video-fields.md。',
     parameters: { type: 'object', additionalProperties: false, properties: {
       source: str('原素材绝对路径'), sourceFolder: str('本地素材目录下的文件夹名'), roles: arr({ type: 'string' }, '按这些角色的人设选段'),
       title: str('本片封面短主标题，默认不超过6个字（标点不计）；完整主题放副标题或平台文案，不将生成规格用作封面标题；用户明确指定原文照用，不改保存样式；最多4096个Unicode字符，仅允许LF换行'), platforms, publicationModes: obj(), covers: arr(obj(), '[{platform,orientation:vertical|horizontal}]；[]关闭封面'), coverOnly: bool, subtitleOnly: bool, subtitles: bool,
@@ -41,16 +41,16 @@ export const MODEL_TOOL_VIEWS = Object.freeze({
     } },
   },
   publish: {
-    description: '把作品发布到用户说过的平台，按已保存设置逐平台续接。用户登录后继续原任务；已提交的平台沿用原结果，UNKNOWN允许再次进入续接或直接发布并单独核验实际外部结果。manifestPath 可相对当前会话目录；Host 自行核对已有发布记录，无需另填绑定值。',
+    description: '原对话只改标题时直接用 previewOnly 保存本地预览，继承上一张的其他字段；完整作品卡草稿也用 previewOnly。把作品发布到用户说过的平台，按已保存设置逐平台续接。用户登录后继续原任务；已提交的平台沿用原结果，UNKNOWN沿原发布记录只读核验。manifestPath 可相对当前会话目录；Host 自行核对已有发布记录，无需另填绑定值。',
     parameters: { type: 'object', additionalProperties: false, properties: {
-      expectedPublishBinding: str(), platforms, publicationModes: obj(), manifestPath: str('省略=本任务最新版本'), version: int,
+      previewOnly: {type:'boolean',const:true}, expectedPublishBinding: str(), platforms, publicationModes: obj(), manifestPath: str('省略=本任务最新版本'), version: int,
       confirmationId: str('仅当前对话已确认的卡片 id'), planApproval: bool,
     } },
   },
   task_status: {
-    description: '只读任务进度与生成、字幕封面、平台状态。生成状态用原回执的 jobId。刷新发布状态时带 manifestPath，可相对当前会话目录，Host 自行核对原发布记录。结果不明时保留原记录。不上传、不提交、不付费。',
+    description: '查指定作品的三平台发布进度用 workId（显示编号也可）和 version。返回该版本已有投递和本地预览；refresh 只读核验已有投递的管理页。生成状态用原回执的 jobId。结果不明时保留原记录。不上传、不提交、不付费。',
     parameters: { type: 'object', additionalProperties: false, properties: {
-      jobId: str(), expectedPublishBinding: str(), refresh: bool, manifestPath: str(), platforms,
+      workId: str(), version: int, jobId: str(), expectedPublishBinding: str(), refresh: bool, manifestPath: str(), platforms,
     } },
   },
   video_settings: {

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, dirname, extname, isAbsolute, join, normalize, relative } from 'node:path';
 import { createHostRuns } from '../../../guard/lib/host-runs.js';
-import { createDeliveryFileAccess, canonicalDeliveryPath, deliveryArtifactPath, openVerifiedDeliveryFile } from './files.js';
+import { createDeliveryFileAccess, canonicalDeliveryPath, deliveryArtifactPath, deliveryLocator, openVerifiedDeliveryFile } from './files.js';
+import { matchesReusedCoverMappings } from './cover-revision.js';
 import { isSingleFinalArtifact, validArtifactGraph } from './production-record.js';
 import { audioTailClockPolicy, verifyAudioTailClock, verifyAudioTailGraph, editingSelectionFrames } from './audio-tail-clock.js';
 
@@ -27,8 +28,26 @@ export const TECHNICAL_WARNING_MESSAGES = Object.freeze({
   LOUDNESS_TARGET_MISSED:'成片响度或真峰值未达到设定目标，请检查声音。',
 });
 
+// Pause planning and subtitle display have distinct word streams on a generated video.
+export async function readPauseAsrEvidence(pins, readInputPin) {
+  requireValid(object(pins)&&Array.isArray(pins.transcripts)&&pins.transcripts.length>0&&object(pins.wav));
+  await readInputPin(pins.wav,false);
+  let samples;
+  const words=[];
+  for(const pin of pins.transcripts){
+    const doc=await readInputPin(pin,true);
+    requireValid(doc?.schema_version==='baishang-local-wav-transcript.v1'&&doc.status==='TRANSCRIBED_NOT_QC'
+      &&doc.synthetic!==true&&doc.asr_run!==false&&doc.parameters?.word_timestamps===true&&doc.asr_result?.status==='WORDS_PRESENT'
+      &&doc.source?.sha256===pins.wav.sha256&&Number.isSafeInteger(doc.source.samples)&&doc.source.samples>0&&doc.source.samples<=19200001
+      &&(samples===undefined||doc.source.samples===samples)&&Array.isArray(doc.words)&&doc.words.length>0&&doc.words.length===doc.asr_result.word_count);
+    samples=doc.source.samples;
+    for(const word of doc.words)words.push(word);
+  }
+  return {words,samples};
+}
+
 // Both receipt readers use their existing authority/path/hash readers; this branch grants no file access.
-export async function verifySingleFinalReceipt(artifacts, request, readJson, readPin, measurements, requiredTargets=request.snapshot.targets, boundAnalysisSamples, commands) {
+export async function verifySingleFinalReceipt(artifacts, request, readJson, readPin, measurements, requiredTargets=request.snapshot.targets, boundAnalysisSamples, commands, boundPauseWords) {
   requireValid(validArtifactGraph(artifacts,request.source?.sha256));
   const video=artifacts.find(isSingleFinalArtifact);
   if(!video)return null;
@@ -78,9 +97,9 @@ export async function verifySingleFinalReceipt(artifacts, request, readJson, rea
     const codec=data.audio?.loudness?.codecPeakCalibration;
     requireValid(!artifacts.some(a=>['editing/loudness-codec-probe.mp4','editing/loudness-codec-probe.mov'].includes(a.path)));
     if(codec)await internal({path:codec.probePath,sha256:codec.probeSha256});
-    try { verifyAudioTailGraph(data,request,graphText,commands); } catch { requireValid(false); }
+    try { verifyAudioTailGraph(data,request,graphText,commands,boundPauseWords); } catch { requireValid(false); }
   }
-  if(!subtitle){requireValid(single.subtitle===null&&data.integratedSubtitle===null);return data;}
+  if(!subtitle){requireValid(snapshot.cueEdits===undefined&&single.subtitle===null&&data.integratedSubtitle===null);return data;}
   requireValid(artifacts.every(a=>a.role!=='subtitle-qc'));
   const integrated=data.integratedSubtitle, finalSub=artifacts.filter(a=>a.kind==='transcript'&&a.role==='final-subtitle');
   requireValid(finalSub.length===1&&object(integrated)&&integrated.status==='RENDERED_LOCAL'
@@ -127,6 +146,22 @@ export async function verifySingleFinalReceipt(artifacts, request, readJson, rea
     requireValid(object(cue)&&Number.isFinite(cue.start)&&Number.isFinite(cue.end)&&cue.start>=end&&cue.end>cue.start
       &&cue.end<=subtitleEnd&&typeof cue.text==='string'&&cue.text.length>0&&cue.text.length<=20000);
     await internal({path:cue.png,sha256:cue.png_sha256});end=cue.end;
+  }
+  if(snapshot.cueEdits!==undefined){
+    // Commit and later reopening both consume this receipt. Reconcile the requested
+    // presentation against the delivered clock even when the raw ASR is unchanged.
+    requireValid(Array.isArray(snapshot.cueEdits)&&Array.isArray(data.subtitleMap.wordIndices)
+      &&data.subtitleMap.wordIndices.length===words.length&&Array.isArray(integrated.measurements));
+    const byStart=new Map(integrated.cues.map((cue,index)=>[cue.start,index]));
+    for(const edit of snapshot.cueEdits){
+      requireValid(object(edit)&&Number.isSafeInteger(edit.wordIndex)&&Number.isSafeInteger(edit.endWordIndex)
+        &&edit.wordIndex>=0&&edit.endWordIndex>=edit.wordIndex&&edit.endWordIndex<words.length&&typeof edit.text==='string');
+      const end=edit.endWordIndex+1, index=byStart.get(words[edit.wordIndex].start);
+      const cue=integrated.cues[index], measured=integrated.measurements[index];
+      requireValid(cue?.end===words[edit.endWordIndex].end&&cue.text===words.slice(edit.wordIndex,end).map(w=>w.word).join('')
+        &&cue.display?.text===edit.text&&same(cue.display.sourceIndices,data.subtitleMap.wordIndices.slice(edit.wordIndex,end))
+        &&measured?.charCount===[...edit.text].length&&same(measured.lines,edit.text?[edit.text]:[])&&(edit.text!==''||measured.bbox===null));
+    }
   }
   for(const word of words)if(Array.isArray(word.layers)){
     const cue=integrated.cues.find(c=>c.start===word.start&&c.end===word.end&&c.text===word.word);requireValid(cue&&same(cue.layers,word.layers));
@@ -216,6 +251,20 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
     commands=(await json(pin.path,pin.sha256,pin.bytes,32*1024*1024)).commands;
     requireValid(Array.isArray(commands));
   }
+  const pauseEvidence=request.pauseAsr===undefined?undefined:await readPauseAsrEvidence(request.pauseAsr,async (pin,parse)=>{
+    requireValid(object(pin)&&sha(pin.sha256)&&typeof pin.path==='string'&&isAbsolute(pin.path));
+    const locator=deliveryLocator(cwd,pin.path);
+    requireValid(scoped||relativePath(locator));
+    const file=await resolveDeliveryFile(cwd,locator,'data','剪辑语音依据');
+    requireValid(!parse||file.size<=32*1024*1024);
+    const bound=await openVerifiedDeliveryFile({...file,sha256:pin.sha256},pathPolicy,async()=>{checkRun();await scoped?.assertCurrent();});
+    try{
+      if(!parse)return;
+      const bytes=await bound.handle.readFile();await bound.assertCurrent();
+      requireValid(bytes.length===file.size&&hash(bytes)===pin.sha256);
+      return JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(bytes));
+    }finally{await bound.close();}
+  });
   const graphEvidence=await verifySingleFinalReceipt(receipt.artifacts,{...request,requestSha256:receipt.request_sha256},json,
     async (path,expected,bytes,asText=false)=>{
       const file=await resolveDeliveryFile(cwd,inRun(path),'data','制作证据');
@@ -226,7 +275,7 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
         requireValid(contents===undefined||contents.length===file.size&&contents.length<=32*1024*1024);
         return contents===undefined?undefined:new TextDecoder('utf8',{fatal:true}).decode(contents);
       }finally{await bound.close();}
-    },receipt.facts?.measurements?.renderer??receipt.facts?.measurements,undefined,undefined,commands);
+    },receipt.facts?.measurements?.renderer??receipt.facts?.measurements,undefined,pauseEvidence?.samples,commands,pauseEvidence?.words);
   if(graphEvidence)requireValid(object(receipt.editing)&&same({...receipt.editing,artifacts:receipt.editing.artifacts?.filter(a=>a.role!=='editing')},graphEvidence));
   const seen = new Set(), declared = [], artifacts = [];
   for (const a of receipt.artifacts) {
@@ -284,9 +333,24 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
     artifacts.push({...a, path});
   }
   requireValid(artifacts.some(a => a.kind !== 'preview') && artifacts.filter(a => a.kind === 'video').length <= 1);
-  // Every declared directional mapping must resolve to this version's artifact.
+  if(request.reusedCovers!==undefined||scoped?.reusedCovers!==undefined){
+    requireValid(receipt.redo_of_version!==null&&Array.isArray(scoped?.reusedCovers)&&(request.reusedCovers!==undefined
+      ? same(request.reusedCovers,scoped.reusedCovers)&&!receipt.artifacts.some(a=>a.kind==='video')
+      : !!manifest.video&&receipt.artifacts.some(a=>a.kind==='video'&&a.sha256===manifest.video.sha256&&a.path===manifest.video.path))
+      &&!receipt.artifacts.some(a=>a.kind==='cover')
+      &&matchesReusedCoverMappings(manifest.platforms,run,scoped.reusedCovers));
+    for(const cover of scoped.reusedCovers){
+      const path=deliveryLocator(cwd,cover.path),label=cover.platform+' '+(cover.orientation==='vertical'?'竖封面':'横封面');
+      const file=await resolveDeliveryFile(cwd,path,'image',label);
+      requireValid(await sha256File(file.realPath)===cover.sha256);
+      declared.push({label,path,kind:'image',role:'cover',sha256:cover.sha256,identity:file.identity});
+    }
+    if(scoped.inheritedVideo)declared.push(scoped.inheritedVideo);
+    await scoped.assertCurrent();
+  }
   for (const [platform, entry] of Object.entries(manifest.platforms)) {
     requireValid(/^[a-z][a-z0-9_]{0,63}$/u.test(platform) && object(entry) && object(entry.covers));
+    if(scoped?.reusedCovers!==undefined)continue;
     for (const [role, cover] of Object.entries(entry.covers)) {
       const orientation = {portrait_3_4:'vertical', landscape_4_3:'horizontal'}[role];
       requireValid(orientation && object(cover) && receipt.artifacts.some(a =>

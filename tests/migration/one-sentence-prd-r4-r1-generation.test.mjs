@@ -1,8 +1,6 @@
 // stage2-r74 migration note: adapted from the R71 source tree
 // (tests/migration/one-sentence-prd-r4-r1-generation.test.mjs, sha256 5a6e30af…).
-// The only changes are the 2 core/packages→packages locations: the R71 tree keeps
-// them under core/, the candidate keeps them at the repository root (no core/ layer).
-// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
+// Build 108 uses root-level packages and the issuing Host's locked-dialogue binding.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,rmSync} from 'node:fs';
@@ -37,30 +35,84 @@ for(const localSubtitles of [false,true])test('R4-02 real App postprocess produc
  assert.equal(produced.request.source.path,video.path);assert.equal(produced.request.source.sha256,video.sha256);assert.equal(produced.request.source.frameSeconds,1);
  assert.equal(produced.request.selectionGoal,undefined);assert.equal(Boolean(produced.request.content.subtitleCues?.length),localSubtitles);
  assert.ok(checked.some(x=>x.path==='generated.mp4'));
- const capture=b.captureGenerationOwner(),font=f.pin('font-fixture.ttf','inert font fixture, no renderer runs'),
+ await assertEngineReservation(f,{request:produced.request,capture:b.captureGenerationOwner(),task,assertGenerationDialogue:b.assertGenerationDialogue,
+  pause:'moderate',needsAsr:localSubtitles,expectedReservation:localSubtitles});
+ const required=mod.settings.requiredGenerationCapabilities(job,lines,{...f.world.styles,editing:{...f.world.styles.editing,pause:'moderate'}});
+ assert.equal(required.autoEditor,true);assert.equal(required.asr,true,'moderate pause removal requires bound speech words');
+ assert.equal(mod.settings.requiredGenerationCapabilities(job,lines,{...f.world.styles,editing:{...f.world.styles.editing,pause:'preserve'}}).asr,false);
+});
+
+for(const pause of ['moderate','preserve'])test('ordinary local explicit cues keep their timing with '+pause+' editing',async t=>{
+ const f=readinessFixture(t,{pause}), task={sessionId:SESSION,taskId:'local-task-1'};
+ const source=join(f.cwd,'local.mp4');f.pin('local.mp4',source); // Fixture source_hash hashes the path string.
+ const capture={...f.host.services.get('membershipSession').captureBusinessSession(),ownerEpoch:'epoch-1'};
+ await assertEngineReservation(f,{capture,task,pause,needsAsr:pause==='moderate',expectedReservation:true,exercise:async engine=>{
+  let consumed;
+  const execute=f.host.ctx.tools.execute;
+  f.host.ctx.tools.execute=async input=>{
+   const request=input.arguments.request;
+   if(input.name==='video_settings'&&['openDraft','patchDraft'].includes(request.action)){
+    const draft=await engine.call(request,{sessionId:SESSION});assert.equal(draft.ok,true,JSON.stringify(draft));
+    const result=await execute(input),output=result.results[0].result;output.value=draft;output.content=[{type:'text',text:JSON.stringify(draft)}];
+    return result;
+   }
+   if(input.name==='video_settings_render'){
+    assert.equal(request.lockedDialogue,undefined);
+    consumed=await engine.call(request,{sessionId:SESSION});
+   }
+   return execute(input);
+  };
+  await f.host.call('produce_video',{source,title:cover.title,coverSubtitle:cover.subtitle,coverFrameSeconds:1,
+   covers:[{platform:'douyin',orientation:'vertical'}],subtitles:true,subtitleRatio:'9:16',
+   subtitleCues:[{text:'现有锁定台词',start:0,end:1}],editing:{pause}});
+  assert.ok(consumed,'the ordinary Host must dispatch video_settings_render');
+  return consumed;
+ }});
+});
+
+async function assertEngineReservation(f,{request,capture,task,assertGenerationDialogue,pause,needsAsr,expectedReservation,exercise}){
+ const font=f.pin('font-fixture.ttf','inert font fixture, no renderer runs'),
   fonts=['classic-subtitle','classic-cover-title','classic-cover-subtitle'].map(fontId=>({fontId,path:font.path,sha256:font.sha256,faceIndex:0,style:'regular',available:true,family:'fixture'}));
- const frozenStyles={...createDefaultStyles(),editing:classicStyle({kind:'editing'})};frozenStyles.editing.pause='moderate';
+ const frozenStyles={...createDefaultStyles(),editing:classicStyle({kind:'editing'})};frozenStyles.editing.pause=pause;
  let reservations=0;
+ const wav=f.pin('asr-words.wav','local ASR output fixture');
+ const transcript=f.pin('asr-words.json',JSON.stringify({source:{sha256:wav.sha256,samples:80000},words:[{word:'实词',start:.1,end:.4}]}));
+ const asrActions=[];
+ let preparation;
  const engine=new VideoSettingsEngine({root:join(f.cwd,'consumer-settings'),captureOwner:()=>capture,runtime:{},
+  assertGenerationDialogue,
+  ...(needsAsr?{asrRuntime:f.asrRuntime,asrPreparation:async input=>{
+   if(input.action==='read')return preparation??null;
+   asrActions.push(input.action);
+   if(input.action==='begin')preparation={...input,currentAttemptId:input.attemptId,ownerKey:mod.settings.sha256(OWNER),cwd:f.cwd};
+   return preparation;
+  },prepareAsr:async()=>({processSettled:true,inference:true,status:'TRANSCRIBED_NOT_QC',emptyResult:false,semanticQC:'UNVERIFIED',warnings:[],content:{wav,transcriptRefs:[transcript]}})}:{}),
   session:id=>id===SESSION?{id,cwd:f.cwd,accountOwner:OWNER,currentTask:task}:undefined,
   taskHistory:async()=>({exists:true,frozen:{version:1,styles:frozenStyles,revision:mod.settings.sha256(frozenStyles)}}),
   capabilities:async()=>({fonts,samples:[],rendererIdentity:{fixture:'no-native-execution'}}),assertContentReadPath:path=>assert.ok(path.startsWith(f.cwd+'/')),
   inspectSource:async()=>({durationSeconds:5}),prepareIngest:async source=>({originalSource:source,workingSource:source,clock:{durationSeconds:5,frameCount:150}}),
-  verifyIngest:async()=>{},readTaskDisplayInputs:async()=>null,ingestExecution:async()=>{},reserveExecution:async()=>{reservations++;throw Object.assign(Error('T5_NATIVE_RESERVATION_BOUNDARY'),{code:'T5_NATIVE_RESERVATION_BOUNDARY'});},
+  verifyIngest:async()=>{},readTaskDisplayInputs:async()=>null,ingestExecution:async()=>{},reserveExecution:async({snapshot})=>{
+   reservations++;
+   assert.deepEqual(snapshot.lockedDialogue,request?.lockedDialogue);
+   assert.deepEqual(snapshot.content.subtitleCues,[{text:'现有锁定台词',start:0,end:1}]);
+   assert.deepEqual(snapshot.pauseAsr,needsAsr?{wav,transcripts:[transcript]}:undefined);
+   assert.equal(snapshot.content.transcripts,undefined);
+   assert.equal(snapshot.content.wav,undefined);
+   throw Object.assign(Error('T5_NATIVE_RESERVATION_BOUNDARY'),{code:'T5_NATIVE_RESERVATION_BOUNDARY'});
+  },
  });
  const identity=engine.identity();await engine.store.update(identity.ownerKey,identity.check,state=>{
-  state.styles={...createDefaultStyles(),editing:classicStyle({kind:'editing'})};state.styles.editing.pause='moderate';
+  state.styles={...createDefaultStyles(),editing:classicStyle({kind:'editing'})};state.styles.editing.pause=pause;
  });
  try{
-  const consumed=await engine.call(structuredClone(produced.request),{sessionId:SESSION});
+  const consumed=exercise?await exercise(engine):await engine.call(structuredClone(request),{sessionId:SESSION});
   assert.equal(consumed.ok,false,JSON.stringify(consumed));
-  assert.equal(consumed.error.code,localSubtitles?'T5_NATIVE_RESERVATION_BOUNDARY':'INSTALLED_ASR_DEPENDENCY_UNBOUND',JSON.stringify(consumed));
-  assert.equal(reservations,localSubtitles?1:0,'real Engine selects ASR from actual producer output before native reservation');
+  assert.equal(consumed.error.code,expectedReservation?'T5_NATIVE_RESERVATION_BOUNDARY':'INSTALLED_ASR_DEPENDENCY_UNBOUND',JSON.stringify(consumed));
+  assert.equal(reservations,expectedReservation?1:0,'real Engine selects ASR from actual producer output before native reservation');
+  assert.deepEqual(asrActions,needsAsr?['begin','update','adopt']:[]);
  }finally{await engine.close();}
- const required=mod.settings.requiredGenerationCapabilities(job,lines,{...f.world.styles,editing:{...f.world.styles.editing,pause:'moderate'}});
- assert.equal(required.autoEditor,true);assert.equal(required.asr,!localSubtitles,
-  'Host requirements must agree with actual emitted request; stored authored cues are not emitted when subtitles are disabled');
-});
+}
+
 
 test('R4-02 actual Host final pre-dispatch catches missing ASR after timed job with only local cover',async t=>{
  const f=readinessFixture(t,{pause:'moderate',presentation:{localSubtitles:false,localCover:true},jobCover:cover,timedDialogue:true,

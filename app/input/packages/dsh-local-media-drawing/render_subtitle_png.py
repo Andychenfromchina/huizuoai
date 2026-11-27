@@ -693,7 +693,7 @@ def _subtitle_pieces(texts, gaps, capacity):
     return pieces[::-1]
 
 
-def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_units=None, source_indices=None, authored=False):
+def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_units=None, source_indices=None, authored=False, cue_edits=None):
     """Group unchanged semantic words first, then attach bound display copies.
 
     Accept only explicit absolute coordinates on the same full WAV. Gaps stay
@@ -783,6 +783,49 @@ def timeline_cues(transcripts, settings=None, *, allow_empty=False, display_unit
             if 'layers' in cue:
                 _display_require(len(indices) == 1)
                 cue['display']['layers'] = copy.deepcopy(display_units[indices[0]]['layers'])
+    if cue_edits is not None:
+        # Corrections address the delivered word clock. Only presentation changes;
+        # raw words, source indices and unedited cues keep their sealed values.
+        if authored or display_units is None or not isinstance(cue_edits, list):
+            raise ValueError('SUBTITLE_CUE_EDIT_INVALID')
+        words = [word for document in transcripts for word in document['words']]
+        edits = {}
+        previous_end = -1
+        for edit in cue_edits:
+            if not isinstance(edit, dict) or set(edit) != {'wordIndex', 'endWordIndex', 'text'}:
+                raise ValueError('SUBTITLE_CUE_EDIT_INVALID')
+            first, last, text = edit['wordIndex'], edit['endWordIndex'], edit['text']
+            if (type(first) is not int or type(last) is not int or not previous_end < first <= last < len(words)
+                    or not isinstance(text, str) or (text and not text.strip())
+                    or len(text) > min(12, style['maxCharsPerLine']) or any(ord(c) < 32 or ord(c) == 127 for c in text)
+                    or any('layers' in word for word in words[first:last + 1])):
+                raise ValueError('SUBTITLE_CUE_EDIT_INVALID')
+            edits[first] = edit
+            previous_end = last
+
+        original_at = {}
+        position = 0
+        for cue in cues:
+            original_at[position] = cue
+            position += len(cue['display']['sourceIndices'])
+        result = []
+        position = 0
+        while position < len(words):
+            edit = edits.pop(position, None)
+            if edit is None:
+                if position not in original_at:
+                    raise ValueError('SUBTITLE_CUE_EDIT_INCOMPLETE')
+                cue = original_at[position]
+            else:
+                end = edit['endWordIndex'] + 1
+                cue = {'text': ''.join(word['word'] for word in words[position:end]),
+                       'start': words[position]['start'], 'end': words[end - 1]['end'],
+                       'display': {'sourceIndices': source_indices[position:end], 'text': edit['text']}}
+            result.append(cue)
+            position += len(cue['display']['sourceIndices'])
+        if edits:
+            raise ValueError('SUBTITLE_CUE_EDIT_INCOMPLETE')
+        cues = result
     if authored:
         # Authored cues provide sentence times, not ASR word times. Paginate only
         # their display inside that interval; leave the source words untouched.

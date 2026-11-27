@@ -147,3 +147,4 @@ test('desktop rejects unsupported A3 policy without obtaining proxy capabilities
   }), { message: 'BILLING_POLICY_NOT_SUPPORTED' });
   assert.equal(calls, 0);
 });
+

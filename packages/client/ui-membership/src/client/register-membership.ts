@@ -30,9 +30,9 @@ export function registerMembershipSlots(ctx: Context): void {
   ctx.inject(['workspaces', 'sessions'], scoped => {
     scoped.effect(() => {
       const synchronize = (): void => {
-        const { allowed } = display.directoryAccess.getSnapshot()
+        const { allowed, ownerKey } = display.directoryAccess.getSnapshot()
         scoped.workspaces.setReadAccess(allowed)
-        scoped.sessions.setReadAccess(allowed)
+        scoped.sessions.setReadAccess(allowed, ownerKey)
       }
       const unsubscribe = display.directoryAccess.subscribe(synchronize)
       synchronize()
@@ -54,7 +54,7 @@ export function registerMembershipSlots(ctx: Context): void {
     }, 'membership: verified model access')
   })
   const reads = new MemberReads(ctx, display)
-  const readActions = { enter: reads.enter.bind(reads), loadLedger: reads.loadLedger.bind(reads), nextPage: reads.nextPage.bind(reads), selectDetail: reads.selectDetail.bind(reads), closeDetail: reads.closeDetail.bind(reads), loadNotifications: reads.loadNotifications.bind(reads), refreshTurn: reads.refreshTurn.bind(reads), loadTurnRequest: reads.loadTurnRequest.bind(reads), nextTurnPage: reads.nextTurnPage.bind(reads), closeTurn: reads.closeTurn.bind(reads) }
+  const readActions = { loadManualCredits: reads.loadManualCredits.bind(reads), enter: reads.enter.bind(reads), loadLedger: reads.loadLedger.bind(reads), nextPage: reads.nextPage.bind(reads), selectDetail: reads.selectDetail.bind(reads), closeDetail: reads.closeDetail.bind(reads), loadNotifications: reads.loadNotifications.bind(reads), refreshTurn: reads.refreshTurn.bind(reads), loadTurnRequest: reads.loadTurnRequest.bind(reads), nextTurnPage: reads.nextTurnPage.bind(reads), closeTurn: reads.closeTurn.bind(reads) }
   const memberActions = { getSavedLoginChoices: display.getSavedLoginChoices.bind(display), recoverUsage: display.recoverUsage.bind(display), checkConnection: (memberId: string, revision: number) => ctx.remote.membership.checkConnection(memberId, revision), recheck: display.recheck.bind(display), cancelLogin: display.cancelLogin.bind(display), loginPassword: display.loginPassword.bind(display), loginSaved: display.loginSaved.bind(display), forgetSavedAccount: display.forgetSavedAccount.bind(display), requestSms: display.requestSms.bind(display), login: display.login.bind(display), refresh: display.refresh.bind(display), logout: display.logout.bind(display) }
   ctx.effect(() => {
     const disposeEvent = ctx.remote.$on('membership-session/display-updated', event => display.changed(event.revision, event))

@@ -8,7 +8,7 @@ from media_resource_paths import MANIFEST_PATH, COVER_SCRIPT_PATH
 import writer_control
 ingest_started=writer_control.entry_started(ingest_started)
 p=argparse.ArgumentParser(allow_abbrev=False)
-p.add_argument('kind',choices=['subtitle','subtitle-timeline','covers','fonts','settings','ingest','writer-control'])
+p.add_argument('kind',choices=['subtitle','subtitle-timeline','covers','fonts','settings','ingest','writer-control','technical-qc'])
 a,remaining=p.parse_known_args()
 if a.kind not in ('ingest', 'writer-control') and not writer_control.active():
     sys.path.insert(0, str(root / 'vendor'))
@@ -75,6 +75,26 @@ except (OSError, ValueError, KeyError, StopIteration) as error:
 if a.kind == 'settings':
     sys.argv=[str(root/'render_settings.py'),*remaining]
     runpy.run_path(sys.argv[0],run_name='__main__')
+elif a.kind == 'technical-qc':
+    from render_editing import technical_qc_block
+    from render_subtitle_png import available_filters, media_run
+    request = json.loads(remaining[0])
+    from render_settings import checked
+    ffmpeg = checked(request['ffmpeg'])
+    if ffmpeg != root.parent / 'dsh-media-runtime-darwin-arm64/bin/ffmpeg':
+        raise ValueError('MEDIA_RUNTIME_PIN_MISMATCH')
+    commands = []
+    budget_ms = request['budgetMs']
+    budget = {'started': ingest_started, 'deadline': ingest_started + budget_ms / 1000,
+              'budgetMs': budget_ms, 'receivedRemainingTimeoutMs': budget_ms}
+    def run(argv, stage):
+        return media_run(argv, stage, commands, budget)
+    run.records = commands
+    filters = available_filters(ffmpeg, run)
+    source = request['source']
+    result = technical_qc_block(ffmpeg, source['path'], run, filters, request['loudness'],
+                                request['durationSeconds'], source['sha256'])
+    print(json.dumps(result, allow_nan=False))
 elif a.kind == 'fonts':
     from font_resources import font_catalog, font_coverage
     fp=argparse.ArgumentParser(allow_abbrev=False)

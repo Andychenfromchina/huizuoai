@@ -125,7 +125,7 @@ it.each(['direct_key', 'platform_proxy'] as const)('registers the real %s member
   const prepared = await ctx.llm.prepareCall({ provider: 'deepseek-official', model: 'deepseek-v4-flash' })
   expect(prepared.retryPolicy).toMatchObject({ mode: 'normal', maxRetries: 0 })
   await expect(chunks(prepared.stream(request(prepared.config)))).resolves.toMatchObject([
-    { type: 'finish', reason: { kind: 'error', failure: { message: expect.stringContaining('MEMBERSHIP_LOGIN_REQUIRED'), code: 'UNKNOWN' } } },
+    { type: 'finish', reason: { kind: 'error', failure: { message: expect.stringContaining('MEMBERSHIP_LOGIN_REQUIRED'), code: 'MEMBERSHIP_LOGIN_REQUIRED' } } },
   ])
   expect(attemptFacts).toMatchObject([{ code: 'MEMBERSHIP_LOGIN_REQUIRED', sendingMarked: false, providerContacted: false }])
   expect(platformPaths).toEqual(['/v1/harness/account-state'])
@@ -193,6 +193,12 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
     { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } },
     { type: 'message_stop' },
   ]
+  const chatResponse = [
+    { id: 'registered-chat', created: 1, model: 'deepseek-v4-flash', choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }] },
+    { id: 'registered-chat', created: 1, model: 'deepseek-v4-flash', choices: [{ index: 0, delta: { content: 'registered answer' }, finish_reason: null }] },
+    { id: 'registered-chat', created: 1, model: 'deepseek-v4-flash', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 9, completion_tokens: 3, total_tokens: 12, prompt_cache_hit_tokens: 2, prompt_cache_miss_tokens: 7 } },
+  ].map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n'
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input))
     expect(url.origin).toBe('https://membership.invalid')
@@ -227,6 +233,18 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
       userId: owner.memberId, requestId: body.requestId, authorizationId: body.authorizationId,
       idempotencyKey: body.idempotencyKey, pricingVersion: body.pricingVersion,
     })
+    if (url.pathname === '/v1/harness/proxy/chat/completions') {
+      const headers = new Headers(init?.headers)
+      const state = await store.requestStore.load(headers.get('x-deepseek-harness-session-id')!)
+      expect(state?.lifecycle).toBe('sending')
+      expect(headers.has('x-api-key')).toBe(false)
+      expect(headers.has('x-deepseek-harness-user-id')).toBe(false)
+      return new Response(chatResponse, { headers: {
+        'content-type': 'text/event-stream', 'x-horizon-request-id': state!.requestId,
+        'x-horizon-authorization-id': authorizationId, 'x-horizon-usage-authority': 'server_proxy',
+        'x-horizon-final-request-digest': '3'.repeat(64),
+      } })
+    }
     if (url.pathname === '/v1/harness/proxy/messages') {
       const headers = new Headers(init?.headers)
       const state = await store.requestStore.load(headers.get('x-horizon-request-id')!)
@@ -241,6 +259,16 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
     if (url.pathname.startsWith('/v1/harness/proxy/requests/')) {
       const state = await store.requestStore.load(url.pathname.split('/').at(-1)!)
       expect(state).toBeDefined()
+      if (state?.serverContractVersion === 'horizon-adapter-v1.1') return Response.json({
+        contractVersion: 'horizon-adapter-v1.1', memberId: owner.memberId, request_id: state.requestId,
+        authorization_id: authorizationId, attempt_id: '33333333-3333-4333-8333-333333333333',
+        authorization_idempotency_key: state.authorizationIdempotencyKey,
+        usage_idempotency_key: state.usageIdempotencyKey, request_digest: state.requestDigest,
+        final_request_digest: state.finalRequestDigest, route_id: 'deepseek-new-api',
+        status: 'settled', content_status: 'complete', usage_status: 'confirmed',
+        settlement_status: 'finalized', event_id: eventId, charged_minor: '0',
+        last_cause_code: null, last_outcome: 'success', http_status: 200, readOnly: true,
+      })
       return Response.json({ contractVersion: 'messages-v1', userId: owner.memberId, requestId: state!.requestId,
         authorizationId, requestDigest: state!.requestDigest, idempotencyKey: state!.usageIdempotencyKey,
         pricingVersion: 'registration-v1', status: 'settled', settlementStatus: 'finalized', eventId,
@@ -278,9 +306,9 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
     sessionId: 'registration-session' as NonNullable<GenerateOptions['sessionId']> })))
   expect(result.at(-1), JSON.stringify({ result, paths: calls.map(call => call.path), facts })).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
   expect(result).toContainEqual({ type: 'usage', usage: { inputTokens: 7, outputTokens: 3,
-    cacheReadTokens: 2, cacheWriteTokens: 0, totalTokens: 12 } })
+    cacheReadTokens: 2, ...(mode === 'direct_key' ? { cacheWriteTokens: 0 } : {}), totalTokens: 12 } })
   expect(nativeAuthReads).toBe(0)
-  expect(calls.filter(call => call.path === '/v1/billing/authorizations')).toHaveLength(1)
+  expect(calls.filter(call => call.path === '/v1/billing/authorizations')).toHaveLength(mode === 'direct_key' ? 1 : 0)
   const [state] = await store.requestStore.list!()
   expect(state?.requestId).toBe(facts[0]?.requestId)
   expect(facts).toMatchObject([{ usageObserved: true, usageAuthority: mode === 'platform_proxy' ? 'server_proxy' : 'client_reported' }])
@@ -292,7 +320,9 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
   } else {
     expect(usage).toHaveLength(0)
     expect(calls.filter(call => call.path === '/v1/harness/key')).toHaveLength(0)
-    expect(calls.filter(call => call.path === '/v1/harness/proxy/messages')).toHaveLength(1)
+    expect(calls.filter(call => call.path === '/v1/harness/proxy/chat/completions')).toHaveLength(1)
+    expect(calls.filter(call => call.path === '/v1/harness/proxy/messages')).toHaveLength(0)
+    expect(calls.filter(call => call.path === '/v1/billing/authorizations')).toHaveLength(0)
     expect(state?.proxyResult).toMatchObject({ requestId: state!.requestId, settlementStatus: 'finalized' })
   }
 })

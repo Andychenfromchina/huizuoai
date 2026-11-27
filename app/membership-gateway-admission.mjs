@@ -5,7 +5,7 @@ export const name = 'membership-gateway-admission';
 export const inject = ['typertGateway'];
 const identityEndpoints = new Set([
   'membership/getDisplay', 'membership/getOperation', 'membership/cancelOperation', 'membership/loginPassword', 'membership/refresh', 'membership/logout',
-  'membership/loginSaved', 'membership/forgetSavedAccount',
+  'membership/getSavedLoginChoices', 'membership/loginSaved', 'membership/forgetSavedAccount',
 ]);
 function rejected(reason) {
   return new RemoteError('membership/rejected', 'Membership operation unavailable.', { reason });

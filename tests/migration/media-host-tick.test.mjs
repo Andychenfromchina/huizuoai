@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isIngestInitialPreflightRejection} from '../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs';
 import {estimateIngestDisk} from '../../app/input/packages/dsh-local-media-drawing/media-disk.mjs';
+import {createWriterControl} from '../../app/input/packages/dsh-local-media-drawing/writer-control.mjs';
 
 const source=await readFile(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
 const names=['prepareComposition','verifyComposition','prepareIngest','verifyIngest'];
@@ -56,4 +57,41 @@ test('all media Host bindings stop when the Host cancels during a tick',async()=
 });
 test('all media Host bindings retain full checks for callers without ticks',async()=>{
   for(const name of names)assert.deepEqual(await exercise(name,undefined,true),{full:name==='prepareIngest'?4:2,ticks:0},name);
+});
+
+test('WorkService technical QC checks current authority and the original file on both sides of the measurement',async t=>{
+  const fs=await import('node:fs/promises');
+  const {createHash}=await import('node:crypto');
+  const {tmpdir}=await import('node:os');
+  const dir=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'qc-existing-final-')));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const path=join(dir,'final.mp4'),original=Buffer.from('bound completed video');
+  const sha256=createHash('sha256').update(original).digest('hex');
+  const sourceFile={path,sha256},pin={path:join(dir,'fixed-runner'),sha256,bytes:original.length};
+  await fs.writeFile(pin.path,original);
+  const input={source:sourceFile,durationSeconds:1.25,loudness:{integratedLufs:-16}};
+  const config={runtime:{bundledPython:pin,ffmpeg:pin},implementation:{files:[{role:'draw-python',...pin}]}};
+  const result={schemaVersion:1,state:'NOT_RUN',_reason:'EDIT_TECHNICAL_QC_PARSE_FAILED'};
+  const start=source.indexOf('    async measureTechnicalQc(');
+  assert.notEqual(start,-1,'the WorkService media binding must provide same-file technical QC');
+  const method=source.slice(start,source.indexOf('\n    async ',start+1));
+  const control=new AbortController(),writers=new Set();let runs=0,changed=false,revoked=false,unknown=false;
+  const writerControl=createWriterControl(config,{runProcess:async (_exe,argv)=>{
+    ++runs;assert.deepEqual(argv.slice(0,4),['-I','-B',pin.path,'technical-qc']);
+    assert.equal(JSON.parse(argv[4]).source.sha256,sha256);
+    if(changed)await fs.writeFile(path,'swapped output');
+    return {stdout:JSON.stringify(result),exitCode:0,signal:null,processControl:{schemaVersion:1,directChildReaped:true,closeObserved:true,
+      processGroup:1,groupState:'ABSENT',quiescence:unknown?'UNKNOWN':'GROUP_STOPPED',writerTree:'NOT_PROVEN',terminationGraceMs:2000,drainGraceMs:3000,elapsedMs:5,secondary:[]}};
+  }});
+  const binding=vm.runInNewContext('({'+method+'})',{AbortSignal,controller:control,writers,writerControl,fail:code=>{throw Error(code)}});
+  const owner={assertCurrent:()=>{if(revoked)throw Error('MEMBER_CHANGED')}};
+  const options={signal:control.signal,assertCurrent:async()=>owner.assertCurrent()};
+  await fs.writeFile(path,original);
+  assert.deepEqual(await binding.measureTechnicalQc(input,owner,options),result);assert.equal(runs,1);
+  unknown=true;await assert.rejects(binding.measureTechnicalQc(input,owner,options),{code:'EDIT_WRITER_UNKNOWN'});unknown=false;
+  changed=true;await assert.rejects(binding.measureTechnicalQc(input,owner,options));assert.equal(runs,3);
+  await assert.rejects(binding.measureTechnicalQc(input,owner,options));assert.equal(runs,3);
+  revoked=true;await assert.rejects(binding.measureTechnicalQc(input,owner,options),/MEMBER_CHANGED/);assert.equal(runs,3);
+  revoked=false;control.abort();await assert.rejects(binding.measureTechnicalQc(input,owner,options));assert.equal(runs,3);
+  assert.equal(writers.size,0);
 });

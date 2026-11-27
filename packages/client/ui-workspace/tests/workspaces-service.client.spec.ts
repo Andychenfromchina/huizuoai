@@ -435,6 +435,21 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.refreshProjections).not.toHaveBeenCalled()
   })
 
+  it('clears the previous main selection before releasing a different Session', () => {
+    const backing = persistSelection({})
+    const b = bench()
+    b.uiWorkspace.openSession(sid('previous'))
+    const previous = b.sessions.retained[0]!
+    previous.release.mockImplementation(() => {
+      expect(JSON.parse(backing.get('dsh.sessions.current')!)).toEqual({})
+    })
+
+    b.uiWorkspace.openSession(sid('target'))
+
+    expect(previous.release).toHaveBeenCalledOnce()
+    expect(JSON.parse(backing.get('dsh.sessions.current')!)).toEqual({ sessionId: sid('target') })
+  })
+
   it('keeps the current panel when retaining the target fails', () => {
     const b = bench()
     b.sessions.retain.mockImplementationOnce(() => { throw new Error('open failed') })
@@ -809,6 +824,19 @@ describe('UiWorkspaceService', () => {
     b.uiWorkspace.startSession()
 
     expect(b.selectPanel).toHaveBeenCalledWith(null)
+  })
+
+  it('appends the requested draft to the retained existing Session', () => {
+    const b = bench()
+    const navigation = new AbortController()
+    const draft = { prompt: 'Original work V4', whenDraftExists: 'append' as const }
+    vi.stubGlobal('requestAnimationFrame', vi.fn())
+    try { b.uiWorkspace.openSession(sid('original'), navigation.signal, draft) }
+    finally { vi.unstubAllGlobals() }
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('original'), { source: 'mainView' })
+    expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(b.sessions.retained[0]!.reference.binding, draft)
+    expect(b.selectPanel).toHaveBeenCalledExactlyOnceWith(null, navigation.signal)
+    expect(b.sessions.create).not.toHaveBeenCalled()
   })
 
   describe('startSession draft initialization', () => {

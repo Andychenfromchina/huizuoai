@@ -25,6 +25,9 @@ from render_ingest import POLICY, PCM_LIMIT, NativePCMStream, VideoFrameClock, P
 RATE = 16000
 PACE = {"soothing": .600, "natural": .350, "tight": .150}
 PAUSE = {"preserve": 0, "moderate": .5, "tight": 1}
+# Concat timestamps are microseconds. Round up so framesync never treats a
+# subtitle on the same rational frame as a future frame. The encoder uses the output frame rate.
+OUTPUT_FRAME_PTS = "ceil(N*{rate.denominator}/{rate.numerator}/TB)"
 VERIFIED_COLOR_RUNTIME_SHAS = frozenset()  # Owner-only: stays empty until the E2 comparison is accepted.
 COLOR_ORIGINAL_ONLY_CODE = "EDIT_COLOR_ORIGINAL_ONLY"
 COLOR_ORIGINAL_ONLY_MESSAGE = "本版本仅支持原色输出，调色功能将在后续版本提供。"
@@ -958,6 +961,23 @@ def source_copy_finish(plan, output_video, output, ffmpeg, ffprobe, run):
     checked(plan["originalSource"])
 
 
+def bound_transcript_words(transcripts, wav_pin, analysis, *, for_pause=False):
+    if not wav_pin:
+        raise ValueError("EDIT_BOUND_WAV_REQUIRED")
+    wav = checked(wav_pin)
+    pcm, rate, channels = read_pcm(wav)
+    if rate != RATE or channels != 1 or pcm != analysis:
+        raise ValueError("EDIT_SOURCE_AUDIO_MISMATCH")
+    if any(t.get("source", {}).get("sha256") != wav_pin["sha256"] or
+           t.get("source", {}).get("samples") != len(analysis) for t in transcripts):
+        raise ValueError("EDIT_TRANSCRIPT_SOURCE_MISMATCH")
+    if for_pause and any(is_synthetic_transcript(t) or t.get("asr_run") is False
+                         or t.get("provenance") == "AUTHORED_TIMED_SUBTITLES_NOT_ASR" for t in transcripts):
+        raise ValueError("AUTO_EDITOR_BOUND_ASR_REQUIRED")
+    timeline_cues(transcripts)
+    return [word for transcript in transcripts for word in transcript["words"]]
+
+
 def prepare_edit(request, root, command, *, scratch=None):
     if request["source"]["kind"] != "video":
         raise ValueError("EDIT_VIDEO_REQUIRED")
@@ -1130,15 +1150,7 @@ def prepare_edit(request, root, command, *, scratch=None):
                         "provenance": "SYNTHETIC_PREVIEW_NOT_ASR", "synthetic": True, "asr_run": False}]
         timeline_cues(transcripts)
     elif transcripts:
-        if not content.get("wav"):
-            raise ValueError("EDIT_BOUND_WAV_REQUIRED")
-        original_wav = checked(content["wav"])
-        bound_pcm, bound_rate, bound_channels = read_pcm(original_wav)
-        if bound_rate != RATE or bound_channels != 1 or bound_pcm != analysis:
-            raise ValueError("EDIT_SOURCE_AUDIO_MISMATCH")
-        if any(t["source"]["sha256"] != sha(original_wav) or t["source"]["samples"] != len(analysis) for t in transcripts):
-            raise ValueError("EDIT_TRANSCRIPT_SOURCE_MISMATCH")
-        timeline_cues(transcripts)
+        bound_transcript_words(transcripts, content.get("wav"), analysis)
     elif settings["pause"] != "preserve":
         raise ValueError("EDIT_WORD_TIMELINE_REQUIRED")
     elif request["mode"] == "final" and any(t["kind"] == "subtitle" for t in request["snapshot"]["targets"]):
@@ -1146,17 +1158,24 @@ def prepare_edit(request, root, command, *, scratch=None):
     words = [copy.deepcopy(w) for t in transcripts for w in t["words"]]
     auto_editor = None
     if settings["pause"] != "preserve":
-        if synthetic_preview or authored_cues or not transcripts or any(is_synthetic_transcript(t) for t in transcripts):
+        pause_asr = request.get("pauseAsr")
+        if pause_asr:
+            pause_transcripts = [json.loads(checked(ref).read_text(encoding="utf-8")) for ref in pause_asr["transcripts"]]
+            pause_words = bound_transcript_words(pause_transcripts, pause_asr["wav"], analysis, for_pause=True)
+        elif synthetic_preview or authored_cues or not transcripts or any(is_synthetic_transcript(t) for t in transcripts):
             raise ValueError("AUTO_EDITOR_BOUND_ASR_REQUIRED")
+        else:
+            pause_words = words
         # The existing branch above matched the complete ASR WAV PCM to this
         # video's analysis PCM, then checked every transcript's WAV SHA/samples.
         from auto_editor_planner import plan_auto_editor
-        auto_editor = plan_auto_editor(request["source"], executable, words,
+        auto_editor = plan_auto_editor(request["source"], executable, pause_words, subtitle_words=words if pause_asr else (),
             fps=str(fps_ratio), frame_count=count,
             words_source_identity={"path": str(source), "sha256": request["source"]["sha256"],
                                    "bytes": source.stat().st_size}, run=run)
         auto_editor["runtime"] = executable
-        auto_editor["wordBinding"] = {"wav": content["wav"], "transcripts": content["transcripts"],
+        binding = pause_asr or content
+        auto_editor["wordBinding"] = {"wav": binding["wav"], "transcripts": binding["transcripts"],
                                      "samples": len(analysis), "pcmMatched": True}
     original_words = copy.deepcopy(words)
     dialogue = validate_dialogue_plan(request, original_words)
@@ -1354,7 +1373,7 @@ def prepare_edit(request, root, command, *, scratch=None):
         video_graph.append(f"[0:{video['index']}]trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS[v{i}]")
         audio_graph.extend(selection_audio_graph("1:a:0", f"a{i}", a, b, sample_selections[i] if sample_selections is not None else None))
     video_graph.append(''.join(f"[v{i}]" for i in range(len(segments))) + f"concat=n={len(segments)}:v=1:a=0[vcut]")
-    video_graph.append(f"[vcut]setpts=N*{output_fps_ratio.denominator}/{output_fps_ratio.numerator}/TB,{visual_graph}[visual]")
+    video_graph.append(f"[vcut]setpts={OUTPUT_FRAME_PTS.format(rate=output_fps_ratio)},{visual_graph}[visual]")
     audio_graph.append(''.join(f"[a{i}]" for i in range(len(segments))) + f"concat=n={len(segments)}:v=0:a=1[acut]")
     if speed != 1:
         audio_graph = ["[1:a:0]anull[acut]"]
@@ -1386,7 +1405,8 @@ def prepare_edit(request, root, command, *, scratch=None):
                     "source": {"samples": round(output_duration * RATE), "sha256": sha(analysis_wav)},
                     "words": mapped_words, "segments": mapped_segments}
         cues, cue_warnings = timeline_cues([cue_plan], style, allow_empty=True,
-                                                display_units=display_units, source_indices=word_indices, authored=bool(authored_cues))
+                                                display_units=display_units, source_indices=word_indices, authored=bool(authored_cues),
+                                                cue_edits=request["snapshot"].get("cueEdits"))
         if not style["enabled"]:
             cues = []
         subtitle_folder = folder / "subtitle-assets"
@@ -1619,6 +1639,7 @@ def prepare_edit(request, root, command, *, scratch=None):
     receipt = {"schemaVersion": 1, "settings": settings, "source": request["source"], "runtime": runtime,
                "disk": disk, "pauseDetection": pause_detection, "autoEditor": auto_editor, "encoding": encoding, "singleFinal": single_final,
                "integratedSubtitle": subtitle, "qc": qc, "cleanCoverFrame": clean_cover,
+               **({"coverVisualFilter": visual_graph} if clean_cover is None else {}),
                "technicalQc": {k: v for k, v in technical_qc_card.items() if not k.startswith("_")},
                "technicalQcNotRunReason": technical_qc_card.get("_reason"),
                "reeditSource": {"original": request["source"], "segments": segments,
@@ -1660,10 +1681,11 @@ def prepare_edit(request, root, command, *, scratch=None):
     receipt_path = folder / "editing-receipt.json"
     write_json(receipt_path, receipt)
     artifacts.append(artifact(receipt_path, "receipt", role="editing"))
-    for ref in request["content"].get("transcripts", []):
-        checked(ref)
-    if request["content"].get("wav"):
-        checked(request["content"]["wav"])
+    for inputs in (request["content"], request.get("pauseAsr", {})):
+        for ref in inputs.get("transcripts", []):
+            checked(ref)
+        if inputs.get("wav"):
+            checked(inputs["wav"])
     if music_ref:
         checked(music_ref)
     checked(request["source"])

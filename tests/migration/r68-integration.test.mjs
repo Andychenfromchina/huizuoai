@@ -609,7 +609,7 @@ test('display engine consumer: actual pre-intent branch binds original input pro
  const code=ts.transpileModule('async function body(){'+source.slice(start,end)+'\nreturn {intent,requestDigest};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const {projectDialoguePlan}=await import('../../packages/settings/video-settings/lib/types/dialogue.js');
- const execute=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan',code);
+ const execute=new AsyncFunction('request','selected','retry','trusted','dialogueRevision','id','signal','caller','operationId','caps','clip','sourceInspection','inherited','asr','authority','checkIngestAccess','clone','styleSha256','canonicalJson','fail','validateCoverIntent','projectDialoguePlan','pauseAsr',code);
  const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
  for(const kind of ['projection','drift','legacy'])await t.test(kind,async()=>{
   let reads=0,sealed=0,checks=0;
@@ -992,6 +992,30 @@ test('an unadopted original preparation can inspect another frame after an earli
  assert.equal(after.render,null);assert.equal(after.attempts[0].hostAdopted,false);assert.equal(after.attempts[0].frameEvidence.frames.length,2);
 });
 
+test('local authored cues reserve only with the same adopted pause analysis and generation-lock state',async t=>{
+ const f=await gate2CoverPlan(t,{configureSelection(s){
+  delete s.request.selectionGoal;
+  s.selected.content={title:'原字幕',subtitleCues:[{text:'原字幕',start:0,end:1}],subtitleProvenance:'USER_EDITED'};
+  s.selected.editing.pause=s.selected.styles.editing.pause='moderate';
+ }});
+ const asr={operationId:f.operationId,attemptId:f.attemptId,status:'TRANSCRIBED_NOT_QC',semanticQC:'UNVERIFIED',warnings:[],emptyResult:false};
+ await f.service.asrPreparation({action:'adopt',task:f.task,operationId:f.operationId,attemptId:f.attemptId,evidence:asr},f.caller);
+ const selected=f.storeModule.selectedRenderInputs(await f.read());
+ const snapshot={task:f.task,source:selected.source,styles:selected.styles,fonts:selected.fonts,ingest:selected.ingest,
+  composition:null,editing:selected.editing,content:selected.content,rendererIdentity:f.selection.rendererIdentity,runtime:f.selection.runtime,
+  targets:f.selection.request.targets,draftRefs:[],outputDirectory:null,redoOfVersion:null,subtitleRevision:null,asr,
+  pauseAsr:{transcripts:f.result.content.transcriptRefs,wav:f.result.content.wav}};
+ const reserve=snap=>f.service.reserveExecution({task:f.task,operationId:f.operationId,kind:'make',title:snap.content.title,
+  requestDigest:f.digest(snap),snapshot:snap},f.caller);
+ for(const change of [s=>delete s.pauseAsr,s=>{s.pauseAsr.wav.sha256='0'.repeat(64);},
+  s=>{s.lockedDialogue={path:'/unissued/dialogue.json',sha256:'1'.repeat(64)};}]){
+  const altered=structuredClone(snapshot);change(altered);
+  await assert.rejects(reserve(altered),{code:'ASR_EVIDENCE_CONFLICT'});
+ }
+ const first=await reserve(snapshot),again=await reserve(snapshot);
+ assert.equal(again.reservationId,first.reservationId);
+});
+
 test('G2-F02 real selection plan persists LF title and subtitle through reserve and RendererInput',async t=>{
  const f=await gate2CoverPlan(t),{plan}=f;
  const saved=await f.service.asrPreparation({action:'plan',task:f.task,operationId:f.operationId,attemptId:f.attemptId,plan},f.caller);
@@ -1022,9 +1046,9 @@ test('G2-F02 real selection plan persists LF title and subtitle through reserve 
  const start=src.indexOf('        const snapshot: RenderSnapshot ='),end=src.indexOf('        renderInput = input;',start);
  assert.ok(start>=0&&end>start);
  const code=ts.transpileModule('export function construct(){'+src.slice(start,end)+'return input}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const output={};new Function('exports','selected','request','dialoguePlan','linkage','sourceBinding','sourceInspection','id','version','caps','subtitleDisplay','runRoot','clip','dialogueRevision','trusted','clone','randomUUID','styleSha256',code)
+ const output={};new Function('exports','selected','request','dialoguePlan','linkage','sourceBinding','sourceInspection','id','version','caps','subtitleDisplay','runRoot','clip','dialogueRevision','trusted','coverInputs','clone','randomUUID','styleSha256','pauseAsr',code)
   .call({bindings:{runtime:f.selection.runtime}},output,selected,{task:f.task,targets:[]},null,{},f.selection.sourceBinding,undefined,{ownerKey:f.begun.ownerKey},reservation.version,
-   {rendererIdentity:f.selection.rendererIdentity},undefined,join(f.cwd,'render'),undefined,undefined,undefined,structuredClone,()=> 'controlled-snapshot',f.digest);
+   {rendererIdentity:f.selection.rendererIdentity},undefined,join(f.cwd,'render'),undefined,undefined,undefined,{},structuredClone,()=> 'controlled-snapshot',f.digest);
  const rendererInput=output.construct.call({bindings:{runtime:f.selection.runtime}});
  assert.equal(rendererInput.content.title,plan.cover.title);assert.equal(rendererInput.content.subtitle,plan.cover.subtitle);
  assert.deepEqual(rendererInput.content,version.snapshot.content);assert.deepEqual(rendererInput.source,version.snapshot.source);

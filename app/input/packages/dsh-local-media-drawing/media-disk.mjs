@@ -184,7 +184,8 @@ export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,du
     retained+=Math.ceil(outputSeconds*(sourcePcm?sampleRate*channels*widthBytes:192000/8));
   const subtitleSource=editing?master:sourceBytes;
   retained+=subtitleCount*(2*video+2*subtitleSource+(2*cueUpperBound+2)*png+json);
-  for(const target of input.snapshot.targets.filter(t=>t.kind==='cover')) {
+  if(input.reusedCovers)retained+=json;
+  for(const target of input.reusedCovers ? [] : input.snapshot.targets.filter(t=>t.kind==='cover')) {
     const canvas=input.snapshot.styles?.covers?.[target.platform]?.[target.orientation]?.canvas;
     if(!canvas)fail('EDIT_DISK_SPACE_CHECK_FAILED');
     retained+=canvasPngEstimate(canvas.width,canvas.height)*2+png+1048576;

@@ -51,3 +51,4 @@ do {
     // No raw request, response, signing details or underlying error reaches logs.
     exit(78)
 }
+

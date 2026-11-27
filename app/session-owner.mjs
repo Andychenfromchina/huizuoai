@@ -27,13 +27,14 @@ function loginAccounts(record) {
 const retainedAccounts = record => record?.payload?.loginAccounts === undefined ? {} : { loginAccounts: loginAccounts(record) };
 
 export const LOGIN_DIAGNOSTIC_STAGES = Object.freeze(['admission', 'preflight', 'cleanup_read', 'cleanup_write',
-  'cleanup_revoke', 'cleanup_finalize', 'cleanup_archive', 'cleanup_fence', 'password', 'identity', 'commit', 'readback', 'restore_read']);
+  'cleanup_revoke', 'cleanup_finalize', 'cleanup_archive', 'cleanup_fence', 'password', 'identity', 'commit', 'readback', 'restore_read', 'restore_verify']);
 export const LOGIN_DIAGNOSTIC_CODES = Object.freeze([
   'MEMBERSHIP_SESSION_UNAVAILABLE', 'MEMBERSHIP_SESSION_CHANGED', 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE',
   'MEMBERSHIP_LOCAL_ACCEPTANCE_RESTRICTED', 'MEMBERSHIP_LOGIN_INPUT_INVALID', 'MEMBERSHIP_LOGIN_DENIED',
   'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID', 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED',
   'MEMBERSHIP_LOGOUT_UNCONFIRMED', 'MEMBERSHIP_LOGIN_CANCELLED', 'MEMBERSHIP_CREDENTIAL_INVALID',
   'MEMBERSHIP_SESSION_EXPIRED', 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE', 'MEMBERSHIP_LOGIN_REQUIRED',
+  'MEMBERSHIP_RESTORE_UNAVAILABLE', 'MEMBERSHIP_LOGIN_RATE_LIMITED', 'MEMBERSHIP_LOGIN_IDENTITY_UNAVAILABLE',
   'MEMBERSHIP_API_FAILED', 'MEMBERSHIP_PASSWORD_LOGIN_FAILED', 'MEMBERSHIP_PASSWORD_LOGIN_INPUT_INVALID',
   'MEMBERSHIP_PASSWORD_LOGIN_CONTRACT_INVALID', 'MEMBERSHIP_IDENTITY_INVALID',
   'MEMBER_CREDENTIALS_INVALID', 'MEMBER_PASSWORD_SETUP_REQUIRED', 'MEMBER_ACCOUNT_FROZEN',
@@ -70,7 +71,7 @@ export function createSessionOwner(options) {
   let billingFlight, expiredIdentity, authenticationRecovery;
   const operationNonce = randomUUID(), definiteFailures = new WeakSet();
   let operationSerial = 0, operationSlot, legacyInFlight = false;
-  const restoreDiagnostic = {};
+
   // One operation-local receipt; delivery never participates in the identity queue.
   function outcomeDiagnostic(event) {
     let diagnosticId, sent = false;
@@ -111,7 +112,7 @@ export function createSessionOwner(options) {
   // Record only the first failure before UI sanitization. Never retain the error or operation ref.
   function reportLoginFailure(entry, error, stage = entry?.loginStage ?? 'preflight', event = 'membership.login.first_failure') {
     if (!entry || entry.diagnosticRecorded || typeof onLoginDiagnostic !== 'function'
-      || (event === 'membership.login.first_failure' && entry.ref?.method !== 'loginPassword')) return;
+      || (event === 'membership.login.first_failure' && !['loginPassword', 'loginSaved'].includes(entry.ref?.method))) return;
     entry.diagnosticRecorded = true;
     try {
       const code = Object.getOwnPropertyDescriptor(error ?? {}, 'code')?.value;
@@ -216,7 +217,11 @@ export function createSessionOwner(options) {
     const captured = operationRef(ref), entry = operationSlot;
     const unknown = Object.freeze({ ref: captured, state: 'unknown' });
     if (!entry || !sameRef(captured, entry.ref) || !ownsOperation(entry) || (session && expiry <= Date.now())) return unknown;
-    if (entry.state === 'pending' || entry.state === 'unknown') return Object.freeze({ ref: entry.ref, state: entry.state });
+    if (entry.state === 'pending' || entry.state === 'unknown') {
+      return Object.freeze({ ref: entry.ref, state: entry.state,
+        ...(entry.state === 'unknown' && entry.commitStarted ? { unconfirmedStage: 'credential_commit' }
+          : entry.state === 'unknown' && entry.passwordTransportFailed ? { unconfirmedStage: 'password_transport' } : {}) });
+    }
     if (entry.memberId !== (session?.memberId ?? null) || Date.now() >= entry.expiresAt) return unknown;
     return entry.outcome;
   }
@@ -357,10 +362,15 @@ export function createSessionOwner(options) {
       identity: Object.freeze({ memberId: data.user.id, maskedPhone: /^1\d{10}$/.test(data.user.phone) ? `${data.user.phone.slice(0, 3)}****${data.user.phone.slice(-4)}` : '****' }),
       availableCny: data.wallet.availableCny,
       account: accountDisplay(data) });
-    function expire() {
+    function expire(checkWallet = false) {
       if (ticket !== generation || closed) return;
       if (expiry <= Date.now()) invalidate('signed_out', 'session_expired');
-      else { timer = setTimeout(expire, Math.min(expiry - Date.now(), 2147483647)); timer.unref?.(); }
+      else {
+        if (checkWallet) refreshWalletInBackground();
+        const interval = localAcceptanceMode === 'strict-local' ? 2147483647 : 60_000;
+        timer = setTimeout(() => expire(true), Math.min(expiry - Date.now(), interval));
+        timer.unref?.();
+      }
     }
     expire();
   }
@@ -371,15 +381,22 @@ export function createSessionOwner(options) {
   }
   /** Same-account billing reads never restore credentials or replace the captured session. */
   function billingStateChanged(event) {
+    if (!event || event.memberId !== current()?.memberId || event.generation !== generation
+      || !uuid(event.requestId) || !['usage_pending', 'settled'].includes(event.phase)) return;
+    return refreshBilling(true);
+  }
+  function refreshWalletInBackground() {
+    // Revocation or a failed Keychain write already updates the owner display.
+    void refreshBilling(false)?.catch(() => {});
+  }
+  function refreshBilling(usageChanged) {
     const captured = current(), ticket = generation, version = storeVersion, service = credentials;
-    if (localAcceptanceMode === 'strict-local' || closed || !service || !captured || display.status !== 'authenticated'
-      || event?.memberId !== captured.memberId || event.generation !== ticket || !uuid(event.requestId)
-      || !['usage_pending', 'settled'].includes(event.phase)) return;
+    if (localAcceptanceMode === 'strict-local' || closed || !service || !captured || display.status !== 'authenticated') return;
     if (billingFlight?.session === captured && billingFlight.generation === ticket) {
-      billingFlight.serial++;
+      if (usageChanged) { billingFlight.serial++; billingFlight.usageChanged = true; }
       return billingFlight.promise;
     }
-    const flight = { session: captured, generation: ticket, serial: 1 };
+    const flight = { session: captured, generation: ticket, serial: 1, usageChanged };
     billingFlight = flight;
     const unchanged = () => !closed && billingFlight === flight && session === captured
       && credentials === service && generation === ticket && storeVersion === version && expiry > Date.now()
@@ -389,7 +406,7 @@ export function createSessionOwner(options) {
         const serial = flight.serial, read = new AbortController();
         const deadline = setTimeout(() => read.abort(), 10_000);
         reads.add(read);
-        setDisplay({ ...display, billingRefreshStatus: 'refreshing' });
+        if (flight.usageChanged) setDisplay({ ...display, billingRefreshStatus: 'refreshing' });
         try {
           if (!unchanged()) return;
           read.signal.throwIfAborted();
@@ -403,8 +420,11 @@ export function createSessionOwner(options) {
           if (data.user.id !== captured.memberId || data.account.canLogin !== true
             || !Number.isFinite(Date.parse(data.session.expiresAt))
             || Date.parse(data.session.expiresAt) <= Date.now()) throw failure('MEMBERSHIP_READ_CONTRACT_INVALID');
-          setDisplay({ ...display, availableCny: data.wallet.availableCny,
-            account: accountDisplay(data), billingRefreshStatus: 'ready' });
+          const account = accountDisplay(data);
+          if (flight.usageChanged || display.billingRefreshStatus === 'failed'
+            || data.wallet.availableCny !== display.availableCny || !isDeepStrictEqual(account, display.account)) {
+            setDisplay({ ...display, availableCny: data.wallet.availableCny, account, billingRefreshStatus: 'ready' });
+          }
         } catch (error) {
           if (!unchanged()) return;
           // Only this supported GET /v1/me rejection retires the still-current grant.
@@ -413,7 +433,7 @@ export function createSessionOwner(options) {
             return;
           }
           if (serial !== flight.serial) continue;
-          setDisplay({ ...display, billingRefreshStatus: 'failed' });
+          if (display.billingRefreshStatus !== 'failed') setDisplay({ ...display, billingRefreshStatus: 'failed' });
         } finally { clearTimeout(deadline); reads.delete(read); }
         if (serial === flight.serial) return;
       }
@@ -433,13 +453,18 @@ export function createSessionOwner(options) {
         const priorLogoutUnconfirmed = error?.code === 'MEMBERSHIP_LOGOUT_UNCONFIRMED' && definiteFailures.has(error)
           && ownsOperation(entry) && ['loginPassword', 'loginSaved'].includes(entry.ref.method) && entry.loginStage === 'cleanup_read'
           && !entry.cleanupConfirmed && !entry.commitStarted;
-        if (ticket === generation) invalidateForOperation(cancelled || priorLogoutUnconfirmed ? 'signed_out' : 'error', entry,
-          cancelled || priorLogoutUnconfirmed ? 'login_required' : undefined);
+        const priorLogoutStillPending = definiteFailures.has(error) && ownsOperation(entry) && entry.cleanupConfirmed
+          && !entry.commitStarted && signedOut(observedRecord)
+          && !['revoked', 'not_requested'].includes(observedRecord.payload.revocation);
+        const signedOutFailure = cancelled || priorLogoutUnconfirmed || priorLogoutStillPending;
+        if (ticket === generation) invalidateForOperation(signedOutFailure ? 'signed_out' : 'error', entry,
+          signedOutFailure ? 'login_required' : error?.code === 'MEMBERSHIP_RESTORE_UNAVAILABLE' ? 'restore_unavailable' : undefined);
         // Do not expose a provider error body or native credential path to the UI.
         const safe = ['MEMBERSHIP_SESSION_CHANGED', 'MEMBERSHIP_LOGIN_DENIED',
           'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID', 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED', 'MEMBERSHIP_LOGOUT_UNCONFIRMED',
           'MEMBERSHIP_SESSION_EXPIRED', 'MEMBERSHIP_CREDENTIAL_INVALID', 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE',
-          'MEMBERSHIP_LOGIN_CANCELLED'];
+          'MEMBERSHIP_LOGIN_CANCELLED', 'MEMBERSHIP_RESTORE_UNAVAILABLE', 'MEMBERSHIP_LOGIN_RATE_LIMITED',
+          'MEMBERSHIP_LOGIN_IDENTITY_UNAVAILABLE'];
         const reject = definiteFailures.has(error) ? knownFailure : failure;
         throw reject(safe.includes(error?.code) ? error.code : 'MEMBERSHIP_SESSION_UNAVAILABLE');
       }
@@ -578,9 +603,10 @@ export function createSessionOwner(options) {
       }
     }
   }
-  function restore(expectedIdentity, entry) {
+  function restore(expectedIdentity, entry, expectedRecord) {
     if (closed || !credentials) return Promise.reject(failure('MEMBERSHIP_CREDENTIALS_UNAVAILABLE'));
     const report = outcomeDiagnostic('membership.restore.result');
+    const restoreDiagnostic = {};
     const facts = { read: 'not_started', expiry: 'unknown', verify: 'not_attempted', outcome: 'superseded' };
     const result = run('verifying', async (ticket, service) => {
       try {
@@ -594,7 +620,9 @@ export function createSessionOwner(options) {
         }
         facts.read = 'unclassified';
         active(ticket, service);
-        if (version !== storeVersion) throw failure('MEMBERSHIP_SESSION_CHANGED');
+        if (version !== storeVersion || (expectedRecord && !isDeepStrictEqual(record, expectedRecord))) {
+          throw expectedRecord ? knownFailure('MEMBERSHIP_SESSION_CHANGED') : failure('MEMBERSHIP_SESSION_CHANGED');
+        }
         observedRecord = structuredClone(record);
         if (!record || signedOut(record)) {
           facts.read = !record ? 'missing' : 'signed_out';
@@ -605,12 +633,23 @@ export function createSessionOwner(options) {
         facts.read = 'grant';
         facts.expiry = expiryClass(record);
         const token = tokenFrom(record);
+        if (facts.expiry === 'expired') {
+          setDisplay(emptyDisplay('signed_out', 'session_expired'));
+          facts.outcome = !closed && ticket === generation && service === credentials ? 'signed_out' : 'superseded';
+          return;
+        }
         let data;
         try { data = await verify(token, ticket, service, expectedIdentity); facts.verify = 'accepted'; }
         catch (error) {
           facts.verify = 'failed';
           active(ticket, service);
           if (version !== storeVersion) throw failure('MEMBERSHIP_SESSION_CHANGED');
+          const api = getApiDiagnostic?.(error);
+          if (api?.operation === 'verify_session' && (api.kind === 'transport'
+            || (api.kind === 'http' && (api.httpStatus === 429 || (api.httpStatus ?? 0) >= 500)))) {
+            reportLoginFailure(restoreDiagnostic, error, 'restore_verify', 'membership.restore.first_failure');
+            throw knownFailure('MEMBERSHIP_RESTORE_UNAVAILABLE');
+          }
           // Only this GET /v1/me authentication rejection retires the restored grant.
           if (error?.status !== 401 || error?.code !== 'MEMBERSHIP_LOGIN_REQUIRED') throw error;
           facts.verify = 'auth_rejected';
@@ -693,6 +732,11 @@ export function createSessionOwner(options) {
           active(ticket, service);
           checkLoginOperation(entry);
           if (!passwordLogin) throw error;
+          const api = getApiDiagnostic?.(error);
+          if (entry && api?.operation === 'password_login' && api.kind === 'transport') entry.passwordTransportFailed = true;
+          if (api?.operation === 'password_login' && api.kind === 'http' && api.httpStatus === 429) {
+            throw knownFailure('MEMBERSHIP_LOGIN_RATE_LIMITED');
+          }
           if (['MEMBER_CREDENTIALS_INVALID', 'MEMBER_PASSWORD_SETUP_REQUIRED', 'MEMBER_ACCOUNT_FROZEN'].includes(error?.code)) {
             const denied = (error.status === 401 && ['MEMBER_CREDENTIALS_INVALID', 'MEMBER_PASSWORD_SETUP_REQUIRED'].includes(error.code))
               || (error.status === 403 && error.code === 'MEMBER_ACCOUNT_FROZEN');
@@ -736,7 +780,7 @@ export function createSessionOwner(options) {
             if (api?.operation !== 'verify_session' || !passwordLogin) throw error;
             active(ticket, service);
             checkLoginOperation(entry);
-            if (api.kind !== 'transport' || attempt === 3) throw knownFailure('MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE');
+            if (api.kind !== 'transport' || attempt === 3) throw knownFailure('MEMBERSHIP_LOGIN_IDENTITY_UNAVAILABLE');
             await new Promise(resolve => setTimeout(resolve, 250 * attempt));
             active(ticket, service);
             checkLoginOperation(entry);
@@ -1275,9 +1319,10 @@ export function createSessionOwner(options) {
     getOperation,
     cancelOperation,
     ledgerPage(filters, cursor, expectedMemberId, expectedRevision) {
-      return readMember(expectedMemberId, expectedRevision, filters, async (reader, signal) => ({
-        filters: reader.filters, page: await reader.ledgerPage(cursor, { signal }),
-      }));
+      return readMember(expectedMemberId, expectedRevision, filters, async (reader, signal) => {
+        if (!cursor && (reader.filters.type === 'all' || reader.filters.type === 'manual_topup')) refreshWalletInBackground();
+        return { filters: reader.filters, page: await reader.ledgerPage(cursor, { signal }) };
+      });
     },
     ledgerDetail(id, expectedMemberId, expectedRevision) {
       return readMember(expectedMemberId, expectedRevision, undefined, async (reader, signal) => ({
@@ -1398,7 +1443,10 @@ export function createSessionOwner(options) {
       });
     },
     refresh(expectedMemberId, operation) {
-      return trackOperation(operation, 'refresh', expectedMemberId, entry => { check(expectedMemberId, entry); return restore(expectedMemberId ?? undefined, entry); });
+      return trackOperation(operation, 'refresh', expectedMemberId, entry => {
+        check(expectedMemberId, entry);
+        return restore(expectedMemberId ?? undefined, entry, display.reason === 'restore_unavailable' ? observedRecord : undefined);
+      });
     },
     /** Clear first, revoke only this owner's grant, and revoke its captured server bearer once. */
     logout(expectedMemberId, operation) {

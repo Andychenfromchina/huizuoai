@@ -14,7 +14,7 @@
 - `coverFrameSeconds`：number（minimum=0）。已实际查看的选帧：普通制作按原素材秒数，拼接按组合源秒数，纯封面修订按已有成片秒数；`0` 为首帧。剪辑映射被删或歧义帧会拒绝；坐标有效不等于人物适配或视觉质量通过。
 - `platforms`：array<"douyin" | "wechat_channels" | "kuaishou">。只填用户明确说过的平台；没说就不要填。
 - `publicationModes`：object。可选。只在用户说过时填：每个平台 {visibility: PUBLIC|ONLY_SELF, schedule: IMMEDIATE|IN_24_HOURS|IN_ONE_MONTH}。仅自己可见只有抖音、快手；定时只有视频号。没说就不要填（立即、公开）。发布摘要会显示具体方式；授权以当前对话确认、有效的记住授权及撤销状态为准。
-- `covers`：array<object>。要出的封面；空数组明确关闭，省略默认每个发布平台一张竖版（无平台时抖音竖版）。
+- `covers`：array<object>。要出的封面。首次普通制作省略时默认抖音、视频号、快手各自横竖共六张，与是否指定 `platforms` 无关；已有版本省略时继承原封面目标，包含原版明确关闭的空数组。显式子集只制作所列目标，`covers=[]` 明确关闭封面，不把省略和空数组混为一项。`subtitleOnly` 省略时无封面；`trim` 或 `editing.outputEncoding.codec="source-copy"` 未指定发布平台且省略时无封面，其余按已有版本目标或六张默认值处理。显式 `covers` 优先于这些默认值。封面目标不构成发布授权。
   - `covers[].platform`（必填）："douyin" | "wechat_channels" | "kuaishou"。
   - `covers[].orientation`（必填）："vertical" | "horizontal"。
 - `coverOnly`：boolean。只做封面，不剪辑、不出字幕。已生成并完成后期的作品也通过此入口修订封面，沿用原成片、原副标题和未指定更改的样式，保留旧版；仅改主标题时传 `coverOnly:true`、`title` 和可选 `redoOfVersion`，省略 `source`、`covers`、`coverSubtitle` 和 `coverFrameSeconds`，不重新提交视频生成。

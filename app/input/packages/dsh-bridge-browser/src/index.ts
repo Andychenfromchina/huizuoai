@@ -305,3 +305,4 @@ function hasRemoteWireStream(gateway: GatewayCandidate): gateway is TypertGatewa
     && typeof gateway.wireStream.open === 'function'
     && typeof gateway.wireStream.failure === 'function'
 }
+

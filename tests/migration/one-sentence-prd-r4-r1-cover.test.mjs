@@ -27,9 +27,11 @@ async function coverFixture(t,{fonts=true}={}){
  const input={outputRoot,snapshot,source,content:{title:'原标题',subtitle:'原副标题',transcripts:[{path:join(f.cwd,'absent-transcript.json'),sha256:'a'.repeat(64)}]},editing:styles.editing};
  f.pin('existing-work/host-request.json',JSON.stringify(input));const frozen=f.pin('existing-work/snapshot.json',JSON.stringify(snapshot));
  const artifacts=[{kind:'video',role:'final-video',path:master.path,sha256:master.sha256}];
- const bound={task,cwd:f.cwd,snapshot:{source:structuredClone(source)},reservation:{workId,version,status:'COMPLETED'},artifacts,
+ const clean=f.pin('existing-work/clean-master.mp4','inert bound clean master');
+ const cleanArtifact={kind:'master',role:'edited-master',path:'clean-master.mp4',sha256:clean.sha256};
+ const bound={task,cwd:f.cwd,snapshot:{source:structuredClone(source)},reservation:{workId,version,status:'COMPLETED'},artifacts:[...artifacts,{...cleanArtifact,path:clean.path}],
   receipt:{session_id:SESSION,task_id:task.taskId,version,output_root:outputRoot,request_sha256:mod.settings.sha256(input),
-   snapshot:{id:snapshot.id,sha256:snapshot.sha256,path:'snapshot.json',file_sha256:frozen.sha256},artifacts:[]}};
+   snapshot:{id:snapshot.id,sha256:snapshot.sha256,path:'snapshot.json',file_sha256:frozen.sha256},artifacts:[cleanArtifact]}};
  const before=structuredClone(bound),reservations=[],repairs=[],captured={accountOwner:OWNER,ownerEpoch:'epoch-1',assertCurrent(){}};
  const engine=new VideoSettingsEngine({root:join(f.cwd,'cover-consumer'),captureOwner:()=>captured,runtime:{},
   session:id=>id===SESSION?{id,cwd:f.cwd,accountOwner:OWNER,currentTask:task}:undefined,

@@ -9,7 +9,7 @@ import VideoSettingsService from '../../packages/settings/video-settings/lib/typ
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const lib = resolve(root, 'packages/settings/video-settings/lib')
-const require = createRequire(resolve(root, 'package.json'))
+const require = createRequire(resolve(lib, '../package.json'))
 const dependencies = new Map([
   ["from 'zod'", () => require.resolve('zod')],
   ["from '@deepseek-ai/dsh-typert-protocol/remote-info'", () => require.resolve('@deepseek-ai/dsh-typert-protocol/remote-info')],
@@ -60,6 +60,18 @@ test('normal producer persists both video faces from source-owned business codec
   assert.equal(request.safeParse({ ...validRequest, extra: true }).success, false)
   assert.equal(result.safeParse({ ...validResult, ownerKey: 'short' }).success, false)
   assert.equal(result.safeParse({ ...validResult, mode: 'unknown' }).success, false)
+  const sentenceRequest = {action:'reviseSubtitle',ownerEpoch:'owner-epoch',workId:'work',version:5,operationId:'sentence-op',
+    replacements:[{wordIndex:19,endWordIndex:24,text:'剪辑视频、发布视频'},{wordIndex:25,endWordIndex:33,text:'运营视频号跟抖音号'}]}
+  assert.deepEqual(request.parse(sentenceRequest),sentenceRequest)
+  assert.equal(request.safeParse({...sentenceRequest,replacements:[{...sentenceRequest.replacements[0],text:''}]}).success,true)
+  assert.equal(request.safeParse({...sentenceRequest,replacements:[sentenceRequest.replacements[0],{wordIndex:25,text:'词'}]}).success,false)
+  const recordedRepair = {action:'repair',ownerEpoch:'owner-epoch',workId:'work',version:7,operationId:'original',recoveryOnly:true}
+  for (const descriptor of [host, remote]) {
+    const codec = descriptor.parameters[0].codec.create()
+    assert.deepEqual(codec.parse(recordedRepair), recordedRepair)
+    assert.equal(codec.safeParse({...recordedRepair,recoveryOnly:false}).success, false)
+    assert.equal(codec.safeParse({...recordedRepair,unexpected:true}).success, false)
+  }
   const repair = {
     action: 'repair', ownerEpoch: 'owner-epoch', workId: 'work', version: 1, operationId: 'operation',
     coverRevision: { editedCover: { imageReceiptId: 'same', projectReceiptId: 'same' } },

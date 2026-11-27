@@ -200,6 +200,12 @@ export class SessionManager {
     return this.startSessionDisposal(session)
   }
 
+  /** Remove the previous verified owner's visible history before a different member starts reading. */
+  resetOwnerHistory(): void {
+    for (const session of this.sessions.values()) session.eventSource.replace([], false)
+    this.setReadAccess(false)
+  }
+
   /** Withdraw identity-bound reads and metadata; retained account drafts stay resident without a history subscription. */
   setReadAccess(allowed: boolean): void {
     if (this.disposed) return

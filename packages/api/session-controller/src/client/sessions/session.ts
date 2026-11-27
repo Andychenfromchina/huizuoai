@@ -682,6 +682,9 @@ export class Session implements SessionFace {
       if (generation !== this.openGeneration || this.events !== events) return
       if (!isRemoteFailure(error)) throw error
       this.events = undefined
+      // A failed replacement source must not display the previous Session/owner's history.
+      this.eventSource.replace([], false)
+      this.hasMore = false
       this.openState = 'error'
       this.openError = error
     } finally {
@@ -940,6 +943,8 @@ export class Session implements SessionFace {
     this.openGeneration++
     this.events = undefined
     this.openPromise = null
+    this.eventSource.replace([], false)
+    this.hasMore = false
     this.openState = 'error'
     this.openError = error
     void events.dispose()

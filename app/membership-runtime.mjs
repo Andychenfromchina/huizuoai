@@ -54,7 +54,7 @@ export function createDesktopDeepSeekEntry(options) {
     messagesAttributionContractVersion: options.messagesAttributionContractVersion,
     getSession,
     getSessionGeneration: options.getSessionGeneration,
-    billingPolicyVersion: 'actual-charge-no-hold-v1',
+    ...(options.mode === 'platform_proxy' ? {} : { billingPolicyVersion: 'actual-charge-no-hold-v1' }),
     onBillingStateChanged: options.onBillingStateChanged,
   });
   acceptance = createMembershipOneQuestion(options, host.oneQuestionAllowance, mainTurns.getProviderSubject, async () => {

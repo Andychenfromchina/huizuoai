@@ -1,5 +1,5 @@
 /** Host-only Chat and native Messages proxy attempts. Financial usage remains entirely server-owned. */
-import { MembershipApiError, ACTUAL_CHARGE_NO_HOLD_POLICY, createMembershipRequestDigest, normalizeMembershipModel, canonicalJson as canonical } from './index.js';
+import { MembershipApiError, MembershipRequestBudgetError, VISION_IMAGE_TOKEN_UPPER_BOUND, ACTUAL_CHARGE_NO_HOLD_POLICY, createMembershipRequestDigest, normalizeMembershipModel, canonicalJson as canonical } from './index.js';
 import { omitProxySessionLogBody } from './session-log-privacy.js';
 const version = 'chat-text-v1';
 const messagesVersion = 'messages-v1';
@@ -154,10 +154,12 @@ export class MembershipProxyClient {
     client;
     store;
     fetch;
-    constructor(client, store, fetch = globalThis.fetch) {
+    onBillingStateChanged;
+    constructor(client, store, fetch = globalThis.fetch, onBillingStateChanged) {
         this.client = client;
         this.store = store;
         this.fetch = fetch;
+        this.onBillingStateChanged = onBillingStateChanged;
     }
     async admitted(session, signal, send) {
         const release = await acquireMemberSlot(JSON.stringify([session.proxyBaseUrl, session.memberId]), signal);
@@ -365,6 +367,109 @@ export class MembershipProxyClient {
             });
         };
     }
+    /** Server-authorized Chat transport with the same durable Host request identity. */
+    createChatFetch(getNativeContext, identity, onProgress) {
+        const session = this.client.resolveProxySession();
+        let used = false;
+        return async (url, init) => {
+            if (used)
+                fail('PROXY_ATTEMPT_ALREADY_USED');
+            used = true;
+            const signal = init?.signal ?? undefined;
+            this.check(session, signal);
+            const nativeContext = normalizeMembershipNativeContext(getNativeContext?.());
+            return this.admitted(session, signal, async () => {
+                if (!identity || ![identity.requestId, identity.authorizationIdempotencyKey, identity.usageIdempotencyKey].every(uuid)
+                    || String(url) !== `${session.proxyBaseUrl}/chat/completions` || init?.method !== 'POST' || typeof init.body !== 'string'
+                    || new Headers(init.headers).get('x-deepseek-harness-session-id') !== identity.requestId) {
+                    fail('PROXY_REQUEST_INVALID', 400);
+                }
+                let body;
+                try {
+                    const parsed = object(JSON.parse(init.body));
+                    body = parsed ? omitProxySessionLogBody(parsed) : undefined;
+                }
+                catch {
+                    fail('PROXY_REQUEST_INVALID', 400);
+                }
+                const normalized = normalizeMembershipModel(body?.model);
+                const model = normalized === 'deepseek-flash' ? 'deepseek-v4-flash' : normalized;
+                if (!body || !model || !Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 384_000
+                    || body.stream !== true || object(body.stream_options)?.include_usage !== true
+                    || !Array.isArray(body.messages) || !body.messages.length)
+                    fail('PROXY_REQUEST_INVALID', 400);
+                if (['files', 'attachments', 'modalities'].some(key => key in body))
+                    fail('PROXY_TEXT_ONLY', 400);
+                body.model = model;
+                const payload = JSON.stringify(body);
+                const serializedBytes = new TextEncoder().encode(payload).byteLength;
+                if (serializedBytes > 16 * 1024 * 1024)
+                    fail('PROXY_REQUEST_TOO_LARGE', 413);
+                let inputTokensEstimate = serializedBytes + 1024;
+                for (const message of body.messages) {
+                    if (!Array.isArray(message?.content))
+                        continue;
+                    for (const part of message.content) {
+                        const url = part?.image_url?.url;
+                        if (part?.type === 'image_url' && typeof url === 'string' && /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/u.test(url)) {
+                            // Base64 is ASCII transport. Keep the whole envelope and budget each decoded image.
+                            inputTokensEstimate += VISION_IMAGE_TOKEN_UPPER_BOUND - url.length;
+                        }
+                    }
+                }
+                if (inputTokensEstimate > 1_000_000)
+                    throw new MembershipRequestBudgetError(inputTokensEstimate, serializedBytes);
+                const requestDigest = await digest({ memberId: session.memberId, body });
+                let state = {
+                    usageAuthority: 'server_proxy', proxyContractVersion: version, serverContractVersion: 'horizon-adapter-v1.1',
+                    proxyBaseUrl: session.proxyBaseUrl, memberId: session.memberId,
+                    ...(nativeContext === undefined ? {} : { nativeContext }),
+                    requestId: identity.requestId, authorizationIdempotencyKey: identity.authorizationIdempotencyKey,
+                    usageIdempotencyKey: identity.usageIdempotencyKey, requestDigest, model, inputTokensEstimate,
+                    maxOutputTokens: body.max_tokens, provider: 'new-api', endpoint: `${session.proxyBaseUrl}/chat/completions`,
+                    lifecycle: 'sending',
+                };
+                this.check(session, signal);
+                await this.store.save(state);
+                onProgress?.(Object.freeze({ requestId: state.requestId, stage: 'created' }));
+                onProgress?.(Object.freeze({ requestId: state.requestId, stage: 'sending' }));
+                let response;
+                try {
+                    onProgress?.(Object.freeze({ requestId: state.requestId, stage: 'dispatched' }));
+                    response = await this.fetch(`${session.proxyBaseUrl}/chat/completions`, {
+                        method: 'POST', headers: {
+                            authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json', accept: 'text/event-stream',
+                            'x-deepseek-harness-session-id': state.requestId,
+                        },
+                        body: payload, signal, credentials: 'omit', redirect: 'error',
+                    });
+                    this.check(session, signal);
+                    if (!response.ok) {
+                        const error = await this.client.proxyResponseError(response, session.accessToken, 'proxy_dispatch');
+                        this.check(session, signal);
+                        throw error;
+                    }
+                    const authorizationId = response.headers.get('x-horizon-authorization-id');
+                    const finalRequestDigest = response.headers.get('x-horizon-final-request-digest');
+                    if (!response.headers.get('content-type')?.includes('text/event-stream') || !response.body
+                        || response.headers.get('x-horizon-request-id') !== state.requestId
+                        || !uuid(authorizationId) || !hex(finalRequestDigest)
+                        || response.headers.get('x-horizon-usage-authority') !== 'server_proxy')
+                        fail('PROXY_DISPATCH_ACK_INVALID', 502);
+                    state = { ...state, authorizationId: authorizationId, finalRequestDigest: finalRequestDigest };
+                    await this.store.save(state);
+                    this.check(session, signal);
+                    onProgress?.(Object.freeze({ requestId: state.requestId, stage: 'dispatched', status: response.status }));
+                    return response;
+                }
+                catch (error) {
+                    await response?.body?.cancel().catch(() => undefined);
+                    await this.store.save({ ...state, lifecycle: 'unknown' }).catch(() => undefined);
+                    throw error;
+                }
+            });
+        };
+    }
     /** Native Messages transport; provider credentials and usage settlement stay server-owned. */
     createMessagesFetch(getNativeContext, onProgress) {
         return this.createMessagesTransport(true, getNativeContext, onProgress);
@@ -534,6 +639,50 @@ export class MembershipProxyClient {
             fail('PROXY_REQUEST_OWNER_MISMATCH');
         const path = `/requests/${requestId}`;
         let raw = await this.json(session, path, undefined, options.signal);
+        if (state.serverContractVersion === 'horizon-adapter-v1.1') {
+            const value = object(raw);
+            if (!value || value.contractVersion !== state.serverContractVersion || value.memberId !== session.memberId
+                || value.request_id !== requestId || value.readOnly !== true || !uuid(value.authorization_id)
+                || state.authorizationId !== undefined && value.authorization_id !== state.authorizationId
+                || !uuid(value.attempt_id) || value.request_digest !== state.requestDigest
+                || state.proxyResult !== undefined && (value.authorization_idempotency_key !== state.authorizationIdempotencyKey
+                    || value.usage_idempotency_key !== state.usageIdempotencyKey)
+                || !uuid(value.authorization_idempotency_key) || !uuid(value.usage_idempotency_key)
+                || !hex(value.final_request_digest)
+                || state.finalRequestDigest !== undefined && value.final_request_digest !== state.finalRequestDigest
+                || !['authorized', 'sending', 'unknown', 'usage_received', 'settled', 'expired', 'cancelled', 'failed'].includes(value.status)
+                || !['not_started', 'unknown', 'pending', 'finalized'].includes(value.settlement_status)) {
+                fail('PROXY_RECOVERY_BINDING_INVALID', 502);
+            }
+            if (value.settlement_status === 'finalized' && (value.status !== 'settled' || !uuid(value.event_id)
+                || typeof value.charged_minor !== 'string' || !/^\d+$/.test(value.charged_minor))) {
+                fail('PROXY_RECOVERY_ACK_INVALID', 502);
+            }
+            let chargedCny;
+            if (value.settlement_status === 'finalized') {
+                const minor = BigInt(value.charged_minor);
+                const fraction = (minor % 1000000000n).toString().padStart(9, '0').replace(/0+$/, '');
+                chargedCny = `${minor / 1000000000n}${fraction ? `.${fraction}` : ''}`;
+            }
+            const result = Object.freeze({
+                requestId, authorizationId: value.authorization_id, status: value.status,
+                settlementStatus: value.settlement_status, attemptId: value.attempt_id, routeId: value.route_id,
+                contentStatus: value.content_status, usageStatus: value.usage_status,
+                ...(value.last_cause_code === null ? {} : { causeCode: value.last_cause_code }),
+                ...(value.last_outcome === null ? {} : { outcome: value.last_outcome }),
+                ...(value.http_status === null ? {} : { httpStatus: value.http_status }), readOnly: true,
+                ...(chargedCny === undefined ? {} : { eventId: value.event_id, chargedCny }),
+            });
+            await this.store.save({ ...state,
+                authorizationId: value.authorization_id, attemptId: value.attempt_id,
+                authorizationIdempotencyKey: value.authorization_idempotency_key,
+                usageIdempotencyKey: value.usage_idempotency_key,
+                finalRequestDigest: value.final_request_digest, proxyResult: result,
+            });
+            this.check(session, options.signal);
+            this.notifyBilling(session, result);
+            return result;
+        }
         let result = this.validateRecovery(raw, state);
         if (options.settle && result.settlementStatus === 'pending') {
             await this.json(session, `${path}/settlement`, {}, options.signal);
@@ -549,7 +698,21 @@ export class MembershipProxyClient {
             pricingVersion: value.pricingVersion, ...(value.finalRequestDigest === null ? {} : { finalRequestDigest: value.finalRequestDigest }),
             proxyResult: result });
         this.check(session, options.signal);
+        this.notifyBilling(session, result);
         return result;
+    }
+    /** Notify only after validated server evidence is persisted and the owner is rechecked. */
+    notifyBilling(session, result) {
+        if (!['pending', 'finalized'].includes(result.settlementStatus))
+            return;
+        try {
+            void Promise.resolve(this.onBillingStateChanged?.(Object.freeze({
+                memberId: session.memberId, requestId: result.requestId,
+                ...(session.generation === undefined ? {} : { generation: session.generation }),
+                phase: result.settlementStatus === 'finalized' ? 'settled' : 'usage_pending',
+            }))).catch(() => { });
+        }
+        catch { /* A refresh hint cannot change the durable billing result. */ }
     }
     validateRecovery(raw, state) {
         const r = object(raw);

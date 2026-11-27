@@ -20,12 +20,14 @@ import SessionQueryEngine, {
   SESSION_QUERY_DEFAULT_PREPARED_SESSION_CACHE_SIZE,
   SESSION_QUERY_READ_WINDOW_MAX,
   SessionQueryError,
+  SessionAccessScope,
   SessionSearchCursor,
   assertSessionHeadersCompatible,
   buildSessionEventSearchDocuments,
   readColdSessionLog,
 } from '@deepseek-ai/dsh-session-query'
 import type {
+  CapturedSessionAccess,
   Config as SessionQueryConfig,
   SessionEventSearchDocument,
   SessionEventSearchHit,
@@ -226,6 +228,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   /** Validated and defaulted backend configuration. */
   readonly config: ResolvedConfig
 
+  private readonly _accessScope: SessionAccessScope
   private readonly _instance = randomUUID()
   private _ready: Promise<void> | undefined
   private _db: DatabaseSync | undefined
@@ -244,6 +247,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     // register `ctx.sessionQuery`; keep that same validated value afterward.
     super(ctx, config = resolveConfig(config))
     this.config = config as ResolvedConfig
+    this._accessScope = new SessionAccessScope(ctx)
     this._optionalPersistenceFiber = ctx.inject(['sessionPersistence'], (childCtx: Context) => {
       const service = childCtx.sessionPersistence
       const binding = { identity: Symbol(), service }
@@ -272,9 +276,13 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     this._assertSearchEnabled()
     const normalized = normalizeSessionRequest(request, this.config)
     const signal = exec?.signal
+    const captured = this._accessScope.capture(signal)
+    const access = captured.restricted ? captured : undefined
     return this._serialized(signal, async () => {
       await this._ensureReady(signal)
-      const persistenceBinding = await this._reconcile(signal)
+      access?.assertCurrent()
+      const persistenceBinding = await this._reconcile(signal, access)
+      access?.assertCurrent()
       assertNotAborted(signal)
       const generation = String(this._globalGeneration)
       const fingerprint = requestFingerprint(normalized)
@@ -300,9 +308,13 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     this._assertSearchEnabled()
     const normalized = normalizeEventRequest(request, this.config)
     const signal = exec?.signal
+    const captured = this._accessScope.capture(signal)
+    const access = captured.restricted ? captured : undefined
     return this._serialized(signal, async () => {
       await this._ensureReady(signal)
-      const persistenceBinding = await this._reconcile(signal)
+      access?.assertCurrent()
+      const persistenceBinding = await this._reconcile(signal, access)
+      access?.assertCurrent()
       assertNotAborted(signal)
       const target = this._targetObservation(normalized.sessionId, persistenceBinding)
       const fingerprint = requestFingerprint(normalized)
@@ -404,7 +416,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     }
   }
 
-  private async _reconcile(signal: AbortSignal | undefined): Promise<PersistenceBinding> {
+  private async _reconcile(signal: AbortSignal | undefined, access?: CapturedSessionAccess): Promise<PersistenceBinding> {
     assertNotAborted(signal)
     const db = this._requireDb()
     const persistedRows = db.prepare(
@@ -415,7 +427,8 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     ).all() as unknown as IndexedLiveRow[]
     const persistedById = new Map(persistedRows.map(row => [row.id as SessionId, row]))
     const liveById = new Map(liveRows.map(row => [row.id as SessionId, row]))
-    const observation = await this._observeStable(persistedById, signal)
+    const observation = await this._observeStable(persistedById, signal, access)
+    access?.assertCurrent()
     assertNotAborted(signal)
     const persistentChanges = observation.persistenceBinding.service === undefined
       ? []
@@ -495,12 +508,13 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   private async _observeStable(
     indexed: ReadonlyMap<SessionId, IndexedPersistedRow>,
     signal: AbortSignal | undefined,
+    access?: CapturedSessionAccess,
   ): Promise<Observation> {
     for (let attempt = 0; attempt < STABLE_OBSERVATION_ATTEMPTS; attempt += 1) {
       assertNotAborted(signal)
       const persistenceBinding = this._persistenceBinding
       const persistence = persistenceBinding.service
-      const initiallyLive = new Set(this.ctx.sessions.list().map(session => session.id))
+      const initiallyLive = new Set(this.ctx.sessions.list().filter(session => !access || access.belongsTo(session.header)).map(session => session.id))
       let persisted = new Map<SessionId, ObservedPersistedSession>()
       if (persistence !== undefined) {
         try {
@@ -509,7 +523,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
           const listOptions = signal === undefined ? undefined : { signal }
           const before = await persistence.list(listOptions)
           assertNotAborted(signal)
-          persisted = materializePersistenceSnapshots(before)
+          persisted = materializePersistenceSnapshots(access ? before.filter(row => access.belongsTo(row.header)) : before)
           for (const entry of persisted.values()) {
             if (canReuseIndexed && indexed.get(entry.header.id)?.revision === entry.revision) continue
             // Skip work already shadowed by a live owner. The cold read is
@@ -519,7 +533,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
             // live-preferred.
             if (initiallyLive.has(entry.header.id) || this.ctx.sessions.get(entry.header.id) !== undefined) continue
             assertNotAborted(signal)
-            const loaded = await readColdSessionLog(persistence, entry.header.id, signal)
+            const loaded = await readColdSessionLog(persistence, entry.header.id, signal, access)
             assertNotAborted(signal)
             assertSessionHeadersCompatible(entry.header, loaded.header)
             entry.loaded = observeSession(loaded.header, loaded.inheritedEventCount, loaded.events)
@@ -527,7 +541,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
           assertNotAborted(signal)
           const afterSnapshots = await persistence.list(listOptions)
           assertNotAborted(signal)
-          const after = materializePersistenceSnapshots(afterSnapshots)
+          const after = materializePersistenceSnapshots(access ? afterSnapshots.filter(row => access.belongsTo(row.header)) : afterSnapshots)
           if (!samePersistenceSnapshots(persisted, after)) continue
           if (this._persistenceBinding !== persistenceBinding) continue
         } catch (error: unknown) {
@@ -547,6 +561,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       }
       const live = new Map<SessionId, ObservedSession>()
       for (const session of this.ctx.sessions.list()) {
+        if (access && !access.belongsTo(session.header)) continue
         const observed = observeLive(session)
         const durable = persisted.get(session.id)
         if (durable !== undefined) assertSessionHeadersCompatible(observed.header, durable.header)

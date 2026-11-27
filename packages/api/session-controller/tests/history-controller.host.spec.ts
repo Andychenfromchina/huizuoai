@@ -2,6 +2,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { createMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SessionAdmissionRejectedError } from '@deepseek-ai/dsh-session-persistence'
+import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import { HistoryController } from '../src/history/controller.ts'
 import { WebController } from '../src/web/controller.ts'
 import { installSessionReadTestServices } from './test-remote.ts'
@@ -170,5 +172,15 @@ describe('HistoryController passive reads', () => {
     f.abort.abort()
     expect(await pending).toMatchObject({ done: true })
     expect(promote).not.toHaveBeenCalled()
+  })
+})
+
+it('explains a stale history selection when the persisted owner differs', async () => {
+  const f = await fixture()
+  vi.spyOn(f.ctx.sessionQuery, 'observeSession').mockRejectedValue(
+    new SessionQueryError('ADMISSION_ASSERT_FAILED', 'SESSION_QUERY_PERSISTENCE_FAILED',
+      { cause: new SessionAdmissionRejectedError('OWNER_MISMATCH') }))
+  await expect(f.history.events({ address: f.address }, f.abort.signal)).rejects.toMatchObject({
+    code: 'session/admission-rejected', message: '此会话属于其他账号，请选择当前账号的会话。',
   })
 })

@@ -5,7 +5,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typer
 import type { MembershipDisplay, MembershipEffectiveStatus, MembershipFailureReason, MembershipLogoutResult, MembershipSmsResult, MembershipConnectionCheckResult, MembershipOperationRef, MembershipOperationMethod, MembershipOperationOutcome, MembershipCancelResult, MembershipUsageRecoveryResult, MembershipUsageReceiptResult, MembershipUsageReplayResult } from './types.ts'
 import type { MemberLedgerQuery, MemberLedgerPageResult, MemberLedgerDetailResult, MemberNotificationsResult, MemberReadIdentity, MembershipSessionOwner, MemberTurnQuery, MemberTurnRequestsResult, MemberTurnRequestLedgerPageResult } from './types.ts'
 export type * from './types.ts'
-const failures: readonly MembershipFailureReason[] = ['MEMBERSHIP_LOGIN_CANCELLED','MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE','MEMBERSHIP_CREDENTIALS_UNAVAILABLE','MEMBERSHIP_SESSION_CHANGED','MEMBERSHIP_PHONE_INVALID','MEMBERSHIP_LOGIN_INPUT_INVALID','MEMBERSHIP_SMS_UNAVAILABLE','MEMBERSHIP_SESSION_UNAVAILABLE','MEMBERSHIP_LOGIN_CREDENTIALS_INVALID','MEMBERSHIP_PASSWORD_SETUP_REQUIRED','MEMBERSHIP_LOGIN_DENIED','MEMBERSHIP_LOGOUT_UNCONFIRMED','MEMBERSHIP_SESSION_EXPIRED','MEMBERSHIP_CREDENTIAL_INVALID']
+const failures: readonly MembershipFailureReason[] = ['MEMBERSHIP_RESTORE_UNAVAILABLE','MEMBERSHIP_LOGIN_RATE_LIMITED','MEMBERSHIP_LOGIN_IDENTITY_UNAVAILABLE','MEMBERSHIP_LOGIN_CANCELLED','MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE','MEMBERSHIP_CREDENTIALS_UNAVAILABLE','MEMBERSHIP_SESSION_CHANGED','MEMBERSHIP_PHONE_INVALID','MEMBERSHIP_LOGIN_INPUT_INVALID','MEMBERSHIP_SMS_UNAVAILABLE','MEMBERSHIP_SESSION_UNAVAILABLE','MEMBERSHIP_LOGIN_CREDENTIALS_INVALID','MEMBERSHIP_PASSWORD_SETUP_REQUIRED','MEMBERSHIP_LOGIN_DENIED','MEMBERSHIP_LOGOUT_UNCONFIRMED','MEMBERSHIP_SESSION_EXPIRED','MEMBERSHIP_CREDENTIAL_INVALID']
 const readFailures: readonly MembershipFailureReason[] = [...failures, 'MEMBERSHIP_LOGIN_REQUIRED','MEMBERSHIP_READ_SESSION_CHANGED','MEMBERSHIP_READ_ABORTED','MEMBERSHIP_LEDGER_QUERY_INVALID','MEMBERSHIP_LEDGER_CURSOR_INVALID','MEMBERSHIP_LEDGER_ID_INVALID','MEMBERSHIP_READ_CONTRACT_INVALID','MEMBERSHIP_READ_FAILED','MEMBERSHIP_USAGE_RECOVERY_UNAVAILABLE','MEMBERSHIP_USAGE_RECOVERY_FAILED','LEDGER_ENTRY_NOT_FOUND','INVALID_LEDGER_CURSOR','INVALID_LEDGER_QUERY','INVALID_LEDGER_ID']
 const statuses = ['unavailable','verifying','signed_out','error','authenticated'] as const
 const effective: readonly MembershipEffectiveStatus[] = ['active','balance_paused','service_opening','manual_frozen','disabled','freeze_reason_unknown']
@@ -29,7 +29,11 @@ function operationRef(value: unknown, method?: MembershipOperationMethod, expect
 export function safeOperation(value: unknown, ref: MembershipOperationRef): MembershipOperationOutcome {
   const v=record(value),echo=operationRef(v.ref)
   if(echo.id!==ref.id || echo.scope!==ref.scope || echo.method!==ref.method || echo.expectedMemberId!==ref.expectedMemberId)return {ref,state:'unknown'}
-  if(v.state==='pending'||v.state==='unknown')return {ref,state:v.state}
+  if(v.state==='pending')return {ref,state:'pending'}
+  if(v.state==='unknown')return {ref,state:'unknown',
+    ...(['login','loginPassword','loginSaved'].includes(ref.method)
+      && (v.unconfirmedStage==='credential_commit' || v.unconfirmedStage==='password_transport')
+      ? {unconfirmedStage:v.unconfirmedStage} : {})}
   const settledScope=scope(v.settledScope)
   if(v.state==='failed') {
     const reason=failures.find(item=>item===v.reason)
@@ -68,6 +72,7 @@ export function safeDisplay(value: unknown): MembershipDisplay {
     if(v.reason!=='login_required' && v.reason!=='session_expired')throw rejected()
     base.reason=v.reason
   }
+  if (base.status==='error' && v.reason==='restore_unavailable')base.reason=v.reason
   if(v.rememberedAccounts!==undefined) {
     if(!Array.isArray(v.rememberedAccounts)||v.rememberedAccounts.length>16)throw rejected()
     const ids=new Set<string>()

@@ -205,7 +205,18 @@ export function renderSummary(rec, { readFailure = null } = {}) {
   if (generationStopped.length) lines.unshift('原生成待处理：' + generationStopped.slice(-3).map(x => `${x.id}@${x.stage??'UNKNOWN'} ${x.data.lastError.code??'UNKNOWN'}；${x.data.lastError.hint??'保留原请求，核对已有证据；恢复方式未明确前不重试或要求重建。'}`).join('；'));
   if (stopped.length) lines.unshift('本地制作待处理：' + stopped.slice(-3).map(x => `${x.id ?? 'produce_video'}@${x.stage ?? 'UNKNOWN'} ${x.data.lastError.code ?? 'UNKNOWN'}；${x.data.lastError.hint ?? '保留原任务与要求，核对已有记录；原因和恢复方式未明确前不盲重试。'}`).join('；'));
   if (rejected.length) lines.unshift('原生成请求已被供应商拒绝：保留原需求与失败记录，核对本次已有证据并交技术处理；具体原因未知就如实说明。本地 ready 和 HTTP 400 不能证明供应商素材可用、排除凭据问题或确定 Host 缺陷。不要求用户猜测改稿、降规格或另付费重提。');
-  const open = pipelines.filter(x => KIND_CN[x.kind] && !rejected.includes(x) && !stopped.includes(x) && !generationStopped.includes(x) && !/^(DONE|QUOTED|SUPERSEDED)$/.test(String(x.status))).slice(-3);
+  const localPreviews = pipelines.filter(p => {
+    const data = p.data, binding = data?.workCardBinding;
+    return p.kind === 'publish' && binding && binding.sessionId === id.sessionId && binding.taskId === id.taskId
+      && binding.workId === id.workId && binding.version === id.latestVersion && binding.sha256
+      && binding.sha256 === data.manifestBinding?.manifests?.[data.manifestPath]
+      && data.card?.platforms?.length === 1 && !Object.keys(data.platforms ?? {}).length;
+  });
+  if (localPreviews.length) {
+    const platforms = [...new Set(localPreviews.map(p => PLATFORM_CN[p.data.card.platforms[0]]))];
+    lines.unshift(`当前 Host 已载入作品 ${id.displayId ?? id.workId} 的${platforms.join('、')} V${id.latestVersion} 本地预览。用户给新标题时，本轮直接调用 publish({previewOnly:true}) 保存，再据本轮回执答复。Host 从本轮原话取标题并继承原预览其余字段，无须用户重发完整草稿。历史版本的草稿报错不限制这次编辑。查指定作品进度时直接调用 task_status({workId,version}) 读取三平台记录。`);
+  }
+  const open = pipelines.filter(x => KIND_CN[x.kind] && !localPreviews.includes(x) && !rejected.includes(x) && !stopped.includes(x) && !generationStopped.includes(x) && !/^(DONE|QUOTED|SUPERSEDED)$/.test(String(x.status))).slice(-3);
   if (open.length) lines.push('历史未完成流程：' + open.map(x => `${KIND_CN[x.kind]} ${x.status}${x.stage ? `@${x.stage}` : ''}`).join('；'));
   if (!lines.length) return '';
   const done = [...pubs.filter(([, p]) => DONE_PUBLISH.test(String(p.state))).map(([pf]) => PLATFORM_CN[pf] + '发布'), ...jobs.filter(([, j]) => /^(SUBMITTED|SUBMITTING|COMPLETED|UNCERTAIN|SUBMISSION_UNCERTAIN|GENERATING|DOWNLOADING|QC|DELIVERY_PENDING|DELIVERED)$/.test(String(j.state))).map(([jp]) => jp + ' 生成请求')];

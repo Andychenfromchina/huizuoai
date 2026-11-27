@@ -1,0 +1,33 @@
+  async function copyRevisionChild(rootId, platform, loaded, inputs, authority, revision, executorRevision) {
+    let attempt=1,child;
+    for(;attempt<=3;attempt++) {
+      child=await taskChild(rootId,platform,attempt);
+      if(!child)break;
+      if(child.manifest_sha256===loaded.digest){
+        // A fresh confirmation gets a new audit child; old failed receipts stay immutable.
+        if(child.copy_revision_sha256===canonicalDigest(revision.proof))break;
+        const receipt=await taskReceipt(child.intent_id);
+        const prior=receipt&&await verifyCopyRevisionReceipt(receipt,loaded);
+        const {new_confirmation_intent_id:oldApproval,...oldProof}=prior??{};
+        const {new_confirmation_intent_id:newApproval,...newProof}=revision.proof;
+        if(!receipt||child.input_digest!==inputs.inputDigest||receipt.submit_attempted!==false||receipt.results?.[platform]?.submit_attempted!==false||
+          canonicalDigest(receipt.task_child)!==canonicalDigest(child)||!oldApproval||oldApproval===newApproval||
+          canonicalDigest(oldProof)!==canonicalDigest(newProof))
+          fail('DIRECT_PUBLISH_TASK_RECORD_INVALID','既有修订子任务未证明同内容的未提交续作',409);
+      }
+    }
+    if(attempt>3)fail('DIRECT_PUBLISH_TASK_RECORD_INVALID','修订收录已达原任务子记录上限，未继续原页',409);
+    child=await taskChild(rootId,platform,attempt,{
+      package_id:loaded.manifest.package_id,source_video_sha256:inputs.video.sha256,input_digest:inputs.inputDigest,
+      content_digest:inputs.contentDigest,disclosure:inputs.disclosure,executor_revision:executorRevision,
+      manifest_path:loaded.relativePath,manifest_sha256:loaded.digest,
+      requested_publication_modes:publicationModesForReceipt(loaded.manifest,[platform]),
+      human_message_id:authority.humanMessageId,turn:authority.turn,
+      authorization_text_sha256:bytesDigest(Buffer.from(authority.authorizationText,'utf8')),
+      continuation_of:revision.proof.intent_id,copy_revision_sha256:canonicalDigest(revision.proof)});
+    if(child.manifest_sha256!==loaded.digest||child.input_digest!==inputs.inputDigest||
+      child.copy_revision_sha256!==canonicalDigest(revision.proof))fail('DIRECT_PUBLISH_TASK_RECORD_INVALID','修订子任务不一致',409);
+    revision.child=child;
+    return child;
+  }
+

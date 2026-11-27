@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {join} from 'node:path';
+import {join,relative} from 'node:path';
 import {registerHooks} from 'node:module';
 import {fileURLToPath} from 'node:url';
 registerHooks({resolve(s,c,next){if(s==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};return next(s,c);}});
@@ -11,13 +11,13 @@ const {createAutomaticDelivery}=await import('../../app/input/packages/dsh-deliv
 const {createDeliveryRegistry}=await import('../../app/input/packages/dsh-delivery-results/lib/registry.js');
 const {VideoWorkStore,digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
 const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
-async function fixture(t){
+async function fixture(t,extraBindings={}){
  const f=await receiptFixture(t,{clean:false});
  const owner={...OWNER},ownerKey=digest(owner);
  let revoked=false;const check=()=>{if(revoked)throw Error('MEMBER_CHANGED');};
  const header={id:'session',cwd:f.cwd,accountOwner:owner},history=[{seq:1,type:'tool/call',data:{name:'produce_video',callId:'root',turn:1}}];
  const session={id:'session',header,snapshotEvents:()=>structuredClone(history),isOwnSeq:seq=>seq>=1,append(type,data){history.push({seq:history.at(-1).seq+1,type,data});}};
- const bindings={root:join(f.cwd,'private'),captureOwner:()=>({accountOwner:owner,ownerEpoch:'epoch',assertCurrent:check}),session:id=>id===header.id?header:null};
+ const bindings={root:join(f.cwd,'private'),captureOwner:()=>({accountOwner:owner,ownerEpoch:'epoch',assertCurrent:check}),session:id=>id===header.id?header:null,...extraBindings};
  const store=new VideoWorkStore(join(bindings.root,'video-works'));
  const version={version:1,kind:'make',status:'COMPLETED',operationId:'render-operation',requestDigest:'a'.repeat(64),reservationId:'reservation',artifacts:[],receipt:f.receipt};
  await store.update(ownerKey,check,s=>{s.works.work={workId:'work',displayId:'work-1',task:{sessionId:'session',taskId:'task'},cwd:f.cwd,grants:{session:{enabled:true,revision:1}},versions:[version]};s.operations[digest('render-operation')]={workId:'work',version:1,digest:'a'.repeat(64)};});
@@ -33,6 +33,38 @@ async function fixture(t){
   result:()=>({value:structuredClone(f.receipt),isError:false}),parentResult:{value:{status:'DONE'},isError:false},cards:()=>history.filter(e=>e.type==='deliverables/presented')};
 }
 const {rm}=await import('node:fs/promises');
+test('F07 remeasures the original completed video and replays the durable observation',async t=>{
+ let measurements=0,expected;
+ const f=await fixture(t,{async measureTechnicalQc(input,_owner,{assertCurrent}){
+  await assertCurrent();
+  assert.deepEqual(input.source,expected);
+  assert.equal(input.durationSeconds,1);
+  measurements++;
+  return {schemaVersion:1,state:'MEASURED',videoSha256:expected.sha256,durationSeconds:1,
+   blackSpans:[],silenceSpans:[],loudness:{targetLufs:-16,integratedLufs:null,truePeakDbtp:null}};
+ }});
+ const video=f.receipt.artifacts.find(file=>file.role==='final-video');
+ expected={path:join(f.run,video.path),sha256:video.sha256};
+ const originalQc={schemaVersion:1,state:'NOT_RUN',_reason:'EDIT_TECHNICAL_QC_PARSE_FAILED'};
+ await f.store.update(f.ownerKey,f.check,state=>{
+  const version=state.works.work.versions[0];
+  version.artifacts=[{kind:'video',role:'final-video',path:relative(f.cwd,expected.path),sha256:expected.sha256}];
+  version.receipt={...f.receipt,editing:{...f.receipt.editing,settings:{audio:{loudness:{integratedLufs:-16}}}},
+   facts:{measurements:{renderer:{technicalQc:originalQc}}}};
+ });
+ const request={task:{sessionId:'session',taskId:'task'},workId:'work',version:1,operationId:'render-operation'};
+ const caller={sessionId:'session'};
+ const first=await f.service.refreshTechnicalQc(request,caller);
+ assert.equal(first.state,'MEASURED');
+ assert.deepEqual(await f.service.refreshTechnicalQc(request,caller),first);
+ assert.equal(await f.service.refreshTechnicalQc({...request,operationId:'other-operation'},caller),null);
+ assert.equal(measurements,1);
+ const state=await f.store.read(f.ownerKey,f.check),[version]=state.works.work.versions;
+ assert.equal(state.works.work.versions.length,1);
+ assert.deepEqual(version.receipt.facts.measurements.renderer.technicalQc,originalQc);
+ assert.equal(version.artifacts.length,1);
+ assert.equal(version.artifacts[0].sha256,expected.sha256);
+});
 async function recovered(t,mode='valid'){
  const f=await fixture(t),world=createWorld({task:{sessionId:'session',taskId:'task'}});
  // Use the existing Host on this receipt session; no renderer or provider runs.

@@ -6,10 +6,22 @@ import Darwin
 
 // Electron helper candidate. Signature/profile and real Keychain authorization require packaging validation.
 let memberOrigin = "https://bot8.ssslemon.com"
+let prelaunchMemberOrigin = "http://127.0.0.1:3101"
 let memberService = "ai.baishang.desktop.electron.membership.v1"
 let memberAccount = "membership-session/member@https://bot8.ssslemon.com"
+let prelaunchMemberService = "ai.baishang.desktop.electron.membership.prelaunch.v1"
+let prelaunchMemberAccount = "membership-session/member@http://127.0.0.1:3101"
 let maxRecordBytes = 32 * 1024
 let maxRequestBytes = 96 * 1024
+
+// Only the two product-owned origins exist. Requests cannot choose another service or account.
+func membershipRequestOrigin(_ data: Data) throws -> String {
+    guard let object = uniqueJSONObject(data) else { throw StoreFailure(code: "INVALID_REQUEST") }
+    if object["origin"] == nil { return memberOrigin }
+    guard let origin = object["origin"] as? String,
+          origin == memberOrigin || origin == prelaunchMemberOrigin else { throw StoreFailure(code: "INVALID_REQUEST") }
+    return origin
+}
 
 struct StoreFailure: Error {
     let code: String
@@ -91,11 +103,11 @@ private func validateLoginAccounts(_ value: Any, code: String) throws {
 }
 
 // Persist only the owner's grant/logout and optional saved login accounts; model keys stay separate.
-func validateRecord(_ data: Data, code: String) throws {
+func validateRecord(_ data: Data, code: String, origin: String = memberOrigin) throws {
     guard !data.isEmpty, data.count <= maxRecordBytes,
           let object = uniqueJSONObject(data),
           Set(object.keys) == Set(["kind", "payload"]), object["kind"] as? String == "grant",
-          let payload = object["payload"] as? [String: Any], payload["origin"] as? String == memberOrigin
+          let payload = object["payload"] as? [String: Any], payload["origin"] as? String == origin
     else { throw StoreFailure(code: code) }
     var keys = Set(payload.keys)
     if let accounts = payload["loginAccounts"] {
@@ -121,6 +133,7 @@ func validateRecord(_ data: Data, code: String) throws {
 
 struct Request {
     let operation: String
+    let origin: String
     let expected: Data?
     let next: Data?
     init(_ data: Data) throws {
@@ -128,19 +141,22 @@ struct Request {
               let object = uniqueJSONObject(data),
               let op = object["op"] as? String else { throw StoreFailure(code: "INVALID_REQUEST") }
         operation = op
-        if op == "read", Set(object.keys) == Set(["op"]) {
+        origin = try membershipRequestOrigin(data)
+        let readFields = object["origin"] == nil ? Set(["op"]) : Set(["op", "origin"])
+        if op == "read", Set(object.keys) == readFields {
             expected = nil; next = nil; return
         }
-        guard op == "cas", Set(object.keys) == Set(["op", "expectedBase64", "nextBase64"]),
+        let casFields = object["origin"] == nil ? Set(["op", "expectedBase64", "nextBase64"]) : Set(["op", "origin", "expectedBase64", "nextBase64"])
+        guard op == "cas", Set(object.keys) == casFields,
               let text = object["nextBase64"] as? String, let replacement = Data(base64Encoded: text),
               replacement.base64EncodedString() == text else { throw StoreFailure(code: "INVALID_REQUEST") }
-        try validateRecord(replacement, code: "INVALID_REQUEST")
+        try validateRecord(replacement, code: "INVALID_REQUEST", origin: origin)
         if object["expectedBase64"] is NSNull {
             expected = nil
         } else {
             guard let text = object["expectedBase64"] as? String, let old = Data(base64Encoded: text),
                   old.base64EncodedString() == text else { throw StoreFailure(code: "INVALID_REQUEST") }
-            try validateRecord(old, code: "INVALID_REQUEST")
+            try validateRecord(old, code: "INVALID_REQUEST", origin: origin)
             expected = old
         }
         next = replacement
@@ -160,7 +176,7 @@ func execute(_ input: Data, store: RecordStore) -> [String: Any] {
         let request = try Request(input)
         return try store.withLock {
             let current = try store.read()
-            if let current = current { try validateRecord(current, code: "STORE_CORRUPT") }
+            if let current = current { try validateRecord(current, code: "STORE_CORRUPT", origin: request.origin) }
             if request.operation == "read" {
                 if let current = current { return ["ok": true, "status": "found", "valueBase64": current.base64EncodedString()] }
                 return ["ok": true, "status": "missing"]
@@ -193,19 +209,21 @@ func requireBoundAccessGroup(_ value: String?) throws -> String {
     return value
 }
 
-private func fixedQuery(boundAccessGroup: String?) throws -> [String: Any] {
+private func fixedQuery(boundAccessGroup: String?, origin: String) throws -> [String: Any] {
     let accessGroup = try requireBoundAccessGroup(boundAccessGroup)
     let context = LAContext()
     context.interactionNotAllowed = true
+    let prelaunch = origin == prelaunchMemberOrigin
     return [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: memberService, kSecAttrAccount as String: memberAccount,
+            kSecAttrService as String: prelaunch ? prelaunchMemberService : memberService,
+            kSecAttrAccount as String: prelaunch ? prelaunchMemberAccount : memberAccount,
             kSecAttrAccessGroup as String: accessGroup,
             kSecUseDataProtectionKeychain as String: true, kSecAttrSynchronizable as String: false,
             kSecUseAuthenticationContext as String: context]
 }
 
-private func readKeychain(boundAccessGroup: String?) throws -> Data? {
-    var query = try fixedQuery(boundAccessGroup: boundAccessGroup)
+private func readKeychain(boundAccessGroup: String?, origin: String) throws -> Data? {
+    var query = try fixedQuery(boundAccessGroup: boundAccessGroup, origin: origin)
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     query[kSecReturnData as String] = true
     var result: CFTypeRef?
@@ -216,8 +234,8 @@ private func readKeychain(boundAccessGroup: String?) throws -> Data? {
     return data
 }
 
-private func writeKeychain(_ data: Data, replacing: Bool, boundAccessGroup: String?) throws {
-    var query = try fixedQuery(boundAccessGroup: boundAccessGroup)
+private func writeKeychain(_ data: Data, replacing: Bool, boundAccessGroup: String?, origin: String) throws {
+    var query = try fixedQuery(boundAccessGroup: boundAccessGroup, origin: origin)
     let status: OSStatus
     if replacing {
         status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -281,10 +299,10 @@ func withRecordLock(_ action: () throws -> [String: Any]) throws -> [String: Any
 
 // Explicit native-App entry; no standalone process, stdin/stdout handling or auto-run.
 // The carrier owns authenticated private transport, no-core-dump policy and secret lifetime.
-private func executeNativeMembershipStore(_ input: Data, boundAccessGroup: String?) -> [String: Any] {
+private func executeNativeMembershipStore(_ input: Data, boundAccessGroup: String?, origin: String) -> [String: Any] {
     let store = RecordStore(
-        read: { try readKeychain(boundAccessGroup: boundAccessGroup) },
-        write: { try writeKeychain($0, replacing: $1, boundAccessGroup: boundAccessGroup) },
+        read: { try readKeychain(boundAccessGroup: boundAccessGroup, origin: origin) },
+        write: { try writeKeychain($0, replacing: $1, boundAccessGroup: boundAccessGroup, origin: origin) },
         withLock: { action in
             _ = try requireBoundAccessGroup(boundAccessGroup)
             return try withRecordLock(action)
@@ -400,7 +418,7 @@ func executeCurrentNativeMembershipStore(_ input: Data, expectedParentPID: pid_t
     if uniqueJSONObject(input)?["op"] as? String == "credential" {
         return executeNativeCredentialStore(input, boundAccessGroup: group)
     }
-    return executeNativeMembershipStore(input, boundAccessGroup: group)
+    return executeNativeMembershipStore(input, boundAccessGroup: group, origin: try membershipRequestOrigin(input))
 }
 
 // Encode the completed core result exactly once, outside the request/claims failure catch.

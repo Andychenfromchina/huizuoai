@@ -1,0 +1,17 @@
+{
+  "schema": "huizuo-product-version-policy.v1",
+  "status": "APPROVED_FOR_UNIFIED_CANDIDATE",
+  "previousProductDisplayVersion": "0.2.2.1.108",
+  "targetProductDisplayVersion": "0.2.2.1.109",
+  "officialBase": {
+    "version": "dsh-v0.2.2-rc.1",
+    "commit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+    "sourceArchiveSha256": "0c57d6c420a5f31a8fda7adffde9c146ef229b0afa749698ba193adf6a42be5a"
+  },
+  "rules": [
+    "应用内版本显示、发布信息、构建清单和验收记录使用目标产品显示版本 0.2.2.1.109。",
+    "0.2.2.1.109 是汇作产品显示版本，不替代官方 DSH 基线提交或上游独立子包版本。",
+    "不得只修改版本字段而宣称完成整体底座迁移。",
+    "0.2.2.1.109 统一候选的签名、安装和公证状态以该候选各自回执为准。"
+  ]
+}

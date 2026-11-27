@@ -17,13 +17,14 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
     : undefined
   if (turn?.status !== 'closed') return null
   const canCollapse = turnProcess.foldable && turnProcess.hasContent && !turnProcessAlwaysOpen(node)
-  const reason = turn.end?.data.reason.kind
+  const ending = turn.end?.data.reason
+  const reason = ending?.kind
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const elapsedMs = turn.start === undefined || turn.end === undefined ? undefined
     : Math.max(1000, turn.end.time - turn.start.time)
   // A Turn that did not complete is named by how it ended; every other end reason retains its elapsed time.
   const unfinished = stopped ? t('message.stopped')
-    : reason === 'error' ? t('message.turnProcess.failed')
+    : ending?.kind === 'error' ? t(ending.error.code === 'TRANSPORT' ? 'message.modelReplyInterrupted' : 'message.turnProcess.failed')
       : reason === 'blocked' ? t('message.turnProcess.blocked')
         : undefined
   const duration = elapsedMs === undefined || unfinished !== undefined ? undefined

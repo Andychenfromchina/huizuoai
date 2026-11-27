@@ -1135,14 +1135,9 @@ export function apply(ctx, config) {
           fail('SELECTION_FRAME_REQUEST_INVALID');
         const read=async()=>{
           const record=await checked(bindings.asrPreparation({action:'read',task,operationId},captured,caller,signal));
-          // One refusal as before; `field` only names the guard.
-          const changed=field=>{throw Object.assign(error('SELECTION_PREPARATION_CHANGED'),{field});};
-          if(!record)changed('selection.frames.host.recordMissing');
-          if(record.cancelled)changed('selection.frames.host.cancelled');
-          if(record.render)changed('selection.frames.host.rendered');
-          if(record.currentAttemptId!==attemptId)changed('selection.frames.host.currentAttempt');
-          if(record.attempts.at(-1)?.attemptId!==attemptId)changed('selection.frames.host.lastAttempt');
-          if(!sameIdentity(record.selection,selection))changed('selection.frames.host.selection');
+          if(!record||record.cancelled||record.render||record.currentAttemptId!==attemptId
+            ||record.attempts.at(-1)?.attemptId!==attemptId||!sameIdentity(record.selection,selection))
+            fail('SELECTION_PREPARATION_CHANGED');
           return record;
         };
         let record=await read(),evidence=record.attempts.at(-1).frameEvidence;
@@ -1985,7 +1980,19 @@ export function apply(ctx, config) {
         // Host snapshot. Renderer arguments never select a pipeline or hash.
         const epoch=taskControlEpoch,implementation=serviceIdentity(adapter),repair=implementation.repairWork,read=implementation.call;
         const controls=[...taskControls].map(control=>({control,capture:control.captureWork}));
-        const matches=controls.flatMap(({control,capture})=>typeof capture==='function'?[capture.call(control,bound)].filter(Boolean):[]);
+        let base=bound, matches;
+        for (;;) {
+          matches=controls.flatMap(({control,capture})=>typeof capture==='function'?[capture.call(control,base)].filter(Boolean):[]);
+          const version=base.receipt?.redo_of_version;
+          if(matches.length||base.status!=='COMPLETED'||!Number.isSafeInteger(version)||version<1||version>=base.reservation.version)break;
+          // Direct card revisions may have no Host pipeline of their own. Resolve
+          // execution from their recorded parent while rendering the selected revision.
+          const original=await service.getBoundExecution(bound.reservation.workId,version,caller,operationSignal);
+          await check();
+          if(!original||original.reservation.workId!==bound.reservation.workId||original.reservation.version!==version
+            ||original.cwd!==bound.cwd||!sameIdentity(original.task,bound.task))fail('TASK_EXECUTION_UNTRUSTED');
+          base=original;
+        }
         if(matches.length!==1)fail('TASK_EXECUTION_UNTRUSTED');
         const scope=matches[0],requestPin=digest(request);
         const current=()=>{
@@ -2002,6 +2009,11 @@ export function apply(ctx, config) {
         return scope.run(async()=>{
           await scopedCheck();
           const result=await repair.call(adapter,request,bound,caller,{signal:operationSignal,assertCurrent:scopedCheck,
+            readBase:async version=>{
+              await scopedCheck();
+              const base=await service.getBoundExecution(bound.reservation.workId,version,caller,operationSignal);
+              await scopedCheck();return base;
+            },
             ...(!bound.receipt&&bound.status==='FAILED'?{assertFailedWriter:async input=>{
               await scopedCheck();if(!writerControl||input.snapshot.operationId!==bound.reservation.operationId)fail('EXECUTION_BINDING_UNAVAILABLE');
               const ownerKey=digest(captured.accountOwner),recordRoot=join(config.root,'members',ownerKey,'writer-records');
@@ -2323,6 +2335,16 @@ export function apply(ctx, config) {
       const operation = mediaIngest.verify(ingest,{...options,signal,assertCurrent:check,assertTick:tick,durationSeconds:ingest.clock.durationSeconds,memberRoot:join(config.root,'members',digest(captured.accountOwner))});
       writers.add(operation);try{await operation;}finally{writers.delete(operation);}
     },
+    async measureTechnicalQc(input, captured, {signal,assertCurrent}) {
+      const active=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
+      const tick=()=>{captured.assertCurrent();active.throwIfAborted();};
+      const check=async()=>{tick();await assertCurrent();tick();};
+      await check();
+      if(!writerControl)fail('MEDIA_RUNTIME_UNAVAILABLE');
+      const operation=writerControl.measureTechnicalQc(input,{signal:active,check,tick});
+      writers.add(operation);
+      try{return await operation;}finally{writers.delete(operation);}
+    },
     async inspectSource(source, options) {
       if (closed) fail('VIDEO_SETTINGS_CLOSED');
       const captured = captureOwner();
@@ -2520,7 +2542,7 @@ export function apply(ctx, config) {
       await writePublicationManifest(join(recordPath,'manifest-completed.json'),JSON.stringify(publication),check);
       await check();return publication;
     },
-    async recoverArtifactPublication(reservation,{task,cwd,requestDigest,captured,signal,assertCurrent,prepare}) {
+    async recoverArtifactPublication(reservation,{task,cwd,requestDigest,captured,signal,assertCurrent,prepare,reconcileCancellation}) {
       if(typeof prepare!=='function'||typeof assertCurrent!=='function')fail('ARTIFACT_PUBLICATION_REQUIRED');
       const owned=subject(task.sessionId,captured);
       const check=async()=>{owned.check();signal.throwIfAborted();controller.signal.throwIfAborted();await assertCurrent();owned.check();
@@ -2562,7 +2584,9 @@ export function apply(ctx, config) {
         if(recordNames.some(name=>name.startsWith('artifacts-')||name.startsWith('manifest-'))
           ||(await readdir(controlPath)).some(name=>name.startsWith('artifacts-')||name==='unknown.json')
           ||(await readdir(outputRoot)).includes('manifest.json'))fail('ARTIFACT_PUBLICATION_INVALID');
-        if(decode(await readBytes(join(controlPath,'state.json'))).phase!=='TERMINAL')fail('ARTIFACT_PUBLICATION_INVALID');
+        const phase=decode(await readBytes(join(controlPath,'state.json'))).phase;
+        const cancelled=phase==='READY'&&reconcileCancellation===true&&reservation.status==='PROCESSING';
+        if(phase!=='TERMINAL'&&!cancelled)fail('ARTIFACT_PUBLICATION_INVALID');
         const workerBytes=await readBytes(writer.worker.request.path),input=decode(await readBytes(join(outputRoot,'host-request.json')));
         const {requestSha256,...workerInput}=decode(workerBytes),snapshot=input.snapshot;
         if(workerBytes.length!==writer.worker.request.bytes||createHash('sha256').update(workerBytes).digest('hex')!==writer.worker.request.sha256
@@ -2575,6 +2599,12 @@ export function apply(ctx, config) {
         if(typeof sourceService?.assertReportSource!=='function')fail('ARTIFACT_PUBLICATION_INVALID');
         await sourceService.assertReportSource(input,undefined,{signal:AbortSignal.any([signal,controller.signal]),assertCurrent:check});
         if(serviceIdentity(ctx.get('videoSettings'))!==serviceIdentity(sourceService))fail('SOURCE_SERVICE_CHANGED');
+        if(cancelled){
+          const failure=decode(await readBytes(join(outputRoot,'failure.json')));
+          if(failure.status!=='FAILED_NOT_ACCEPTED'||failure.code!=='RENDER_CANCELLED'||failure.snapshotId!==snapshot.id)fail('ARTIFACT_PUBLICATION_INVALID');
+          await writerControl.assertFailedSettings({recordRoot,ownerKey,operationId:reservation.operationId,runRoot:outputRoot,check,signal,cancellationOnly:true});
+          await check();return {failureCode:'RENDER_CANCELLED'};
+        }
         const raw=decode(await readBytes(join(outputRoot,'render-result.json'))),files=await collectArtifactFiles(outputRoot,raw,check,tick);
         const publicationBinding={ownerKey,workId:reservation.workId,sessionId:task.sessionId,taskId:task.taskId,version:reservation.version,
           operationId:reservation.operationId,reservationId:reservation.reservationId,requestDigest,snapshotId:snapshot.id,snapshotSha256:snapshot.sha256,requestSha256};

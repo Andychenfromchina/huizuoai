@@ -23,9 +23,7 @@ export const TRANSCODE_CONTRACT = Object.freeze({
   decoder: 'BUNDLED_MEDIA_RUNTIME',
   decoderSha256: BUNDLED_MEDIA_RUNTIME_PINS.ffmpeg.sha256
 });
-// Components the decode commands below use. The shipped runtime build lacks the
-// rawvideo encoder, the rawvideo/s16le muxers and the ashowinfo filter; until it
-// is rebuilt the proof fails closed with MEDIA_RUNTIME_CAPABILITY_MISSING.
+// Components required by the fixed audio and video decode commands.
 export const TRANSCODE_DECODER_NEEDS = Object.freeze({
   filters: ['scale', 'format', 'showinfo', 'ashowinfo', 'aresample'],
   encoders: ['rawvideo', 'pcm_s16le'],

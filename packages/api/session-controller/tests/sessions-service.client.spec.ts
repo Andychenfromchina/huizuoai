@@ -11,11 +11,13 @@ import { SESSION_FORMAT_VERSION, SessionSeq } from '@deepseek-ai/dsh-session/typ
 import { ok, streamHandle, type RemoteMock } from '@deepseek-ai/dsh-remote-mock'
 import { createClientTest, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { ClientSessions, SessionCreateError, SessionForkError } from '../src/client/sessions/service.ts'
+import { MutableSessionEventSource } from '../src/client/contract/events.ts'
 import { scopeOf } from '../src/client/scope.ts'
 import type {
   SessionAssistantStreamBaseline, SessionFollowFrame, SessionFollowRequest, SessionHistoryRecord,
 } from '../src/types.ts'
 import { FOLLOW, err, followScript, sessionWorld } from './remote/session.client.ts'
+import { ev } from './event-script.client.ts'
 
 const sid = (s: string): SessionId => s as SessionId
 /** ClientSessions uses the Gateway client for stream supervision and the native Remote mocks for responses. */
@@ -188,6 +190,28 @@ describe('scope tree', () => {
         .toEqual([{ id: sid('child'), createdAt: 1, mode: 'one-shot' }])
     })
     expect(b.mock.remote.session.projections).not.toHaveBeenCalled()
+  })
+
+  it('clears visible history only when the verified member changes', async ({ bench }) => {
+    const b = bench()
+    await feedList(b, [{ id: 's1' }])
+    using reference = b.svc.retain(sid('s1'), { source: 'controllerOperation' })
+    await reference.ready
+    const binding = b.svc.binding(sid('s1'))
+    if (binding === undefined) throw new Error('expected Session binding')
+    await vi.waitFor(() => expect(binding.session.getSnapshot().openState).toBe('open'))
+    const eventSource = binding.eventSource as MutableSessionEventSource
+    eventSource.append({ type: 'event', event: ev.user(SessionSeq(1), 'private-A') })
+    expect(binding.eventSource.getSnapshot().entries).toHaveLength(1)
+
+    b.svc.setReadAccess(true, 'member-A')
+    b.svc.setReadAccess(false, 'member-A')
+    b.svc.setReadAccess(true, 'member-A')
+    expect(binding.eventSource.getSnapshot().entries).toHaveLength(1)
+
+    b.svc.setReadAccess(true, 'member-B')
+    expect(binding.eventSource.getSnapshot().entries).toHaveLength(0)
+    expect(b.svc.list.getSnapshot().ids).toEqual([])
   })
 
   it('publishes the final Assistant message before retiring transient chunks at Step end', async ({ bench }) => {

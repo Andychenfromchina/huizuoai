@@ -10,7 +10,7 @@
 /** Document region a rendered row lands in: after the opening head or body tag. */
 export type IndexInjectionPlacement = 'head' | 'body';
 /** One structured index injection row. */
-export type IndexInjection =
+export type IndexInjection = 
 /** Assign a JSON-serializable value to a `globalThis` property, ahead of later script rows. */
 {
     kind: 'global';

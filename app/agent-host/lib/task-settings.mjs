@@ -303,7 +303,8 @@ export function taskSettingsAccessor() {
   const als = new AsyncLocalStorage();
   const accessor = Object.freeze({
     schema: TASK_SETTINGS_SCHEMA,
-    run: (snapshot, fn, authority) => (snapshot && typeof snapshot === 'object' ? als.run({ snapshot, authority }, fn) : fn()),
+    run: (snapshot, fn, authority, wechatTitleDraft = false) => (snapshot && typeof snapshot === 'object' ? als.run({ snapshot, authority, wechatTitleDraft }, fn) : fn()),
+    allowsWechatTitleDraft: () => { const entry=als.getStore(); entry?.authority?.check(); return entry?.wechatTitleDraft === true; },
     current: () => { const entry=als.getStore(); entry?.authority?.check(); return entry?.snapshot ?? null; },
     task: () => { const entry=als.getStore(); entry?.authority?.check(); return entry?.authority?.task ?? entry?.snapshot?.task ?? null; },
     assertCurrent: async () => { const entry=als.getStore(); entry?.authority?.check(); await entry?.authority?.assertCurrent(); entry?.authority?.check(); },
@@ -378,5 +379,5 @@ export function requiredGenerationCapabilities(job, lines, edit) {
   // Unlike ordinary produce, generation postprocessing preserves the captured
   // editing styles even when only a cover or subtitles are requested.
   const autoEditor=typeof edit?.editing?.pause==='string'&&edit.editing.pause!=='preserve';
-  return {fontIds:fonts,autoEditor,asr:spec.needsCoverAnalysis||!spec.subtitleCues&&(spec.subtitle==='REQUESTED'||autoEditor)};
+  return {fontIds:fonts,autoEditor,asr:spec.needsCoverAnalysis||autoEditor||!spec.subtitleCues&&spec.subtitle==='REQUESTED'};
 }

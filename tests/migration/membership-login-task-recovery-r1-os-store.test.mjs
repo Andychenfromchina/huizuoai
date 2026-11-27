@@ -158,3 +158,22 @@ test('a disconnected helper after CAS is reconciled by reading the same record, 
   assert.deepEqual(await h.store.readRecord(key), next);
   assert.equal(h.fenceState, digest(h.raw));
 });
+
+test('M26 prelaunch origin scopes every native read/CAS and rejects a production record',async()=>{
+ const scopedOrigin='http://127.0.0.1:3101',requests=[];
+ let raw=null;
+ const store=createMembershipOSStore({origin:scopedOrigin,onRecordUpdated:()=>{},exchange:async input=>{
+  requests.push(input);
+  if(input.op==='read')return ok(raw===null?{status:'missing'}:{status:'found',valueBase64:raw});
+  raw=input.nextBase64;return ok({status:'committed',commit:'confirmed'});
+ }});
+ assert.equal(await store.readRecord(key),undefined);
+ const grant={kind:'grant',payload:{origin:scopedOrigin,accessToken:'inert-local-token'}};
+ await store.modifyRecord(key,()=>grant);
+ assert.equal((await store.readRecord(key)).payload.origin,scopedOrigin);
+ assert.ok(requests.every(request=>request.origin===scopedOrigin));
+ await store.dispose();
+ const production=createMembershipOSStore({origin:scopedOrigin,onRecordUpdated:()=>{},exchange:async()=>ok({status:'found',valueBase64:encode({kind:'grant',payload:{origin,accessToken:'inert-production-token'}})})});
+ await assert.rejects(production.readRecord(key),/MEMBERSHIP_STORE_PROTOCOL/);
+ await production.dispose();
+});

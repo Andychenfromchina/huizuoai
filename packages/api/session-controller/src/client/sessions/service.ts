@@ -264,6 +264,7 @@ export class ClientSessions implements ISessions {
   private readonly scopeDrops = new Set<Promise<void>>()
   private readonly statusListeners = new Set<(sessionId: SessionId, running: boolean) => void>()
   private readAllowed = true
+  private readOwnerKey: string | null = null
   private awaitingReadBaseline = false
   private closed = false
 
@@ -379,9 +380,12 @@ export class ClientSessions implements ISessions {
     return this.manager.refreshProjections(sessionId)
   }
 
-  /** Invalidate catalog observations before notifying the stream lifecycle owner. */
-  setReadAccess(allowed: boolean): void {
-    if (this.closed || this.readAllowed === allowed) return
+  /** Invalidate catalog observations before notifying the stream lifecycle owner; a verified owner change also clears old history. */
+  setReadAccess(allowed: boolean, ownerKey?: string | null): void {
+    const ownerChanged = ownerKey != null && this.readOwnerKey !== null && this.readOwnerKey !== ownerKey
+    if (this.closed || this.readAllowed === allowed && (ownerKey == null || this.readOwnerKey === ownerKey)) return
+    if (ownerChanged) this.manager.resetOwnerHistory()
+    if (ownerKey != null) this.readOwnerKey = ownerKey
     this.readAllowed = allowed
     this.awaitingReadBaseline = true
     this.manager.setReadAccess(allowed)

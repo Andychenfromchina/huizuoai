@@ -99,6 +99,23 @@ describe('Session open', () => {
     expect(snapshot.openError?.code).toBe('session/not-found')
   })
 
+  it('clears the previous window when its replacement history source fails to open', async ({ mock, start }) => {
+    const session = await sessionBench(mock, start, SID)
+    mock.stream(FOLLOW, followScript(history(plainTurn(SessionSeq(10), 1, 'private', 'answer'), false)))
+    await session.open()
+    expect(eventSeqs(session)).not.toEqual([])
+
+    mock.stream(FOLLOW, followScript(err(new RemoteError('session/admission-rejected', 'owner changed', {
+      reason: 'OWNER_MISMATCH',
+    }))))
+    await session.resync()
+
+    expect(session.getSnapshot().openState).toBe('error')
+    expect(session.getSnapshot().openError?.code).toBe('session/admission-rejected')
+    expect(eventSeqs(session)).toEqual([])
+    expect(session.eventSource.getSnapshot().hasMore).toBe(false)
+  })
+
   it('lands exhausted carrier retries in openState=error as gateway/internal', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
     // Two consecutive carrier losses before any opening is accepted exhaust the
@@ -901,7 +918,7 @@ describe('remaining branches', () => {
     gate.resolve(err(new RemoteError('gateway/internal', 'repair wire down', {})))
     await vi.waitFor(() => { expect(session.getSnapshot().openState).toBe('error') })
     expect(session.getSnapshot().openError).toMatchObject({ code: 'gateway/internal', message: 'repair wire down' })
-    expect(eventSeqs(session)).toHaveLength(6)
+    expect(eventSeqs(session)).toEqual([]) // the failed replacement source clears the previous window
   })
 
   it('drops a stale opening without replacing the new generation error state', async ({ mock, start }) => {

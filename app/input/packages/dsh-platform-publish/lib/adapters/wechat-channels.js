@@ -1,4 +1,4 @@
-import { wechatShortTitle, assertPublishCopyFields, readStructuredPublishCopy } from '../publish-copy.js';
+import { checkCopyLimits, assertPublishCopyFields, readStructuredPublishCopy } from '../publish-copy.js';
 import { WX, WX_DIALOG, WX_LIST_BODY, WX_ROW, WX_PUBLISH_CANDIDATES, WX_DIALOG_BUTTONS, WECHAT_SELECTORS, noteWechat,
   WX_DESCRIPTION_FIELD, WX_COVER_EDIT_BUTTON, WX_COVER_EDIT_BUTTON_WRAP, WX_COVER_PREVIEW_SOURCES, WX_VERTICAL_COVER_WRAP,
   WX_VERTICAL_COVER_IMAGE, WX_VERTICAL_CROP_PREVIEW, WX_UPLOAD_REGIONS, WX_AIGC_CONTROLS, WX_MARK_TAG_DISPLAY, WX_MARK_TAG_PLACEHOLDER,
@@ -1384,11 +1384,11 @@ export function parseWechatCopy(raw, { validatePublication = true } = {}) {
   let value = String(raw ?? "").replace(/^\uFEFF/, "").trim();
   if (!value) fail("WECHAT_COPY_EMPTY", "视频号文案为空");
   const structured = readStructuredPublishCopy("wechat_channels", value, { validatePublication });
-  const title = normalizeText(structured?.title ?? value.match(/(?:^|\n)\s*(?:标题|短标题)\s*[:：]\s*([^\n]+)/)?.[1]);
+  const title = (structured?.title ?? value.match(/(?:^|\n)\s*(?:标题|短标题)\s*[:：]\s*([^\n]+)/)?.[1] ?? '').trim();
   const description = normalizeText(structured?.description ?? value.match(/(?:^|\n)\s*(?:描述|正文)\s*[:：]\s*([\s\S]+)$/)?.[1]);
   if (!title || !description) fail("WECHAT_COPY_FIELDS_MISSING", "视频号文案必须显式包含标题和描述");
   assertPublishCopyFields({ title, description }, validatePublication ? 'wechat_channels' : undefined);
-  return { shortTitle: validatePublication ? wechatShortTitle(title) : title, description };
+  return { shortTitle: title, description };
 }
 
 async function verifySealedAsset(asset, label, { readText = false } = {}) {
@@ -2594,7 +2594,7 @@ function assertFreshDraft(snapshot) {
 }
 
 function assertFields(snapshot, fields) {
-  if (normalizeText(snapshot?.shortTitle) !== fields.shortTitle || normalizeText(snapshot?.description) !== fields.description) {
+  if (String(snapshot?.shortTitle ?? '').trim() !== fields.shortTitle || normalizeText(snapshot?.description) !== fields.description) {
     fail("WECHAT_FIELD_READBACK_MISMATCH", "视频号短标题/描述真实键入后未持久化", "UNCERTAIN");
   }
 }
@@ -3241,7 +3241,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       const frame=await defaultFrame(session,adopted.page,{urlIncludes:CREATE_FRAME_URL,purpose:'wechat-owned-continue'});
       const snapshot=await evaluateFrame(session,adopted.page,frame,'wechat.create.snapshot',WECHAT_CREATE_SNAPSHOT_EXPRESSION);
       if(copyRevision) {
-        copyFieldsComplete=normalizeText(snapshot?.shortTitle)===sealed.fields.shortTitle && normalizeText(snapshot?.description)===sealed.fields.description;
+        copyFieldsComplete=String(snapshot?.shortTitle ?? '').trim()===sealed.fields.shortTitle && normalizeText(snapshot?.description)===sealed.fields.description;
         assertFields(snapshot,copyFieldsComplete?sealed.fields:copyRevision.oldFields);
       }
       else if(coverOnly) assertFields(snapshot,sealed.fields);
@@ -3734,16 +3734,16 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     }
     const frame = await defaultFrame(session, draft.page, { urlIncludes: CREATE_FRAME_URL, purpose });
     const snapshot = await evaluateFrame(session, draft.page, frame, "wechat.create.snapshot", WECHAT_CREATE_SNAPSHOT_EXPRESSION);
-    const observedTitle=normalizeText(snapshot?.shortTitle);
+    const observedTitle=String(snapshot?.shortTitle ?? '').trim();
     let pendingTitleWrite=false;
     if (preparedTitleRevision) {
       const oldTitle=preparedTitleRevision.oldFields.shortTitle;
       if (observedTitle===oldTitle) {
         pendingTitleWrite=observedTitle!==draft.fields.shortTitle;
-      } else if (observedTitle && wechatShortTitle(observedTitle)===observedTitle &&
-          wechatShortTitle(oldTitle)!==oldTitle) {
+      } else if (observedTitle && checkCopyLimits('wechat_channels', { short_title: oldTitle }).length) {
         // An operator has already repaired this field on the exact owned page.
         // Keep the visible value; every later readback checks it again.
+        assertPublishCopyFields({ title: snapshot.shortTitle, description: draft.fields.description }, 'wechat_channels');
         draft.fields={...draft.fields,shortTitle:observedTitle};
       }
     }

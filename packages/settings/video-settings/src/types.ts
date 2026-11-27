@@ -356,7 +356,14 @@ export interface SourceInspection {
     rFrameRate: string | null;
     timeBase: string | null;
 }
+/** A member-edited subtitle line on the completed, edited word timeline. */
+export interface SubtitleCueEdit {
+    wordIndex: number;
+    endWordIndex: number;
+    text: string;
+}
 export interface RenderSnapshot {
+    cueEdits?: SubtitleCueEdit[];
     dialoguePlan?: SemanticSelectionPlan;
     composition?: MediaComposition;
     ingest?: MediaIngest;
@@ -416,6 +423,10 @@ export interface EditedCover {
     image: SourceFile; project: SourceFile; binding: EditedCoverBinding;
 }
 export interface RendererInput {
+    /** Frozen private inputs for a cover revision. A clean master uses the completed video clock. */
+    coverSource?: { image?: SourceFile; editing?: SourceFile; master?: SourceFile; originalRequest?: SourceFile };
+    /** Existing image declarations owned by an earlier version in a copy-only revision. */
+    reusedCovers?: (SourceFile & {platform: string; orientation: Orientation; snapshotSha256: string})[];
     /** Host-only execution budget; excluded from stable operation intent. */
     execution?: {
         schemaVersion: 1;
@@ -432,6 +443,8 @@ export interface RendererInput {
     subtitleDisplay?: SubtitleDisplayProjection;
     /** Host-pinned locked-dialogue.v2 evidence used only for inferred subtitle recovery. */
     lockedDialogue?: SourceFile;
+    /** Adopted local word timing for pause removal when the generation script supplies display cues. */
+    pauseAsr?: { transcripts: SourceFile[]; wav: SourceFile };
     schemaVersion: 1;
     mode: 'preview' | 'final';
     snapshot: RenderSnapshot;
@@ -440,6 +453,8 @@ export interface RendererInput {
         frameSeconds?: number;
     };
     content: Omit<Content, 'transcriptRefs'> & {
+        /** Preserve the original local draft as a publication artifact. It still needs publisher validation. */
+        wechatTitleDraft?: true;
         transcripts?: SourceFile[];
         wav?: SourceFile;
         /** Host-resolved original-session uploads for one explicit cover revision. */
@@ -1627,6 +1642,7 @@ export interface WorkDetail extends WorkSummary {
     planAvailable?: boolean;
     selectedVersion: number | null;
     outcome?: WorkOutcome;
+    inheritedMusicEditing?: JsonValue;
     snapshot: JsonValue;
     identities: {
         [key: string]: JsonValue;
@@ -1829,6 +1845,7 @@ export type VideoWorkActionRequest = {
     outputDirectory?: string;
     replacements: {
         wordIndex: number;
+        endWordIndex?: number;
         text: string;
     }[];
 } | {
@@ -1842,6 +1859,7 @@ export type VideoWorkActionRequest = {
     outputDirectory?: string;
     draftRefs?: DraftRef[];
     targets?: Target[];
+    musicOnly?: true;
     /** New cover files and explicitly replaced existing platform copy; the completed base supplies the unchanged video. */
     coverRevision?: { title?: string; subtitle?: string; frameSeconds?: number; platformCopy?: Content['platformCopy']; editedCover?: {imageReceiptId:string; projectReceiptId:string} };
 };

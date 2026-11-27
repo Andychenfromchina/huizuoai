@@ -503,6 +503,9 @@ def artifact_expected(root, result):
         need(type(pin) is dict and type(pin.get('path')) is str and Path(pin['path']).is_absolute()
              and str(Path(pin['path'])) == pin['path'])
         add(str(Path(pin['path']).relative_to(root)), pin['sha256'], size=pin.get('bytes'))
+    if result.get('cleanCoverFrame'):
+        need(result['cleanCoverFrame']['path'] == 'source-frame.png')
+        add('source-frame.png', result['cleanCoverFrame']['sha256'])
     editing = result.get('editing') or {}
     codec = (editing.get('audio') or {}).get('loudness', {}).get('codecPeakCalibration')
     if codec:

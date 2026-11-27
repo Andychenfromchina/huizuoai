@@ -46,13 +46,14 @@ const source = {
     ],
     description: '三选一：当前会话文件及哈希、内置样片、已绑定 sourceId。图片支持 PNG/JPEG/WebP，视频支持 MP4/MOV/M4V/WebM/MKV；用户选择代理清晰度时可用 LRF。',
 };
-const platformCopyFields = lead => object({
-    title: {...text('依据本片实际内容拟定的本平台标题；保留用户明确文案。'), minLength:1, maxLength:4096},
+const platformCopyFields = (lead, titleMinimum = 1) => object({
+    title: {...text('依据本片实际内容拟定的本平台标题；保留用户明确文案。'), minLength:titleMinimum, maxLength:4096},
     description: {...text('本平台独立正文，可含换行和话题；不以作品名或占位文案代替。'), minLength:1, maxLength:16000},
     ...(lead?{lead:{...text('可选的抖音引导语。'),minLength:1,maxLength:4096}}:{}),
 }, ['title','description']);
 const platformCopy = {...object({douyin:platformCopyFields(true),wechat_channels:platformCopyFields(false),kuaishou:platformCopyFields(false)}, [],
     '主模型按本次实际内容逐平台拟定；视频号短标题按本产品规则不含标点，可用空格分隔，正文可保留标点。由原渲染 worker 与成片一并写出并绑定哈希，无需提供文件路径。'),minProperties:1};
+const renderPlatformCopy = {...platformCopy, properties:{...platformCopy.properties, wechat_channels:platformCopyFields(false,0)}};
 const content = object({
     platformCopy,
     title: text('封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。最终可见字幕、主标题和副标题仅去掉句尾中英文句号、逗号、问号（。 . ， , ？ ?），保留句中标点、百分号、小数、单位和其他符号；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行、3.5 等小数、百分号、单位和缩写，不改写原数字。'),
@@ -188,7 +189,7 @@ export const videoSettingsRenderParameters = object({
         writerContinuation: object({recordId:{type:'string',pattern:'^[a-f0-9]{64}$'},preparedSha256:{type:'string',pattern:'^[a-f0-9]{64}$'}},['recordId','preparedSha256']),
         draftRefs: { type: 'array', items: draftRef, description: '可选：本次使用的当前版本草稿引用；不会因此保存为以后默认。' },
         targets: { type: 'array', items: target, description: '1～10 个明确的字幕或平台/方向封面目标；不要求与原三平台集合一致。' },
-        content, source,
+        content: {...content, properties:{...content.properties, platformCopy:renderPlatformCopy}}, source,
         clip: object({ startSeconds: number('截取开始秒数'), endSeconds: number('截取结束秒数') }, ['startSeconds', 'endSeconds']),
         sourcePlan: object({mode:{type:'string',enum:['concat','broll']},clips:{type:'array',minItems:1,maxItems:128,items:object({source:sourceFile,startSeconds:number('片段原素材起点秒数'),endSeconds:number('片段原素材终点秒数'),atSeconds:number('B-roll替换主素材画面的起点秒数'),sourceTracks:object({video:integer('视频轨序号'),audio:integer('音轨序号')},[])},['source','startSeconds','endSeconds'])}},['mode','clips']),
         sourceTracks: {...object({video:{...integer('从1开始的主视频轨序号'),minimum:1,maximum:1024},audio:{...integer('从1开始的音轨序号'),minimum:1,maximum:1024}}, []),minProperties:1},
@@ -203,7 +204,7 @@ export const videoSettingsRenderParameters = object({
 /** Card reads expose only session-granted works; UI owns grant mutations. */
 // Per-source speech evidence uses the same closed dialogue/range schema as the
 // single-source continuation. The engine binds every item to its original record.
-for(const plan of videoSettingsRenderParameters.properties.request.properties.selectionPlan.oneOf)plan.properties.platformCopy=platformCopy;
+for(const plan of videoSettingsRenderParameters.properties.request.properties.selectionPlan.oneOf)plan.properties.platformCopy=renderPlatformCopy;
 const speechSelection = videoSettingsRenderParameters.properties.request.properties.selectionPlan.oneOf[0].properties;
 speechSelection.dialogue.properties.contextProposalCount = {type:'integer',minimum:0,maximum:1000,description:'原上下文建议数量；后继修订仅保留该计数，不减少计数来启用原未采用的建议。'};
 videoSettingsRenderParameters.properties.request.properties.selectionSources = {
@@ -219,7 +220,7 @@ export const videoCardsParameters = object({ request: { oneOf: [
             action('files', '为指定版本取得当前授权下的文件链接；退出或撤销后失效。', { workId: text('真实 workId'), version: integer('版本号') }, ['workId', 'version']),
             action('resumeGeneration', '仅查询原供应商任务并续接已有结果，不重建生成、不换配置、不再次提交。', { workId: text('已授权真实 workId'), version: integer('原任务版本') }, ['workId', 'version']),
             action('readPublication', '只读核验原发布意图及原平台账号结果，不上传不提交。', { workId: text('已授权真实 workId'), version: integer('原发布版本'), platform: text('该版本原平台'), account: text('该版本原账号') }, ['workId', 'version', 'platform', 'account']),
-            action('reviseSubtitle', '按该版本干净母版和原转写只改指定字幕，产生新版本；不调用视频模型、不发布。', { workId: text('已授权真实 workId'), version: integer('待改版本'), operationId: text('同一次返修稳定 ID，省略用真实工具 callId'), outputDirectory: text('本次返修输出的规范绝对父目录；Host 新建 run，省略时使用会话 media-output。'), replacements: { type: 'array', items: object({ wordIndex: integer('原转写词序号'), text: text('替换文字') }, ['wordIndex', 'text']) } }, ['workId', 'version', 'replacements']),
+            action('reviseSubtitle', '按该版本干净母版和原转写只改指定字幕，产生新版本；不调用视频模型、不发布。', { workId: text('已授权真实 workId'), version: integer('待改版本'), operationId: text('同一次返修稳定 ID，省略用真实工具 callId'), outputDirectory: text('本次返修输出的规范绝对父目录；Host 新建 run，省略时使用会话 media-output。'), replacements: { type: 'array', items: object({ wordIndex: integer('当前校对时间轴首词序号'), endWordIndex: integer('整句编辑的末词序号（含）；同一请求的各句按顺序且不重叠。逐词修正时省略。'), text: text('替换文字；整句编辑允许空字符串以删除该行字幕') }, ['wordIndex', 'text']) } }, ['workId', 'version', 'replacements']),
             action('repair', '用原版本已授权素材重新进行本地制作，保留旧版。可选择已授权草稿及本地制作目标。', { workId: text('已授权真实 workId'), version: integer('待重做版本'), operationId: text('同一次返修稳定 ID，省略用真实工具 callId'), outputDirectory: text('本次返修输出的规范绝对父目录；Host 新建 run，省略时使用会话 media-output。'), draftRefs: { type: 'array', items: draftRef }, targets: { type: 'array', items: target }, coverRevision: object({title:text('新的封面主标题；非空，最多4096个Unicode字符，仅允许LF换行；新提供的可见文案默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求保留除外；省略保留原冻结文案'),subtitle:text('新的封面副标题；非空，最多4096个Unicode字符，仅允许LF换行；新提供的可见文案默认仅去掉句尾中英文句号、逗号、问号，保留句中标点及百分号、小数、单位和其他符号，原用户明确要求保留除外；省略保留原冻结文案'),frameSeconds:{...number('已有成片中的选帧秒数；0有效；省略时沿用并映射原选帧，不把原素材秒数直接用于成片'),minimum:0},platformCopy:{...platformCopy,description:'只替换原版本已有平台的完整文案项；未提供的平台、封面文案、选帧和样式保持原值。'+platformCopy.description}}, []) }, ['workId', 'version']),
         ] } }, ['request']);
 /** Internal UI request variants share the same field schemas; these are not model tool grants. */

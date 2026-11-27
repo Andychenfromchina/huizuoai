@@ -1,0 +1,284 @@
+{
+  "release": "0.2.2.1.109",
+  "buildId": "huizuo-source-39448875b1a5",
+  "sourceRevision": "sha256:39448875b1a50998d9751e4193e4ee19731762413fbe893a3a707ebde54065fc",
+  "coreCommit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
+  "githubRepository": "Andychenfromchina/huizuo",
+  "previousSourceCommit": "7ffb53a566ae64786fe24fa4f05ef46acc4ea741",
+  "releaseAsset": {
+    "repository": "Andychenfromchina/huizuoai",
+    "tag": "B109",
+    "name": "0.2.2.1.109.dmg",
+    "sha256": "301a9d3611478e314cb5d2ad186ed634215e5539ccd54320fa9da0556f4af345"
+  },
+  "candidateSourceManifestSha256": "39448875b1a50998d9751e4193e4ee19731762413fbe893a3a707ebde54065fc",
+  "candidateSourceManifestEntries": 40025,
+  "githubExportManifest": "provenance/build109-source-manifest-github.tsv",
+  "githubExportManifestSha256": "162d3d3c105a8ded9159a9eccc67cfa5d23b6e6db39056b55e4b210709d3f813",
+  "githubExportFileEntries": 22916,
+  "sources": {
+    "build": 37,
+    "frozen": 22593,
+    "runtime": 286
+  },
+  "sourceSelection": {
+    "frozen": "Release source recorded in the Build 109 host-source manifest.",
+    "runtime": "Additional runtime source and required membership package exports matched the installed app and final distribution app.",
+    "build": "Additional test, tool and build source from the release integration checkout."
+  },
+  "excludedFromGitHubSource": [
+    "Installed dependencies, caches, model weights, native runtime payloads and generated build outputs outside the required interfaces.",
+    "Local operational records, live conversation captures, credentials, account data, release evidence and signed binaries.",
+    "Historical Git provenance is retained outside the source manifest."
+  ],
+  "byteComparison": "SHA-256 and byte count describe the actual Git blob. All exported source blobs preserve the release bytes, including original line endings.",
+  "sourceArchiveChecks": {
+    "typecheck": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "preCommit": {
+      "passed": [
+        "vendor manifest guard",
+        "pi-ai provider metadata"
+      ],
+      "failed": [
+        "staged lint",
+        "bilingual README pairing for video settings",
+        "whitespace"
+      ],
+      "disposition": "Original released bytes retained with owner approval."
+    }
+  },
+  "localOnlyAcceptanceInputs": [
+    {
+      "path": "tests/migration/fixtures/answered-editing-request.json",
+      "sha256": "9895baafa5957e8eb4f163f855c8b5ba7cd12117b81d64d674aaf49d148d1b82"
+    },
+    {
+      "path": "tests/migration/fixtures/auto-editor-timebase-1122.json",
+      "sha256": "825b9b128d7ded2e539db80067130adfcdc217d27f70aa0e6f3d714cc543f5f0"
+    },
+    {
+      "path": "tests/migration/fixtures/cover-configured-layout-r16.json",
+      "sha256": "f3d7aedce1b961a85b9136839a4ac5a1a0834d50935cfa84a435dfa9a36b9c19"
+    },
+    {
+      "path": "tests/migration/fixtures/cover-first-publication-20261114.json",
+      "sha256": "6fa3c834ecea16703a3aff051657c60a33a5b5c7a0527cbcb40a48e5062fa54a"
+    },
+    {
+      "path": "tests/migration/fixtures/cover-master-session-root-20261115.json",
+      "sha256": "35beefb978629a63259e013a8a82917ec96b4b16b46ffcad3a7132ca1c5a8f10"
+    },
+    {
+      "path": "tests/migration/fixtures/cover-platform-copy-20261115.json",
+      "sha256": "df69f1903e45b0fa86a99461ad40dd8b9d54674b53f14b8009b95dc23ba4265c"
+    },
+    {
+      "path": "tests/migration/fixtures/cover-title-hierarchy-20261114.json",
+      "sha256": "7b9fd5dabc2ab57f1ecfaa92ce49ec8825af1cbfe3ab58352ebce2ee5bf12e14"
+    },
+    {
+      "path": "tests/migration/fixtures/douyin-original-management-search-20261116.json",
+      "sha256": "842af9d1cef87036e5632685b1a4f09e7ddc54b56532ea258f82452e210ed9e4"
+    },
+    {
+      "path": "tests/migration/fixtures/generation2-baseline-native-20261116.json",
+      "sha256": "bdec7487d0aee05a77e3f01f6945c2d2f8a4aa9e247d3852fa422cedad11cb4c"
+    },
+    {
+      "path": "tests/migration/fixtures/generation2-full-events-before-postprocess-20261116.json",
+      "sha256": "8553417f2f97a85ab781e21a09bbb78d2b38a88478579c2c0f355f555e29d1d9"
+    },
+    {
+      "path": "tests/migration/fixtures/generation2-other-snapshots-20261116.json",
+      "sha256": "06df02b43a8c9059740a31839a3dd0a508ab73448a6ad2aa14093b240c09d401"
+    },
+    {
+      "path": "tests/migration/fixtures/generation2-record-before-postprocess-20261116.json",
+      "sha256": "4ebbbbddf8a533ae078eff547e0848981557ea27e289c506f482a4207812d9ba"
+    },
+    {
+      "path": "tests/migration/fixtures/kh-current-error-scope-20261116.json",
+      "sha256": "e9040eb0b4949f32ada970eff1b2e4f4717973dbece0edc682c39cc0dc22c676"
+    },
+    {
+      "path": "tests/migration/fixtures/kh-task-aggregate-20261115.json",
+      "sha256": "1a4e3bbec0f249ddec6b9669ebd10a23d8c973268a74e71cdd74ced5c1b665a4"
+    },
+    {
+      "path": "tests/migration/fixtures/kuaishou-management-turn50.json",
+      "sha256": "00d4ac5013075f7d869ece1cd8678f36cab23d4cc73e3f75469f6e3c6dde61c5"
+    },
+    {
+      "path": "tests/migration/fixtures/kuaishou-natural-publish-turn73.json",
+      "sha256": "248c77c22b9f0559bea07e4773305bbfafa1e05bb824af9055cd57d01a9b8ac1"
+    },
+    {
+      "path": "tests/migration/fixtures/kuaishou-stale-selected-turn82.json",
+      "sha256": "738596efd890e4f4725df109a493c3ce236cf02c0167105d2484f2ca85d547d6"
+    },
+    {
+      "path": "tests/migration/fixtures/mixed-task-publication-20261115.json",
+      "sha256": "30b3f3fa1e5c38d6c7fae2dae2751f85b9bfe1833dc1488b1a8e35e5e3babfb4"
+    },
+    {
+      "path": "tests/migration/fixtures/native-copy-revision-20261115.json",
+      "sha256": "9091968dc0c05858fe2e7d63cdc49793b2e52ace12a012f48fb6924a64a2c462"
+    },
+    {
+      "path": "tests/migration/fixtures/native-cover-negation-20261115.json",
+      "sha256": "4d0eb15442919f03aba504c4a3a5c3ca6a0ee8babd25905ebbadf96f7dfb77c4"
+    },
+    {
+      "path": "tests/migration/fixtures/native-generation-conversation-20261115.json",
+      "sha256": "b78aa0dabcd7b52012c6afa0a8f79d38f9c7b4e9f8f8bd5304fe44590b3e55c5"
+    },
+    {
+      "path": "tests/migration/fixtures/native-generation-next-video-20261115.json",
+      "sha256": "082d10ee7a367707ede1352867b105973950fa96969e6303a56a7c7f1ed5d796"
+    },
+    {
+      "path": "tests/migration/fixtures/native-generation-postprocess-20261115.json",
+      "sha256": "f5d0e7fe65a6b6d0b4a64cd5b87e3605c1b92fe895e77eee31f3286b38ef969f"
+    },
+    {
+      "path": "tests/migration/fixtures/native-generation-postprocess-sentence-20261116.json",
+      "sha256": "ba4d5dc8de7f0f5c5bcab4783b46dea579c956e5f8ef7edea81130d3ca0d8481"
+    },
+    {
+      "path": "tests/migration/fixtures/native-generation-routing-20261115.json",
+      "sha256": "2af3355fedab716923dcc3e4ab54ea3dcd70de6800af05d17dcf6af7383b07e3"
+    },
+    {
+      "path": "tests/migration/fixtures/native-local-edit-7ace-20261116.json",
+      "sha256": "9383ff5e78a48d19156886ba5abde20aa924f80750505a955c5cc3934ef2d23b"
+    },
+    {
+      "path": "tests/migration/fixtures/native-original-publication-refresh-20261115.json",
+      "sha256": "0c37bdbe7752572e871c30d4e11e76e2f0c38c2cd588486ef7e083ed4a767890"
+    },
+    {
+      "path": "tests/migration/fixtures/native-revision-intent-20261114.json",
+      "sha256": "471072a78ba3cc5561687dafd9fa4afebe8874347d9770c9754ba2b75f79b873"
+    },
+    {
+      "path": "tests/migration/fixtures/native-work-publish-request-20261114.json",
+      "sha256": "e052f84e3fd8ae62da4f440fd62657773df063c9d6a220ae517984d463ac9dd5"
+    },
+    {
+      "path": "tests/migration/fixtures/native-work-publish-request-20261115.json",
+      "sha256": "b23c34947149d580d4edb58de122b40ef98ef972d6e47f0a92c9629fbf348574"
+    },
+    {
+      "path": "tests/migration/fixtures/native-work-publish-request-20261117.json",
+      "sha256": "b98e18c734c42208d7730c4a1de0d1623bb9de804180bbffb1313a435dcb123e"
+    },
+    {
+      "path": "tests/migration/fixtures/new-human-inbox-20261115.json",
+      "sha256": "3b329370a1b39c371ef99dea38b9d91646a8b16124f8dda8041246c1c1716783"
+    },
+    {
+      "path": "tests/migration/fixtures/original-choice-answer-20261116.json",
+      "sha256": "5b5bc0b24b304b0925404b744427cc6debd84a4eb07eadce1cf5fa3a0dc1088d"
+    },
+    {
+      "path": "tests/migration/fixtures/original-cover-read-retry-20261116.json",
+      "sha256": "f3801bbeda3945b703fadfa3eb3267ecec4b2a323df2e9ce58f45e32c6296c66"
+    },
+    {
+      "path": "tests/migration/fixtures/original-cover-version-binding-20261116.json",
+      "sha256": "78bd2295f77ca7254a968b3d65b44328e0d5919acb9b119dc63dd0eed1119a08"
+    },
+    {
+      "path": "tests/migration/fixtures/original-cover-version-resume-20261116.json",
+      "sha256": "ab178f97c9553a31a52d7a55d79dbc93ade4e14f522596e95d05fd8c59e919d9"
+    },
+    {
+      "path": "tests/migration/fixtures/original-edit-1122-continuation.json",
+      "sha256": "95bc4dbd9a4ec612694b9aaace860f35f6f05994ae7b59268179869d93bf8354"
+    },
+    {
+      "path": "tests/migration/fixtures/original-recovery-call-shape-20261116.json",
+      "sha256": "3480748b8691d191a05c0b3e9ee64c11b8f055caec57cd383f5c5acb579664db"
+    },
+    {
+      "path": "tests/migration/fixtures/original-remaining-covers-20261116.json",
+      "sha256": "9b15a0cd57c912eec2307f3ca36e02c5191c8da0227bfebdfe87582b04fb6fb3"
+    },
+    {
+      "path": "tests/migration/fixtures/pending-source-native-20261116.json",
+      "sha256": "e10ca7ccb448f99c71b82f0330371d0e9db2970965f9ecc984f971d308ae04c9"
+    },
+    {
+      "path": "tests/migration/fixtures/picked-cover-recovery-20261115.json",
+      "sha256": "6c1da9c47ddef63e2aab8e35efa421dd83a7e841c795c27ee2aab26158bb163a"
+    },
+    {
+      "path": "tests/migration/fixtures/publish-confirmation-card-20261115.json",
+      "sha256": "01ca5656374307124284e343b999ec5e05f173e0a654fcec4c611cd2a4ba13d0"
+    },
+    {
+      "path": "tests/migration/fixtures/publish-preflight-login-20261115.json",
+      "sha256": "e191c815467f7f3c1c2379ac85a8b2d6db74a474c5dd01c89abf5355f685dd47"
+    },
+    {
+      "path": "tests/migration/fixtures/readiness-folder-original.json",
+      "sha256": "d34f71d80d73ebdbc0200ea45f483f75490a5178376cba7817c753faf63070bf"
+    },
+    {
+      "path": "tests/migration/fixtures/run-report-edit-lock-busy.json",
+      "sha256": "30157325644180553923845d93915c8ed2c47b294a79180ab9194b0cd706358b"
+    },
+    {
+      "path": "tests/migration/fixtures/running-adopted-selection-20261114.json",
+      "sha256": "db5fc97dc95be9ae16d5f633f7547312e6b79371b43a3f152bcc71b5a6187527"
+    },
+    {
+      "path": "tests/migration/fixtures/saved-video-source-20261116.json",
+      "sha256": "d347de9319cc67b1e889b56536d43728d6733a6e4f5c2f61a3c89de53f38711e"
+    },
+    {
+      "path": "tests/migration/fixtures/scheduled-display-continuation-20261114.json",
+      "sha256": "862c9b6328fda60b0e9d6b5dc113b9901f6c4f673e0ec7cc23ba806a85169dd9"
+    },
+    {
+      "path": "tests/migration/fixtures/selection-boundary-20261114.json",
+      "sha256": "3e0bdc83d9d227069f19c06af8e46887fc81c00b5f73eb5ee0f5232610325841"
+    },
+    {
+      "path": "tests/migration/fixtures/selection-copy-conflict-20261116.json",
+      "sha256": "43a573993fa970a163d3938ebfc94f15c5470da687dc1596572a1b7bd77eced7"
+    },
+    {
+      "path": "tests/migration/fixtures/subtitle-native-work-list-20261115.json",
+      "sha256": "f5219dfa2ea70539ec6a54e65bc8c93bb662f3b41a6aaa99575f03347def6245"
+    },
+    {
+      "path": "tests/migration/fixtures/task3-authored-subtitles.json",
+      "sha256": "bbe9113fae833796cb1b39ee07b17bde584985c5c0a5a2c97997b5766b27741f"
+    },
+    {
+      "path": "tests/migration/fixtures/test3-name-correction.json",
+      "sha256": "98a1817809ef3ce6ae940fd499e84161806fd6cd23b2c9811b7390a16afe6613"
+    },
+    {
+      "path": "tests/migration/fixtures/visual-clock-refusal-native-20261114.json",
+      "sha256": "8710c944c70690df64d08a3a5274e49b68f22d7ca0014647bf8d8d7feaeb2f37"
+    },
+    {
+      "path": "tests/migration/fixtures/visual-preparation-refusal-native-20261114.json",
+      "sha256": "a1cd17ff84da7fb8e3f5ccc39a6ae4cb0573bc0279b64fa0f5228c2ad632c300"
+    },
+    {
+      "path": "tests/migration/fixtures/wc-task-aggregate-20261115.json",
+      "sha256": "4e4fd9d162154da35303f8d33bd206a1ac1ed8c9dd77ae2352b71b9aa28b2776"
+    },
+    {
+      "path": "tests/migration/fixtures/wechat-audit-resume-20261116.json",
+      "sha256": "307d656ab32f7940a6855f3ea5123b56d9f10f474a5728cad32463659d51a8a7"
+    }
+  ]
+}

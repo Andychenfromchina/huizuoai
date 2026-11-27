@@ -48,9 +48,11 @@ function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:
  host.services.set('videoSettingsBindings',bindings);mountReadiness(host.ctx,bindings,{root:join(cwd,'readiness')});
  assert.equal(host.ctx.get('baishangReadiness').requirementsVersion,1);
  const execute=host.ctx.tools.execute;
- host.ctx.tools.execute=async input=>{
-  const result=await execute(input);
-  if(input.name==='ark_generation_prepare'&&result.value?.job_path){
+ host.ctx.tools.execute=async batch=>{
+  const response=await execute(batch);
+  const prepare=batch.calls.find(call=>call.name==='ark_generation_prepare');
+  const result=response.results.find(row=>row.callId===prepare?.id)?.result;
+  if(result?.value?.job_path){
    // Offline preparation boundary only: preserve the Host's actual dialogue
    // file and pin a physical job so the real final pre-dispatch check reads it.
    const draft=world.written.find(x=>x.path.endsWith('/dialogue-draft.json'));
@@ -62,7 +64,7 @@ function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:
    result.content=[{type:'text',text:JSON.stringify(result.value)}];
    await afterPrepare({asrRuntime});
   }
-  return result;
+  return response;
  };
  t.after(()=>{for(const fn of dispose)fn();rmSync(host.userData,{recursive:true,force:true});rmSync(cwd,{recursive:true,force:true});});
  return {host,world,observed,generation:()=>host.call('seedance_generate',{characters:['大陈'],prompt:'大陈介绍新品',

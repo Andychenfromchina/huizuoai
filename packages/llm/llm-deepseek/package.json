@@ -48,6 +48,7 @@
     "semver": "^7.8.5"
   },
   "devDependencies": {
+    "@horizon/harness-membership": "workspace:*",
     "@deepseek-ai/dsh-llm-deepseek-api-key": "workspace:*",
     "@deepseek-ai/dsh-llm-deepseek-account": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",

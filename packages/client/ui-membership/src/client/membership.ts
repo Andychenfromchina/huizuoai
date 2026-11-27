@@ -58,4 +58,4 @@ export type MemberFeeProps = PropsRuntime<'conversation.chat.turnTail'> & PropsL
   & InjectFace<{ hooks: { membership: HostObservable<MembershipSessionView> }; openTurn: (query: MemberTurnQuery, identity: MemberReadIdentity) => void }>
 
 export type MemberSurfaceProps = PropsRuntime<'main'> & MemberViewProps & InjectFace<{ hooks: { membership: HostObservable<MembershipSessionView> }; memberActions: MemberActions; closePanel: () => void }>
-  & InjectFace<{ hooks: { memberReads: HostObservable<MemberReadView> }; readActions: Pick<MemberReads,'enter'|'loadLedger'|'nextPage'|'selectDetail'|'closeDetail'|'loadNotifications'|'refreshTurn'|'loadTurnRequest'|'nextTurnPage'|'closeTurn'> }>
+  & InjectFace<{ hooks: { memberReads: HostObservable<MemberReadView> }; readActions: Pick<MemberReads,'loadManualCredits'|'enter'|'loadLedger'|'nextPage'|'selectDetail'|'closeDetail'|'loadNotifications'|'refreshTurn'|'loadTurnRequest'|'nextTurnPage'|'closeTurn'> }>

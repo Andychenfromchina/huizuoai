@@ -21,6 +21,7 @@ import { createLoginWatcher, createPublishPreflight } from "./publish-preflight.
 import { PlatformBridgeError, PUBLISH_CODE_MESSAGES_ZH, bytesDigest, canonicalDigest } from "./contracts.js";
 import { CONFIRMATION_ROUTE, createConfirmationHandler } from "./confirmation-route.js";
 import {
+  dialogueConfirmation,
   createDirectHumanPublishTool,
   createDirectHumanResumeComposeTool,
   createPublishStatusReadTool,
@@ -269,6 +270,8 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
       return result;
     },
     withManifestForHost(path, exec, binding, run) {
+      if (binding && /[/]manifest[.]dialogue-(douyin|wechat_channels|kuaishou)-[a-f0-9]{12}[.]json$/.test(path))
+        return hostManifests.withManifest(path, exec, binding, run);
       let relativePath;
       try { relativePath = readback.manifestPathForHost(path); }
       catch (error) {
@@ -277,6 +280,22 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
         return hostManifests.withManifest(path, exec, binding, run);
       }
       return run(relativePath);
+    },
+    async previewWorkCard(draft,origin,exec){
+      const {member}=await consent.sync(exec);
+      const edited=await hostManifests.prepareWorkDraft(draft,exec);
+      return hostManifests.withManifest(edited.path,exec,edited.binding,async manifestPath=>{
+        const facts=await publisher.prepareConfirmationCard({manifestPath,platforms:[draft.platform]},{signal:exec.signal});
+        member.assertCurrent();
+        const account=facts.platforms[0].account;
+        if(account.expected && !['current_session','当前会话'].includes(account.expected) && account.status!=='MATCHED')
+          throw new PlatformBridgeError('PUBLISH_ACCOUNT_MISMATCH','当前登录账号与指定账号未核对一致',409);
+        const card=await intentAuthority.createCard({sessionId:exec.agent.session.id,origin,scope:{kind:'TASK'},
+          request:{platforms:[draft.platform]},facts});
+        member.assertCurrent();
+        consent.rememberPending(exec,member,card).previewOnly=true;
+        return {...edited,summary:dialogueConfirmation(card)};
+      });
     },
     readOriginalPublicationStatus: (binding, options) => publisher.readOriginalPublicationStatus(binding, options),
     async readReuploadBinding(input, exec) {

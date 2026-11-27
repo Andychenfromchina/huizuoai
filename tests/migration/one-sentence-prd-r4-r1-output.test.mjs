@@ -23,7 +23,7 @@ async function fixture(t,{outside=true,explicit=false,beforePublish=async()=>{}}
  const bindings={root:join(f.assets,'work-state'),captureOwner:()=>({accountOwner,ownerEpoch:'epoch-1',assertCurrent:check}),
   session:id=>id===session.id?session.header:null};
  const store=new VideoWorkStore(join(bindings.root,'video-works')),ownerKey=digest(accountOwner);
- const works=createVideoWorks({getBindings:()=>bindings,workspaceRoot:f.workspace});
+ const works=createVideoWorks({getBindings:()=>bindings,workspaceRoot:f.workspace,publishReceiptRoot:f.host.userData});
  f.host.services.set('videoWorks',works);t.after(()=>works.close());
  const mounted=await mountFixture(f,f.publisherRoot),execute=f.host.ctx.tools.execute,outputs=[];
  const outputDirectory=explicit?join(f.workspace,'explicit-output'):undefined;
@@ -70,6 +70,7 @@ for(const options of [{outside:false},{outside:true},{outside:true,explicit:true
  assert.equal(sha(readFileSync(path)),output.receipt.manifest_sha256);
  assert.equal(f.counts.upload.length,1,JSON.stringify(result));assert.equal(f.counts.submit.length,1,JSON.stringify(result));
  const record=f.host.readRecord(),publish=Object.values(record.pipelines).find(p=>p.kind==='publish');
+ assert.ok(result.produced,JSON.stringify(result));
  assert.equal(publish.data.manifestPath,path);assert.equal(result.produced.adoptedOutput.workId,output.receipt.work_id);
  assert.equal(result.produced.adoptedOutput.version,output.receipt.version);assert.equal(result.produced.adoptedOutput.task.taskId,output.manifest.task_id);
  await f.host.call('publish',{manifestPath:path,platforms:['douyin'],expectedPublishBinding:result.publishBinding.revision});
@@ -89,6 +90,7 @@ for(const mode of ['unauthorized-outside','near-prefix','noncanonical','relative
 
 test('R4-05 external handoff binds exact original work, path, version and bytes',async t=>{
  const f=await fixture(t),result=await f.run();assert.equal(f.counts.submit.length,1,JSON.stringify(result));
+ assert.ok(result.produced,JSON.stringify(result));
  const output=f.outputs[0],path=join(output.outputRoot,'manifest.json'),bytes=readFileSync(path),a=result.produced.adoptedOutput;
  const binding={...a.task,workId:a.workId,version:a.version,sha256:a.manifestSha256},port=f.host.ctx.get('platformPublishReadback');
  let dispatches=0;const invoke=async(p=path,b=binding)=>port.withManifestForHost(p,f.exec,b,()=>{dispatches++;});

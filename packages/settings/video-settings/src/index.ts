@@ -199,7 +199,7 @@ Execute this operation through the member-owned video settings engine.
   * @returns - Promise<RenderReceipt>
   */
   repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle' }>, bound: BoundVideoExecution,
-    caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<RenderReceipt> {
+    caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; readBase?(version: number): Promise<BoundVideoExecution> }): Promise<RenderReceipt> {
     return this.engine.repairWork(request, bound, caller, control)
   }
     /**

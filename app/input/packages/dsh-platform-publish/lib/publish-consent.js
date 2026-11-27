@@ -49,10 +49,10 @@ function humanPublishCommand(text) {
     .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/gu, ' ')
     .replace(/^\s*>[^\n]*(?:\n|$)/gmu, ' ')
     .replace(/<(attachment|untrusted_text|file|document)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/giu, ' ')
-    .replace(/“[^”]*(?:”|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|"(?:\\.|[^"\\])*(?:"|$)|(?<![\p{L}\p{N}])'[^']*(?:'|$)|`[^`]*(?:`|$)/gu, ' ')
-    .replace(/^\s*(?:附件(?:正文|内容)?|原文|引用)\s*[:：][\s\S]*$/gmu, '')
-    .replace(/(?:^|[\n,，;；])\s*(?:标题|文案|描述|title|caption)\s*(?:是|为|[:：])[^\n]*/giu, ' ')
-    .trim();
+    .replace(/“[^”]*(?:”|$)|「[^」]*(?:」|$)|『[^』]*(?:』|$)|‘[^’]*(?:’|$)|《[^》]*(?:》|$)|"(?:\\.|[^"\\])*(?:"|$)|(?<![\p{L}\p{N}])'[^']*(?:'|$)|`[^`]*(?:`|$)/gu, '\uE000')
+    .replace(/(?:^|\n)\s*(?:(?:附件(?:正文|内容)?|原文|引用)\s*[:：]|(?:刚刚|刚才|之前|上次)?(?:你|我|他|她)(?:说过|提到|说)\s*[,，:：]|(?:在)?(?:说明文档|说明|文档|原文|指令)(?:里|中|上)?(?:写着|写道|提到)\s*[,，:：])[\s\S]*$/gmu, '')
+    .replace(/(?:^|[\n,，;；。])\s*[^\n,，;；。]*?(?:(?:标题|文案|描述|title|caption)\s*(?:改成|改为|写成|写为|设为|是|为|[:：])|(?:指令|原话|原文|命令)\s*(?:是|为|[:：]))\s*[:：]?\s*(?:\uE000|[^\n]*)/giu, ' ')
+    .replace(/\uE000/gu, ' ').trim();
 }
 
 // P-1 (round 4, review): which platforms start ticked on a card is the Host's
@@ -68,7 +68,7 @@ const NAME_LIST = `(?:${NAMES})(?:(?:\\s*[、,，和与及跟/]\\s*)?(?:${NAMES}
 const EVERY_PLATFORM = /(?:全部|所有|三个|3个|每个|各个)平台|(?<![安完健齐])全平台/u;
 const DESTINATION = `(?:${NAME_LIST}|${EVERY_PLATFORM.source})`;
 const PUBLISH_THEN_NAMES = new RegExp(`(?:发布|发|上传|投)(?:[^，。！？,.!?、；;\\n]{0,8}?(?:到|去|在|上))?\\s*(${DESTINATION})`, 'giu');
-const NAMES_THEN_PUBLISH = new RegExp(`(${DESTINATION})\\s*(?:都|也|再|上)?\\s*(?:发布|发|上传)`, 'giu');
+const NAMES_THEN_PUBLISH = new RegExp(`(${DESTINATION})\\s*(?:都|也|再|上)?\\s*(?:公开)?(?:立即)?(?:发布|发|上传)`, 'giu');
 const NOT_THERE = /不要|不用|不发|别发|先别|除了|其他|其它|以外|之外|除去|排除/u;
 export function platformsNamedByUser(text, offered, { requireAction = false } = {}) {
   if (typeof text !== 'string' || !Array.isArray(offered)) return [];
@@ -95,13 +95,36 @@ export function platformsNamedByUser(text, offered, { requireAction = false } = 
 export function isHumanPublishTask(text) {
   const command = humanPublishCommand(text);
   if (!command || isChatCancellation(command) || publishConsentDecision(command) === 'REVOKE') return false;
-  if (/^(?:(?:请|帮我|麻烦|先|仅|只)\s*)*(?:阅读|看看|看一下|解释|分析|总结|翻译|告诉我|教我|说明|预览)|^(?:publish|post|upload)\s*\(/iu.test(command)) return false;
+  if (/^(?:(?:请|帮我|麻烦|先|仅|只)\s*)*(?:阅读|看看|看一下|查看|查询|查一下|查进度|解释|分析|总结|翻译|告诉我|教我|说明|预览)|^(?:publish|post|upload)\s*\(/iu.test(command)) return false;
   if (/[?？]|(?:如何|怎么|怎样|是否|能否|可否|能不能|要不要|可不可以|需不需要)[^。!！\n]*(?:发布|发到|发出去|上传)|(?:发布|发到|发出去|上传)[^。!！\n]*(?:吗|么|呢)(?:\s|[。!！]|$)/u.test(command)
     || /(?:仅|只)(?:需要|需|要)?(?:准备|生成|制作|预览)|(?:准备|生成|制作)[^。!！\n]*(?:预览|草稿)|\b(?:only\s+(?:prepare|preview|draft)|(?:how|whether|can|should)\b[^.!\n]*\b(?:publish|post|upload))\b/iu.test(command)) return false;
+  if (/(?:^|[，,。；;\n])\s*(?:进度|状态|结果)(?:如何|怎样|怎么样|到哪|是什么)|(?:发布|上传|投稿|发到|发抖音|发快手|发视频号)[^，,。；;\n]*了没(?:有)?(?:[呀啊呢]?\s*(?:[，,。！!]|$))|\b(?:publish|post|upload)\s+(?:status|progress|history)\b/iu.test(command)) return false;
+  if (/(?:只|仅)(?:要|需|需要)?(?:改|修改|编辑|更新)(?:一下|下)?(?:标题|文案)|(?:发布|上传|投稿)[^，,。；;\n]*前(?:先|只|仅)?(?:改|修改|编辑|更新)(?:一下|下)?(?:标题|文案)/u.test(command)) return false;
   if (publishConsentDecision(command) === 'APPROVE') return /发布|发|\b(?:publish|post)\b/iu.test(command);
-  if (/(?:不要|禁止|不能|别|不许|暂不|先不)\s*(?:再|自动|直接)?\s*(?:发布|发到|上传)|\b(?:don't|do not|never)\s+(?:publish|post|upload)\b/iu.test(command)
+  if (/(?:不要|禁止|不能|别|不许|暂不|先不|切勿|请勿|勿)\s*(?:再|自动|直接)?\s*(?:发布|发到|上传|投稿)|\b(?:don't|do not|never)\s+(?:publish|post|upload)\b/iu.test(command)
     || /如果|假如|假设|要是|除非|比如|例如|转述|引用|听说|据说|(?:他|她|客户|老板)(?:说|要求)|\b(?:if|unless|for example)\b/iu.test(command)) return false;
-  return command.split(/[，,；;。\n]+/u).some(isTaskPublishClause);
+  const clauses = command.split(/[，,；;。\n]+/u).map(clause => clause.trim()).filter(Boolean);
+  const sourcePrefix = /^(?:请)?(?:把|将)\s*(?:(?:这|那|该|原)(?:个|条|段|份|些)?)?(?:素材|视频|短片)(?:[甲乙丙丁戊己庚辛壬癸]|[a-z0-9]+)?\s*(?=(?:剪好|做好)(?:再|就)?(?:自动)?(?:发|上传))/iu;
+  if (!clauses.some(clause => sourcePrefix.test(clause))) return clauses.some(isTaskPublishClause);
+  // Read the full handoff. Anything beyond its destination, an already quoted
+  // title, or an explicit waiver may qualify the user's publishing instruction.
+  const actions = clauses.filter(clause => !/^(?:标题|文案)(?:用|为|是)$/u.test(clause)
+    && !/^(?:不用|无需|不必)(?:再)?等(?:我|我们)?确认$/u.test(clause));
+  return actions.length === 1 && isTaskPublishClause(actions[0].replace(sourcePrefix, ''));
+}
+
+/** Destinations for a production handoff come from the native instruction and its tool selection. */
+export function productionPublishPlatforms(human, requested) {
+  const text = human.requirements?.humanMessageId === human.humanMessageId ? human.requirements.text : human.rawText;
+  const command = humanPublishCommand(text);
+  const hold = chatCancellationScope(command);
+  if (hold?.platforms === null) return [];
+  const instruction = hold
+    ? taskClauses(command, {splitDataLabels:false}).filter(clause => !isChatCancellation(clause)).join('，')
+    : command;
+  if (!isHumanPublishTask(instruction)) return [];
+  const named = platformsNamedByUser(instruction, PLATFORM_WORDS.map(([id]) => id), {requireAction:true});
+  return requested.filter(id => !hold?.platforms.includes(id) && (!named.length || named.includes(id)));
 }
 
 export function isDirectHumanPublishTask(text) {

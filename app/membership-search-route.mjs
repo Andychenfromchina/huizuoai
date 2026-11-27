@@ -5,17 +5,18 @@ const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 function hasValidatedFinalProxyResult(item) {
   const result = item?.proxyResult;
+  const serverOwned = item?.serverContractVersion === 'horizon-adapter-v1.1';
   return item?.usageAuthority === 'server_proxy'
     && ['chat-text-v1', 'messages-v1'].includes(item.proxyContractVersion)
     && uuid(item.requestId) && result?.requestId === item.requestId
     && uuid(result.authorizationId) && result.authorizationId === item.authorizationId
-    && ['authorized', 'sending', 'unknown', 'usage_received', 'settled', 'expired', 'cancelled'].includes(result.status)
+    && ['authorized', 'sending', 'unknown', 'usage_received', 'settled', 'expired', 'cancelled', 'failed'].includes(result.status)
     && result.settlementStatus === 'finalized'
     && uuid(result.eventId) && typeof result.chargedCny === 'string' && /^\d+(?:\.\d{1,9})?$/.test(result.chargedCny)
-    && (result.billingPolicyVersion ?? undefined) === item.billingPolicyVersion
-    && (item.billingPolicyVersion === undefined || item.billingPolicyVersion === 'actual-charge-no-hold-v1')
-    && (item.billingPolicyVersion === undefined || item.billingMode === 'actual_charge')
-    && typeof item.pricingVersion === 'string' && item.pricingVersion.length > 0 && item.pricingVersion.length <= 128
+    && (serverOwned || (result.billingPolicyVersion ?? undefined) === item.billingPolicyVersion)
+    && (serverOwned || item.billingPolicyVersion === undefined || item.billingPolicyVersion === 'actual-charge-no-hold-v1')
+    && (serverOwned || item.billingPolicyVersion === undefined || item.billingMode === 'actual_charge')
+    && (serverOwned || typeof item.pricingVersion === 'string' && item.pricingVersion.length > 0 && item.pricingVersion.length <= 128)
     && hex(item.finalRequestDigest)
     && (item.expectedFinalRequestDigest === undefined || item.expectedFinalRequestDigest === item.finalRequestDigest);
 }

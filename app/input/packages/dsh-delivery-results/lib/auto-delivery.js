@@ -274,7 +274,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     const nativeEvidence={tool:exec.name,call_id:exec.callId};
     if(preserveSuccess) setCheck(checks,{name:'其他制作请求',status:'FAIL',evidence:nativeEvidence});
     if(commitUnknown) setCheck(checks,{name:'制作提交确认',status:'NOT_VERIFIED',evidence:nativeEvidence});
-    if(render?.metadata.artifacts.some(a=>a.kind==='cover'))
+    if(render&&(render.metadata.artifacts.some(a=>a.kind==='cover')||render.declared.some(a=>a.role==='cover')))
       setCheck(checks,{name:'封面',status:'AVAILABLE',evidence:render.metadata.manifest});
     // Mechanical QC belongs only to the selected, revalidated completion video.
     if (['ark-generation-completion.v1','ark-generation-completion.v2'].includes(value?.schema_version) && typeof value.qc?.passed==='boolean' &&

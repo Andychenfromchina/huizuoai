@@ -12,7 +12,7 @@ export interface MembershipDisplay {
   schemaVersion: 1
   revision: number
   status: MembershipStatus
-  reason?: 'login_required' | 'session_expired'
+  reason?: 'login_required' | 'session_expired' | 'restore_unavailable'
   /** Opaque qualification for a new operation, never a completion receipt. */
   operationScope?: string
   /** Host-attested identity lifecycle; absent on legacy producers. */
@@ -31,7 +31,7 @@ export interface MembershipDisplay {
 }
 export interface MembershipSmsResult { sent: true; expiresAt: string }
 export interface MembershipLogoutResult { local: 'signed_out'; remote: 'revoked' | 'unconfirmed' | 'not_requested' }
-export type MembershipFailureReason = 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID' | 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID'
+export type MembershipFailureReason = 'MEMBERSHIP_RESTORE_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_RATE_LIMITED' | 'MEMBERSHIP_LOGIN_IDENTITY_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_CANCELLED' | 'MEMBERSHIP_PASSWORD_LOGIN_UNAVAILABLE' | 'MEMBERSHIP_CREDENTIALS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_CHANGED' | 'MEMBERSHIP_PHONE_INVALID' | 'MEMBERSHIP_LOGIN_INPUT_INVALID' | 'MEMBERSHIP_SMS_UNAVAILABLE' | 'MEMBERSHIP_SESSION_UNAVAILABLE' | 'MEMBERSHIP_LOGIN_CREDENTIALS_INVALID' | 'MEMBERSHIP_PASSWORD_SETUP_REQUIRED' | 'MEMBERSHIP_LOGIN_DENIED' | 'MEMBERSHIP_LOGOUT_UNCONFIRMED' | 'MEMBERSHIP_SESSION_EXPIRED' | 'MEMBERSHIP_CREDENTIAL_INVALID'
   | 'MEMBERSHIP_LOGIN_REQUIRED' | 'MEMBERSHIP_READ_SESSION_CHANGED' | 'MEMBERSHIP_READ_ABORTED'
   | 'MEMBERSHIP_LEDGER_QUERY_INVALID' | 'MEMBERSHIP_LEDGER_CURSOR_INVALID' | 'MEMBERSHIP_LEDGER_ID_INVALID'
   | 'MEMBERSHIP_READ_CONTRACT_INVALID' | 'MEMBERSHIP_READ_FAILED' | 'LEDGER_ENTRY_NOT_FOUND'
@@ -46,8 +46,10 @@ export interface MembershipOperationRef {
   method: MembershipOperationMethod
   expectedMemberId: string | null
 }
+export type MembershipUnconfirmedStage = 'credential_commit' | 'password_transport'
 export type MembershipOperationOutcome =
-  | { ref: MembershipOperationRef; state: 'pending' | 'unknown' }
+  | { ref: MembershipOperationRef; state: 'pending' }
+  | { ref: MembershipOperationRef; state: 'unknown'; unconfirmedStage?: MembershipUnconfirmedStage }
   | { ref: MembershipOperationRef; state: 'failed'; settledScope: string; reason: MembershipFailureReason }
   | { ref: MembershipOperationRef; state: 'succeeded'; settledScope: string; value:
       | { kind: 'none' }

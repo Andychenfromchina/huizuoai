@@ -53,6 +53,16 @@ test('cover reader hashes the completed video and never reopens the original sou
  assert.equal(value.ingest,undefined);assert.equal(value.composition,undefined);assert.equal(value.revisionPlan,undefined);assert.equal(value.proofread,undefined);
  assert.ok(h.checks()>0);
 });
+test('cover revision separates its publication video from the verified clean frame and edit map',async()=>{
+ const b=structuredClone(bound),image={path:join(dir,'clean-cover-frame.png'),sha256:sha('clean pixels')};
+ await writeFile(image.path,'clean pixels');
+ b.receipt.artifacts.push({kind:'preview',role:'clean-cover-frame',path:'clean-cover-frame.png',sha256:image.sha256,parentSha256:input.source.sha256});
+ b.artifacts.push({kind:'preview',...image});
+ const value=await harness().run(b);
+ assert.equal(value.source.path,path);
+ assert.deepEqual(JSON.parse(JSON.stringify(value.coverSource?.image??null)),image);
+ assert.deepEqual(JSON.parse(JSON.stringify(value.coverSource?.editing??null)),{path:join(dir,'editing.json'),sha256:editingArtifact.sha256});
+});
 test('cover reader rejects changed bytes, multiple videos and unfinished versions',async()=>{
  for(const mutate of [b=>b.artifacts[0].sha256='0'.repeat(64),b=>b.artifacts.push({...b.artifacts[0]}),b=>b.reservation.status='PROCESSING']){
   const b=structuredClone(bound);mutate(b);await assert.rejects(harness().run(b));
@@ -120,8 +130,15 @@ test('bound receipt maps 12→2 and 32→22, handles speed and rejects removed o
 test('a following title revision keeps already mapped final-video seconds without remapping',async()=>{
  const i=structuredClone(input),b=structuredClone(bound);i.source={kind:'video',path,sha256:sha(bytes),frameSeconds:22};
  delete i.clip;delete i.editing;delete i.subtitleRevision;b.receipt.artifacts=[];b.snapshot.source=structuredClone(i.source);
+ const cleanPath=join(dir,'retained-clean.png');await writeFile(cleanPath,'retained clean image');
+ i.coverSource={image:{path:cleanPath,sha256:sha('retained clean image')}};
  const ib=canonicalJson(i);b.receipt.request_sha256=sha(ib);await writeFile(join(dir,'host-request.json'),ib);
  try{assert.equal((await harness().run(b)).source.frameSeconds,22);}finally{await writeFile(join(dir,'host-request.json'),encoded);}
+});
+
+test('a previous burned final alone cannot supply a clean frame, even with an explicit zero',async()=>{
+ const b=structuredClone(bound);b.receipt.artifacts=[];
+ await assert.rejects(harness().run(b,0),{code:'COVER_FRAME_MAPPING_UNAVAILABLE'});
 });
 
 test('legacy clean-master reader maps the original cover frame before replacing its source',async()=>{
@@ -224,6 +241,31 @@ a=next(i for i,n in enumerate(fn.body) if isinstance(n,ast.Assign) and any(isins
 b=next(i for i,n in enumerate(fn.body[a:],a) if isinstance(n,ast.For))
 exec(compile(ast.Module(body=fn.body[a:b],type_ignores=[]),'<actual-render-consumer>','exec'),globals())
 assert frame_seconds==selection['outputSeconds'] and cover_source==Path('/fixture/clean.png')
+
+# Feed the selected output seconds back through the same renderer's revision branch.
+original_pin=dict(request['source'],path='/fixture/raw.mp4')
+editing.update(source=original_pin,singleFinal={'video':{'sha256':'c'*64}})
+editing['cleanCoverFrame']['colorFilter']='null'
+import tempfile, hashlib
+with tempfile.TemporaryDirectory() as scratch:
+    receipt=Path(scratch)/'edit.json'
+    receipt.write_text(json.dumps(editing))
+    edit_pin={'path':str(receipt),'sha256':hashlib.sha256(receipt.read_bytes()).hexdigest()}
+    def checked(pin):
+        assert pin==edit_pin or pin==original_pin
+        return Path(pin['path'])
+    request={'coverSource':{'editing':edit_pin},'source':{'kind':'video','sha256':'c'*64,'frameSeconds':frame_seconds}}
+    video_info=None;editing=None;content={};root=Path(scratch)
+    def probe(path):
+        assert path==Path(original_pin['path'])
+        return (None,None,None,1)
+    calls=[]
+    def extract(path,seconds,dest,label,stream,*,source_frame,visual_filter):
+        calls.append((path,stream,source_frame,visual_filter));dest.write_bytes(b'frame for contract test')
+    def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
+    exec(compile(ast.Module(body=fn.body[a:b],type_ignores=[]),'<actual-revision-consumer>','exec'),globals())
+    assert calls==[(Path(original_pin['path']),1,selection['sourceFrame'],'null')]
+    assert revision_frame['sourceFrame']==selection['sourceFrame'] and revision_frame['outputFrame']==selection['outputFrame']
 print(json.dumps({'seconds':frame_seconds,'frame':selection['outputFrame']}))
 `;
 for(const [rate,out,speed] of [['120','240',2],['120','360',3],['120','480',4],['30000/1001','90000/1001',3],['30000/1001','7500/1001',.25]])test('source '+rate+' × '+speed+' agrees across inner mapper, outer consumer and both receipt readers',async()=>{
@@ -262,8 +304,79 @@ test('edited cover consumes two original upload grants and one exact base cover/
  const before=structuredClone(bnd),result=await engine.prepareEditedCover(req,bnd,{check:checks},undefined,async()=>checks());
  assert.equal(calls,1);assert.deepEqual(bnd,before);const retained=[];await result.retain({check:checks,retainUpload:s=>retained.push(s.receiptId)});
  assert.deepEqual(retained,['i','p']);revoked=true;await assert.rejects(result.check(false),/MEMBER_CHANGED/);revoked=false;
+ const inherited=structuredClone(bnd);
+ inherited.receipt.artifacts=[];inherited.snapshot={subtitleCoverPins:[{platform:cover.platform,orientation:cover.orientation,path:coverPath,sha256:cover.sha256,snapshotSha256:'a'.repeat(64)}]};
+ inherited.inheritedEditorCovers=[{...cover,path:coverPath}];
+ const inheritedResult=await engine.prepareEditedCover(req,inherited,{check:checks},undefined,async()=>{});
+ assert.equal(inheritedResult.value.binding.workVersion,req.version);assert.equal(inheritedResult.value.binding.sourceSha256,cover.sha256);
+ inherited.artifacts=inherited.artifacts.filter(a=>a.path!==coverPath);
+ await assert.rejects(engine.prepareEditedCover(req,inherited,{check:checks},undefined,async()=>{}),/COVER_BINDING_INVALID/);
  for(const mutate of [r=>r.targets.push({kind:'editing'}),r=>r.draftRefs=[],r=>r.coverRevision.title='mixed']){
   const r=structuredClone(req);mutate(r);await assert.rejects(engine.prepareEditedCover(r,bnd,{check:checks},undefined,async()=>{}));
  }
  await assert.rejects(engine.prepareEditedCover(req,bnd,{check:checks},{tool:{name:'model'}},async()=>{}));
+});
+test('editing existing cover pixels needs no original frame mapping',async()=>{
+ await writeFile(join(dir,'editing.json'),'stale and irrelevant frame map');
+ try{
+  const value=await harness().reader.readWork(bound,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,false,false,true,undefined,undefined,'upload');
+  assert.equal(value.source.sha256,sha(bytes));assert.equal(value.source.frameSeconds,undefined);
+ }finally{await writeFile(join(dir,'editing.json'),editBytes);}
+});
+
+test('copy-only repairs reuse the original covers and never reopen an unavailable edit map',async()=>{
+ const b=structuredClone(bound),cover={kind:'cover',platform:'douyin',orientation:'vertical',path:'original-cover.jpg',sha256:sha('original cover')};
+ await writeFile(join(dir,cover.path),'original cover');
+ b.receipt.artifacts.push(cover);b.artifacts.push({...cover,path:join(dir,cover.path)});
+ const copies={douyin:{title:'原抖音标题',description:'原文'},wechat_channels:{title:'更新视频号标题',description:'更新正文'}};
+ const i={...input,content:{...input.content,platformCopy:copies}},encodedCopy=canonicalJson(i);
+ await writeFile(join(dir,'host-request.json'),encodedCopy);b.receipt.request_sha256=sha(encodedCopy);
+ b.receipt.editing={cleanCoverFrame:{selection:{outputSeconds:22}}};
+ const worker=fileURLToPath(new URL('../../app/input/packages/dsh-local-media-drawing/render_settings.py',import.meta.url));
+ try{
+  await writeFile(join(dir,'editing.json'),'original edit evidence unavailable');
+  for(const covers of [[cover],[]]){
+   b.receipt.artifacts=[editingArtifact,...covers];
+   const value=await harness().reader.readWork(b,{check(){}},undefined,{async assertCurrent(){}},new AbortController().signal,false,false,true,undefined,undefined,'copy');
+   const pins=covers.map(c=>({platform:c.platform,orientation:c.orientation,path:join(dir,c.path),sha256:c.sha256,snapshotSha256:snapshot.sha256}));
+   assert.deepEqual(JSON.parse(JSON.stringify(value.reusedCovers)),pins);
+   assert.equal(value.source.frameSeconds,22);
+   const outputRoot=await mkdtemp(join(dir,'copy-'));
+   const frozen={...snapshot,version:2,targets:covers.map(({platform,orientation})=>({kind:'cover',platform,orientation})),
+    operationId:'copy',workId:'work',reservationId:'r2',defaultsRevision:sha('styles'),fonts:[]};
+   const request={mode:'final',schemaVersion:1,snapshot:frozen,source:value.source,outputRoot,runtime:{},content:value.content,reusedCovers:pins};
+   request.requestSha256=styleSha256(request);
+   const requestFile=join(outputRoot,'render-request.json'); await writeFile(requestFile,canonicalJson(request));
+   const child=spawnSync('python3',['-B',worker,'--request',requestFile],{encoding:'utf8'});
+   assert.equal(child.status,0,child.stderr);
+   const result=JSON.parse(await readFile(join(outputRoot,'render-result.json'),'utf8'));
+   assert.deepEqual(result.commands,[]);assert.equal(result.encoding.finalEncodeCount,0);
+   assert.deepEqual(result.artifacts.map(a=>a.role),['platform-copy','platform-copy']);
+   for(const artifact of result.artifacts){
+    const body=JSON.parse(await readFile(join(outputRoot,artifact.path),'utf8'));assert.deepEqual(body,copies[artifact.platform]);
+   }
+  }
+ }finally{await writeFile(join(dir,'host-request.json'),encoded);await writeFile(join(dir,'editing.json'),editBytes);}
+});
+
+test('a historical cover-only version recovers its clean map from the same work and its stored redo link',async()=>{
+ const root=await realpath(await mkdtemp(join(dirname(dir),'legacy-cover-version-')));
+ try {
+  const historical={...snapshot,version:2,outputDirectory:dirname(root),targets:[{kind:'cover',platform:'douyin',orientation:'vertical'}]};
+  delete historical.sha256;historical.sha256=styleSha256(historical);
+  const source={kind:'video',path,sha256:sha(bytes),frameSeconds:2},request={...input,snapshot:historical,outputRoot:root,source};
+  delete request.editing;delete request.clip;
+  await writeFile(join(root,'host-request.json'),canonicalJson(request));
+  await writeFile(join(root,'snapshot.json'),canonicalJson(historical));
+  const old={...bound,snapshot:{source},artifacts:[bound.artifacts[0]],reservation:{...bound.reservation,workId:'work',version:2},
+   receipt:{...bound.receipt,output_root:root,version:2,redo_of_version:1,artifacts:[],request_sha256:styleSha256(request),
+    snapshot:{id:historical.id,sha256:historical.sha256,path:'snapshot.json',file_sha256:styleSha256(historical)}}};
+  const parent={...bound,reservation:{...bound.reservation,workId:'work'}},seen=[];
+  const run=()=>harness().reader.readWork(old,{check(){}},undefined,{async assertCurrent(){},async readBase(v){seen.push(v);return parent;}},new AbortController().signal,false,false,true);
+  const value=await run();
+  assert.deepEqual(seen,[1]);assert.equal(value.source.frameSeconds,2);
+  assert.equal(value.coverSource.editing.sha256,editingArtifact.sha256);
+  assert.equal(value.coverSource.originalRequest.sha256,sha(encoded));
+  parent.reservation.workId='another';await assert.rejects(run(),{code:'EXECUTION_BINDING_UNAVAILABLE'});
+ }finally{await rm(root,{recursive:true,force:true});}
 });

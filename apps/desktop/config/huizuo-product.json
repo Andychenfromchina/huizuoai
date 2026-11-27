@@ -5,16 +5,16 @@
   "productName": "汇作AI",
   "windowsProductName": "百商AI",
   "artifactStem": "huizuo",
-  "employeeVersion": "0.2.2.1.107",
-  "buildNumber": "107",
+  "employeeVersion": "0.2.2.1.109",
+  "buildNumber": "109",
   "upstreamVersion": "0.2.2-rc.1",
   "upstreamCommit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
-  "sourceVersionPolicySha256": "922b5696eebb1478c001c15c3af3a834d7da5a263d2d64ed576aaf6baeefff62",
+  "sourceVersionPolicySha256": "df1819c59a4c4b001be8efeaf8f5c8e9d65cfb3e1540d3b199c5f0ea338ec97e",
   "namespacePolicy": "fresh-isolated",
   "dataNamespaceVersion": "baishang-electron-v1",
   "minimumMacOS": "15.0",
   "membership": {
-    "mode": "direct_key",
+    "mode": "platform_proxy",
     "platformBaseUrl": "https://bot8.ssslemon.com",
     "messagesAttributionContractVersion": "bot8-5341641a-member-prefix-v1"
   },
@@ -29,8 +29,8 @@
   "toolInterfaceVersions": {
     "chat": "chat-text-v1",
     "messages": "messages-v1",
-    "messagesAttribution": "bot8-5341641a-member-prefix-v1",
-    "billing": "actual-charge-no-hold-v1"
+    "billing": "horizon-preauthorization-v1",
+    "messagesAttribution": "bot8-5341641a-member-prefix-v1"
   },
   "icons": {
     "png": "resources/BaishangAI.png",

@@ -1,4 +1,4 @@
-import {resolve} from 'node:path';
+import {relative,resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {selectPlaybackArtifact} from './quicktime.js';
 
@@ -12,7 +12,7 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
     if(current.kind!=='repair'||(current.status!=='COMPLETED'&&!(pending&&current===version))
       ||request.action!=='repair'||request.workId!==work.workId||request.version!==current.baseVersion
       ||request.operationId!==current.operationId||!Number.isSafeInteger(current.baseVersion)||current.baseVersion<1||current.baseVersion>=current.version
-      ||!snapshot?.targets?.length||snapshot.targets.some(t=>t.kind!=='cover')
+      ||!Array.isArray(snapshot?.targets)||(!snapshot.targets.length&&snapshot.reusedCovers===undefined)||snapshot.targets.some(t=>t.kind!=='cover')
       ||['editing','clip','composition','subtitleRevision','dialoguePlan','asr'].some(k=>snapshot[k]!=null)
       ||Object.keys(snapshot.content??{}).some(k=>!['title','subtitle','editedCover','platformCopy'].includes(k))
       ||current.artifacts?.some(a=>a.kind==='video'))reject();
@@ -31,13 +31,17 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
     const edited=snapshot.content?.editedCover;
     if(edited!==undefined){
       const binding=edited.binding,refs=request.draftRefs,target=snapshot.targets[0];
+      const owner=inheritedCopyCovers(work,base)[0]?.version??base;
+      const sources=owner.receipt?.artifacts?.filter(a=>a.kind==='cover'&&a.platform===target?.platform&&a.orientation===target?.orientation)??[];
+      const source=sources[0],awaitingOutput=pending&&current===version&&current.status==='RESERVED'&&current.artifacts.length===0;
       if(!request.coverRevision.editedCover||Object.keys(request.coverRevision).join()!=='editedCover'||snapshot.targets.length!==1
         ||refs?.length!==1||binding?.workId!==work.workId||binding.workVersion!==current.baseVersion
         ||binding.draftId!==refs[0].draftId||binding.draftVersion!==refs[0].version
         ||binding.target?.platform!==target.platform||binding.target?.orientation!==target.orientation
-        ||!base.artifacts?.some(a=>a.sha256===binding.sourceSha256&&['image','cover'].includes(a.kind))
-        ||!current.artifacts?.some(a=>a.sha256===edited.image?.sha256&&['image','cover'].includes(a.kind))
-        ||!current.artifacts?.some(a=>a.sha256===edited.project?.sha256))reject();
+        ||sources.length!==1||source.sha256!==binding.sourceSha256||!owner.artifacts?.some(a=>a.sha256===source.sha256
+          &&['image','cover'].includes(a.kind)&&resolve(work.cwd,a.path)===resolve(owner.receipt.output_root,source.path))
+        ||!awaitingOutput&&(!current.artifacts?.some(a=>a.sha256===edited.image?.sha256&&['image','cover'].includes(a.kind))
+          ||!current.artifacts?.some(a=>a.sha256===edited.project?.sha256)))reject();
     }else if(request.coverRevision.editedCover!==undefined)reject();
     if(request.coverRevision.frameSeconds!==undefined&&snapshot.source?.frameSeconds!==request.coverRevision.frameSeconds)reject();
     current=base;
@@ -55,4 +59,56 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
     if(source?.kind!=='video'||source.sha256!==artifact.sha256||source.path!==resolve(work.cwd,artifact.path))reject();
   }
   return {version:current,artifact};
+}
+
+/** Copy-only revisions inherit the exact covers declared by their owning completed version. */
+export function inheritedCopyCovers(work,version) {
+  const pins=version.snapshot?.subtitleCoverPins??version.snapshot?.reusedCovers;
+  if(pins===undefined)return [];
+  if(!Array.isArray(pins))reject();
+  let base=version;
+  while(base.snapshot?.reusedCovers!==undefined||base.snapshot?.subtitleCoverPins!==undefined){
+    const request=base.identities?.workActionRequest;
+    const parent=work.versions.find(v=>v.version===base.baseVersion&&v.version<base.version);
+    if(!parent||parent.status!=='COMPLETED')reject();
+    if(base.snapshot.subtitleCoverPins!==undefined){
+      const target=request?.action==='reviseSubtitle'?'subtitle':request?.action==='repair'&&request.musicOnly===true&&request.draftRefs?.length===1&&!request.targets&&!request.coverRevision?'editing':null;
+      const repeated=request?.action==='repair'&&!request.musicOnly&&!request.coverRevision&&request.targets===undefined&&!request.draftRefs?.length
+        && Array.isArray(parent.snapshot?.subtitleCoverPins)&&isDeepStrictEqual(base.snapshot.targets,parent.snapshot.targets);
+      if((!target&&!repeated)||request.workId!==work.workId||request.version!==base.baseVersion
+        ||request.operationId!==base.operationId||base.snapshot.reusedCovers!==undefined
+        ||(target&&!base.snapshot.targets?.some(t=>t.kind===target))||!Array.isArray(base.snapshot.targets)||base.snapshot.targets.some(t=>t.kind==='cover')
+        ||!isDeepStrictEqual(base.snapshot.subtitleCoverPins,pins)||base.artifacts?.some(f=>f.kind==='cover'))reject();
+    }else if(Object.keys(request?.coverRevision??{}).join()!=='platformCopy'||request.targets!==undefined
+      ||request.draftRefs?.length||!isDeepStrictEqual(base.snapshot.reusedCovers,pins)
+      ||base.artifacts?.some(file=>['cover','image'].includes(file.kind)))reject();
+    base=parent;
+  }
+  const receipt=base.receipt;
+  const covers=receipt?.artifacts?.filter(file=>file.kind==='cover')??[];
+  if(covers.length!==pins.length)reject();
+  const matched=new Set();
+  return pins.map(pin=>{
+    if(!pin)reject();
+    const declared=covers.find(file=>file.platform===pin.platform&&file.orientation===pin.orientation
+      &&file.sha256===pin.sha256&&resolve(receipt.output_root,file.path)===pin.path);
+    const artifact=base.artifacts.find(file=>['cover','image'].includes(file.kind)
+      &&resolve(work.cwd,file.path)===pin.path&&file.sha256===pin.sha256);
+    if(!declared||!artifact||matched.has(declared)||pin.snapshotSha256!==receipt.snapshot?.sha256)reject();
+    matched.add(declared);
+    const projects=receipt.artifacts.filter(file=>file.kind==='receipt'&&file.role==='cover-project'
+      &&file.platform===pin.platform&&file.orientation===pin.orientation);
+    const project=projects[0];
+    const projectArtifact=project&&base.artifacts.find(file=>file.sha256===project.sha256&&resolve(work.cwd,file.path)===resolve(receipt.output_root,project.path));
+    if(projects.length>1||project&&!projectArtifact)reject();
+    return {version:base,artifact,pin,declared,projectArtifact};
+  });
+}
+
+export function matchesReusedCoverMappings(platforms,run,pins) {
+  const entries=Object.entries(platforms??{}).flatMap(([platform,value])=>Object.entries(value?.covers??{}).map(([role,cover])=>({platform,role,cover})));
+  return entries.length===pins.length&&pins.every(pin=>entries.some(({platform,role,cover})=>platform===pin.platform
+    &&role===(pin.orientation==='vertical'?'portrait_3_4':'landscape_4_3')
+    &&cover?.path===relative(run,pin.path)&&cover.sha256===pin.sha256
+    &&cover.orientation===pin.orientation&&cover.snapshot_sha256===pin.snapshotSha256));
 }

@@ -47,7 +47,20 @@ function MemberPages({ display, useStore, actions, closePanel, t, useMembership,
     {page === 'overview' && <MemberOverview display={display} navigate={navigate} reads={reads} readActions={readActions} t={t} />}
     {page === 'ledger' && session.usageRecoveryPending && <p role="status">{t('member.usageRecovery.pending')}</p>}
     {page === 'ledger' && (reads.turn.query ? <MemberTurnRead state={reads.turn} actions={readActions} t={t} /> : <MemberLedgerRead state={reads.ledger} actions={readActions} t={t} />)}
-    {page === 'topup' && <div className="member-topup-layout"><MemberRechargeForm display={display} t={t} /><section className="member-recent-card"><div className="section-head"><h2>{t('member.topupHistory')}</h2><button disabled type="button">{t('member.refreshOrders')}</button></div><h3>{t('member.orders')}</h3><p className="empty-state">{t('member.orderUnavailable')}</p><h3>{t('member.manualHistory')}</h3><p className="empty-state">{t('member.orderUnavailable')}</p></section></div>}
+    {page === 'topup' && <div className="member-topup-layout">
+      <MemberRechargeForm display={display} t={t} />
+      <section className="member-recent-card">
+        <h2>{t('member.topupHistory')}</h2>
+        <h3>{t('member.orders')}</h3><p className="empty-state">{t('member.orderUnavailable')}</p>
+        <div className="section-head"><h3>{t('member.manualHistory')}</h3>
+          <button type="button" disabled={!owner || reads.manualCredits.status === 'loading' || reads.manualCredits.loadingMore}
+            onClick={() => void readActions.loadManualCredits()}>{t('member.refreshCredits')}</button>
+        </div>
+        <LedgerRows state={reads.manualCredits} onSelect={id => void readActions.selectDetail(id)} t={t} />
+        {reads.manualCredits.hasMore && <button type="button" disabled={reads.manualCredits.loadingMore}
+          onClick={() => void readActions.loadManualCredits(true)}>{t('member.loadMore')}</button>}
+      </section>
+    </div>}
     {page === 'account' && <MemberAccountPage display={display} t={t} />}
     {page === 'help' && <MemberHelpPage t={t} />}
     <MemberLedgerDetailRead state={reads.detail} actions={readActions} t={t} />

@@ -65,7 +65,7 @@ export function readinessFixture(t,{asr='ready',autoEditor='ready',presentation=
   return result;
  };
  t.after(()=>{for(const fn of dispose)fn();rmSync(host.userData,{recursive:true,force:true});rmSync(cwd,{recursive:true,force:true});});
- return {host,world,observed,cwd,bindings,pin,generation:()=>host.call('seedance_generate',{characters:['大陈'],prompt:'大陈介绍新品',
+ return {host,world,observed,cwd,bindings,pin,asrRuntime,generation:()=>host.call('seedance_generate',{characters:['大陈'],prompt:'大陈介绍新品',
   dialogue:[{speaker:'大陈',text:'欢迎了解新品。'}],duration_seconds:5})};
 }
 

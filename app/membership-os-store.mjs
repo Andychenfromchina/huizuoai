@@ -10,14 +10,14 @@ const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (v, names) => object(v) && Object.keys(v).sort().join(',') === [...names].sort().join(',');
 const failure = (code, commit) => Object.assign(new Error(`MEMBERSHIP_STORE_${code}`), { code: `MEMBERSHIP_STORE_${code}`, commit });
 
-function decode(value) {
+function decode(value, origin = ORIGIN) {
   if (typeof value !== 'string' || !value || value.length > 43692) throw failure('PROTOCOL', 'not_attempted');
   const bytes = Buffer.from(value, 'base64');
   if (bytes.length > 32768 || bytes.toString('base64') !== value) throw failure('PROTOCOL', 'not_attempted');
   try {
     const record = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!fields(record, ['kind', 'payload']) || record.kind !== 'grant'
-      || !object(record.payload) || record.payload.origin !== ORIGIN) throw new Error();
+      || !object(record.payload) || record.payload.origin !== origin) throw new Error();
     return record;
   } catch { throw failure('PROTOCOL', 'not_attempted'); }
 }
@@ -29,7 +29,7 @@ function decode(value) {
  * A confirmed committed write notifies with the exact mutate function identity;
  * discovery and failed writes notify without an identity. This remains Host-only.
  */
-export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFence }) {
+export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFence, origin = ORIGIN }) {
   if (typeof exchange !== 'function' || typeof onRecordUpdated !== 'function') throw failure('UNAVAILABLE', 'not_attempted');
   let queue = Promise.resolve(), closed = false, observed = false, lastRaw;
   let temporary = false, memoryRecord, memoryReadable = false;
@@ -55,7 +55,7 @@ export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFenc
   }
   async function request(input, allowReconnect = true) {
     let reply, disconnected = false;
-    try { reply = await exchange(input); }
+    try { reply = await exchange({ ...input, origin }); }
     catch (error) {
       if (!allowReconnect || error?.message !== 'MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE') {
         throw failure('UNCONFIRMED', input.op === 'cas' ? 'unknown' : 'not_attempted');
@@ -89,7 +89,7 @@ export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFenc
     if (input.op === 'read') {
       if (result.status === 'missing' && fields(result, ['ok', 'status'])) return { raw: null, record: undefined };
       if (result.status === 'found' && fields(result, ['ok', 'status', 'valueBase64'])) {
-        return { raw: result.valueBase64, record: decode(result.valueBase64) };
+        return { raw: result.valueBase64, record: decode(result.valueBase64, origin) };
       }
     } else if (['committed', 'unchanged'].includes(result.status) && result.commit === 'confirmed'
       && fields(result, ['ok', 'status', 'commit'])
@@ -102,7 +102,7 @@ export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFenc
     try { value = await request({ op: 'read' }); }
     catch (error) {
       if (!denied(error)) throw error;
-      memoryRecord = observed && lastRaw ? decode(lastRaw) : undefined;
+      memoryRecord = observed && lastRaw ? decode(lastRaw, origin) : undefined;
       temporary = true; observed = false; lastRaw = undefined;
       return { raw: null, record: structuredClone(memoryRecord) };
     }
@@ -137,7 +137,7 @@ export function createMembershipOSStore({ exchange, onRecordUpdated, restoreFenc
         if (next === undefined) return;
         if (closed) throw failure('UNAVAILABLE', 'not_attempted');
         let nextRaw;
-        try { nextRaw = Buffer.from(JSON.stringify(next), 'utf8').toString('base64'); decode(nextRaw); }
+        try { nextRaw = Buffer.from(JSON.stringify(next), 'utf8').toString('base64'); decode(nextRaw, origin); }
         catch { throw failure('INVALID_REQUEST', 'not_attempted'); }
         if (restoreFence) await fence('blocked');
         if (temporary) {

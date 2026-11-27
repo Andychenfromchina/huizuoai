@@ -1,8 +1,6 @@
 // stage2-r75 migration note: adapted from the R71 source tree
 // (tests/migration/one-sentence-prd-t6-r1-multi-source.test.mjs, sha256 16b5675b…).
-// The only change is the 1 core/packages→packages location: the R71 tree keeps
-// it under core/, the candidate keeps it at the repository root (no core/ layer).
-// All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
+// Use the repository package layout and the current Host batch tool envelope.
 import {root,mod,createHost,createWorld,SESSION,SID,OWNER} from './one-sentence-prd-t6-r1-modules.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,12 +40,15 @@ async function fixture(t){
  const id=engine.identity();await engine.store.read(id.ownerKey,id.check);
  t.after(async()=>{await engine.close();rmSync(host.userData,{recursive:true,force:true});rmSync(cwd,{recursive:true,force:true});});
  const execute=host.ctx.tools.execute;
- host.ctx.tools.execute=async input=>{
+ host.ctx.tools.execute=async batch=>{
+  if(batch.calls.length!==1)return execute(batch);
+  const [call]=batch.calls,input={name:call.name,arguments:JSON.parse(call.arguments)};
+  const settle=result=>({results:[{callId:call.id,result}],additionalContexts:[],concluded:false});
   const request=input.arguments?.request;
-  if(input.name==='baishang_local_exec'&&input.arguments.source_hash){const path=input.arguments.source_hash.path;return ok({status:'COMPLETED',exit_code:0,stdout:hash(readFileSync(path))+'  '+path});}
-  if(input.name==='video_settings'&&['openDraft','patchDraft'].includes(request?.action))return ok(await engine.call(request,{sessionId:SESSION}));
+  if(input.name==='baishang_local_exec'&&input.arguments.source_hash){const path=input.arguments.source_hash.path;return settle(ok({status:'COMPLETED',exit_code:0,stdout:hash(readFileSync(path))+'  '+path}));}
+  if(input.name==='video_settings'&&['openDraft','patchDraft'].includes(request?.action))return settle(ok(await engine.call(request,{sessionId:SESSION})));
   if(input.name==='video_settings'&&request?.action==='readPreparation'&&records.has(request.operationId))
-   return ok(await engine.call(request,{sessionId:SESSION}));
+   return settle(ok(await engine.call(request,{sessionId:SESSION})));
   if(input.name==='video_settings_render'&&request.selectionGoal&&!request.selectionSources){
    assert.equal(records.has(request.operationId),false,'same source preparation must not restart');counts.prepared++;
    const name=String(counts.prepared),source={kind:'video',...request.source},working={kind:'video',...pin(name+'.mov','working '+name)},wav=pin(name+'.wav','settled speech '+name);
@@ -60,10 +61,10 @@ async function fixture(t){
      result:{status:'TRANSCRIBED_NOT_QC',processSettled:true,emptyResult:false,content:{transcriptRefs:[transcript],wav},request:pin(name+'-request.json',JSON.stringify(request))}}]};
    records.set(request.operationId,record);
    const {context}=await engine.selectionEvidence(record,id,{sessionId:SESSION},new AbortController().signal);
-   return ok({action:'selectionPrepared',selection:context});
+   return settle(ok({action:'selectionPrepared',selection:context}));
   }
-  if(input.name==='video_settings_render'&&request.selectionSources){counts.renderRequests++;return ok(await engine.call(request,{sessionId:SESSION}));}
-  return execute(input);
+  if(input.name==='video_settings_render'&&request.selectionSources){counts.renderRequests++;return settle(ok(await engine.call(request,{sessionId:SESSION})))}
+  return execute(batch);
  };
  const first=await host.call('produce_video',{sourceFolder:'clips',roles:['大陈']});
  assert.equal(first.action,'selectionPrepared',JSON.stringify(first));
@@ -95,7 +96,7 @@ for(const change of ['unknown','writer-active','already-composed','already-rende
  const f=await fixture(t);await f.host.call('produce_video',{selectionPlan:f.plan(1.5)});
  const prior=f.p.steps.findLast(s=>s.stage==='render'),record=f.records.values().next().value;
  if(change==='unknown')prior.execution={state:'UNKNOWN'};
- if(change==='writer-active')f.engine.asrOperations.set(f.engine.asrKey(f.id,record.task,record.operationId),{});
+ if(change==='writer-active')f.engine.asrOperations.set(f.engine.asrKey(f.id,record.task,record.operationId),{controller:new AbortController()});
  if(change==='already-composed')f.ms.state='COMPOSED';
  if(change==='already-rendered')record.render={version:1};
  if(change==='source-drift')writeFileSync(record.selection.selected.source.path,'changed working source');

@@ -121,8 +121,9 @@ export interface ISessions {
   /**
    * Suspend identity-bound catalog reads; resume only for the verified original owner.
    * @param allowed - whether the current identity may read Session data.
+   * @param ownerKey - current verified member; a change clears the previous member's visible history.
    */
-  setReadAccess(allowed: boolean): void
+  setReadAccess(allowed: boolean, ownerKey?: string | null): void
   /**
    * Refresh the Host-authoritative Session list.
    * @returns completion of the current or newly started Session-list refresh.

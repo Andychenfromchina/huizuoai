@@ -1,0 +1,293 @@
+{
+  "source": "Original shortdrama 731/732 clock and verified ingest receipt; filesystem paths replaced only",
+  "clip": {
+    "endSeconds": 15.072,
+    "startSeconds": 0
+  },
+  "ranges": [
+    {
+      "startSeconds": 0,
+      "endSeconds": 15.08
+    }
+  ],
+  "ingest": {
+    "clock": {
+      "analysisSampleRate": 16000,
+      "audioOriginSamples": 0,
+      "audioStreamIndex": 1,
+      "durationSeconds": 15.083333333333334,
+      "frameCount": 362,
+      "frameRate": {
+        "denominator": 1,
+        "numerator": 24
+      },
+      "id": "2d55ce29c4c2837734bb4cf5a75b6bd2d1f1598b266e0923c53da53d2e10b0a6",
+      "nativeAudioRate": 32000,
+      "videoOriginSeconds": 0,
+      "videoStreamIndex": 0
+    },
+    "normalization": {
+      "cacheKey": "3f72d14564ea1047d808a580ff2546b2326d01e1c6af1ff1326cb0d8d4488898",
+      "implementationSha256": "fb3f6ee6b1e0a1ca9cd7345cae61cf2ae037f5ee03dd1ed6717d6a6a27b0927b",
+      "mode": "timeline-cfr",
+      "parameters": {
+        "appliedRotationDegrees": 0,
+        "audioCodec": "aac",
+        "audioPolicy": "pcm-source-common-timeline",
+        "audioStreamIndex": 1,
+        "colorTags": {
+          "matrix": null,
+          "primaries": null,
+          "range": "tv",
+          "transfer": null
+        },
+        "container": "mov",
+        "height": 1920,
+        "nativeAudioChannels": 2,
+        "nativeAudioRate": 32000,
+        "nativePcmCodec": "pcm_f32le",
+        "originPolicy": "common-timeline-native-pcm-preserved",
+        "pixelFormat": "yuv420p",
+        "sampleAspectRatio": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "schemaVersion": 1,
+        "targetFrameRate": {
+          "denominator": 1,
+          "numerator": 24
+        },
+        "timeline": {
+          "audioPlacementErrorSamples": "0",
+          "audioPrefixSamples": 0,
+          "audioSuffixSamples": 363,
+          "commonOrigin": "0",
+          "policy": "COMMON_TIMELINE_NATIVE_PCM_PRESERVED",
+          "sourceCfr": true,
+          "sourceOrigins": {
+            "audioFirst": "0",
+            "audioStart": "0",
+            "audioStartPts": 0,
+            "audioTimeBase": "1/32000",
+            "containerStart": "0",
+            "priming": [
+              {
+                "discardPadding": 0,
+                "pts": -1024,
+                "skipSamples": 1024
+              }
+            ],
+            "videoFirst": "0",
+            "videoStart": "0",
+            "videoStartPts": 0,
+            "videoTimeBase": "1/90000"
+          },
+          "sourceSampleFrames": 482304,
+          "videoBaseFrames": 361,
+          "videoGridToleranceSeconds": "1/1000",
+          "videoPrefixFrames": 0,
+          "videoSuffixFrames": 1,
+          "workingFrames": 362,
+          "workingSampleFrames": 482667
+        },
+        "videoBitrate": 16000000,
+        "videoEncoder": "libopenh264",
+        "videoStreamIndex": 0,
+        "width": 1080
+      },
+      "receipt": {
+        "audioEvidence": {
+          "copyVerified": false,
+          "decodedBytes": 3861336,
+          "expectedPaddedPcmSha256": "9dbc847c7e8a90916b6f20fe9c80e2e532a7d97c14a7fe8e12971e44a2559f9d",
+          "nativeAudioChannels": 2,
+          "nativeAudioRate": 32000,
+          "originalSamplesPreserved": true,
+          "paddingVerified": true,
+          "pcmCodec": "pcm_f32le",
+          "sampleFrames": 482667,
+          "sourcePcmSha256": "058b68cb97ffb1fb841124fddfadac53eb271cc3d3b222becdba82593fad4199",
+          "sourceSampleFrames": 482304,
+          "workingPcmSha256": "9dbc847c7e8a90916b6f20fe9c80e2e532a7d97c14a7fe8e12971e44a2559f9d"
+        },
+        "cacheKey": "3f72d14564ea1047d808a580ff2546b2326d01e1c6af1ff1326cb0d8d4488898",
+        "clockId": "2d55ce29c4c2837734bb4cf5a75b6bd2d1f1598b266e0923c53da53d2e10b0a6",
+        "commandTemplate": [
+          "<ffmpeg>",
+          "-hide_banner",
+          "-nostdin",
+          "-v",
+          "error",
+          "-n",
+          "-noautorotate",
+          "-format_whitelist",
+          "mov,matroska,webm",
+          "-i",
+          "$ORIGINAL",
+          "-loop",
+          "1",
+          "-framerate",
+          "24/1",
+          "-i",
+          "$LAST_FRAME",
+          "-i",
+          "$ALIGNED_AUDIO",
+          "-filter_complex",
+          "[0:0]setpts=PTS-STARTPTS+0*1/24/TB,fps=24/1:start_time=0[v];[1:v:0]trim=end_frame=1,setpts=PTS-STARTPTS[tail];[v][tail]concat=n=2:v=1:a=0,trim=end_frame=362[out]",
+          "-map",
+          "[out]",
+          "-map",
+          "2:a:0",
+          "-c:v",
+          "libopenh264",
+          "-b:v",
+          "16000000",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "copy",
+          "-map_metadata",
+          "-1",
+          "-map_chapters",
+          "-1",
+          "-color_range",
+          "tv",
+          "-bsf:v",
+          "h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2:video_full_range_flag=0",
+          "-movflags",
+          "+faststart",
+          "-f",
+          "mov",
+          "$WORKING"
+        ],
+        "implementationSha256": "fb3f6ee6b1e0a1ca9cd7345cae61cf2ae037f5ee03dd1ed6717d6a6a27b0927b",
+        "mode": "timeline-cfr",
+        "parameters": {
+          "appliedRotationDegrees": 0,
+          "audioCodec": "aac",
+          "audioPolicy": "pcm-source-common-timeline",
+          "audioStreamIndex": 1,
+          "colorTags": {
+            "matrix": null,
+            "primaries": null,
+            "range": "tv",
+            "transfer": null
+          },
+          "container": "mov",
+          "height": 1920,
+          "nativeAudioChannels": 2,
+          "nativeAudioRate": 32000,
+          "nativePcmCodec": "pcm_f32le",
+          "originPolicy": "common-timeline-native-pcm-preserved",
+          "pixelFormat": "yuv420p",
+          "sampleAspectRatio": {
+            "denominator": 1,
+            "numerator": 1
+          },
+          "schemaVersion": 1,
+          "targetFrameRate": {
+            "denominator": 1,
+            "numerator": 24
+          },
+          "timeline": {
+            "audioPlacementErrorSamples": "0",
+            "audioPrefixSamples": 0,
+            "audioSuffixSamples": 363,
+            "commonOrigin": "0",
+            "policy": "COMMON_TIMELINE_NATIVE_PCM_PRESERVED",
+            "sourceCfr": true,
+            "sourceOrigins": {
+              "audioFirst": "0",
+              "audioStart": "0",
+              "audioStartPts": 0,
+              "audioTimeBase": "1/32000",
+              "containerStart": "0",
+              "priming": [
+                {
+                  "discardPadding": 0,
+                  "pts": -1024,
+                  "skipSamples": 1024
+                }
+              ],
+              "videoFirst": "0",
+              "videoStart": "0",
+              "videoStartPts": 0,
+              "videoTimeBase": "1/90000"
+            },
+            "sourceSampleFrames": 482304,
+            "videoBaseFrames": 361,
+            "videoGridToleranceSeconds": "1/1000",
+            "videoPrefixFrames": 0,
+            "videoSuffixFrames": 1,
+            "workingFrames": 362,
+            "workingSampleFrames": 482667
+          },
+          "videoBitrate": 16000000,
+          "videoEncoder": "libopenh264",
+          "videoStreamIndex": 0,
+          "width": 1080
+        },
+        "result": {
+          "ingestEncodeCount": 1,
+          "status": "VERIFIED"
+        },
+        "schemaVersion": 1,
+        "sourceBytes": 17845068,
+        "sourceClockEvidence": {
+          "duration": {
+            "denominator": 24,
+            "numerator": 361
+          },
+          "firstPts": 0,
+          "frameCount": 361,
+          "lastPts": 1350000,
+          "timeBase": {
+            "denominator": 90000,
+            "numerator": 1
+          },
+          "timestampsSha256": "bd14a316541697c29dc7f4ebe506d3e8872761af3c16d1f09b4da0c99f6412e9"
+        },
+        "sourceSha256": "88fcc95a46fbf2ed3927529c113152021047b44adbcb35c2e34a2b7d13a00590",
+        "workingBytes": 28990994,
+        "workingClock": {
+          "analysisSampleRate": 16000,
+          "audioOriginSamples": 0,
+          "audioStreamIndex": 1,
+          "frameRate": {
+            "denominator": 1,
+            "numerator": 24
+          },
+          "nativeAudioRate": 32000,
+          "videoOriginSeconds": 0,
+          "videoStreamIndex": 0
+        },
+        "workingClockEvidence": {
+          "duration": {
+            "denominator": 12,
+            "numerator": 181
+          },
+          "firstPts": 0,
+          "frameCount": 362,
+          "lastPts": 184832,
+          "timeBase": {
+            "denominator": 12288,
+            "numerator": 1
+          },
+          "timestampsSha256": "8bc02b21470ecba81f26df4e9abe7afb393f77d1ee51d910e52bc1040411a794"
+        },
+        "workingSha256": "930c0357d1a3320db7c7df20e1c6dc031ce0fc71f7a077ccb9479dda57f73e3a"
+      }
+    },
+    "originalSource": {
+      "kind": "video",
+      "path": "/fixture/original.mp4",
+      "sha256": "88fcc95a46fbf2ed3927529c113152021047b44adbcb35c2e34a2b7d13a00590"
+    },
+    "schemaVersion": 1,
+    "workingSource": {
+      "kind": "video",
+      "path": "/fixture/working.mov",
+      "sha256": "930c0357d1a3320db7c7df20e1c6dc031ce0fc71f7a077ccb9479dda57f73e3a"
+    }
+  }
+}

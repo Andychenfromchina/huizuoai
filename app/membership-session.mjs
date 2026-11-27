@@ -8,6 +8,7 @@ import { createPublishPlanOSStore } from './publish-plan-os-store.mjs';
 import { writeFileAtomic } from '../packages/util/atomic-write/lib/index.js';
 import { lstat, realpath, mkdir, mkdtemp, link, unlink, rmdir, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 /** One narrow receipt, never arbitrary SDK errors, headers, credentials or response bodies. */
@@ -57,7 +58,7 @@ function loginReceipt(value) {
     || typeof observedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(observedAt)
     || !Number.isFinite(Date.parse(observedAt)) || new Date(observedAt).toISOString() !== observedAt
     || !LOGIN_DIAGNOSTIC_STAGES.includes(stage) || !LOGIN_DIAGNOSTIC_CODES.includes(code)
-    || (event === 'membership.restore.first_failure') !== (stage === 'restore_read')) reject();
+    || (event === 'membership.restore.first_failure') !== (['restore_read', 'restore_verify'].includes(stage))) reject();
   const receipt = { event, diagnosticId, observedAt, stage, code };
   if (Object.hasOwn(descriptors, 'commit')) {
     if (!['not_attempted', 'unknown'].includes(take('commit'))) reject();
@@ -153,7 +154,7 @@ function outcomeReceipt(value) {
       || (read !== 'grant' && (expiry !== 'unknown' || verify !== 'not_attempted'))
       || (outcome === 'authenticated' && (read !== 'grant' || verify !== 'accepted'))
       || (outcome === 'signed_out' && !(['missing', 'signed_out'].includes(read)
-        || (read === 'grant' && verify === 'auth_rejected')))
+        || (read === 'grant' && (verify === 'auth_rejected' || (expiry === 'expired' && verify === 'not_attempted')))))
       || (outcome === 'failed' && !Object.hasOwn(fields, 'code'))
       || (Object.hasOwn(fields, 'code') && (!['failed', 'superseded'].includes(outcome) || !LOGIN_DIAGNOSTIC_CODES.includes(code)))) reject();
     Object.assign(receipt, { read, verify });
@@ -251,7 +252,9 @@ export function createMembershipRestoreFence(hostCtx, origin, selectedHome) {
     const currentHome = typeof homePath === 'function' ? homePath() : undefined;
     if (currentHome !== undefined && selectedHome !== undefined && currentHome !== selectedHome) throw new Error('MEMBERSHIP_RESTORE_FENCE_CHANGED');
     const home = currentHome ?? selectedHome, stat = await receiptDirectory(home, { owned: true });
-    return { home, stat, path: join(home, 'membership-restore-state.json') };
+    const file = origin === 'https://bot8.ssslemon.com' ? 'membership-restore-state.json'
+      : `membership-restore-state-${createHash('sha256').update(origin).digest('hex').slice(0, 16)}.json`;
+    return { home, stat, path: join(home, file) };
   }
   async function read() {
     const item = await location();
@@ -353,7 +356,7 @@ async function createDirectSessionOwner(hostCtx, platformBaseUrl, channel, local
     if (!strictLocal) {
       transport = createNativeMembershipExchange(channel);
       sharedExchange = serializeNativeExchange(transport.exchange);
-      store = createMembershipOSStore({ exchange: sharedExchange.exchange,
+      store = createMembershipOSStore({ exchange: sharedExchange.exchange, origin: new URL(platformBaseUrl).origin,
         restoreFence: createMembershipRestoreFence(hostCtx, new URL(platformBaseUrl).origin, selectedHome),
         onRecordUpdated: (key, mutationIdentity) => owner.recordUpdated(key, mutationIdentity) });
       if (channel.destroyed || channel.readableEnded) throw new Error('MEMBERSHIP_NATIVE_CHANNEL_UNAVAILABLE');

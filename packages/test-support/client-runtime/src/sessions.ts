@@ -674,7 +674,7 @@ export class TestSessions implements ISessions {
   }
 
   /** Suspend identity-bound reads without changing reference ownership. */
-  setReadAccess(allowed: boolean): void {
+  setReadAccess(allowed: boolean, _ownerKey?: string | null): void {
     this.readAllowed = allowed
   }
 

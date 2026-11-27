@@ -46,3 +46,4 @@ export function desktopLaunchIdentity(mainPath: string, hostPath: string, root: 
     } }),
   }
 }
+

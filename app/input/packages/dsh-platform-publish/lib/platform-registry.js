@@ -8,7 +8,7 @@ const publicImmediate = Object.freeze({
 });
 // PB-06: per-platform copy limits, checked before any upload page opens.
 // Only sourced numbers are set. null = not enforced (no source yet); never
-// replace null with a guessed number. Lengths count Unicode code points.
+// replace null with a guessed number. Lengths count Unicode code points unless a unit is specified.
 // severity 'block' (default) stops before any page opens; 'warn' is shown on the
 // confirm card and does not stop publishing. Copy is never truncated.
 const OPEN = null;
@@ -59,8 +59,8 @@ export const PLATFORM_REGISTRY = Object.freeze({
       implementedSchedules: Object.freeze(['IMMEDIATE', 'TWENTY_FOUR_HOURS_LATER_ASIA_SHANGHAI', 'ONE_CALENDAR_MONTH_LATER_ASIA_SHANGHAI']),
     }),
     copyLimits: copyLimits({
-      // The creator form reports 标题超过16字限制 for a longer short title.
-      short_title: { max: 16, source: 'wechat-create-page-2026-11-21' },
+      // HuiZuo policy counts user-perceived characters without rewriting the title.
+      short_title: { min: 6, max: 16, unit: 'grapheme', source: 'huizuo-product-confirmed-2026-11-27' },
       description: { max: 2000, source: OFFICIAL }, topic_count: OPEN, topic_length: OPEN,
     }),
     loadDriver: async options => (await import('./adapters/wechat-channels.js')).createWechatChannelsDriver(options),

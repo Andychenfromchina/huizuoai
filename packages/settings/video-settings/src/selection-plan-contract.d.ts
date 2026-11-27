@@ -33,3 +33,5 @@ export function checkDialoguePlan(plan: any, context: any, words: PlanWord[], ra
 export function contextCorrectionApplies(original: string, replacement: string, context?: string): boolean;
 export function checkSelectionPlan(plan: any, options?: {attemptId?: string | undefined; durationSeconds?: number | undefined; words?: PlanWord[] | null | undefined}): void;
 export function planSchemaDrift(schema: unknown, options?: {host?: boolean}): string[];
+export function reconcileSubtitleCueWords(lines: {wordIndex:number;endWordIndex:number;text:string}[],
+  changes: {wordIndex:number;text:string}[], words: string[]): {wordIndex:number;endWordIndex:number;text:string}[];

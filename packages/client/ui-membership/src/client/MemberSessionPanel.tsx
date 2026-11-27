@@ -6,7 +6,6 @@ import { SavedLoginFields, useSavedLoginDraft } from './SavedLoginFields.tsx'
 export function MemberSessionPanel({useMembership,memberActions,t,switching=false}: Pick<MemberSurfaceProps,'useMembership'|'memberActions'|'t'>&{switching?:boolean}) {
   const session=useMembership(state=>state), owner=session.display.identity?.memberId??null
   const draft=useSavedLoginDraft(session,memberActions),{phone,password,saved}=draft
-  const [rememberPassword,setRememberPassword]=useState(false)
   const [unexpectedFailure,setUnexpectedFailure]=useState(false)
   const submitted=useRef(false)
   const available=session.display.status==='signed_out'||session.display.status==='error'||session.display.status==='authenticated',busy=!!session.busy||!!session.recovery||session.display.status==='verifying'
@@ -20,10 +19,9 @@ export function MemberSessionPanel({useMembership,memberActions,t,switching=fals
       if(!validPhone||!(saved?memberActions.loginSaved:password&&memberActions.loginPassword)||busy||!available||submitted.current)return
       submitted.current=true;setUnexpectedFailure(false)
       draft.close()
-      void (async()=>{try{await (saved?memberActions.loginSaved!(saved.id,owner):rememberPassword?memberActions.loginPassword!(phone,password,owner,undefined,true):memberActions.loginPassword!(phone,password,owner))}catch{if(saved)draft.clearPassword();setUnexpectedFailure(true)}finally{submitted.current=false}})()
+      void (async()=>{try{await (saved?memberActions.loginSaved!(saved.id,owner):memberActions.loginPassword!(phone,password,owner,undefined,true))}catch{if(saved)draft.clearPassword();setUnexpectedFailure(true)}finally{submitted.current=false}})()
     }}>
       <SavedLoginFields draft={draft} memberActions={memberActions} t={t} disabled={!available||busy}/>
-      <label><input type="checkbox" checked={!!saved||rememberPassword} disabled={busy||!!saved} onChange={event=>setRememberPassword(event.target.checked)}/>{t('member.remember.password')}</label>
       <button type="submit" className="primary-button" disabled={!available||busy||!validPhone||!(saved?memberActions.loginSaved:password&&memberActions.loginPassword)}>{session.busy?t('member.busy'):t('member.login')}</button>
     </form>}
   </section>
@@ -33,13 +31,24 @@ export function MemberSessionPanel({useMembership,memberActions,t,switching=fals
 export function MemberSessionStatus({useMembership,memberActions,t,loginFailed=false}: Pick<MemberSurfaceProps,'useMembership'|'memberActions'|'t'>&{loginFailed?:boolean}) {
   const session=useMembership(state=>state),display=session.display
   if(display.status!=='authenticated'||!display.identity) {
-    const failed=!session.busy && display.status!=='verifying'
-      && session.recovery!=='checking' && session.recovery!=='owner_verifying'
-      && session.recovery!=='operation_pending' && session.recovery!=='operation_checking' && (loginFailed
-      || (session.error&&session.error!=='MEMBERSHIP_LOGIN_CANCELLED')
-      || session.recovery
-      || display.status==='error'||display.status==='unavailable')
-    return failed?<p role="alert">{t('member.loginFailed')}</p>:null
+    const recovery=session.recovery
+    const operationPending=recovery==='operation_pending'||recovery==='operation_unconfirmed'
+    const canRecheck=operationPending || recovery==='display_unavailable' || recovery==='owner_verifying'
+    const error=session.error
+    const showFailure=!session.busy && !recovery && display.reason!=='restore_unavailable'
+      && (loginFailed || (error && error!=='MEMBERSHIP_LOGIN_CANCELLED') || display.status==='error'||display.status==='unavailable')
+    return <>
+      {session.busy && <p role="status">{t(session.busy==='login'?'member.verifySignIn':'member.busy')}</p>}
+      {!session.busy && recovery && <p role="status">{t(`member.recovery.${recovery}`)}</p>}
+      {operationPending && session.unconfirmedStage && <p role="status">{t(
+        session.unconfirmedStage==='credential_commit'?'member.recovery.credentialCommit':'member.recovery.passwordTransport'
+      )}</p>}
+      {canRecheck && <button type="button" disabled={!memberActions.recheck} onClick={() => void memberActions.recheck?.()}>
+        {t(operationPending?'member.checkOperation':'member.recheckIdentity')}
+      </button>}
+      {display.reason==='session_expired' && <p role="status">{t('member.error.MEMBERSHIP_SESSION_EXPIRED')}</p>}
+      {showFailure && <p role="alert">{t(error ? `member.error.${error}` : 'member.loginFailed')}</p>}
+    </>
   }
   const account=display.account
   const next=account?.nextAction

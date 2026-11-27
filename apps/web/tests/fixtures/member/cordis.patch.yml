@@ -1,0 +1,3 @@
+- insert:
+    - id: web-member-fixture
+      name: '@huizuo-test/web-member-fixture'

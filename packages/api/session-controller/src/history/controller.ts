@@ -9,6 +9,7 @@ import {
   DEFAULT_MAX_MESSAGES, paginate, pageRecords, entryFor, addressId,
   validateHistoryWindow, validateAddress, rejectNotFound,
 } from '../history.ts'
+import { apiSessionAdmissionError } from '../agent.ts'
 import { EventListener, ProjectionListener } from './listener.ts'
 import { SessionAssistantStreamsListener } from './assistant-stream.ts'
 import type {
@@ -172,6 +173,8 @@ export class HistoryController {
       observation = await this.ctx.sessionQuery.observeSession(sessionId, { signal, projectionMode: projection ? 'all' : 'none' })
     } catch (error: unknown) {
       const code = (error as { readonly code?: unknown } | null | undefined)?.code
+      const admission = apiSessionAdmissionError(error)
+      if (admission) throw admission
       if (code === 'SESSION_QUERY_SESSION_NOT_FOUND') {
         throw new RemoteError('session/not-found', `session "${sessionId}" not found`, { sessionId })
       }

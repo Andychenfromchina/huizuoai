@@ -13,7 +13,7 @@ _AUTO_EDITOR_RUNTIME = {"sha256": "21f3d9369e80c21189375f8cd49442c71e9c0e4f51843
 
 
 def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
-                     words_source_identity, run):
+                     words_source_identity, run, subtitle_words=()):
     """Use render_settings.command so cancellation, budget and logs stay shared."""
     source_path = checked(source)
     executable = checked(auto_editor)
@@ -26,6 +26,16 @@ def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
     protect_timeline({"version": "1", "source": identity["path"],
                       "timebase": str(fps), "chunks": [[0, frame_count, 1]]},
                      words, **arguments)
+    if subtitle_words:
+        # Both timelines have already been validated separately. Only their union
+        # is a cutting guard; subtitle wording and timing remain in the render input.
+        protected = []
+        for word in sorted([*words, *subtitle_words], key=lambda item: item["start"]):
+            if protected and word["start"] <= protected[-1]["end"]:
+                protected[-1]["end"] = max(protected[-1]["end"], word["end"])
+            else:
+                protected.append(dict(word))
+        words = protected
     # v1 '-' is the upstream stdout path: no candidate file can overwrite an
     # existing task artifact, and no separate subprocess implementation is used.
     raw = run([str(executable), str(source_path),

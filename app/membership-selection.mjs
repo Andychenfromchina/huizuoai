@@ -19,7 +19,8 @@ export function readMembershipSelection(resources, dshHome, workspaceRoot) {
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
     || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('MEMBERSHIP_PLATFORM_ORIGIN_INVALID');
   // Member identity has one fixed origin; model delivery is selected separately.
-  if (url.origin !== 'https://bot8.ssslemon.com') throw new Error('MEMBERSHIP_DIRECT_ORIGIN_INVALID');
+  // A trusted prelaunch package may select loopback; remote HTTP remains rejected above.
+  if (url.origin !== 'https://bot8.ssslemon.com' && url.protocol !== 'http:') throw new Error('MEMBERSHIP_DIRECT_ORIGIN_INVALID');
   return { mode: selected.mode, platformBaseUrl: url.origin, dshHome, workspaceRoot,
     ...(hasAttributionVersion ? { messagesAttributionContractVersion: selected.messagesAttributionContractVersion } : {}),
   };

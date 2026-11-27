@@ -57,6 +57,20 @@ it('forwards upload bytes and cancellation with Host credentials while keeping t
   expect(await response.text()).toBe('stream')
 })
 
+it('preserves the byte length of an unencoded media range so Chromium can seek', async () => {
+  for (const [encoding, expectedLength] of [[undefined, '4'], ['identity', '4'], ['gzip', null]] as const) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('data', { status: 206, headers: {
+      'content-type': 'video/mp4', 'content-range': 'bytes 4-7/8', 'content-length': '4',
+      ...(encoding ? { 'content-encoding': encoding } : {}),
+    } })))
+    const res = await forwardWebRequest(new Request('dsh-app://app/api/video', { headers: { range: 'bytes=4-7' } }), 'http://127.0.0.1:1234/', 'session=owned')
+    expect(res.status).toBe(206)
+    expect(res.headers.get('content-length')).toBe(expectedLength)
+    expect(res.headers.get('content-range')).toBe('bytes 4-7/8')
+    expect(res.headers.get('content-encoding')).toBeNull()
+  }
+})
+
 it('drops connection-level headers the Host wrote for its own transport', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response('body', { headers: {
     'transfer-encoding': 'chunked', connection: 'keep-alive', 'keep-alive': 'timeout=5', trailer: 'x', te: 'trailers',

@@ -898,3 +898,24 @@ describe('session.search', () => {
     expect(failed.error.message).toContain('database unavailable')
   })
 })
+
+it('offers only current member history in the sidebar and in search', async () => {
+  const ctx = await baseContext()
+  const accountOwner = { platformOrigin: 'https://membership.example', memberId: 'member-a' }
+  ctx.provide('membershipSession', { captureBusinessSession: () => ({ accountOwner, assertCurrent() {} }) } as never)
+  const own = { ...header('own-history'), accountOwner }
+  const foreign = { ...header('other-member'), accountOwner: { ...accountOwner, memberId: 'member-b' } }
+  const staging = { ...header('other-origin'), accountOwner: { ...accountOwner, platformOrigin: 'http://localhost' } }
+  const rows = [own, foreign, staging, header('unowned-history')]
+  ctx.provide('sessionPersistence', testSessionPersistence(ctx, { list: async () => rows }) as never)
+  installSearchQuery(ctx, async () => ({ items: rows.map(h => hit(h.id)) }))
+  ctx.provide('attachments', { imageLimits: TEST_IMAGE_LIMITS } as never)
+  const list = new ApiSessionList(ctx, 8)
+  await list.initialize()
+  try {
+    expect((await list.list()).map(row => row.sessionId)).toEqual([own.id])
+    expect((await list.search('match', new AbortController().signal)).items.map(row => row.sessionId)).toEqual([own.id])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

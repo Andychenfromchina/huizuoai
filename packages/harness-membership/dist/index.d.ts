@@ -239,6 +239,8 @@ export type MembershipRequestState = {
         chargedCny: string;
     }>;
     proxyContractVersion?: 'chat-text-v1' | 'messages-v1';
+    /** Server-owned preauthorization recovery, distinct from legacy client authorization receipts. */
+    serverContractVersion?: 'horizon-adapter-v1.1';
     proxyBaseUrl?: string;
     expectedFinalRequestDigest?: string;
     memberId?: string;
@@ -489,11 +491,11 @@ export type MemberAccount = HarnessWalletState & {
     freezeReason: string | null;
 };
 export type MemberAccess = {
-    code: 'ACTIVE' | 'RECHARGE_REQUIRED' | 'MEMBERSHIP_NOT_ACTIVE' | 'OFFICIAL_KEY_REBIND_REQUIRED' | 'SERVICE_NOT_READY';
+    code: 'ACTIVE' | 'RECHARGE_REQUIRED' | 'MEMBERSHIP_NOT_ACTIVE' | 'OFFICIAL_KEY_REBIND_REQUIRED' | 'SERVICE_NOT_READY' | 'PLATFORM_ROUTE_NOT_READY' | 'INSUFFICIENT_MEMBER_BALANCE';
     canAuthorize: boolean;
     officialKeyStatus: string;
     rechargeRequired: boolean;
-    nextAction: 'none' | 'top_up' | 'await_admin_key_binding' | 'contact_support' | 'await_service';
+    nextAction: 'none' | 'top_up' | 'await_admin_key_binding' | 'contact_support' | 'await_service' | 'await_route';
     topupReason: 'ACCOUNT_RESTRICTED' | 'SERVICE_NOT_READY' | 'PAYMENT_NOT_ENABLED' | null;
 };
 /** Host-only verified identity response. Project an explicit safe DTO before crossing to the UI. */
@@ -522,7 +524,7 @@ export type HarnessAccountState = {
         origin: 'managed' | 'imported' | 'platform_proxy' | null;
         delivery?: {
             eligible: boolean;
-            reasonCode: 'READY' | 'KEY_NOT_ACTIVE' | 'KEY_BINDING_REQUIRED' | 'KEY_NOT_MANAGED' | 'KEY_ENCRYPTED_VALUE_MISSING' | 'KEY_VERSION_MISMATCH';
+            reasonCode: 'READY' | 'NOT_REQUIRED' | 'KEY_NOT_ACTIVE' | 'KEY_BINDING_REQUIRED' | 'KEY_NOT_MANAGED' | 'KEY_ENCRYPTED_VALUE_MISSING' | 'KEY_VERSION_MISMATCH';
         } | null;
     };
     notifications: HarnessNotification[];

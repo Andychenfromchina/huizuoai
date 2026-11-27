@@ -6,8 +6,9 @@ import {validateProviderBinding} from '../../dsh-ark-generation/lib/provider-con
 import {createDeliveryFileAccess,canonicalDeliveryPath,deliveryLocator} from './files.js';
 import {digest,fail,HASH,object} from './work-store.js';
 import {createHostRuns} from '../../../guard/lib/host-runs.js';
-import {inheritedCoverVideo} from './cover-revision.js';
-import {HOST_MANIFEST_PREFIX,encodeHostManifestReference,contentWithoutModes} from '../../dsh-platform-publish/lib/host-manifest.js';
+import {inheritedCopyCovers,inheritedCoverVideo,matchesReusedCoverMappings} from './cover-revision.js';
+import {wechatRenderCopySource, wechatRenderSource, copyAssetText} from '../../dsh-platform-publish/lib/publish-copy.js';
+import {HOST_MANIFEST_PREFIX,encodeHostManifestReference,contentWithoutModes,matchesWorkCardManifest} from '../../dsh-platform-publish/lib/host-manifest.js';
 
 const safeId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(value)&&value!=='UNKNOWN';
 
@@ -179,7 +180,7 @@ function publicationReceiptPath(root,folder,id) {
     :!['publish-task-results','direct-human-receipts','direct-human-resume-receipts'].includes(folder)||!HASH.test(id??''))fail('PUBLICATION_BINDING_CHANGED');
   return resolve(root,folder,id+'.json');
 }
-async function readPublicationReceipt(root,folder,id,check) {
+export async function readPublicationReceipt(root,folder,id,check) {
   const path=publicationReceiptPath(root,folder,id),components=[];
   const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.mode===b.mode&&a.uid===b.uid;
   const sameFile=(a,b)=>same(a,b)&&a.nlink===b.nlink&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
@@ -311,12 +312,13 @@ export async function harvestPublicationResults({works,value,check,pathPolicy,pu
             saved.work_id!==work.workId||saved.task_id!==work.task.taskId||saved.session_id!==work.task.sessionId||
             saved.version!==version.version||saved.operation_id!==version.operationId||!HASH.test(saved.manifest_sha256??'')||
             !isAbsolute(saved.output_root??'')||typeof saved.manifest_path!=='string'||basename(saved.manifest_path)!==saved.manifest_path)continue;
-          for(const name of [saved.manifest_path,saved.manifest_path.replace(/\.json$/i,'')+'.modes-'+r.manifest_sha256.slice(0,12)+'.json']) {
+          const draftName='manifest.dialogue-'+attempt.platform+'-'+r.manifest_sha256.slice(0,12)+'.json';
+          for(const name of [saved.manifest_path,saved.manifest_path.replace(/\.json$/i,'')+'.modes-'+r.manifest_sha256.slice(0,12)+'.json',draftName]) {
             if(encodeHostManifestReference([work.task.sessionId,work.task.taskId,work.workId,version.version,name,r.manifest_sha256])!==r.manifest_path)continue;
             const original=await readPinnedJson(work.cwd,deliveryLocator(work.cwd,resolve(saved.output_root,saved.manifest_path)),check,pathPolicy);
             if(original.sha256!==saved.manifest_sha256)fail('PUBLICATION_BINDING_CHANGED');
             const current=name===saved.manifest_path?original:await readPinnedJson(work.cwd,deliveryLocator(work.cwd,resolve(saved.output_root,name)),check,pathPolicy);
-            if(current.sha256!==r.manifest_sha256||digest(contentWithoutModes(original.value))!==digest(contentWithoutModes(current.value)))fail('PUBLICATION_BINDING_CHANGED');
+            if(current.sha256!==r.manifest_sha256||(name===draftName?!matchesWorkCardManifest(original.value,current.value,attempt.platform):digest(contentWithoutModes(original.value))!==digest(contentWithoutModes(current.value))))fail('PUBLICATION_BINDING_CHANGED');
             matches.push(current);
           }
         }
@@ -355,6 +357,10 @@ export async function readPublicationPreview({work,version,reference,check,pathP
   if(manifest.sha256!==binding.manifestSha256||m.package_id!==binding.packageId||m.task_id!==work.task.taskId||
     m.version!==version.version||publicationAccount(m.platforms?.[binding.platform])!==binding.account)fail('PUBLICATION_BINDING_CHANGED');
   const platform=m.platforms[binding.platform],missing=[];
+  const reused=inheritedCopyCovers(work,version);
+  if((version.snapshot?.reusedCovers!==undefined||version.snapshot?.subtitleCoverPins!==undefined)&&((version.snapshot?.reusedCovers!==undefined&&!inherited)||m.work_id!==work.workId||m.session_id!==work.task.sessionId
+    ||m.redo_of_version!==version.baseVersion||!matchesReusedCoverMappings(m.platforms,resolve(work.cwd,dirname(manifest.path)),reused.map(cover=>cover.pin))))
+    fail('PUBLICATION_ARTIFACT_MISMATCH');
   async function asset(declaration,kind,role) {
     if(!object(declaration)||typeof declaration.path!=='string'||!HASH.test(declaration.sha256??'')) {missing.push(role);return null;}
     let path;
@@ -366,6 +372,11 @@ export async function readPublicationPreview({work,version,reference,check,pathP
         isAbsolute(declaration.path)||posix.normalize(declaration.path)!==declaration.path)fail('PUBLICATION_BINDING_CHANGED');
       path=deliveryLocator(work.cwd,resolve(work.cwd,dirname(manifest.path),declaration.path));
       if(path!==deliveryLocator(work.cwd,resolve(work.cwd,inherited.artifact.path)))fail('PUBLICATION_ARTIFACT_MISMATCH');
+    }else if(kind==='image'&&(version.snapshot?.reusedCovers!==undefined||version.snapshot?.subtitleCoverPins!==undefined)){
+      const pin=reused.find(({pin})=>pin.platform===binding.platform&&
+        pin.orientation===(role==='portraitCover'?'vertical':'horizontal'))?.pin;
+      if(!pin)fail('PUBLICATION_ARTIFACT_MISMATCH');
+      path=deliveryLocator(work.cwd,pin.path);
     }else path=deliveryLocator(work.cwd,resolve(work.cwd,dirname(manifest.path),canonicalDeliveryPath(declaration.path)));
     const file=await resolveDeliveryFile(work.cwd,path,kind,role);check();
     const sha256=await sha256File(file.realPath);check();
@@ -382,26 +393,32 @@ export async function readPublicationPreview({work,version,reference,check,pathP
   // No portrait-as-landscape substitution: the preview describes real outputs.
   const landscapeCover=await asset(platform.covers?.landscape_4_3??
     (m.schema_version==='baishang-video-settings-manifest.v1'?null:m.covers?.landscape_4_3),'image','landscapeCover');
-  const copyFile=await asset(platform.copy??m.platform_copy?.[binding.platform],'document','copy');
+  const source=platform.copy??m.platform_copy?.[binding.platform]??wechatRenderCopySource(m,binding.platform);
+  const copyFile=await asset(source,'document','copy');
   let copy=null;
   if(copyFile) {
-    if(copyFile.size>64*1024)fail('PUBLICATION_COPY_TOO_LARGE');
+    if(!source[wechatRenderSource]&&copyFile.size>64*1024)fail('PUBLICATION_COPY_TOO_LARGE');
     const handle=await open(copyFile.realPath,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
     try {
       const bytes=await handle.readFile();check();
-      if(bytes.length>64*1024||createHash('sha256').update(bytes).digest('hex')!==copyFile.sha256)fail('PUBLICATION_PREVIEW_CHANGED');
-      const text=new TextDecoder('utf8',{fatal:true}).decode(bytes);
+      if((!source[wechatRenderSource]&&bytes.length>64*1024)||createHash('sha256').update(bytes).digest('hex')!==copyFile.sha256)fail('PUBLICATION_PREVIEW_CHANGED');
+      const text=copyAssetText(source,bytes);
       if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text))fail('PUBLICATION_PREVIEW_INVALID');
       // Display explicit package fields, without synthesizing the publisher's
       // normalized copy or claiming it was adopted by the platform.
       let fields;try{fields=JSON.parse(text);}catch{}
-      const title=typeof fields?.title==='string'?fields.title:text.match(/(?:^|\n)\s*(?:标题|短标题)\s*[:：]\s*([^\n]+)/u)?.[1]?.trim()??null;
-      copy={title,text,sha256:copyFile.sha256,source:'package-manifest'};
+      const rawTitle=binding.platform==='wechat_channels'?fields?.short_title??fields?.shortTitle??fields?.title:fields?.title;
+      const title=typeof rawTitle==='string'?rawTitle:text.match(/(?:^|\n)\s*(?:标题|短标题)\s*[:：]\s*([^\n]+)/u)?.[1]?.trim()??null;
+      const rawDescription=fields?.description??fields?.body;
+      const description=typeof rawDescription==='string'?rawDescription:text.match(/(?:^|\n)\s*(?:描述|正文)\s*[:：]\s*([\s\S]+)/u)?.[1]?.trim()??null;
+      const topics=Array.isArray(fields?.hashtags)?fields.hashtags.filter(tag=>typeof tag==='string'):description?.match(/#[^#\s]+/gu)??[];
+      copy={title,description,topics,text,sha256:source[wechatRenderSource]?createHash('sha256').update(text).digest('hex'):copyFile.sha256,source:'package-manifest'};
     } finally {await handle.close();}
   }
   if((await readPinnedJson(work.cwd,reference.manifestPath,check,pathPolicy)).sha256!==manifest.sha256)fail('PUBLICATION_PREVIEW_CHANGED');
   check();
-  return {video,portraitCover,landscapeCover,copy,manifestSha256:manifest.sha256,
+  const visibility=platform.publication_mode?.visibility??platform.visibility??m.publication_modes?.[binding.platform]?.visibility;
+  return {video,portraitCover,landscapeCover,copy,visibility:['PUBLIC','ONLY_SELF'].includes(visibility)?visibility:null,manifestSha256:manifest.sha256,
     state:missing.length?'partial':'available',reason:missing.length?'PUBLICATION_PREVIEW_ASSETS_MISSING':null,
     // A package and even retained staging bytes do not prove a platform adopted
     // the title or cover. Old receipts have no per-asset adoption evidence.

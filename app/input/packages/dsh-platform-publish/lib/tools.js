@@ -365,7 +365,13 @@ async function preflightGate({ preflight, loginWatcher, exec, platforms, resumeH
     next_action: loginId !== null ? 'WAIT_FOR_HOST_LOGIN_DETECTED_MESSAGE_THEN_CALL_AGAIN_WITH_SAME_ARGUMENTS' : 'TELL_USER_TO_LOG_IN_BEFORE_THE_NEXT_RUN',
     external_writes_performed: false, upload_attempted: false, submit_attempted: false,
   };
-  const ready=platforms.filter(p=>result.platforms[p]?.status===PREFLIGHT_STATUSES.READY&&result.platforms[p]?.can_publish===true);
+  const ready = platforms.filter(platform => {
+    const row = result.platforms[platform];
+    // The WeChat home can show identity without the publish entry. Its upload
+    // driver verifies the unique enabled management entry before selecting any file.
+    return row?.status === PREFLIGHT_STATUSES.READY &&
+      (row.can_publish === true || (platform === 'wechat_channels' && row.can_publish === null));
+  });
   return allowPartial&&result.chrome.reachable&&ready.length
     ? {passed:result,runPlatforms:ready,waiting:blocked} : {blocked};
 }
@@ -464,7 +470,16 @@ async function workSubmissions({ taskStates, publisher, manifestPath, platforms,
   if (!taskStates || typeof publisher.readManifestBinding !== 'function') return null;
   const list = platforms ?? (await publisher.readManifestBinding(manifestPath, 'manifest')).platforms;
   if (!Array.isArray(list) || !list.length) return null;
-  const binding = await publisher.readManifestBinding(manifestPath, list);
+  let binding, shortTitleError;
+  try {
+    binding = await publisher.readManifestBinding(manifestPath, list);
+  } catch (error) {
+    const invalidTitle = error.platform === 'wechat_channels' && error.field === 'short_title'
+      || error.copy_limit_issues?.some(issue => issue.platform === 'wechat_channels' && issue.field === 'short_title');
+    if (!invalidTitle) throw error;
+    shortTitleError = error;
+    binding = await publisher.readManifestBinding(manifestPath, list, { workIdentityOnly: true });
+  }
   const work = { package_id: binding.package_id, video_sha256: binding.content?.video_sha256 ?? null };
   const repost = new Set(cleanupForCard(authority)?.repost_deleted_platforms ?? []);
   const blocked = [];
@@ -480,7 +495,16 @@ async function workSubmissions({ taskStates, publisher, manifestPath, platforms,
     const record = candidates.find(r => r.needs_support || (MAY.includes(r.state) && !repost.has(platform)));
     if (record) blocked.push(record);
   }
-  return { blocked, remaining: list.filter(p => !blocked.some(r => r.platform === p)) };
+  const remaining = list.filter(p => !blocked.some(r => r.platform === p));
+  let copyRepair;
+  if (shortTitleError && remaining.includes('wechat_channels')) {
+    if (list.length === 1) throw shortTitleError;
+    copyRepair = { platform: 'wechat_channels', status: 'FAILED_NO_WRITE', phase: 'LOCAL_INPUT',
+      code: shortTitleError.code, message: '请修改视频号短标题。' + shortTitleError.message,
+      external_effect: 'NOT_ATTEMPTED', upload_attempted: false, submit_attempted: false, next_action: 'REPAIR_LOCAL_INPUT' };
+  }
+  return blocked.length || copyRepair ? { alreadySubmitted: blocked,
+    runPlatforms: remaining.filter(p => p !== copyRepair?.platform), ...(copyRepair ? { copyRepair } : {}) } : null;
 }
 
 async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuthority, args, platforms, taskRef, kind, preflight = null, loginWatcher = null, consent = null, taskStates = null, modeChange = null }) {
@@ -531,13 +555,12 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
     // ALREADY_SUBMITTED, never a confirmation card.
     const prior = kind === 'direct' && args.planApproval !== true
       ? await workSubmissions({ taskStates, publisher, manifestPath: args.manifestPath, platforms, authority, ownTask: taskRef ?? null }) : null;
-    if (prior?.blocked.length) {
-      if (!prior.remaining.length) return { alreadySubmitted: prior.blocked };
-      platforms = prior.remaining;
+    if (prior) {
+      if (!prior.runPlatforms.length) return prior;
+      platforms = prior.runPlatforms;
     }
     // Every answer of this call (card, run, login wait) keeps the read-only platforms.
-    const withPrior = value => (prior?.blocked.length && value
-      ? { ...value, alreadySubmitted: prior.blocked, ...(value.card || value.blocked ? {} : { runPlatforms: value.platforms ?? platforms }) } : value);
+    const withPrior = value => prior && value ? { ...prior, ...value } : value;
     if (args.planApproval === true) {
       if (plan || taskRef || cleanupForCard(authority)) throw new PlatformBridgeError('PUBLISH_PLAN_CARD_NOT_AVAILABLE',
         '计划确认卡只用于用户在场时刚创建的计划，不能用于计划运行轮次、原任务继续或删除重发', 409);
@@ -667,7 +690,7 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
   // guarded by the stored state); only other tasks' possible submits block it here.
   const priorRun = kind === 'direct' ? await workSubmissions({ taskStates, publisher, manifestPath: args.manifestPath,
     platforms: runPlatforms, authority, exceptTask: taskRef ?? taskRootId(authority) }) : null;
-  if (priorRun?.blocked.length && !priorRun.remaining.length) return { alreadySubmitted: priorRun.blocked };
+  if (priorRun && !priorRun.runPlatforms.length) return priorRun;
   // The account check (and a click-time binding) only after every other check of this click passed,
   // and before the click is spent on a task or anything is written (round 5 review).
   await assertCardAccounts(intent, checked, platforms ?? intent.platforms, intentAuthority);
@@ -676,10 +699,10 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
     (intent.approval_scope !== 'CONVERSATION' || (taskRef ?? null) === intent.scope.task_ref);
   return { intent, acceptVisiblePreview, authority: brandVerifiedAuthority(authority, { intent_id: intent.intent_id, plan: intent.scope.kind === 'PLAN', platforms: [...intent.platforms],
     content: intent.scope.kind === 'PLAN' ? null : binding.content, assertNotCancelled: ({platform}={}) => guard({ inRun: true, platform }) }), binding,
-    ...(priorRun?.blocked.length ? { alreadySubmitted: priorRun.blocked, runPlatforms: priorRun.remaining } : {}) };
+    ...priorRun };
 }
 
-function dialogueConfirmation(card, remembered) {
+export function dialogueConfirmation(card, remembered) {
   return { status: 'CONFIRMATION_REQUIRED', confirmationId: card.card_id,
     message: (card.scope.kind==='PLAN' ? '请确认这项计划及下列平台账号。确认后，本次及后续未变更的计划运行会在相同平台、账号和可见范围内发布；可以撤销发布授权或暂停计划。' : '请确认下列作品、平台账号及可见范围。此处需要核对实际变更，或遵循你设置的每次确认；可以用自己的话答复。') +
       '说“撤销发布授权”或“以后每次确认”可撤销；“取消”只取消当前任务。',
@@ -740,12 +763,11 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
   }
   const prior = kind === 'direct' && args.planApproval !== true
     ? await workSubmissions({ taskStates, publisher, manifestPath: args.manifestPath, platforms, authority, exceptTask: taskRef ?? null, ownTask: taskRef ?? taskRootId(authority) }) : null;
-  if (prior?.blocked.length) {
-    if (!prior.remaining.length) return { alreadySubmitted: prior.blocked };
-    platforms = prior.remaining;
+  if (prior) {
+    if (!prior.runPlatforms.length) return prior;
+    platforms = prior.runPlatforms;
   }
-  const withPrior = value => prior?.blocked.length && value
-    ? { ...value, alreadySubmitted: prior.blocked, ...(value.card || value.blocked ? {} : { runPlatforms: value.runPlatforms ?? value.platforms ?? platforms }) } : value;
+  const withPrior = value => prior && value ? { ...prior, ...value } : value;
   if (pending && modeChange && args.confirmationId) throw new PlatformBridgeError('PUBLICATION_MODE_MISMATCH',
     '发布模式与已展示作品不符；请重新展示作品并由用户确认', 409);
   if (pending && modeChange) pending = null; // Changed choice gets a fresh native preview, never inherited approval.
@@ -796,7 +818,7 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     } catch (error) { await written?.restore?.().catch(() => {}); throw error; }
   }
   if (!pending.confirmed) {
-    if (remembered?.ask_each_time || modeChange || cleanupForCard(authority) || args.planApproval === true)
+    if (pending.previewOnly || remembered?.ask_each_time || modeChange || cleanupForCard(authority) || args.planApproval === true)
       return withPrior({ card: dialogueConfirmation(pending.card, remembered) });
     // The resolved native human task is already the instruction to publish.
     // Keep the existing content/account binding without requiring a second reply.
@@ -965,23 +987,26 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
       const gate = await gatePublishIntent({ intentAuthority, publisher, exec, sessionAuthority, args, platforms,
         taskRef: args.taskIntentId ?? null, kind: 'direct', preflight, loginWatcher, consent, taskStates, modeChange });
       const prior = priorRecords(gate.alreadySubmitted);
+      const repairs = gate.copyRepair ? { wechat_channels: gate.copyRepair } : {};
       if (gate.blocked) {
-        const asked = [...new Set([...(platforms ?? Object.keys(gate.blocked.preflight?.platforms ?? {})), ...Object.keys(prior)])];
+        const asked = [...new Set([...(platforms ?? Object.keys(gate.blocked.preflight?.platforms ?? {})), ...Object.keys(prior), ...Object.keys(repairs)])];
         return { ...gate.blocked, publish_task: publishTaskResult({ taskId: args.taskIntentId ?? null, platforms: asked,
-          records: prior, login: loginView(gate.blocked), manifestPath: args.manifestPath }) };
+          records: prior, results: repairs, login: loginView(gate.blocked), manifestPath: args.manifestPath }) };
       }
       // A continuation card also shows its own task's stored states (a platform it may have submitted stays read only).
       const own = taskStates && args.taskIntentId ? Object.fromEntries((await taskStates.list(args.taskIntentId).catch(() => []))
         .map(record => [record.platform, record])) : {};
       if (gate.card) return { ...gate.card, publish_task: publishTaskResult({ taskId: args.taskIntentId ?? null,
-        platforms: [...new Set([...((gate.card.card ?? gate.card.preview)?.platforms ?? []), ...Object.keys(prior)])], records: { ...own, ...prior },
+        platforms: [...new Set([...((gate.card.card ?? gate.card.preview)?.platforms ?? []), ...Object.keys(prior), ...Object.keys(repairs)])],
+        records: { ...own, ...prior }, results: repairs,
         card: gate.card.card ?? { ...gate.card.preview, card_id: gate.card.confirmationId }, manifestPath: args.manifestPath }) };
       // A plan approval is not a publish attempt: no task exists yet, so this answer carries no publish_task (interface v0.2 §3).
       if (gate.planApproved) return gate.planApproved;
       if (gate.alreadySubmitted && !gate.intent) {
         const view = publishTaskResult({ taskId: gate.alreadySubmitted.length === 1 ? gate.alreadySubmitted[0].task_id : null,
-          platforms: Object.keys(prior), records: prior, manifestPath: args.manifestPath });
-        return { ...blockedStatus(gate.alreadySubmitted), external_writes_performed: false, upload_attempted: false,
+          platforms: [...Object.keys(prior), ...Object.keys(repairs)], records: prior, results: repairs, manifestPath: args.manifestPath });
+        const status = gate.copyRepair ? { status: 'TASK_REQUIRES_REPAIR', message: gate.copyRepair.message, results: repairs } : blockedStatus(gate.alreadySubmitted);
+        return { ...status, external_writes_performed: false, upload_attempted: false,
           submit_attempted: false, prior_tasks: gate.alreadySubmitted.map(r => ({ platform: r.platform, task_id: r.task_id, state: r.state,
             ...(r.needs_support ? { needs_support: true, error_code: r.needs_support.code } : {}) })), publish_task: view };
       }
@@ -993,9 +1018,10 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
         package_id:gate.intent.package_id,manifest_sha256:gate.intent.manifest_sha256,source_video_sha256:gate.intent.video_sha256,
         account:{name:account.name,id:account.id},
       }]));
-      if(approval)brandVerifiedAuthority(authority,{...approval,publicationAccounts});
-      if(approval?.content&&typeof intentAuthority.assertHistoricalAccount==='function')brandVerifiedAuthority(authority,{...approval,publicationAccounts,
-        assertHistoricalAccount:binding=>intentAuthority.assertHistoricalAccount({...binding,currentIntentId:approval.intent_id})});
+      if(approval)brandVerifiedAuthority(authority,{...approval,publicationAccounts,
+        ...(gate.copyRepair ? { copyRepair: gate.copyRepair } : {}),
+        ...(approval.content&&typeof intentAuthority.assertHistoricalAccount==='function'
+          ? {assertHistoricalAccount:binding=>intentAuthority.assertHistoricalAccount({...binding,currentIntentId:approval.intent_id})} : {})});
       const input = { manifestPath: args.manifestPath, platforms: gate.runPlatforms ?? platforms ?? gate.platforms ?? gate.intent.platforms,
         ...publisherInput(args, ['publicationModes']) };
       let result;
@@ -1229,7 +1255,9 @@ export function createPublishStatusReadTool(publisher, workspaceRoot,sessionAuth
           const row = await publisher.taskStates.get(taskId, args.platform).catch(() => null);
           if (row) rows = [row];
         } else if (typeof publisher.readManifestBinding === 'function' && typeof publisher.taskStates.recordsForWork === 'function') {
-          const binding = await publisher.readManifestBinding(args.manifestPath, [args.platform]).catch(() => null);
+          const binding = await publisher.readManifestBinding(args.manifestPath, [args.platform], {
+            workIdentityOnly: args.platform === 'wechat_channels',
+          }).catch(() => null);
           const work = binding ? { package_id: binding.package_id, video_sha256: binding.content?.video_sha256 ?? null } : null;
           rows = work ? (await publisher.taskStates.recordsForWork(work, args.platform).catch(() => [])).filter(r => !r.unreadable) : [];
           // Management reads carry the publisher's verified evidence inside inspection.

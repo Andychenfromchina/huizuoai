@@ -1,7 +1,8 @@
 /** Host-only membership composition for the native DeepSeek Messages adapter. */
-import { LlmAdapter, type GenerateOptions } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, type GenerateOptions, type ResolvedRetryPolicy } from '@deepseek-ai/dsh-llm';
 import { type DeepSeekAdapterOptions, type DeepSeekConnectionOptions } from '@deepseek-ai/dsh-llm-deepseek';
 import { getMembershipApiDiagnostic, MembershipProxyClient, MembershipClient, type MembershipAuxiliaryAutoReview, type MembershipAuxiliaryCompaction, type MembershipMainTurn, type MembershipNativeCallContext, type MembershipParentOneShotTool, type MembershipPhaseObservation, type MembershipSession, type MembershipClientOptions } from '@horizon/harness-membership';
+export declare const noRetry: ResolvedRetryPolicy;
 /** Atomic Host identity and private-storage paths for one membership runtime. */
 export interface MembershipMessagesHostOptions {
     platformBaseUrl: string;
@@ -27,7 +28,7 @@ export interface MembershipMessagesCallbacks {
 export interface MembershipMessagesBinding extends MembershipMessagesCallbacks {
     client: MembershipClient;
     /** Same FileMembershipStore owner as the direct client; never a second billing authority. */
-    proxyClient?: Pick<MembershipProxyClient, 'createMessagesFetch' | 'recover'>;
+    proxyClient?: Pick<MembershipProxyClient, 'createMessagesFetch' | 'recover'> & Partial<Pick<MembershipProxyClient, 'createChatFetch'>>;
     /** Explicit proxy-only release selection; accountState must confirm it before dispatch. */
     requirePlatformProxy?: boolean;
     /** Private Host capability shared by both controlled provider exits. */
@@ -86,6 +87,8 @@ export declare function createMembershipHost(options: MembershipMessagesHostOpti
         read(): Promise<import("@horizon/harness-membership/file-store").OneQuestionSlot | null>;
     }>;
 };
+export declare function nativeContext(options: GenerateOptions, callbacks: MembershipMessagesCallbacks): MembershipNativeCallContext;
+export declare function sanitized(error: unknown): Error;
 /**
  * Compose membership lifecycle handling around the native Messages adapter.
  * @param native - unchanged native serializer, translator, tool and extension dependencies.

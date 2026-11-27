@@ -1,4 +1,4 @@
-import type { DialoguePlan, SemanticSelectionContext, SemanticSelectionPlan } from './types.ts'
+import type { DialoguePlan, SubtitleCueEdit, SemanticSelectionContext, SemanticSelectionPlan } from './types.ts'
 import { checkDialoguePlan } from './selection-plan-contract.js'
 export { contextCorrectionApplies } from './selection-plan-contract.js'
 
@@ -15,4 +15,50 @@ export function compileDialoguePlan(plan: DialoguePlan, context: Pick<SemanticSe
   'task' | 'operationId' | 'sourceSha256' | 'wavSha256'>, words: Parameters<typeof checkDialoguePlan>[2],
   ranges?: SemanticSelectionPlan['ranges']): {wordIndex:number;text:string}[] {
   return checkDialoguePlan(plan, context, words, ranges)
+}
+
+export type TimedCue = {text: string; start: number; end: number; layers?: unknown;
+  display: {sourceIndices: number[]; text: string; layers?: unknown}}
+
+/** Keep whole untouched cues and replace covered ones on their original edited clock.
+ * An empty display keeps the auditable raw words/times and renders transparent. */
+export function projectSubtitleCueEdits(cues: TimedCue[], words: {word: string; start: number; end: number}[],
+  sourceIndices: number[], edits: SubtitleCueEdit[], maxChars: number): TimedCue[] {
+  const starts = new Map<number, TimedCue>()
+  const layered = new Set<number>()
+  let offset = 0
+  for (const cue of cues) {
+    const count = cue.display?.sourceIndices.length
+    if (!count) throw Object.assign(Error('SUBTITLE_CUE_TIMELINE_INVALID'), {code:'SUBTITLE_CUE_TIMELINE_INVALID'})
+    starts.set(offset, cue)
+    if (cue.layers !== undefined) for (let i = offset; i < offset + count; i++) layered.add(i)
+    offset += count
+  }
+  if (offset !== words.length || sourceIndices.length !== words.length)
+    throw Object.assign(Error('SUBTITLE_CUE_TIMELINE_INVALID'), {code:'SUBTITLE_CUE_TIMELINE_INVALID'})
+  const result: TimedCue[] = []
+  let cursor = 0, next = 0
+  while (cursor < words.length) {
+    const edit = edits[next]
+    if (edit?.wordIndex === cursor) {
+      const end = edit.endWordIndex
+      if (!Number.isSafeInteger(end) || end < cursor || end >= words.length || typeof edit.text !== 'string'
+        || (edit.text !== '' && !edit.text.trim()) || /[\u0000-\u001f\u007f]/u.test(edit.text) || [...edit.text].length > maxChars)
+        throw Object.assign(Error('INVALID_SUBTITLE_CUE_EDIT'), {code:'INVALID_SUBTITLE_CUE_EDIT'})
+      const range = words.slice(cursor, end + 1)
+      if (range.some((_, i) => layered.has(cursor + i))) throw Object.assign(Error('SUBTITLE_MULTITRACK_REQUIRES_FULL_PLAN'), {code:'SUBTITLE_MULTITRACK_REQUIRES_FULL_PLAN'})
+      result.push({text:range.map(word => word.word).join(''), start:range[0]!.start, end:range.at(-1)!.end,
+        display:{sourceIndices:sourceIndices.slice(cursor, end + 1), text:edit.text}})
+      cursor = end + 1
+      next++
+    } else {
+      const cue = starts.get(cursor)
+      if (!cue || edit && edit.wordIndex < cursor + cue.display.sourceIndices.length)
+        throw Object.assign(Error('SUBTITLE_CUE_RANGE_INCOMPLETE'), {code:'SUBTITLE_CUE_RANGE_INCOMPLETE'})
+      result.push(cue)
+      cursor += cue.display.sourceIndices.length
+    }
+  }
+  if (next !== edits.length) throw Object.assign(Error('INVALID_SUBTITLE_CUE_EDIT'), {code:'INVALID_SUBTITLE_CUE_EDIT'})
+  return result
 }
