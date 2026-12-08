@@ -22,7 +22,7 @@ import { notarizeMacOS } from './notarize-macos.mjs'
 import { resolveMacOSNotarizationEnvironment } from './desktop-release-environment.mjs'
 import { DESKTOP_BUILD_VERSION_ENV, resolveDesktopBuildVersion, validateDesktopBuildVersion } from './desktop-build-version.mjs'
 import { suggestDesktopBuildVersion } from './desktop-build-version-discovery.ts'
-import { desktopBuildCommitEnvironment, resolveDesktopBuildCommit, resolveDesktopBuildProvenance } from './desktop-build-commit.mjs'
+import { desktopBuildCommitEnvironment, resolveDesktopBuildCommit, resolveDesktopBuildSource } from './desktop-build-commit.mjs'
 import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
 import { withMacOSNotarizationProxy } from './macos-notarization-proxy.ts'
 import { prepareHuizuoProductInputs, productApplicationName, productArtifactStem, verifyHuizuoProductInput } from './huizuo-product-adapter.ts'
@@ -364,9 +364,9 @@ export async function runDesktopPackage(): Promise<void> {
   const environment = preSigningPrepare
     ? { ...desktopLocalPackageEnvironment(), DSH_DESKTOP_UNSIGNED: '0', HUIZUO_PRE_SIGNING_PREPARE: '1' }
     : target.platform === 'darwin' && invocation.unsigned ? desktopLocalPackageEnvironment()
-    : loadDesktopPackageEnvironment(target.platform, process.env, APP_ROOT, {
-      unsigned: invocation.unsigned, prepareOnly: invocation.prepareOnly,
-    })
+      : loadDesktopPackageEnvironment(target.platform, process.env, APP_ROOT, {
+        unsigned: invocation.unsigned, prepareOnly: invocation.prepareOnly,
+      })
   const productVersion = packageVersion(join(APP_ROOT, 'package.json'), 'desktop package')
   // The updater keeps the upstream SemVer; display and bundle versions are separate adapter fields.
   const buildVersion = await resolveRequestedBuildVersion(invocation, productVersion, environment)
@@ -378,15 +378,15 @@ export async function runDesktopPackage(): Promise<void> {
     return
   }
   process.stdout.write(`desktop package: ${target.name} publishes ${buildVersion}${buildVersion === productVersion ? '' : ` for product version ${productVersion}`}\n`)
-  const provenance = resolveDesktopBuildProvenance(REPOSITORY_ROOT, environment)
-  const { packaged } = provenance
+  const buildSource = resolveDesktopBuildSource(REPOSITORY_ROOT, environment)
+  const { packaged } = buildSource
   Object.assign(environment, desktopBuildCommitEnvironment(packaged))
   const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
   const run = createPackagingRun(join(APP_ROOT, '.desktop-build', 'packaging-runs'), {
     target: target.name, unsigned: invocation.unsigned, skipNotarization: invocation.skipNotarization,
     directory: invocation.directory, prepareOnly: invocation.prepareOnly,
     version: buildVersion, productVersion, node: process.version,
-    commit: packaged.commit, commitRole: provenance.commitRole, sourceRevision: provenance.sourceRevision,
+    commit: packaged.commit, commitRole: buildSource.commitRole, sourceRevision: buildSource.sourceRevision,
     dirty: packaged.dirty,
   }, { parallel: true, secrets })
   console.log(`DESKTOP_PACKAGING_RECORD ${run.directory}`)
@@ -559,7 +559,9 @@ export async function packageTarget(
       : electronBuilderEnv)
   const smokeEnvironment = (): NodeJS.ProcessEnv => ({
     ...targetEnv,
-    ...electronBuilderEnv.HUIZUO_SIGNED_HELPER_RECEIPT === undefined ? {} : { HUIZUO_SIGNED_HELPER_RECEIPT: electronBuilderEnv.HUIZUO_SIGNED_HELPER_RECEIPT },
+    ...electronBuilderEnv.HUIZUO_SIGNED_HELPER_RECEIPT === undefined ? {} : {
+      HUIZUO_SIGNED_HELPER_RECEIPT: electronBuilderEnv.HUIZUO_SIGNED_HELPER_RECEIPT,
+    },
   })
   if (target.platform === 'darwin' && !invocation.unsigned && !invocation.skipNotarization && !invocation.directory) {
     await execute([

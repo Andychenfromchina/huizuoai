@@ -12,20 +12,46 @@ import RemoteAccess from '@deepseek-ai/dsh-api-remote-access'
 import TypertGateway from '@deepseek-ai/dsh-api-gateway'
 import { TYPERT } from '../lib/typert.host.js'
 
-const { createCredentialOSStore } = await import(new URL('../../../../app/credential-os-store.mjs', import.meta.url).href)
-const { createVideoProviderStore } = await import(new URL('../../../../app/input/packages/dsh-ark-generation/lib/provider-config.js', import.meta.url).href)
+type Prepared = { revision: string; pending: { operationId: string; configId: string; credentialRef: string } }
+interface NativeCredentialModule {
+  createCredentialOSStore: (ctx: Context, exchange: (request: Request, check: () => void) => Promise<Reply>) => {
+    initialize(): Promise<unknown>
+    dispose(): void
+    service: object
+  }
+}
+interface ProviderModule {
+  createVideoProviderStore: (options: {
+    path: string
+    captureOwner: () => Auth
+    describeCredential: (ref: string, auth: Auth) => unknown
+    queryCredentialWrite: (ref: string, operationId: string, auth: Auth) => Promise<unknown>
+  }) => {
+    read(owner: Auth): Promise<{ revision: string }>
+    mutate(input: { action: 'create'
+      operationId: string
+      expectedRevision: string
+      name: string
+      kind: 'volcengine-ark'
+      model: string
+      endpointId: null }, owner: Auth): Promise<Prepared>
+    activate(input: { operationId: string; expectedRevision: string }, owner: Auth): Promise<Prepared>
+  }
+}
+const { createCredentialOSStore } = await import(new URL('../../../../app/credential-os-store.mjs', import.meta.url).href) as NativeCredentialModule
+const { createVideoProviderStore } = await import(new URL('../../../../app/input/packages/dsh-ark-generation/lib/provider-config.js', import.meta.url).href) as ProviderModule
 const OWNER = { platformOrigin: 'https://bot8.ssslemon.com', memberId: 'fixture-owner' }
 const PRIVATE = 'synthetic-credential-only-in-native-boundary'
 type Owner = typeof OWNER
-type Auth = { accountOwner: Owner, assertCurrent: () => void }
-type Request = { action: string, accountOwner?: Owner, ref?: string, operationId?: string }
-type Reply = { exitCode: number, stdout: string }
+type Auth = { accountOwner: Owner; assertCurrent: () => void }
+type Request = { action: string; accountOwner?: Owner; ref?: string; operationId?: string }
+type Reply = { exitCode: number; stdout: string }
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { while (cleanups.length) await cleanups.pop()!() })
 const ok = (value: object): Reply => ({ exitCode: 0, stdout: JSON.stringify({ ok: true, ...value }) })
 const errorOf = async (call: Promise<unknown>) => remoteErrorOf(await call.catch((e: unknown) => e))
 
-async function setup(options: { native?: boolean, exchange?: (request: Request) => Promise<Reply> } = {}) {
+async function setup(options: { native?: boolean; exchange?: (request: Request) => Promise<Reply> } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-product-credential-remote-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   const ctx = new Context()
@@ -70,7 +96,7 @@ async function setup(options: { native?: boolean, exchange?: (request: Request) 
   const prepared = await store.mutate({ action: 'create', operationId: 'fixture-operation-1', expectedRevision: initial.revision,
     name: 'Fixture video', kind: 'volcengine-ark', model: 'doubao-seedance-2-0-260128', endpointId: null }, capture())
   return { ctx, credentials, controller, store, capture, prepared, sent, path,
-    ref: prepared.pending.credentialRef as string, op: prepared.pending.operationId as string,
+    ref: prepared.pending.credentialRef, op: prepared.pending.operationId,
     refresh(next: Owner = owner) { owner = next; generation++ } }
 }
 
@@ -102,7 +128,7 @@ describe('normal Ark create / credential Remote / activate chain', () => {
     await expect(readFile(f.path)).rejects.toMatchObject({ code: 'ENOENT' })
   })
   it('keeps a lost native write UNKNOWN and queries without repeating it', async () => {
-    const f = await setup({ exchange: async request => {
+    const f = await setup({ exchange: async (request) => {
       if (request.action === 'writeOnce') throw new Error(PRIVATE)
       return ok({ status: 'not-attempted', ref: request.ref, operationId: request.operationId, accountOwner: request.accountOwner })
     } })
@@ -128,12 +154,12 @@ describe('normal Ark create / credential Remote / activate chain', () => {
     expect(f.sent).toHaveLength(0)
   })
   it('rejects an in-flight receipt when the same member generation changes', async () => {
-    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-    const f = await setup({ exchange: async request => { entered.resolve(); await release.promise;
+    const entered = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
+    const f = await setup({ exchange: async (request) => { entered.resolve(undefined); await release.promise
       return ok({ status: 'confirmed', accountOwner: request.accountOwner, ref: request.ref, operationId: request.operationId }) } })
     const result = errorOf(f.controller.set(f.ref, PRIVATE, f.op))
     await entered.promise
-    f.refresh(); release.resolve()
+    f.refresh(); release.resolve(undefined)
     expect(await result).toMatchObject({ code: 'credential/rejected', message: 'MEMBER_CHANGED' })
     expect(f.sent.filter(r => r.action === 'writeOnce')).toHaveLength(1)
   })

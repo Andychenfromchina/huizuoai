@@ -6,8 +6,16 @@ import css from './VideoSettings.module.css'
 
 /** Numeric input keeps incomplete typing local and commits only valid values. */
 export function NumberField({ label, value, min, max, step = 1, unit, invalid, disabled = false, sliderStep, onChange }: {
-  label: string; value: number; min: number; max: number; step?: number | 'any'
-  unit: string; invalid: string; disabled?: boolean; sliderStep?: number; onChange: (value: number) => void
+  label: string
+  value: number
+  min: number
+  max: number
+  step?: number | 'any'
+  unit: string
+  invalid: string
+  disabled?: boolean
+  sliderStep?: number
+  onChange: (value: number) => void
 }) {
   const id = useId()
   const accepts = (number: number): boolean => Number.isFinite(number) && number >= min && number <= max
@@ -37,27 +45,32 @@ export function NumberField({ label, value, min, max, step = 1, unit, invalid, d
         max={!edited && valid ? Math.max(max, Number(baseline)) : max} step={step} value={text} required
         data-uncommitted={edited && (text !== baseline || number !== value) ? 'true' : undefined}
         disabled={disabled} aria-invalid={!valid} aria-describedby={!valid ? `${id}-error` : undefined}
-        onChange={event => {
+        onChange={(event) => {
           const next = event.currentTarget.value
           dirty.current = true; setEdited(true); setText(next)
         }} onBlur={commit}
-        onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
       <span>{unit}</span>
     </span>
     {sliderStep !== undefined && <input type="range" aria-label={label} min={min} max={max} step={sliderStep}
       value={valid ? number : value} disabled={disabled}
-      onChange={event => { dirty.current = true; setEdited(true); setText(event.currentTarget.value) }}
+      onChange={(event) => { dirty.current = true; setEdited(true); setText(event.currentTarget.value) }}
       onPointerUp={commit} onBlur={commit} onPointerCancel={cancel}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); cancel() } }}
-      onKeyUp={event => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) commit() }} />}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); cancel() } }}
+      onKeyUp={(event) => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) commit() }} />}
     {!valid && <span id={`${id}-error`} className={css.error}>{invalid}</span>}
   </div>
 }
 
 /** Contiguous choice groups use headings so the shared menu can scroll within the viewport. */
 export function ChoiceField<Value extends string>({ label, value, options, disabled = false, listClassName, onOpen, onChange }: {
-  label: string; value: Value; options: readonly { value: Value; label: string; disabled?: boolean; group?: string }[]
-  disabled?: boolean; listClassName?: string | undefined; onOpen?: (() => void) | undefined; onChange: (value: Value) => void
+  label: string
+  value: Value
+  options: readonly { value: Value; label: string; disabled?: boolean; group?: string }[]
+  disabled?: boolean
+  listClassName?: string | undefined
+  onOpen?: (() => void) | undefined
+  onChange: (value: Value) => void
 }) {
   const [open, setOpen] = useState(false)
   const selected = options.find(option => option.value === value)
@@ -65,7 +78,7 @@ export function ChoiceField<Value extends string>({ label, value, options, disab
   let previousGroup: string | undefined
   for (const option of options) {
     if (option.group !== undefined && option.group !== previousGroup) {
-      items.push({ type: 'label', id: 'group:' + items.length, text: option.group })
+      items.push({ type: 'label', id: `group:${items.length}`, text: option.group })
     }
     items.push({ id: option.value, label: option.label, disabled: option.disabled === true })
     previousGroup = option.group
@@ -78,7 +91,7 @@ export function ChoiceField<Value extends string>({ label, value, options, disab
         {selected?.label ?? value}
       </Button>}
       onClose={() => { setOpen(false) }}
-      onSelect={id => {
+      onSelect={(id) => {
         const option = options.find(item => item.value === id)
         if (option !== undefined && option.disabled !== true) onChange(option.value)
         setOpen(false)
@@ -88,7 +101,10 @@ export function ChoiceField<Value extends string>({ label, value, options, disab
 
 /** Color swatches affect renderer parameters, never a CSS imitation of the output. */
 export function ColorField({ label, value, disabled = false, onChange }: {
-  label: string; value: string; disabled?: boolean; onChange: (value: string) => void
+  label: string
+  value: string
+  disabled?: boolean
+  onChange: (value: string) => void
 }) {
   const id = useId()
   const [color, setColor] = useState(value)
@@ -98,7 +114,7 @@ export function ColorField({ label, value, disabled = false, onChange }: {
     <span className={css.color}>
       <input id={id} type="color" value={color} disabled={disabled}
         data-uncommitted={color !== value ? 'true' : undefined}
-        onChange={event => { setColor(event.currentTarget.value) }}
+        onChange={(event) => { setColor(event.currentTarget.value) }}
         onBlur={() => { if (color !== value) onChange(color) }} />
       <span>{color}</span>
     </span>
@@ -107,8 +123,11 @@ export function ColorField({ label, value, disabled = false, onChange }: {
 
 /** Native radio segments keep a field choice distinct from navigation tabs. */
 export function SegmentedField<Value extends string>({ label, value, options, disabled, onChange }: {
-  label: string; value: Value; options: readonly { value: Value; label: string }[]
-  disabled: boolean; onChange: (value: Value) => void
+  label: string
+  value: Value
+  options: readonly { value: Value; label: string }[]
+  disabled: boolean
+  onChange: (value: Value) => void
 }) {
   const id = useId()
   return <fieldset className={css.segments} disabled={disabled}>

@@ -72,7 +72,7 @@ RRULE 时间规则使用 `{ kind: "rrule", rrule: "DTSTART:…\nRRULE:…" }`。
 
 `edit({ id, action: "update", patch, expectedUpdatedAt? }, actorSessionId?, signal?)` 修改 `title`、`prompt`、`timing`、`target` 或 `active`；`action: "delete"` 删除任务。版本不匹配返回 `schedule_conflict`；`null` 比较存储版本字段缺失的情况。等价编辑保留已提交发生时点，并写入当前行格式。暂停保留任务；恢复计算下一个未来发生时点。
 
-`list({ active?, limit?, offset? })`、`catalog()`、`view({ id })`、`history({ id, limit, before? })` 和 `run({ id })` 服务宿主全部任务。Remote `create` 和 `edit` 委托同一原生方法。包根入口与 `/client` 暴露同名无前缀类型。Remote 输入错误使用 `schedule/input-invalid` 和 `details.code`。
+`list({ active?, limit?, offset? })`、`catalog()`、`view({ id })`、`history({ id, limit, before?, includeOutcomes? })` 和 `run({ id })` 服务宿主全部任务。Remote `create` 和 `edit` 委托同一原生方法。包根入口与 `/client` 暴露同名无前缀类型。Remote 输入错误使用 `schedule/input-invalid` 和 `details.code`。
 
 `deleteInactive()` 通过一次领域批量写入移除全部已结束任务，保留活动和已暂停任务。它返回删除数量；没有已结束任务时不执行写入。非空批量写入成功后发出 `schedule/changed`，不通知 Agent。批量写入被拒绝时也发出该事件，且不返回数量；正常失败保留全部行，`unknown-state` 失败则可能已移除行，并隔离领域直到重新打开。
 
@@ -81,7 +81,7 @@ RRULE 时间规则使用 `{ kind: "rrule", rrule: "DTSTART:…\nRRULE:…" }`。
 
 `schedule` 领域声明 `version: 2, compatibleVersions: [1]`，使用配置的后端和整单元布局。JSON 使用 `<DSH_HOME>/storages/schedule.json`。SQLite 将下述完整任务以 JSON 文本存入 `u_schedule_tasks.value`，并将其 id 存入主键列 `key`。物理 schema 版本 **1**（`PRAGMA user_version`）与原有表保持不变；只有 `units.version` 中的 `schedule` 行在首次成功写入时改为 **2**。无需 SQL DDL 迁移。
 
-Schedule 在 Host 打开时将全部任务载入内存并校验。任务查找、按活动状态/到期时间/目标筛选、排序、分页与历史查询均使用该内存。SQLite 不查询 JSON 内部，也不维护独立的时间、状态或目标列；其任务操作只有首次全表读取及按键写入/删除。分页限制响应，不限制载入的已存行数。任务解码器约束下述 JSON 字段；SQLite 将 `value` 视为不透明文本。
+Schedule 在 Host 打开时将全部任务载入内存并校验。任务查找、按活动状态/到期时间/目标筛选、排序、分页和投递回执查询均使用该内存。查询既有目标会话的执行结果时，Host 核对会员身份，从目标会话归档中按消息与触发时点匹配已认领的投递。历史中缺失的原因和任务版本保留为未知。SQLite 不查询 JSON 内部，也不维护独立的时间、状态或目标列；其任务操作只有首次全表读取及按键写入/删除。分页限制响应，不限制载入的已存行数。任务解码器约束下述 JSON 字段；SQLite 将 `value` 视为不透明文本。
 
 当前 JSON 任务使用以下封套；表键必须等于 `record.id`：
 
@@ -113,6 +113,7 @@ Schedule 在 Host 打开时将全部任务载入内存并校验。任务查找�
 | `status` | `active`、`paused` 或 `ended`；省略表示 `active`，旧 `inactive` 表示 `ended`。 |
 | `involvedSessionIds` | 通知目的地；省略时从可复用或预留目标开始，`new` 则使用 `[]`。 |
 | `createdAt`、`updatedAt` | 可选的已知时间戳。未知历史值保持缺失。 |
+| `channelsReadAccount` | 会员为本条视频号查阅计划确认的可选账号 ID 和显示名，连同计划版本、绑定版本、原意图 ID 和平台回执 ID 保存。计划定义或目标改变时清除绑定。常规目录和工具结果省略该字段。 |
 | `lastDelivery`、`deliveryHistory` | 可选的回执和历史。缺失历史时暴露最新回执，并标记更早记录不可用；不编造指令或目的地。[已保存投递](../../../docs/subsystems/schedule.zh.md#saved-delivery-records)定义回执字段和保留规则。 |
 | `pendingDelivery` | 为逐次新建 Session 的投递，在创建前保存的可选 `{ targetSessionId }` 预留。 |
 

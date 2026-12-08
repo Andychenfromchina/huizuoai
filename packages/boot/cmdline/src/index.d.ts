@@ -15,56 +15,56 @@
  * beside it. No row has launcher-level command-line status.
  * @module @deepseek-ai/dsh-cmdline
  */
-import type { Command } from 'commander';
-import type { Context } from '@deepseek-ai/cordis';
+import type { Command } from 'commander'
+import type { Context } from '@deepseek-ai/cordis'
 /**
  * The invocation's inner arguments: everything after the launcher's own flags,
  * verbatim and in argv order. `dsh --profile tui --resume abc` yields
  * `['--resume', 'abc']`.
  */
 export interface CmdlineArgs {
-    /**
+  /**
      * Read the inner arguments.
      * @returns the arguments in argv order; empty when the invocation carried none.
      */
-    get(): readonly string[];
+  get(): readonly string[]
 }
 /** Request bounded process exit; the launcher wires it to its shutdown controller. */
 export interface AppExit {
-    /**
+  /**
      * Request exit once the tree has been disposed.
      * @param code - the process exit code.
      */
-    (code: number): void;
+  (code: number): void
 }
 /** Successful application-startup signal owned by the launcher. */
 export interface AppReady {
-    /**
+  /**
      * Run a listener once successful startup is committed. A failed or
      * externally terminated startup never calls it.
      * @param listener - work that may begin only after successful startup.
      * @returns a disposer that cancels a pending listener.
      */
-    onReady(listener: () => void): () => void;
+  onReady(listener: () => void): () => void
 }
 declare module '@deepseek-ai/cordis' {
-    interface Context {
-        /** The invocation's inner arguments; provided by a launcher before the tree mounts. */
-        cmdlineArgs?: CmdlineArgs;
-        /** Bounded process-exit request; provided by a launcher before the tree mounts. */
-        appExit?: AppExit;
-        /** Successful startup signal; provided by a launcher before the tree mounts. */
-        appReady?: AppReady;
-    }
+  interface Context {
+    /** The invocation's inner arguments; provided by a launcher before the tree mounts. */
+    cmdlineArgs?: CmdlineArgs
+    /** Bounded process-exit request; provided by a launcher before the tree mounts. */
+    appExit?: AppExit
+    /** Successful startup signal; provided by a launcher before the tree mounts. */
+    appReady?: AppReady
+  }
 }
 /** The launcher facts an app needs. */
 export interface CmdlineHost {
-    /** The invocation's inner arguments, in argv order. */
-    args: readonly string[];
-    /** Bounded process-exit request. */
-    exit: AppExit;
-    /** Successful startup signal for lifecycle work that must not mask boot failure. */
-    ready?: AppReady;
+  /** The invocation's inner arguments, in argv order. */
+  args: readonly string[]
+  /** Bounded process-exit request. */
+  exit: AppExit
+  /** Successful startup signal for lifecycle work that must not mask boot failure. */
+  ready?: AppReady
 }
 /**
  * Provide launcher facts on a host context before any tree entry mounts: the
@@ -74,26 +74,26 @@ export interface CmdlineHost {
  * @param ctx - the host context the tree will mount under.
  * @param host - the invocation's arguments, exit request, and optional readiness signal.
  */
-export declare function provideCmdline(ctx: Context, host: CmdlineHost): void;
+export declare function provideCmdline(ctx: Context, host: CmdlineHost): void
 /** Process stdin operations used to bind a stdio application's lifetime. */
 export interface AppStdin {
-    /** Whether EOF arrived before the application bound its listener. */
-    readonly readableEnded: boolean;
-    /** Subscribe once to stdin EOF. */
-    once(event: 'end', listener: () => void): unknown;
-    /** Remove a previously installed stdin EOF listener. */
-    off(event: 'end', listener: () => void): unknown;
+  /** Whether EOF arrived before the application bound its listener. */
+  readonly readableEnded: boolean
+  /** Subscribe once to stdin EOF. */
+  once(event: 'end', listener: () => void): unknown
+  /** Remove a previously installed stdin EOF listener. */
+  off(event: 'end', listener: () => void): unknown
 }
 /** Process streams used by app command lines and stdio lifetime binding; tests substitute them. */
 export declare const internals: {
-    stdin: AppStdin;
-    stdout: {
-        write(chunk: string): unknown;
-    };
-    stderr: {
-        write(chunk: string): unknown;
-    };
-};
+  stdin: AppStdin
+  stdout: {
+    write(chunk: string): unknown
+  }
+  stderr: {
+    write(chunk: string): unknown
+  }
+}
 /**
  * Make stdin EOF request the launcher's bounded successful shutdown after
  * {@link AppReady} commits. A startup rejection therefore remains the process
@@ -105,7 +105,7 @@ export declare const internals: {
  * @param ctx - app plugin context carrying the launcher's exit request.
  * @param label - effect label naming the owning application.
  */
-export declare function exitOnStdinEnd(ctx: Context, label: string): void;
+export declare function exitOnStdinEnd(ctx: Context, label: string): void
 /**
  * Parse the launcher's immutable argument snapshot with an app's commander
  * program. Commander runs the program's own synchronous action handler on a
@@ -124,5 +124,5 @@ export declare function exitOnStdinEnd(ctx: Context, label: string): void;
  * @throws when the launcher did not provide the command line and exit request,
  * or when no command in the program declares an action.
  */
-export declare function parseCmdline(ctx: Context, program: Command): void;
+export declare function parseCmdline(ctx: Context, program: Command): void
 //# sourceMappingURL=index.d.ts.map

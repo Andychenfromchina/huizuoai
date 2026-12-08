@@ -4,7 +4,7 @@ import { createAutomaticDelivery } from './auto-delivery.js';
 import { createActionHandler, createDownloadHandler, ACTION_ROUTE, DOWNLOAD_ROUTE } from "./http.js";
 import { DeliveryResultError, createDeliveryPathPolicy } from "./files.js";
 import { createDeliveryRegistry } from "./registry.js";
-import { createDeliveryResultRefresher, createDeliveryResultTool } from "./tool-definition.js";
+import { createDeliveryResultRefresher, createDeliveryResultTool, createProofreadCommand } from "./tool-definition.js";
 import { createDeliveryPreparationRunner, createValidatorRunner } from "./validator.js";
 import { deliveryResultsProjectionDefinition } from "./projection.js";
 import { createVideoWorks } from './work-service.js';
@@ -53,7 +53,7 @@ export async function deliverGeneratedWork(ctx,works,automatic,completion) {
       if(typeof settings?.renderGenerationPostprocess!=='function')
         throw new DeliveryResultError('GENERATION_POSTPROCESS_UNAVAILABLE','本地后期入口暂不可用',409);
       const response=await settings.renderGenerationPostprocess(plan.request,{sessionId:task.sessionId},
-        {signal:completion.signal,assertCurrent:check});await check();
+        {signal:completion.signal,assertCurrent:check,...(completion.restoreCoverFrameAdmission===true?{restoreCoverFrameAdmission:true}:{})});await check();
       if(response?.ok!==true)throw Object.assign(Error('GENERATION_POSTPROCESS_FAILED'),postprocessFailure(response?.error));
       if(response.action==='selectionPrepared') {
         const selection=response.selection,{ownerEpoch:_epoch,...request}=plan.request;
@@ -159,6 +159,7 @@ export function apply(ctx, config = {}) {
       return readColdSessionLog(persistence,sessionId,signal,{admission,assertCurrent});
     }});
   ctx.provide('videoWorks',works);
+  ctx.inject(['commands'], active => active.commands.register(createProofreadCommand(works)));
   const automatic = createAutomaticDelivery(registry, {pathPolicy,readGoal: agent => ctx.get('goals')?.get(agent),
     captureAuthority:(sessionId)=>works.captureReadAuthority({sessionId}),
     observeToolResult:(session,exec,value)=>works.observeToolResult(session,exec,value),
@@ -167,7 +168,16 @@ export function apply(ctx, config = {}) {
     flush:async session=>{if(!await ctx.get('sessions')?.flush(session))throw new DeliveryResultError('DURABILITY_UNAVAILABLE','会话持久化尚不可用',503);}
   });
   ctx.on('tools/result', (exec, result) => automatic.observe(exec, result));
-  ctx.on('internal/service',name=>{if(name==='membershipSession')void works.sweepDeliveryChecks().catch(()=>{});});
+  // T6-PRELOAD-01 (r5): once the member is back, the one card this member really opened last is
+  // prepared early. The entry is never delayed: the preparation runs in the background, grants
+  // nothing and issues no link, and the member's own later read continues the same proof.
+  const prepareSelectedTarget=()=>{void works.prepareSelectedTarget?.().catch(()=>{});};
+  ctx.on('internal/service',name=>{if(name==='membershipSession'){void works.sweepDeliveryChecks().catch(()=>{});prepareSelectedTarget();}});
+  ctx.on('membership-session/display-updated',()=>{prepareSelectedTarget();});
+  // The member can also be restored before this plugin is loaded. The membership service is
+  // already there then, so the one card this member really opened last is prepared now.
+  // The entry is never delayed and the preparation still grants nothing and issues no link.
+  if(ctx.get('membershipSession'))prepareSelectedTarget();
   const validateDeliveryInput = createValidatorRunner(config,{pathPolicy});
   let prepareDeliveryInput;
   try { prepareDeliveryInput = createDeliveryPreparationRunner(config, validateDeliveryInput); }
@@ -191,7 +201,7 @@ export function apply(ctx, config = {}) {
     const disposeAction = ctx.webServer.register({
       kind: "exact",
       path: ACTION_ROUTE,
-      handler: createActionHandler(registry, { refreshRecord, resolvePlayback:(request,signal)=>works.playbackFile(request,signal), captureAuthority:signal=>works.captureReadAuthority(undefined,signal) })
+      handler: createActionHandler(registry, { refreshRecord, relocateFile:(request,signal)=>works.relocateFile(request,signal), resolvePlayback:(request,signal)=>works.playbackFile(request,signal), captureAuthority:signal=>works.captureReadAuthority(undefined,signal) })
     });
     const disposeDownload = ctx.webServer.register({
       kind: "prefix",

@@ -12,7 +12,7 @@
   },
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('src/chat-completions', 'dist/chat-completions', { recursive: true })\"", 
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('src/chat-completions', 'dist/chat-completions', { recursive: true })\" && tsx ../../scripts/format-membership-declarations.ts packages/dsh-horizon-membership-rc2/dist",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

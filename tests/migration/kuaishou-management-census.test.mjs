@@ -320,12 +320,13 @@ async function interruptedOriginal(t,mode='valid') {
  const oldArgs={confirmationId:card.confirmationId,expectedPublishBinding:'a'.repeat(64),manifestPath:path,platforms:['kuaishou'],version:4};
  events.push({type:'tool/call',seq,time:Date.parse(secondReceipt.started_at)-1,data:{turn:2,step:1,callId,name:'publish',arguments:JSON.stringify(oldArgs)}},{type:'tool/result',seq:seq+1,time:Date.now(),data:{turn:2,step:1,message:{role:'tool',toolCallId:callId,isError:false,content:[{type:'text',text:JSON.stringify({status:'NEEDS_ATTENTION',error:{code:'PUBLISH_RECEIPT_BINDING_MISMATCH'}})}]}}});
  const base=f.h.ctx.tools.execute;let reads=0,directs=0,lastRead=null;
- const nativeStatus=createPublishStatusReadTool(f.publisher,f.root,f.sessionAuthority);
  f.h.ctx.tools.execute=async input=>{const c=input.calls?.[0],name=c?.name??input.name,args=c?JSON.parse(c.arguments):input.arguments;if(!['platform_publish_status_read','platform_publish_direct'].includes(name))return base(input);
-  let value;if(name==='platform_publish_status_read'){reads++;value=await nativeStatus.execute({...args,manifestPath:'content/manifest.json'},f.exec);lastRead=value;
+  let value;if(name==='platform_publish_status_read'){reads++;value=await f.status(args.intentId);lastRead=value;
    if(mode==='wrong-root')value.original_execution.completed_call.task_root_id='f'.repeat(64);
    if(mode==='wrong-manifest')value.original_execution.completed_call.manifest_sha256='f'.repeat(64);
    if(mode==='wrong-version')value.original_execution.completed_call.version=5;
+   if(mode==='wrong-completed-child')value.original_execution.completed_call.intent_id='f'.repeat(64);
+   if(mode==='wrong-completed-receipt')value.original_execution.completed_call.receipt_sha256='f'.repeat(64);
    if(mode==='wrong-session')value.original_execution.completed_call.session_id='foreign';
    if(mode==='invalid-time')value.original_execution.completed_call.started_at='not-a-time';
    if(mode==='possible-submit')value.publish_task.platforms.kuaishou.may_have_submitted=true;
@@ -349,13 +350,16 @@ async function interruptedOriginal(t,mode='valid') {
  const current=await f.h.call('task_status',{}),binding=current.pipelines.find(x=>x.id===id).publishBinding.revision;
  return {...f,first,second,card,record,id,step,events,seq,oldArgs,args:{manifestPath:path,expectedPublishBinding:binding,platforms:['kuaishou'],refresh:true},calls:()=>({reads,directs}),lastRead:()=>lastRead};
 }
-test('r37 completed zero-effect original invocation resolves only its interrupted Host hold before a new card',async t=>{
+for (const legacy of [false,true]) test('r37 completed zero-effect original invocation resolves only its interrupted Host hold before a new card'+(legacy?' with legacy completion':''),async t=>{
  const f=await interruptedOriginal(t),oldChild=await readFile(join(f.h.userData,'direct-human-receipts',f.second.child_intents.kuaishou.intent_id+'.json'));
  const read=await f.h.call('task_status',f.args);
  if(process.env.K37_EVIDENCE)await writeFile(process.env.K37_EVIDENCE,JSON.stringify({read,step:f.step,second:f.second,nativeProof:f.lastRead()?.original_execution,nativeTask:f.lastRead()?.publish_task},null,2));
  assert.equal(read.platform_reads.kuaishou.state,'FAILED_NO_WRITE',JSON.stringify(read));
  assert.equal(f.record.pipelines[f.id].data.platforms.kuaishou.interrupted,false);
  assert.equal(f.step.state,'UNKNOWN');assert.equal(f.step.originalCompletion?.kind,'VERIFIED_BEFORE_FILE_COMPLETION');
+ assert.equal(f.step.originalCompletion.sourceIntentId,f.first.child_intents.kuaishou.intent_id);
+ assert.equal(f.step.originalCompletion.intentId,f.second.child_intents.kuaishou.intent_id);
+ if(legacy)delete f.step.originalCompletion.sourceIntentId;
  f.h.human('请继续发布原作品到快手，先展示新的确认卡');
  const current=await f.h.call('task_status',{}),result=await f.h.call('publish',{manifestPath:f.args.manifestPath,platforms:['kuaishou'],expectedPublishBinding:current.pipelines.find(p=>p.id===f.id).publishBinding.revision});
  assert.equal(result.overall,'NEEDS_CONFIRMATION',JSON.stringify(result));assert.ok(result.card?.card_id);assert.notEqual(result.card.card_id,f.card.confirmationId);
@@ -370,7 +374,19 @@ test('r37 completed zero-effect original invocation resolves only its interrupte
  await f.h.call('publish',confirm);assert.equal(f.counts.upload,3);assert.equal(f.dom.counts().actionPages,1);
 });
 
-for(const mode of ['wrong-root','wrong-manifest','wrong-version','wrong-session','invalid-time','possible-submit','active-compose','missing-completion','wrong-card','wrong-original-result','foreign-event','duplicate-call','ambiguous-step','clicked','late-confirmation','late-authorization'])test('r37 original interruption remains for '+mode,async t=>{
+for (const field of ['sourceIntentId','intentId','receiptSha256']) test('r37 another completion cannot reopen the current child: '+field,async t=>{
+ const f=await interruptedOriginal(t);
+ await f.h.call('task_status',f.args);
+ assert.equal(f.step.originalCompletion.kind,'VERIFIED_BEFORE_FILE_COMPLETION');
+ f.step.originalCompletion[field]='e'.repeat(64);
+ f.h.human('请继续发布原作品到快手，先展示新的确认卡');
+ const current=await f.h.call('task_status',{}),binding=current.pipelines.find(p=>p.id===f.id).publishBinding.revision;
+ const result=await f.h.call('publish',{manifestPath:f.args.manifestPath,platforms:['kuaishou'],expectedPublishBinding:binding});
+ assert.equal(result.card,undefined);
+ assert.equal(f.calls().directs,0);assert.equal(f.dom.counts().actionPages,0);assert.equal(f.counts.submit,0);
+});
+
+for(const mode of ['wrong-root','wrong-manifest','wrong-version','wrong-completed-child','wrong-completed-receipt','wrong-session','invalid-time','possible-submit','active-compose','missing-completion','wrong-card','wrong-original-result','foreign-event','duplicate-call','ambiguous-step','clicked','late-confirmation','late-authorization'])test('r37 original interruption remains for '+mode,async t=>{
  const f=await interruptedOriginal(t,mode),before=await readFile(join(f.h.userData,'direct-human-receipts',f.second.child_intents.kuaishou.intent_id+'.json'));
  await f.h.call('task_status',f.args);
  assert.equal(f.record.pipelines[f.id].data.platforms.kuaishou.interrupted,true);
@@ -669,6 +685,8 @@ async function staleSelectedHost(t,mode='valid') {
   };
  }
  if(mode==='clicked')state.clicked=true;
+ if(mode==='submit-clicked-state')state.state='SUBMIT_CLICKED';
+ if(mode==='unknown-after-submit-state')state.state='UNKNOWN_AFTER_SUBMIT';
  const args=async()=>{const current=await f.h.call('task_status',{});return {manifestPath:path,version:4,platforms:['kuaishou'],expectedPublishBinding:current.pipelines.find(p=>p.id===id).publishBinding.revision};};
  return {...f,record,id,step,state,args,lastRead:()=>lastRead,calls:()=>({reads,resumes,directs})};
 }
@@ -697,7 +715,7 @@ test('r41 actual stale child3 and interrupted Host step reconcile current select
  await f.h.call('publish',{...await f.args(),confirmationId:card.card.card_id});assert.equal(f.port.counts.submit,1);
 });
 
-for(const mode of ['wrong-root','wrong-manifest','wrong-prior','possible-submit','unknown-row','unbound','clicked','child-tamper','source-drift','late-current-row'])test('r41 stale current-page read does not authorize continuation for '+mode,async t=>{
+for(const mode of ['wrong-root','wrong-manifest','wrong-prior','possible-submit','unknown-row','unbound','clicked','submit-clicked-state','unknown-after-submit-state','child-tamper','source-drift','late-current-row'])test('r41 stale current-page read does not authorize continuation for '+mode,async t=>{
  const f=await staleSelectedHost(t,mode);f.h.human('继续把这条视频发到快手，文案和封面沿用之前已经确认的。');
  const result=await f.h.call('publish',await f.args());assert.notEqual(result.overall,'NEEDS_CONFIRMATION');assert.equal(f.calls().resumes,0);assert.equal(f.calls().directs,0);
  assert.equal(f.port.counts.video,0);assert.equal(f.port.counts.submit,0);assert.equal(f.state.interrupted,true);

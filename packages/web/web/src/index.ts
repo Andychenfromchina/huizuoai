@@ -117,7 +117,7 @@ export class WebRuntime extends Service {
    * @param assertAllowed - captures one operation; may return an original-owner/provider guard.
    * @returns disposer for this registration.
    */
-  registerSearchAdmission(assertAllowed: () => void | ((provider: WebSearchProvider) => void)): () => void {
+  registerSearchAdmission(assertAllowed: () => void | ((provider: WebSearchProvider) => void)): () => Promise<void> {
     this.searchAdmissionRequired = true
     return this.ctx.effect(() => {
       if (this.searchAdmission !== undefined) throw new Error('web search admission already registered')

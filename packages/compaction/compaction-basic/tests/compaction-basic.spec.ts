@@ -1943,7 +1943,7 @@ describe('automatic listener and loader composition', () => {
   }
 
   it('recovers a trusted local input-budget request only after durable progress and within the existing retry cap', async () => {
-    const ctx=createContext(),compact=new TestCompactionEngine(ctx,{headroomTokens:0,maxTokens:128,maxOverflowRetries:1})
+    const ctx=createContext(),compact=new TestCompactionEngine(ctx,{ headroomTokens:0,maxTokens:128,maxOverflowRetries:1 })
     const session=conversation(4),owner=agent(session,MODEL)
     const failure=new LlmError('REQUEST_TOO_LARGE',REQUEST_INPUT_BUDGET_EXCEEDED_CODE)
     const before=session.surface.replaceGeneration
@@ -1953,8 +1953,8 @@ describe('automatic listener and loader composition', () => {
     expect(compact.calls).toHaveLength(1)
   })
 
-  it.each(['REQUEST_TOO_LARGE','request_input_budget_exceeded','UNKNOWN','MEMBERSHIP_PROVIDER_TRANSPORT_FAILED'])('does not auto-recover remote request failure %s', async code => {
-    const ctx=createContext(),compact=new TestCompactionEngine(ctx,{headroomTokens:0,maxTokens:128})
+  it.each(['REQUEST_TOO_LARGE','request_input_budget_exceeded','UNKNOWN','MEMBERSHIP_PROVIDER_TRANSPORT_FAILED'])('does not auto-recover remote request failure %s', async (code) => {
+    const ctx=createContext(),compact=new TestCompactionEngine(ctx,{ headroomTokens:0,maxTokens:128 })
     const session=conversation(4)
     expect(await recover(ctx,agent(session,MODEL),new LlmError('REQUEST_TOO_LARGE',code))).toBe(false)
     expect(compact.calls).toHaveLength(0)
@@ -1974,7 +1974,7 @@ describe('automatic listener and loader composition', () => {
   })
 
   it('does not retry the local budget request when compaction makes no durable progress', async () => {
-    const ctx=createContext(),compact=new TestCompactionEngine(ctx,{headroomTokens:0,maxTokens:128})
+    const ctx=createContext(),compact=new TestCompactionEngine(ctx,{ headroomTokens:0,maxTokens:128 })
     const session=conversation(4)
     const failure=new LlmError('still too large',REQUEST_INPUT_BUDGET_EXCEEDED_CODE)
     compact.error=failure
@@ -2608,15 +2608,15 @@ describe('route-priced image pressure', () => {
 
 
 describe('trusted local compaction input budget', () => {
-  it.each(['messages', 'tool-pairs'] as const)('retries a shorter manual prefix through the actual summarizer: %s', async shape => {
-    const {ctx, adapter, compact} = await summarizerHarness([{type:'text', text:'checkpoint'}])
+  it.each(['messages', 'tool-pairs'] as const)('retries a shorter manual prefix through the actual summarizer: %s', async (shape) => {
+    const { ctx, adapter, compact } = await summarizerHarness([{ type:'text', text:'checkpoint' }])
     void new SessionStore(ctx)
     vi.spyOn(ctx.sessions, 'flush').mockResolvedValue(false)
     const session = shape === 'tool-pairs' ? toolConversation() : conversation(4, 'history '.repeat(300), 'fixed system')
     const turn = shape === 'tool-pairs' ? 4 : 5
-    session.append('turn/end', {turn, reason:{kind:'completed'}})
-    const tools = [{name:'read', description:'fixed schema', parameters:{type:'object'}}]
-    session.append('request/header', {header:{config:{provider:MODEL,model:MODEL},tools},reason:'resume'})
+    session.append('turn/end', { turn, reason:{ kind:'completed' } })
+    const tools = [{ name:'read', description:'fixed schema', parameters:{ type:'object' } }]
+    session.append('request/header', { header:{ config:{ provider:MODEL,model:MODEL },tools },reason:'resume' })
     const nodes = [...session.surface.nodes], events = [...session.snapshotEvents()]
     const owner = Object.assign(agent(session, MODEL), {
       runMaintenance: <T>(task:(signal:AbortSignal)=>Promise<T>) => task(SIGNAL),
@@ -2626,7 +2626,7 @@ describe('trusted local compaction input budget', () => {
     const stream = adapter.stream.bind(adapter)
     vi.spyOn(adapter, 'stream').mockImplementation(async function* (options) {
       requests.push(options)
-      const bytes = Buffer.byteLength(JSON.stringify({messages:options.messages,tools:options.tools}))
+      const bytes = Buffer.byteLength(JSON.stringify({ messages:options.messages,tools:options.tools }))
       if (requests.length === 1) limit = Math.floor(bytes * 0.75)
       if (bytes > limit) {
         expect(authorizations).toBe(0); expect(providerDispatches).toBe(0)
@@ -2652,7 +2652,7 @@ describe('trusted local compaction input budget', () => {
       expect(request.tools).toEqual(tools)
       expect(request.toolHistory).toEqual(requests[0]!.toolHistory)
       expect(request.messages.at(-1)).toEqual(requests[0]!.messages.at(-1))
-      expect(request.messages.at(-1)?.content).toEqual(expect.arrayContaining([expect.objectContaining({text:expect.stringContaining('compaction engine')})]))
+      expect(request.messages.at(-1)?.content.some(block => block.type === 'text' && block.text.includes('compaction engine'))).toBe(true)
       if (shape === 'messages') expect(request.messages[0]).toEqual(requests[0]!.messages[0])
       const calls = request.messages.flatMap(m => m.content.filter(b => b.type === 'tool-call').map(b => b.id))
       const results = request.messages.filter(m => m.role === 'tool').map(m => m.toolCallId)
@@ -2666,8 +2666,8 @@ describe('trusted local compaction input budget', () => {
     new LlmError('lowercase local-like code', 'request_input_budget_exceeded'),
     new LlmError('unknown after dispatch', 'UNKNOWN'),
     new LlmError('connection lost', 'MEMBERSHIP_PROVIDER_TRANSPORT_FAILED'),
-    Object.assign(new Error('forged local code'), {code:REQUEST_INPUT_BUDGET_EXCEEDED_CODE}),
-  ])('does not shrink or retry an untrusted/remote rejection: %s', async failure => {
+    Object.assign(new Error('forged local code'), { code:REQUEST_INPUT_BUDGET_EXCEEDED_CODE }),
+  ])('does not shrink or retry an untrusted/remote rejection: %s', async (failure) => {
     const compact=service(), session=conversation(3), nodes=[...session.surface.nodes]
     compact.error=failure
     await expect(compact.compactRegion(nodes[0]!,nodes.at(-1)!,agent(session,MODEL),SIGNAL)).rejects.toBe(failure)
@@ -2692,7 +2692,7 @@ describe('trusted local compaction input budget', () => {
   it('checks the original whole surface before shrinking a locally rejected prefix', async () => {
     const compact=service(),session=conversation(3),nodes=[...session.surface.nodes]
     compact.error=new LlmError('REQUEST_TOO_LARGE',REQUEST_INPUT_BUDGET_EXCEEDED_CODE)
-    compact.mutateDuringSummary=()=>session.append('user/message',createUserMessage({content:[{type:'text',text:'concurrent change'}],source:{kind:'test'}}),{surfaceOp:'append'})
+    compact.mutateDuringSummary=()=>session.append('user/message',createUserMessage({ content:[{ type:'text',text:'concurrent change' }],source:{ kind:'test' } }),{ surfaceOp:'append' })
     await expect(compact.compactRegion(nodes[0]!,nodes.at(-1)!,agent(session,MODEL),SIGNAL)).rejects.toThrow(/surface changed/)
     expect(compact.calls).toHaveLength(1)
     expect(session.surface.replaceGeneration).toBe(0)

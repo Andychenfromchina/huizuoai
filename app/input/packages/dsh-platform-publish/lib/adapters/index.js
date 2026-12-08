@@ -1,4 +1,4 @@
-import { createCdpSession, CDP_ENDPOINT } from "./cdp-session.js";
+import { createCdpSession, CDP_ENDPOINT, waitForBrowserRead } from "./cdp-session.js";
 import { PLATFORMS, getPlatformRegistration } from "../platform-registry.js";
 import { assertPublicationModeImplemented } from "../publication-mode.js";
 import { captureFailureBundle, writeBundleIndex } from "./failure-bundle.js";
@@ -48,9 +48,10 @@ async function driverFor(drivers, input, operation, options, requireOpen) {
   return driver;
 }
 
-export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot = undefined, session = null, clock = undefined, identityOwnerSignal = null, failureBundleRoot = null, adapterBundleRoot = null } = {}) {
+export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, managedProfileDirectory = null, evidenceRoot = undefined, session = null, clock = undefined, identityOwnerSignal = null, failureBundleRoot = null, adapterBundleRoot = null } = {}) {
   const sharedSession = session ?? createCdpSession({
     endpoint,
+    managedProfileDirectory,
     screenshotEvidenceDirectory: evidenceRoot,
     identityOwnerSignal,
   });
@@ -122,6 +123,11 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
   // seconds; reading the page the user is scanning (instead of opening and closing
   // a new tab each time) keeps it in front and never interrupts the scan.
   const loginPages = new Map();
+  const loginOpenings = new Map();
+
+  function onLoginRoute(tab, config) {
+    return tab && !tab.isClosed?.() && [config.loginUrl, config.url].includes(tab.url());
+  }
 
   // PB-08: read-only preflight on a Host-owned inspection page of the platform's
   // home. Opens one tab, waits for the preflight landmarks (login form or
@@ -133,71 +139,96 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
     if (!page || !getPlatformRegistration(platform)) throw adapterError("PLATFORM_ADAPTER_INVALID", "preflight缺少已接入的平台标识");
     if (input.origin !== undefined && input.origin !== page.origin) throw adapterError("PLATFORM_ORIGIN_MISMATCH", `${platform} preflight origin不匹配`);
     input.signal?.throwIfAborted?.();
-    const driver = await driverFor(drivers, input, "preflight", driverOptions, requireOpen);
+    const wait = promise => waitForBrowserRead(promise, input.setReadWindow ? input.signal : undefined);
+    const driver = await wait(driverFor(drivers, input, "preflight", driverOptions, requireOpen));
     const held = loginPages.get(platform);
-    if (held && !(typeof held.isClosed === "function" && held.isClosed())) {
+    if (onLoginRoute(held, page)) {
       try {
-        await createSelectorRuntime({ platform }).checkLandmarks(held, "preflight", { timeoutMs: 5_000, signal: input.signal ?? null });
-        const result = await driver.preflight(held);
-        // Logged in: stop watching that page, and leave it open for the user.
-        if (result.loggedIn) {
-          loginPages.delete(platform);
-          return result;
-        }
-        if (platform !== 'douyin' || !sharedSession.pagesForOrigin) return result;
+        await wait(createSelectorRuntime({ platform }).checkLandmarks(held, "preflight", { timeoutMs: 5_000, signal: input.signal ?? null, setReadWindow: input.setReadWindow }));
+        input.setReadWindow?.(10_000);
+        const result = await wait(driver.preflight(held, { signal: input.setReadWindow ? input.signal : undefined }));
+        // Keep reading this tab while the other platforms await their scans.
+        if (result.loggedIn || platform !== 'douyin' || !sharedSession.pagesForOrigin) return result;
         const homes = await sharedSession.pagesForOrigin({ origin: page.origin, pathPrefixes: [new URL(page.url).pathname] });
-        if (!homes.some(other => other !== held && other.url() === page.url)) return result;
-        // Another home may have completed login. Verify the current session on a
-        // fresh inspection page; leave both the QR and the operator's tab alone.
+        const other = homes.find(candidate => candidate !== held && candidate.url() === page.url);
+        return other ? await wait(driver.preflight(other, { signal: input.signal })) : result;
       } catch (error) {
-        if (input.signal?.aborted) throw error;
-        // The page went somewhere else (or was closed): fall back to a fresh inspection tab.
+        if (input.signal?.aborted || !held.isClosed?.()) throw error;
         loginPages.delete(platform);
       }
     } else if (held) loginPages.delete(platform);
-    const opened = await sharedSession.newInspectionPage({ origin: page.origin, url: page.url, purpose: `${platform.replace(/_/g, "-")}-preflight`, timeoutMs: 30_000, signal: input.signal });
+    input.setReadWindow?.(30_000);
+    const opened = await sharedSession.newInspectionPage({ origin: page.origin, url: page.url, purpose: `${platform.replace(/_/g, "-")}-preflight`, timeoutMs: 30_000, signal: input.signal, setReadWindow: input.setReadWindow });
     try {
       const runtime = createSelectorRuntime({ platform });
-      await runtime.checkLandmarks(opened.page, "preflight", { timeoutMs: 20_000, signal: input.signal ?? null });
+      await wait(runtime.checkLandmarks(opened.page, "preflight", { timeoutMs: 20_000, signal: input.signal ?? null, setReadWindow: input.setReadWindow }));
       // The account header can render after the other landmarks: re-read
       // (read-only) until a single name or a login prompt shows, up to 10 s.
       const deadline = Date.now() + 10_000;
       for (;;) {
         input.signal?.throwIfAborted?.();
-        const result = await driver.preflight(opened.page);
-        if (result.loggedIn && held && loginPages.get(platform) === held) loginPages.delete(platform);
+        input.setReadWindow?.(10_000);
+        const result = await wait(driver.preflight(opened.page, { signal: input.setReadWindow ? input.signal : undefined }));
+        input.setReadWindow?.(0);
+        if (input.keepLoginPage && result.loggedIn === false && onLoginRoute(opened.page, page) &&
+            !loginOpenings.has(platform) && !onLoginRoute(loginPages.get(platform), page)) {
+          loginPages.set(platform, opened.page);
+        }
         if (!result.loggedIn || result.accountName !== null || Date.now() >= deadline) return result;
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     } finally {
-      await sharedSession.closeInspectionPage(opened.page).catch(() => {});
+      input.setReadWindow?.(30_000);
+      if (loginPages.get(platform) !== opened.page) await wait(sharedSession.closeInspectionPage(opened.page)).catch(() => {});
     }
   }
 
   // PB-08: open the platform's login page in the controlled Chrome and leave it
   // open for the user to scan. No other action.
   async function openLoginPage(input) {
+    input?.setReadWindow?.(30_000);
     const check = () => { input?.signal?.throwIfAborted(); requireOpen(); };
     check();
     const page = PREFLIGHT_PAGES[input?.platform];
     if (!page) throw adapterError("PLATFORM_ADAPTER_INVALID", "openLoginPage缺少已接入的平台标识");
     if (input.origin !== undefined && input.origin !== page.origin) throw adapterError("PLATFORM_ORIGIN_MISMATCH", "openLoginPage origin不匹配");
-    const opened = await sharedSession.newInspectionPage({ origin: page.origin, url: page.loginUrl, purpose: `${input.platform.replace(/_/g, "-")}-login`, timeoutMs: 30_000, signal: input.signal });
-    try {
-      check();
-      try { await opened.page.bringToFront?.(); } catch { /* best effort */ }
-      check();
-      loginPages.set(input.platform, opened.page);
-      return { opened: true, url: page.loginUrl, external_writes_performed: false };
-    } catch (error) {
-      await sharedSession.closeInspectionPage(opened.page).catch(() => {});
-      throw error;
+    const held = loginPages.get(input.platform);
+    if (onLoginRoute(held, page)) {
+      return { opened: true, reused: true, url: page.loginUrl, external_writes_performed: false };
     }
+    if (held) loginPages.delete(input.platform);
+    const opening = loginOpenings.get(input.platform);
+    if (opening) {
+      const result = await waitForBrowserRead(opening.promise.catch(error => {
+        check();
+        if (!opening.signal?.aborted || error !== opening.signal.reason) throw error;
+        return openLoginPage(input);
+      }), input.signal);
+      check();
+      return result;
+    }
+    const promise = sharedSession.newInspectionPage({ origin: page.origin, url: page.loginUrl, purpose: `${input.platform.replace(/_/g, "-")}-login`, timeoutMs: 30_000, signal: input.signal, setReadWindow: input.setReadWindow })
+      .then(async opened => {
+        try {
+          check();
+          await waitForBrowserRead(opened.page.bringToFront?.(), input.setReadWindow ? input.signal : undefined).catch(() => {});
+          check();
+          loginPages.set(input.platform, opened.page);
+          return { opened: true, url: page.loginUrl, external_writes_performed: false };
+        } catch (error) {
+          await sharedSession.closeInspectionPage(opened.page).catch(() => {});
+          throw error;
+        }
+      }).finally(() => loginOpenings.delete(input.platform));
+    loginOpenings.set(input.platform, {promise, signal:input.signal});
+    return waitForBrowserRead(promise, input.signal);
   }
 
   return Object.freeze({
     platforms: PLATFORM_NAMES,
     endpoint,
+    managedBrowserConnected: () => sharedSession.managedBrowserConnected(),
+    openManagedBrowser: (input) => sharedSession.openManagedBrowser(input),
     // PB-05: which adapter each platform runs (shipped or a signed bundle), and why a bundle was skipped.
     adapterVersions: () => ({ versions: currentAdapterVersions(), bundle_problems: Object.fromEntries(bundleProblems) }),
     // Round 9 (interface v2.3): whether this platform's driver reports PB-09 steps. It loads
@@ -230,6 +261,12 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
       requireOpen();
       return guarded("readAccountIdentity", input);
     },
+    // Read-only census of one account's management list. A driver without it (another platform, or an adapter bundle
+    // built before this read existed) is reported as lacking the capability, never as an empty list.
+    async readAccountManagement(input) {
+      requireOpen();
+      return guarded("readAccountManagement", input);
+    },
     async readCreator(input) {
       requireOpen();
       return guarded("readCreator", input);
@@ -237,6 +274,23 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
     async inspectUploadReadiness(input) {
       requireOpen();
       return guarded("inspectUploadReadiness", input);
+    },
+    async openOriginalWechatDraft(composePageBinding, sourceVideo, check) {
+      requireOpen();
+      await check();
+      const platform = 'wechat_channels', origin = PLATFORM_ORIGINS[platform];
+      if (composePageBinding.origin !== origin) throw adapterError("PLATFORM_ORIGIN_MISMATCH", "视频号原页归属不符");
+      try {
+        const inspected = await guarded("inspectBoundCompose", { platform, origin, composePageBinding, sourceVideo });
+        if (!inspected.bound_page_verified || !(inspected.video_sha256_matched || inspected.preview_sha256_matched)) return 'UNVERIFIED';
+        const { page } = await sharedSession.readBoundActionPage(composePageBinding);
+        await check();
+        await page.bringToFront();
+        return 'OPENED';
+      } catch (error) {
+        if (error.code === 'ACTION_PAGE_BINDING_NOT_FOUND' || error.code === 'ACTION_PAGE_BINDING_DRIFT') return 'PAGE_LOST';
+        throw error;
+      }
     },
     async inspectBoundCompose(input) {
       requireOpen();
@@ -286,6 +340,8 @@ export function createCdpPlatformAdapter({ endpoint = CDP_ENDPOINT, evidenceRoot
       if (closed) return;
       closed = true;
       await sharedSession.close();
+      await Promise.allSettled(Array.from(loginOpenings.values(), opening => opening.promise));
+      loginPages.clear();
     }
   });
 }

@@ -1,0 +1,198 @@
+[
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/index.js",
+    "sha256": "b35474b3aea3231b1d288caa1869f599e94035fd2525f80de17e9d12efd4c5e5",
+    "lines": [
+      1,
+      26,
+      29,
+      37,
+      410,
+      421,
+      1127
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/protocol.js",
+    "sha256": "c846569062088418cf71fff54cd46e22ea7a6f839ca9a65d786b6ab487c7a5fc",
+    "lines": [
+      38,
+      40,
+      46,
+      50,
+      53,
+      57,
+      58,
+      169,
+      198,
+      201,
+      239,
+      245,
+      248,
+      264,
+      311,
+      312,
+      314
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/protocol.d.ts",
+    "sha256": "e5fda79657f43472fb752a1729ef2ad38cbba8f5225547155da47c0c5d2ebbff",
+    "lines": [
+      37,
+      76,
+      81,
+      110,
+      116,
+      273
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/protocol.js",
+    "sha256": "63bacd54e101335f0bcaf1112c2fe10c0a2cc816e36fdb84d0b25b374c439d99",
+    "lines": [
+      37,
+      39,
+      41,
+      44,
+      47,
+      51,
+      53,
+      156,
+      197,
+      256,
+      263,
+      268,
+      279,
+      336,
+      337,
+      339
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/provenance.d.ts",
+    "sha256": "e268591a7af3aab5573e6362c7cefcfb8e46c43a13bd31c72086f0d8203df481",
+    "lines": [
+      2,
+      3
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/provenance.d.ts.map",
+    "sha256": "ef3d9be80438bf8b9bd5d87a3df1dca973a0a08c1bef9136eb5dbb8cf2fd13d7",
+    "lines": [
+      1
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/provenance.js",
+    "sha256": "c1107a150dd0f0d2391b176dc5b5c7e13cd2827185c0900adca8e3a02d74f5e3",
+    "lines": [
+      2,
+      3
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/provenance.js.map",
+    "sha256": "e5ad57b50f21a00852c695345cb0c4f039d0087d975d4f18c6d670f0023149b0",
+    "lines": [
+      1
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/server.d.ts",
+    "sha256": "362fac60c007cde9d47306d81f72ae1032ceaaf3147962ae28078c726c180b6a",
+    "lines": [
+      79
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/server.js",
+    "sha256": "c812849a4189281f47ef6e79e0e217d277c44697179c997cb1f1b175b701d51c",
+    "lines": [
+      134,
+      925
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/tab-claim.d.ts",
+    "sha256": "9c84240d44a71fd0564bbd80e4931c6c3d0ae5fd91eb0ffe863c53281e73808e",
+    "lines": [
+      22,
+      52
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/lib/types/tab-claim.js",
+    "sha256": "2572fb4ec90cb8ac0e5eb14c609fe9100f6c7475c0eb969ee933b75ea454edff",
+    "lines": [
+      15,
+      19,
+      27,
+      148
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/src/protocol.ts",
+    "sha256": "1339aaf7adb4031c5c0cfa0a385956c97f14b3dc28c25fa2df780c89037c251e",
+    "lines": [
+      49,
+      92,
+      98,
+      138,
+      142,
+      146,
+      151,
+      155,
+      160,
+      162,
+      305,
+      344,
+      404,
+      411,
+      414,
+      424,
+      485,
+      486,
+      490,
+      491,
+      492,
+      493,
+      494,
+      495
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/src/provenance.ts",
+    "sha256": "4da084022c1c8f42672f0753a5d91a5188ca235625b3a2297ba4f9785e594c04",
+    "lines": [
+      3,
+      4,
+      5
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/src/server.ts",
+    "sha256": "aead26933247c0be07ef08dc25c2c7a12e07441eef79550f701b99fdf3d2a1e8",
+    "lines": [
+      175,
+      252,
+      1026
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-bridge-browser/src/tab-claim.ts",
+    "sha256": "a73e139fee07305d61f79949a5ed544903e17b5640dc240da5c7c96d58f4b4db",
+    "lines": [
+      25,
+      30,
+      39,
+      170
+    ]
+  }
+]

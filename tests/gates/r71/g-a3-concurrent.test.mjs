@@ -3,7 +3,7 @@
 // overwrites the newer card. A later sweep adds nothing.
 //
 // Owners: chat D (the single writer and the (account, task, version) dedupe), chat C (「继续」 lands on the same card).
-// RED on 801b1202: no delivery-check queue (contract('delivery.module') is absent).
+// Before the fix: no delivery-check queue (contract('delivery.module') is absent).
 // GREEN: written on D's queue API and C's resume entry when their contracts land; see R71-GATES.md §3.4.
 import test from 'node:test';
 import assert from 'node:assert/strict';

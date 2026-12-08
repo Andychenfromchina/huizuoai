@@ -700,16 +700,32 @@ export async function readCurrentDouyinPreviewBytes(source,{expectedSize,expecte
     network_error:['UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','ENOTFOUND','ECONNREFUSED','ECONNRESET','ETIMEDOUT'].includes(error?.cause?.code)?error.cause.code:null};}finally{clearTimeout(timer);}
 }
 
+export async function waitForBrowserRead(work, signal) {
+  if (!signal) return work;
+  let onAbort;
+  const cancelled = new Promise((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
+  });
+  try {
+    return await Promise.race([work, cancelled]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export function createCdpSession({
   endpoint = FIXED_ENDPOINT,
   connectTimeoutMs = 30_000,
   chromiumProvider = null,
+  managedProfileDirectory = null,
   identityOwnerSignal = null,
   screenshotEvidenceDirectory = null,
   currentCoverFetch = globalThis.fetch,
   currentVideoFetch = globalThis.fetch
 } = {}) {
-  if (endpoint !== FIXED_ENDPOINT) throw new TypeError("CDP endpoint must be fixed loopback http://127.0.0.1:9333");
+  if (endpoint !== null && endpoint !== FIXED_ENDPOINT) throw new TypeError("CDP endpoint must be null or fixed loopback http://127.0.0.1:9333");
   if (!Number.isInteger(connectTimeoutMs) || connectTimeoutMs < 1_000 || connectTimeoutMs > 120_000) throw new TypeError("connectTimeoutMs out of range");
   if (chromiumProvider !== null && typeof chromiumProvider !== "function") throw new TypeError("chromiumProvider must be a function");
   if (screenshotEvidenceDirectory !== null &&
@@ -720,6 +736,8 @@ export function createCdpSession({
     ? null
     : resolve(screenshotEvidenceDirectory);
   let browserPromise = null;
+  let managedContext = null;
+  let managedOpening = null;
   let identityGeneration = null;
   let identityClosed = false;
   const identityBindings = new WeakMap();
@@ -733,20 +751,6 @@ export function createCdpSession({
     current?.controller.abort();
   }
 
-  async function identityWait(work, signal) {
-    if (!signal) return work;
-    let onAbort;
-    const cancelled = new Promise((_, reject) => {
-      onAbort = () => reject(signal.reason);
-      signal.addEventListener("abort", onAbort, { once: true });
-      if (signal.aborted) onAbort();
-    });
-    try {
-      return await Promise.race([work, cancelled]);
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-    }
-  }
   const inspectionPages = new WeakSet();
   const inspectionTargets = new WeakMap();
   const visibilityInspectionClickedPages = new WeakSet();
@@ -1628,6 +1632,9 @@ export function createCdpSession({
         // Provider/import may complete after cancellation. Do not dispatch a
         // new connection then; an already dispatched connection is still awaited.
         checkConnection(signal);
+        const managed = managedContext?.browser();
+        if (managed?.isConnected()) return managed;
+        if (endpoint === null) throw bridgeError("CDP_CONNECT_FAILED", "请从作品卡打开发布浏览器");
         return chromium.connectOverCDP(endpoint, { timeout: connectTimeoutMs });
       })
         .then((instance) => {
@@ -1659,6 +1666,29 @@ export function createCdpSession({
         });
     browserPromise = pending;
     return pending;
+  }
+
+  // Only the local desktop button can start this dedicated persistent Chrome.
+  // Playwright owns the persistent profile's private transport.
+  async function openManagedBrowser({ signal } = {}) {
+    checkConnection(signal);
+    if (!managedProfileDirectory || !isAbsolute(managedProfileDirectory)) throw bridgeError("PUBLISH_BROWSER_NOT_CONFIGURED", "尚未配置汇作发布浏览器");
+    if (managedContext?.browser()?.isConnected()) return;
+    if (!managedOpening) managedOpening = (async () => {
+      const chromium = chromiumProvider ? await chromiumProvider() : (await import("playwright-core")).chromium;
+      checkConnection(signal);
+      const context = await chromium.launchPersistentContext(managedProfileDirectory, {
+        channel: "chrome", headless: false, chromiumSandbox: true, viewport: null, timeout: connectTimeoutMs,
+      });
+      if (signal?.aborted || identityClosed || identityOwnerSignal?.aborted) {
+        await context.close();
+        checkConnection(signal);
+      }
+      managedContext = context;
+      context.once("close", () => { if (managedContext === context) managedContext = null; });
+    })().finally(() => { managedOpening = null; });
+    await managedOpening;
+    checkConnection(signal);
   }
 
   async function cachedBrowser(signal) {
@@ -1730,7 +1760,7 @@ export function createCdpSession({
     return value;
   }
 
-  async function newInspectionPage({ origin, url, purpose, timeoutMs, signal } = {}) {
+  async function newInspectionPage({ origin, url, purpose, timeoutMs, signal, setReadWindow } = {}) {
     signal?.throwIfAborted();
     const target = safeTarget(origin, url);
     const timeout = inspectionTimeout(timeoutMs);
@@ -1741,25 +1771,34 @@ export function createCdpSession({
     const loginLanding = Object.entries(PREFLIGHT_PAGES).find(([platform, entry]) => entry.origin === origin
       && (purpose === `${platform.replace(/_/g, "-")}-preflight` && target === entry.url
         || purpose === `${platform.replace(/_/g, "-")}-login` && target === entry.loginUrl))?.[1].loginUrl;
-    const ctx = await context(signal);
+    const readSignal = setReadWindow ? signal : undefined;
+    const ctx = await waitForBrowserRead(context(signal), readSignal);
     checkConnection(signal);
     // Uncertain-outcome inspection must never navigate an operator-owned tab:
     // opening a dedicated page prevents an existing compose surface from
     // being destroyed or autosaved while we read HOME/MANAGE/UPLOAD.
-    const page = await ctx.newPage();
+    const page = await waitForBrowserRead(Promise.resolve(ctx.newPage()).then(async created => {
+      if (readSignal?.aborted) {
+        // newPage cannot be cancelled. Release only its late result before any navigation.
+        await created.close({ runBeforeUnload: false }).catch(() => {});
+        readSignal.throwIfAborted();
+      }
+      return created;
+    }), readSignal);
     notePage(page);
     inspectionPages.add(page);
     inspectionTargets.set(page, { origin, path: new URL(target).pathname });
     try {
       signal?.throwIfAborted();
-      await page.goto(target, { waitUntil: "domcontentloaded", timeout }).catch((error) => { throw navigationFailure(error); });
+      setReadWindow?.(timeout);
+      await waitForBrowserRead(page.goto(target, { waitUntil: "domcontentloaded", timeout }).catch(error => { throw navigationFailure(error); }), readSignal);
       signal?.throwIfAborted();
       assertNavigationTarget(page, target, loginLanding);
       return { page, purpose, createdForInspection: true };
     } catch (error) {
       inspectionPages.delete(page);
       inspectionTargets.delete(page);
-      await page.close({ runBeforeUnload: false }).catch(() => {});
+      await waitForBrowserRead(page.close({ runBeforeUnload: false }), readSignal).catch(() => {});
       signal?.throwIfAborted();
       throw error;
     }
@@ -2032,9 +2071,9 @@ export function createCdpSession({
           if (signal.aborted) void session.detach().catch(() => {});
         }, () => {});
       }
-      cdp = await identityWait(attaching, signal);
+      cdp = await waitForBrowserRead(attaching, signal);
       signal?.throwIfAborted();
-      const response = await identityWait(cdp.send("Target.getTargetInfo"), signal);
+      const response = await waitForBrowserRead(cdp.send("Target.getTargetInfo"), signal);
       const targetInfo = response?.targetInfo;
       if (!targetInfo || typeof targetInfo.targetId !== "string" ||
           !/^[A-Za-z0-9_-]{1,128}$/u.test(targetInfo.targetId) ||
@@ -2051,7 +2090,7 @@ export function createCdpSession({
       throw bridgeError("ACTION_PAGE_BINDING_TARGET_UNREADABLE", "操作页target metadata读取失败");
     } finally {
       const detached = cdp?.detach?.().catch(() => {});
-      if (detached) await identityWait(detached, signal).catch(() => {});
+      if (detached) await waitForBrowserRead(detached, signal).catch(() => {});
     }
   }
 
@@ -2073,7 +2112,7 @@ export function createCdpSession({
       throw bridgeError("CDP_TARGET_IDENTITY_STALE", "目标核验绑定无效");
     }
     // Only the first verification can use normal lazy connection/recovery.
-    if (previous === undefined) await identityWait(browser(), identityOwnerSignal === null
+    if (previous === undefined) await waitForBrowserRead(browser(), identityOwnerSignal === null
       ? signal : AbortSignal.any([signal, identityOwnerSignal]));
     const generation = previous?.generation ?? identityGeneration;
     const ensureCurrent = () => {
@@ -2101,7 +2140,7 @@ export function createCdpSession({
     // outlive a browser generation or replace this independent native read.
     for (const page of allowedContext.pages()) {
       ensureCurrent();
-      const info = await identityWait(targetInfoForPage(page, readSignal), readSignal);
+      const info = await waitForBrowserRead(targetInfoForPage(page, readSignal), readSignal);
       ensureCurrent();
       if (info.targetId === targetId) {
         if (info.type !== "page" || !alive(page) || page.context() !== allowedContext) {
@@ -2465,29 +2504,38 @@ export function createCdpSession({
     return true;
   }
 
-  async function resolvedClickableState(handle, expectedText) {
+  async function resolvedClickableState(handle, expectedText, hitTest = false) {
     if (!handle || typeof handle.evaluate !== "function") {
       return { connected: false, visible: false, disabled: true, textMatched: false };
     }
     try {
-      return await handle.evaluate((node, expected) => {
+      return await handle.evaluate((node, { expected, hitTest }) => {
         const style = getComputedStyle(node);
         const rect = node.getBoundingClientRect();
         const observed = String(node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
-        return {
+        const state = {
           connected: node.isConnected === true,
           visible: style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0,
           disabled: node.disabled === true || node.getAttribute?.("aria-disabled") === "true" ||
             /(?:^|[\s_-])disabled(?:[\s_-]|$)/i.test(String(node.className || "")),
           textMatched: observed === expected
         };
-      }, expectedText);
+        if (!hitTest) return state;
+        // A control can look enabled and still be unreachable: an overlay, or pointer-events:none,
+        // sends the real pointer somewhere else. The hit target at the control's own centre must be
+        // the control itself or one of its descendants.
+        const view = node.ownerDocument?.defaultView;
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        const hit = Number.isFinite(x) && Number.isFinite(y) && view && x >= 0 && y >= 0 && x < view.innerWidth && y < view.innerHeight
+          ? (node.getRootNode?.() ?? node.ownerDocument).elementFromPoint?.(x, y) : null;
+        return { ...state, hitTested: true, occluded: !(hit && (hit === node || node.contains(hit))) };
+      }, { expected: expectedText, hitTest });
     } catch {
       return { connected: false, visible: false, disabled: true, textMatched: false };
     }
   }
 
-  async function resolveUniqueClickable(locator, { expectedText, inspectOnly = false } = {}) {
+  async function resolveUniqueClickable(locator, { expectedText, inspectOnly = false, hitTest = false } = {}) {
     if (!locator || typeof locator.elementHandles !== "function" || typeof expectedText !== "string" || !expectedText.trim()) {
       throw new TypeError("unique clickable locator and expectedText are required");
     }
@@ -2499,8 +2547,8 @@ export function createCdpSession({
       return { binding: null, candidateCount: handles.length, connected: false, visible: false, disabled: true, textMatched: false };
     }
     const handle = handles[0];
-    const state = await resolvedClickableState(handle, expectedText);
-    if (!state.connected || !state.visible || state.disabled || !state.textMatched) {
+    const state = await resolvedClickableState(handle, expectedText, hitTest);
+    if (!state.connected || !state.visible || state.disabled || !state.textMatched || state.occluded === true) {
       if (typeof handle.dispose === "function") await handle.dispose().catch(() => {});
       return { binding: null, candidateCount: 1, ...state };
     }
@@ -2518,7 +2566,7 @@ export function createCdpSession({
       if (typeof handle.dispose === "function") await handle.dispose().catch(() => {});
       return { binding: null, candidateCount: 1, connected: false, visible: false, disabled: true, textMatched: false };
     }
-    return { binding: { locator, handle, token }, candidateCount: 1, ...state };
+    return { binding: { locator, handle, token, hitTest }, candidateCount: 1, ...state };
   }
 
   async function resolveUniqueTextClickable({ page, frame = null, text, selectorCandidates, inspectOnly = false } = {}) {
@@ -2680,8 +2728,8 @@ export function createCdpSession({
       const [freshHandle] = freshHandles;
       const sameNode = await freshHandle.evaluate((node, priorNode) => node === priorNode, handle).catch(() => false);
       if (!sameNode) return false;
-      const state = await resolvedClickableState(freshHandle, expectedText);
-      return state.connected && state.visible && !state.disabled && state.textMatched;
+      const state = await resolvedClickableState(freshHandle, expectedText, binding.hitTest === true);
+      return state.connected && state.visible && !state.disabled && state.textMatched && state.occluded !== true;
     };
     try {
       if (governedWechatFrame) boundWechatFrameTarget(binding.page, governedWechatFrame);
@@ -2700,7 +2748,7 @@ export function createCdpSession({
       // Re-resolve, validate, and click in one page-side JavaScript turn.  The
       // non-enumerable expando is not inherited by a clone/replacement, and no
       // await exists between final cardinality validation and HTMLElement.click.
-      return await locator.evaluateAll((nodes, { marker, property, text }) => {
+      return await locator.evaluateAll((nodes, { marker, property, text, hitTest }) => {
         const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
         const eligible = nodes.filter((node) => {
           const style = getComputedStyle(node);
@@ -2708,12 +2756,18 @@ export function createCdpSession({
           const visible = node.isConnected === true && style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
           const disabled = node.disabled === true || node.getAttribute?.("aria-disabled") === "true" ||
             /(?:^|[\s_-])disabled(?:[\s_-]|$)/i.test(String(node.className || ""));
-          return visible && !disabled && normalize(node.innerText || node.textContent || "") === text;
+          if (!visible || disabled || normalize(node.innerText || node.textContent || "") !== text) return false;
+          if (!hitTest) return true;
+          const view = node.ownerDocument?.defaultView;
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          const hit = Number.isFinite(x) && Number.isFinite(y) && view && x >= 0 && y >= 0 && x < view.innerWidth && y < view.innerHeight
+            ? (node.getRootNode?.() ?? node.ownerDocument).elementFromPoint?.(x, y) : null;
+          return Boolean(hit && (hit === node || node.contains(hit)));
         });
         if (eligible.length !== 1 || eligible[0][property] !== marker) return false;
         eligible[0].click();
         return true;
-      }, { marker: token, property: SUBMIT_TOKEN_PROPERTY, text: expectedText });
+      }, { marker: token, property: SUBMIT_TOKEN_PROPERTY, text: expectedText, hitTest: binding.hitTest === true });
     } finally {
       await handle.evaluate((node, { marker, property }) => {
         if (node[property] === marker) delete node[property];
@@ -5029,12 +5083,16 @@ export function createCdpSession({
         firstError ??= error;
       }
     }
+    if (managedOpening) await managedOpening.catch(() => {});
+    if (managedContext) await managedContext.close();
     if (firstError) throw firstError;
   }
 
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   return {
     endpoint,
+    openManagedBrowser,
+    managedBrowserConnected: () => !!managedContext?.browser()?.isConnected(),
     verifyPageTarget,
     getPage,
     newInspectionPage,

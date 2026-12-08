@@ -218,7 +218,7 @@ export function recordMembershipPhase(options: GenerateOptions, event: RequestTr
     || [event.requestId, event.billingAttemptId].some(value => value !== undefined
       && (typeof value !== 'string' || !/^[a-zA-Z0-9:_-]{1,128}$/u.test(value)))) return
   const phases = collector.membershipPhases
-  if (phases.some(prior => ['requestId', 'billingAttemptId'].some(key => {
+  if (phases.some(prior => ['requestId', 'billingAttemptId'].some((key) => {
     const field = key as 'requestId' | 'billingAttemptId'
     return prior[field] !== undefined && event[field] !== undefined && prior[field] !== event[field]
   }))) return
@@ -284,7 +284,7 @@ function canonicalImages(messages: readonly RequestMessage[]): CanonicalImage[] 
   const ids = new Set<string>()
   for (const message of messages) {
     if (!message.content.some(block => block.type === 'image')) continue
-    if (message.role !== 'tool' || message.source.kind !== 'tool' || message.source.callId !== message.toolCallId
+    if (message.role !== 'tool' || !matchesToolSource(message.source, message.toolCallId)
       || !imageToken(message.id) || !imageToken(message.toolCallId) || ids.has(message.id)) return
     ids.add(message.id)
     let imageIndex = 0
@@ -300,6 +300,10 @@ function canonicalImages(messages: readonly RequestMessage[]): CanonicalImage[] 
   return images
 }
 
+function matchesToolSource(source: NonNullable<RequestMessage['source']>, callId: string): boolean {
+  return source.kind === 'tool' && source.callId === callId
+}
+
 function observedImages(collector: Collector, messages: readonly RequestMessage[]): RequestImageStage {
   if (collector.canonicalImages === undefined) return unknownImages()
   const images: RequestImageOccurrence[] = []
@@ -307,7 +311,7 @@ function observedImages(collector: Collector, messages: readonly RequestMessage[
   const ids = new Set<string>()
   for (const message of messages) {
     if (!message.content.some(block => block.type === 'image' && block.offloaded !== true)) continue
-    if (message.role !== 'tool' || message.source.kind !== 'tool' || message.source.callId !== message.toolCallId
+    if (message.role !== 'tool' || !matchesToolSource(message.source, message.toolCallId)
       || message.isError === true || ids.has(message.id)) return unknownImages()
     ids.add(message.id)
     for (const block of message.content) {
@@ -315,9 +319,9 @@ function observedImages(collector: Collector, messages: readonly RequestMessage[
       const matches = collector.canonicalImages.filter(original =>
         original.messageId === message.id && original.toolCallId === message.toolCallId
         && deepEqualJson(original.attachment, block.attachment))
-      if (matches.length !== 1 || images.length >= 64) return unknownImages()
-      const original = matches[0]!
-      const key = original.messageId + ':' + original.imageIndex
+      const [original, duplicate] = matches
+      if (original === undefined || duplicate !== undefined || images.length >= 64) return unknownImages()
+      const key = `${original.messageId}:${original.imageIndex}`
       if (seen.has(key)) return unknownImages()
       seen.add(key)
       const { messageId, toolCallId, imageIndex, attachmentId } = original
@@ -408,7 +412,7 @@ export function beginRequestImagePayload(
     let images: RequestImageStage = unknownImages()
     try {
       if (options.signal?.aborted) return
-      const final = typeof payload === 'string' && payload.length <= 32 * 1024 * 1024 ? JSON.parse(payload) as unknown : payload
+      const final: unknown = typeof payload === 'string' && payload.length <= 32 * 1024 * 1024 ? JSON.parse(payload) : payload
       const after = payloadImageGroups(final, kind)
       const original = before
       const refs = selected.state === 'observed' ? selected.images : undefined

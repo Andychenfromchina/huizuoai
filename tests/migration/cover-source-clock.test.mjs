@@ -33,7 +33,7 @@ async function previewInput(t,frameSeconds,kind='video',clipped=false){
   s.drafts[ref.draftId]={...ref,baseRevision:s.defaultsRevision,target,scope:'preview',task:null,dirty:false,updatedAt:1,preview:null,style:getStyle(s.styles,target)};
  });
  const before=await engine.store.read(ownerKey,id.check),identity={schemaVersion:1,files:[]},caps={samples:[{sampleId:'cover-sample',source}],rendererIdentity:identity};
- const request={action:'preview',ref,source:{sampleId:'cover-sample',...(frameSeconds===undefined?{}:{frameSeconds})},content:{title:'Bound cover',subtitle:'Bound subtitle'},...(clipped?{clip:{startSeconds:10,endSeconds:40}}:{})},original=structuredClone(request);
+ const request={action:'preview',ref,source:{sampleId:'cover-sample',...(frameSeconds===undefined?{}:{frameSeconds})},content:{title:'Bound cover',subtitle:'Bound text'},...(clipped?{clip:{startSeconds:10,endSeconds:40}}:{})},original=structuredClone(request);
  let captured;const sentinel=Error('CONTROLLED_AFTER_FREEZE');
  engine.fonts=async()=>[];
  engine.bindings={runtime:{ffmpeg:source,ffprobe:source},capabilities:async()=>caps,requestSha256:styleSha256,

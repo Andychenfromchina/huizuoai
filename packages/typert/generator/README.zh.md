@@ -58,6 +58,8 @@ factory 返回类实例，并保留 spec，直到 `descriptors` 或 `methods` ge
 
 Remote 方法可通过 `@typertCodec request ./module#schemaName` 和 `@typertCodec result ./module#schemaName` 声明 TypeScript 无法表达的业务规则。命名导出必须是源码拥有的 Zod schema 值而非 factory，输出类型须与边界 DTO 完全一致。模块必须解析到当前包内部，并通过匹配的 export 与 `files` 条目发布 JavaScript 和声明。Host 与 Client 的普通及严格 descriptor 使用同一 schema，因此未知字段和跨字段规则保持显式，不会退回仅有类型的弱投影。工具的 JSON Schema 仍从类型派生，不宣称能表达任意运行时 refinement。含字节结果的覆盖需要编码器，目前会被拒绝。
 
+一元方法的实现可能返回比已声明 JSON 结果更多的内部字段。标记 `@typertProjectResult` 后，生成的 Host `encode()` 和 Client `decode()` 均运行结果解析器，去掉普通声明对象的额外字段，拒绝无效的声明字段。其他一元结果仍按原方式传递。该标记不带参数、只可出现一次，且仅适用于一元方法。显式的源结果 codec 可承担相同的投影。
+
 `WorkspaceTypertGenerator` 先分析每个选中 face 的所有贡献方，再筛选要生成产物的包，因此包子集保留与完整构建相同的声明合并结果和输出字节。
 
 ### 静态分析工作区

@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 import math
 import unicodedata
+import os
+import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance, ImageStat
 
 TITLE_MAX_CHARS = 6  # 封面主标题≤6字(2026-07-26 用户规则)
@@ -227,6 +229,15 @@ def _ink_bbox(text, font, radius):
     return (visible[0] - offset[0], visible[1] - offset[1], visible[2] - offset[0], visible[3] - offset[1])
 
 
+CLASSIC_TITLE_Y = .44
+
+
+def _fit_floor(role, width, height):
+    if role == "title":
+        return max(32, math.ceil(min(height * .045, width * .05)))
+    return max(24, math.ceil(height * .033))
+
+
 def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None, max_font_size=None):
     max_width = W * min(settings["textMaxWidth"], 1 - settings["safeInset"] * 2)
     requested_radius = spec["stroke"]["widthPx"] if spec["stroke"]["enabled"] else 0
@@ -237,6 +248,11 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
     else:
         font = load_font(max(1, int(spec["fontSizePx"] + .5)), art=role == "title")
     requested_size = font.size
+    floor = _fit_floor(role, W, H) if settings["overflow"] == "fit-font" else 1
+    if spec["sizeMode"] == "manual":
+        floor = min(floor, requested_size)
+    if font.size < floor or (max_font_size is not None and max_font_size < floor):
+        raise ValueError("TEXT_CANNOT_FIT: " + role)
     if max_font_size is not None and font.size > max_font_size:
         font = load_font(max_font_size, art=role == "title")
     # Explicit newlines carry content. Classic fitting may shrink these lines,
@@ -244,13 +260,18 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
     max_lines = max(spec["maxLines"], len(text.split("\n"))) if spec["sizeMode"] == "classic-fit" else spec["maxLines"]
     if max_lines > 8:
         raise ValueError("TEXT_LINE_RESOURCE_LIMIT")
+    def smaller_font():
+        if font.size <= floor:
+            raise ValueError("TEXT_CANNOT_FIT: " + role)
+        return load_font(max(floor, int(font.size * .9)), art=role == "title")
+
     while True:
         lines = (_wrapped_lines(draw, text, font, max_width, radius)
                  if settings["overflow"] == "wrap" else text.split("\n"))
         if len(lines) > max_lines:
             if spec["sizeMode"] != "classic-fit" or font.size <= 1:
                 raise ValueError("TEXT_MAX_LINES_EXCEEDED: " + role)
-            font = load_font(max(1, int(font.size * .9)), art=role == "title")
+            font = smaller_font()
             continue
         line_step = font.size + spec["lineSpacingPx"]
         try:
@@ -259,7 +280,7 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
             if (str(exc) != "TEXT_MASK_RESOURCE_LIMIT" or font.size <= 1 or
                     (settings["overflow"] != "fit-font" and spec["sizeMode"] != "classic-fit")):
                 raise
-            font = load_font(max(1, min(font.size - 1, int(font.size * .9))), art=role == "title")
+            font = smaller_font()
             continue
         ink_lines = [(index, box) for index, box in enumerate(ink_boxes) if box is not None]
         if not ink_lines:
@@ -270,6 +291,10 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
         if role == "subtitle" and spec["positionMode"] == "after-title":
             # Preserve the configured line spacing from the last title origin.
             y = title_layout["lastDrawY"] + math.floor(title_layout["fontSize"] * spec["gapEm"])
+            if max_font_size is not None and spec["gapEm"] > 0:
+                # A positive gap in a fitted hierarchy must clear both outlines.
+                first_ink = min(box[1] + i * line_step for i, box in ink_lines)
+                y = max(y, title_layout["bounds"][3] + 1 - first_ink)
         elif visible:
             y = H * spec["y"] - (min(b[1] + i * line_step for i, b in ink_lines) +
                                     max(b[3] + i * line_step for i, b in ink_lines)) / 2
@@ -279,7 +304,7 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
         for index, (line, ink) in enumerate(zip(lines, ink_boxes)):
             advance = draw.textlength(line, font=font)
             factor = {"left": 0, "center": .5, "right": 1}[spec["align"]]
-            x = (W * spec["x"] - ink[0] - (ink[2] - ink[0]) * factor if visible and ink
+            x = (W * spec["x"] - ink[0] - (ink[2] - ink[0]) * factor if ink and (visible or spec["align"] != "center")
                  else math.floor(W * spec["x"] - advance * factor))
             xy = (math.floor(x + .5), math.floor(y + index * line_step + .5))
             actual = draw.textbbox(xy, line, font=font)
@@ -303,9 +328,7 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
         fit_overflow = settings["overflow"] == "fit-font" and not (in_canvas and in_safe and in_width)
         if not (fit_width or fit_overflow):
             break
-        if font.size <= 1:
-            raise ValueError("TEXT_CANNOT_FIT: " + role)
-        font = load_font(max(1, min(font.size - 1, int(font.size * .9))), art=role == "title")
+        font = smaller_font()
     if not in_canvas:
         raise ValueError("TEXT_OVERFLOW: " + role + "; text including outline would be clipped")
     warnings = []
@@ -319,6 +342,11 @@ def _configured_layout(draw, text, spec, role, settings, W, H, title_layout=None
             "records": records, "bounds": bounds, "radius": radius, "warnings": warnings}
 
 
+def check_subtitle_length(subtitle):
+    if len(subtitle) > 10:
+        raise ValueError("COVER_SUBTITLE_TOO_LONG: 封面副标题最多10个字（含标点、空格和换行）")
+
+
 def measure_configured(title, subtitle, W, H, settings, require_quality=False):
     """Use the final glyph layout for preflight; no source frame or output write."""
     if type(W) is not int or type(H) is not int or W < 160 or H < 120 or max(W, H) > 4096 or W * H > 16777216:
@@ -326,9 +354,12 @@ def measure_configured(title, subtitle, W, H, settings, require_quality=False):
     for spec in (settings["title"], settings["subtitle"]):
         if type(spec["maxLines"]) is not int or not 1 <= spec["maxLines"] <= 8:
             raise ValueError("TEXT_LINE_RESOURCE_LIMIT")
+    check_subtitle_length(subtitle)
     if not title.strip() or any(c in title + subtitle for c in "\x00\r") or max(len(title), len(subtitle)) > 4096:
         raise ValueError("INVALID_COVER_TEXT")
     draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    automatic_hierarchy = (settings["title"]["sizeMode"] == settings["subtitle"]["sizeMode"] == "classic-fit"
+                           and settings["title"]["fontSizePx"] > settings["subtitle"]["fontSizePx"])
     max_title_size = None
     while True:
         title_layout = _configured_layout(draw, title, settings["title"], "title", settings, W, H, max_font_size=max_title_size)
@@ -336,12 +367,30 @@ def measure_configured(title, subtitle, W, H, settings, require_quality=False):
         if not (settings["subtitle"]["enabled"] and subtitle):
             break
         try:
-            sub = _configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H, title_layout)
+            cap = None
+            if automatic_hierarchy:
+                cap = max(_fit_floor("subtitle", W, H),
+                          math.floor(title_layout["fontSize"] * settings["subtitle"]["fontSizePx"] /
+                                     settings["title"]["fontSizePx"]))
+                if settings["overflow"] == "fit-font" and cap >= title_layout["fontSize"]:
+                    raise ValueError("TEXT_CANNOT_FIT: subtitle")
+            sub = _configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H,
+                                     title_layout, cap if settings["overflow"] == "fit-font" else None)
+            # Only the unshifted classic anchor has automatic group placement. Fit a
+            # following subtitle within the saved hierarchy before enforcing quality.
+            if (cap is not None and cap < sub["fontSize"] and settings["overflow"] == "warn"
+                    and settings["titleAnchor"] == "classic-reference" and settings["title"]["y"] == CLASSIC_TITLE_Y
+                    and settings["subtitle"]["positionMode"] == "after-title"
+                    and sub["bounds"][3] > H * (1 - settings["safeInset"])):
+                sub = _configured_layout(draw, subtitle, settings["subtitle"], "subtitle", settings, W, H, title_layout, cap)
         except ValueError as exc:
             if (str(exc) != "TEXT_CANNOT_FIT: subtitle" or settings["title"]["sizeMode"] != "classic-fit"
                     or settings["subtitle"]["positionMode"] != "after-title" or title_layout["fontSize"] <= 1):
                 raise
-            max_title_size = max(1, int(title_layout["fontSize"] * .9))
+            floor = _fit_floor("title", W, H) if settings["overflow"] == "fit-font" else 1
+            if title_layout["fontSize"] <= floor:
+                raise
+            max_title_size = max(floor, int(title_layout["fontSize"] * .9))
             continue
         layouts.append((sub, settings["subtitle"]))
         break
@@ -369,6 +418,103 @@ def measure_configured(title, subtitle, W, H, settings, require_quality=False):
     return layouts
 
 
+def _vision_face_rectangles(png):
+    """Run the existing Vision face request in this process so it shares the writer's lifetime."""
+    import ctypes as c
+    import threading
+
+    objc = c.CDLL("/usr/lib/libobjc.A.dylib")
+    vision = c.CDLL("/System/Library/Frameworks/Vision.framework/Vision")
+    ptr = c.c_void_p
+    objc.objc_getClass.argtypes = [c.c_char_p]
+    objc.objc_getClass.restype = ptr
+    objc.sel_registerName.argtypes = [c.c_char_p]
+    objc.sel_registerName.restype = ptr
+    objc.objc_autoreleasePoolPush.restype = ptr
+    objc.objc_autoreleasePoolPop.argtypes = [ptr]
+    objc.objc_autoreleasePoolPop.restype = None
+
+    class Rect(c.Structure):
+        _fields_ = [(field, c.c_double) for field in ("x", "y", "width", "height")]
+
+    def send(receiver, selector, result=ptr, argtypes=(), args=()):
+        if not receiver:
+            raise ValueError("Vision receiver unavailable")
+        # Intel uses a hidden return pointer for CGRect. arm64 returns it in FP registers.
+        name = "objc_msgSend_stret" if result is Rect and os.uname().machine == "x86_64" else "objc_msgSend"
+        method = c.CFUNCTYPE(result, ptr, ptr, *argtypes)((name, objc))
+        return method(receiver, objc.sel_registerName(selector.encode("ascii")), *args)
+
+    pool = objc.objc_autoreleasePoolPush()
+    try:
+        data = send(objc.objc_getClass(b"NSData"), "dataWithBytes:length:", ptr,
+                    (c.c_char_p, c.c_size_t), (png, len(png)))
+        options = send(objc.objc_getClass(b"NSDictionary"), "dictionary")
+        handler = send(send(objc.objc_getClass(b"VNImageRequestHandler"), "alloc"), "initWithData:options:",
+                       ptr, (ptr, ptr), (data, options))
+        send(handler, "autorelease")
+        request = send(objc.objc_getClass(b"VNDetectFaceRectanglesRequest"), "new")
+        send(request, "autorelease")
+        requests = send(objc.objc_getClass(b"NSArray"), "arrayWithObject:", ptr, (ptr,), (request,))
+        timeout = threading.Timer(3, send, args=(request, "cancel", None))
+        timeout.start()
+        try:
+            if not send(handler, "performRequests:error:", c.c_bool, (ptr, ptr), (requests, None)):
+                raise ValueError("Face detection unavailable")
+        finally:
+            timeout.cancel()
+            timeout.join()
+        observations = send(request, "results")
+        rectangles = []
+        for index in range(send(observations, "count", c.c_size_t)):
+            observation = send(observations, "objectAtIndex:", ptr, (c.c_size_t,), (index,))
+            rect = send(observation, "boundingBox", Rect)
+            rectangles.append([rect.x, 1 - rect.y - rect.height, rect.x + rect.width, 1 - rect.y])
+        return rectangles
+    finally:
+        objc.objc_autoreleasePoolPop(pool)
+
+
+def face_safety(background, layouts, settings):
+    """Measure faces on the composed background before the text obscures them."""
+    if sys.platform != "darwin":
+        return {"status": "NOT_VERIFIED"}
+    width, height = background.size
+    thumb = background.copy()
+    thumb.thumbnail((640, 640))
+    encoded = io.BytesIO()
+    thumb.save(encoded, format="PNG")
+    try:
+        normalized = _vision_face_rectangles(encoded.getvalue())
+        if not isinstance(normalized, list) or any(
+                not isinstance(rect, list) or len(rect) != 4
+                or any(type(v) not in (float, int) or not math.isfinite(v) for v in rect)
+                or not 0 <= rect[0] < rect[2] <= 1 or not 0 <= rect[1] < rect[3] <= 1 for rect in normalized):
+            return {"status": "NOT_VERIFIED"}
+    except (OSError, ValueError, AttributeError):
+        return {"status": "NOT_VERIFIED"}
+    faces = [[round(l*width), round(t*height), round(r*width), round(b*height)] for l,t,r,b in normalized]
+    roles = [(item["role"], item["visibleBbox"]) for layout, _ in layouts
+             for item in layout["records"] if item.get("visibleBbox")]
+    def overlaps(box, face, shift):
+        return (box[0] < face[2] and box[2] > face[0]
+                and box[1] + shift < face[3] and box[3] + shift > face[1])
+    hits = sorted({role for role, box in roles if any(overlaps(box, face, 0) for face in faces)})
+    result = {"status": "MEASURED" if faces else "NO_FACE_DETECTED", "faceBoxes": faces, "overlapRoles": hits}
+    if hits:
+        inset = height * settings["safeInset"]
+        # Try the smallest vertical move that separates every visible line from every face.
+        gap = max(2, round(height * .012))
+        candidates = {edge for _, box in roles for face in faces
+                      for edge in (face[1]-box[3]-gap, face[3]-box[1]+gap)}
+        for shift in sorted(candidates, key=lambda value: (abs(value), value)):
+            if all(inset <= box[1]+shift < box[3]+shift <= height-inset
+                   and not any(overlaps(box, face, shift) for face in faces) for _, box in roles):
+                result["suggestedShiftY"] = shift / height
+                break
+    return result
+
+
 def render_configured(frame, title, subtitle, out, W, H, settings, require_quality=False):
     layouts = measure_configured(title, subtitle, W, H, settings, require_quality)
     with Image.open(frame) as original:
@@ -376,20 +522,23 @@ def render_configured(frame, title, subtitle, out, W, H, settings, require_quali
             raise ValueError("SOURCE_DECODED_RESOURCE_LIMIT")
         src = original.convert("RGB")
     image, background = _configured_background(src, W, H, settings)
+    safety = face_safety(image, layouts, settings)
     draw = ImageDraw.Draw(image)
     for layout, spec in layouts:
         for record in layout["records"]:
             draw_outlined(draw, record["drawXY"], record["text"], layout["font"], _rgb(spec["color"]),
                           _rgb(spec["stroke"]["color"]), layout["radius"])
     image.save(out, quality=95)
-    return {"background": background, "text": [r for layout, _ in layouts for r in layout["records"]],
+    return {"background": background, "faceSafety": safety, "text": [r for layout, _ in layouts for r in layout["records"]],
             "roles": [{"role": layout["records"][0]["role"], "visibleBbox": layout["bounds"]} for layout, _ in layouts],
-            "warnings": [w for layout, _ in layouts for w in layout["warnings"]]}
+            "warnings": [w for layout, _ in layouts for w in layout["warnings"]]
+                + (["COVER_FACE_TEXT_OVERLAP"] if safety.get("overlapRoles") else [])}
 
 
 def render(frame, title, subtitle, out, W, H, title_y=0.70, pad=False, title_mode="center", crop=None, settings=None, require_quality=False):
     if settings is not None:
         return render_configured(frame, title, subtitle, out, W, H, settings, require_quality)
+    check_subtitle_length(subtitle)
     src = Image.open(frame).convert("RGB")
     if crop:
         x0, y0, x1, y1 = crop
@@ -419,7 +568,7 @@ def render(frame, title, subtitle, out, W, H, title_y=0.70, pad=False, title_mod
         # Standalone defaults and frozen classic covers use the same ink layout.
         title_spec = {"fontId": "classic-cover-title", "sizeMode": "classic-fit", "fontSizePx": 128,
                       "stroke": {"enabled": True, "widthPx": 5, "color": "#121212"}, "maxLines": 1,
-                      "lineSpacingPx": 0, "align": "center", "x": .5, "y": .44, "color": "#FFFFFF"}
+                      "lineSpacingPx": 0, "align": "center", "x": .5, "y": CLASSIC_TITLE_Y, "color": "#FFFFFF"}
         subtitle_spec = {**title_spec, "fontId": "classic-cover-subtitle", "fontSizePx": 64,
                          "stroke": {"enabled": True, "widthPx": 3, "color": "#121212"}, "enabled": True,
                          "positionMode": "after-title", "gapEm": 1.25, "color": "#F2C650"}

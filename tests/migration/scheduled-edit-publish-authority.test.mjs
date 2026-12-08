@@ -2,15 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import './one-sentence-prd-t6-r1-modules.mjs';
+import {fixture,startScheduledPublish,original,sid,id,prompt,rrule} from './scheduled-edit-publish-fixture.mjs';
+export {fixture};
 const {ScheduleRuntime}=await import('../../packages/schedule/schedule/src/runtime.ts');
 const {readArkTaskSource}=await import('../../app/input/packages/dsh-ark-generation/lib/tools.js');
 const {taskQuestionAnswers,taskQuestionText}=await import('../../app/input/packages/dsh-delivery-results/lib/task-question-source.js');
 const {currentTurnDirectHumanPublishAuthorization}=await import('../../app/input/packages/dsh-platform-publish/lib/tools.js');
-const original=JSON.parse(readFileSync(new URL('./fixtures/answered-editing-request.json',import.meta.url),'utf8'));
 const displayContinuation=JSON.parse(readFileSync(new URL('./fixtures/scheduled-display-continuation-20261114.json',import.meta.url),'utf8'));
-const sid='session-scheduled-original',id='schedule-original';
-const prompt='每天20:00从 /Users/andy/Documents/视频素材 最新日期文件夹选素材，剪辑成片后发布抖音、视频号、快手';
-const rrule='DTSTART;TZID=Asia/Shanghai:20261114T200000\nRRULE:FREQ=DAILY';
 
 test('file guard reports a missing task path as ENOENT and retains real protected paths',async()=>{
  const {workspaceFilePolicy,workspaceFileGuardReason}=await import('../../app/input/guard/lib/policy.js');
@@ -24,32 +22,6 @@ test('file guard reports a missing task path as ENOENT and retains real protecte
  assert.match(workspaceFileGuardReason({name:'read',arguments:{file_path:homedir()+'/.ssh/config'}},policy),/^EMPLOYEE_FILE_PROTECTED/);
  assert.match(workspaceFileGuardReason({name:'read',arguments:{file_path:'bad\npath'}},policy),/^EMPLOYEE_FILE_PATH_INVALID/);
 });
-
-// Only dependency ports are in memory: real ScheduleRuntime.runNow sends and saves the native schedule message.
-// No Host, profile, model, media job or provider is started.
-export function fixture(providedAgent) {
-  const sessionId=providedAgent?.id??sid;
-  let task={record:{id,kind:'rrule',title:'视频剪辑发布计划',prompt,rrule,scheduledAt:'2026-11-14T12:00:00.000Z'},
-    target:{kind:'session',sessionId},involvedSessionIds:[sessionId],status:'active',createdAt:'2026-11-14T04:00:00.000Z',
-    updatedAt:'2026-11-14T04:00:00.000Z',deliveryHistory:{records:[],earlierRecordsUnavailable:false,earlierRecordsPruned:false}};
-  const initial=[{seq:0,time:1794631500000,type:'turn/start',data:{turn:1}},
-    {seq:1,time:1794631500001,type:'user/message',data:structuredClone(original.user)},...structuredClone(original.events)];
-  const events=providedAgent?.session.snapshotEvents()??[];events.splice(0,events.length,...initial);
-  const add=(type,data)=>events.push({seq:events.at(-1).seq+1,time:Date.now(),type,data});
-  add('assistant/message',{turn:1,step:9,message:{role:'assistant',source:{kind:'model'},content:[{type:'tool-call',name:'schedule_create',id:'schedule-call',arguments:JSON.stringify({title:task.record.title,prompt,rrule,target:'this_session'})}]}});
-  add('tool/result',{turn:1,step:9,message:{role:'tool',isError:false,toolCallId:'schedule-call',source:{kind:'tool',callId:'schedule-call'},content:[{type:'text',text:JSON.stringify({...task.record,target:task.target,status:'active',updatedAt:task.updatedAt})}]}});
-  add('turn/end',{turn:1});
-  const session=providedAgent?.session??{id:sessionId,header:{id:sessionId,version:4},events,isOwnSeq:seq=>events.some(e=>e.seq===seq)};
-  const agent=providedAgent??{id:sessionId,session},idle=Promise.withResolvers();
-  Object.assign(agent,{status:'running',inbox:{nextTurn:[],nextStep:[]},followup(message){const turn=Math.max(...events.filter(e=>e.type==='turn/start').map(e=>e.data.turn))+1;add('turn/start',{turn});add('user/message',message);},whenIdle:()=>idle.promise});
-  const ctx={agents:{withoutInitiator:fn=>fn()},sessions:{flush:async()=>true},get:()=>undefined,
-    waterfall:async(_name,_id,next)=>next(),logger:{warn(){}},emit(){}};
-  const runtime=new ScheduleRuntime(ctx,()=>[task],async fn=>fn(),async value=>{task=value;},()=>{},
-    {retention:{days:30,records:100},newSessionIntervalMs:60000},async()=>agent);
-  const authority={checkCurrent(){},currentScheduleDelivery(_agent,messageId){return runtime.captureDelivery(sessionId,messageId);}};
-  const exec={agent,signal:new AbortController().signal};
-  return {events,add,agent,runtime,authority,exec,ctx,idle,get task(){return task;},set task(value){task=value;}};
-}
 
 // The native edit result is a full saved-task snapshot, just like create/view.
 export function recordPromptEdit(f,actualHuman) {
@@ -97,7 +69,7 @@ for(const [name,change] of [
  ['next-turn instead of injected context',n=>{n.queued.data.target='next-turn';}],
  ['mismatched saved payload',n=>{n.message.content[0].text='Forged replacement';}],
  ['foreign native queue event',(n,f)=>{const own=f.agent.session.isOwnSeq;f.agent.session.isOwnSeq=seq=>seq!==n.queued.seq&&own(seq);}],
-])test(`schedule message without exact context provenance still rejects ${name}`,async()=>{
+])test(`schedule context rejects an invalid queue binding for ${name}`,async()=>{
  const f=fixture();f.add('turn/start',{turn:2});const notice=recordScheduleNotice(f);change(notice,f);
  try {assert.throws(()=>readArkTaskSource(f.exec,f.authority),{code:'SCHEDULE_TASK_SOURCE_UNBOUND'});}
  finally {await f.runtime.dispose();}
@@ -174,6 +146,32 @@ test('captured schedule authority is revoked before later work after edit or pau
  captured.assertActivePlan();f.task={...f.task,status:'paused'};assert.throws(()=>captured.assertActivePlan());await f.runtime.dispose();
 });
 
+test('a claimed next occurrence cannot reuse the previous occurrence before its own user/message commits',async()=>{
+ const f=fixture();
+ try {
+  await f.runtime.runNow(id);
+  const first=readArkTaskSource(f.exec,f.authority);
+  f.add('turn/end',{turn:2});
+  f.idle.resolve();await new Promise(setImmediate);
+  let nextMessage;
+  f.agent.followup=message=>{
+   nextMessage=message;
+   f.add('agent/inbox/spliced',{target:'next-turn',start:0,inserted:[message]});
+   f.add('turn/start',{turn:3});
+   f.add('agent/inbox/spliced',{target:'next-turn',start:0,removedCount:1,inserted:[]});
+  };
+  assert.equal((await f.runtime.runNow(id,undefined,'second-action')).admitted,true);
+  assert.ok(nextMessage);
+  assert.throws(()=>readArkTaskSource(f.exec,f.authority),{code:'SCHEDULE_CLAIM_MISMATCH'});
+  assert.throws(()=>currentTurnDirectHumanPublishAuthorization(f.exec,f.authority),{code:'SCHEDULE_CLAIM_MISMATCH'});
+  f.add('user/message',nextMessage);
+  const next=readArkTaskSource(f.exec,f.authority);
+  assert.equal(next.scheduleMessageId,nextMessage.id);
+  assert.equal(currentTurnDirectHumanPublishAuthorization(f.exec,f.authority).planContext.execution_id,next.planContext.execution_id);
+  assert.notEqual(first.scheduleMessageId,next.scheduleMessageId);
+ } finally {await f.runtime.dispose();}
+});
+
 test('confirmation resumes the same occurrence and an unrelated human request does not inherit it',async()=>{
  const f=fixture();await f.runtime.runNow(id);const originalRun=currentTurnDirectHumanPublishAuthorization(f.exec,f.authority);
  f.add('turn/end',{turn:2});f.add('turn/start',{turn:3});
@@ -181,6 +179,8 @@ test('confirmation resumes the same occurrence and an unrelated human request do
  const resumed=currentTurnDirectHumanPublishAuthorization(f.exec,f.authority);
  assert.equal(resumed.planContext.execution_id,originalRun.planContext.execution_id);
  assert.equal(readArkTaskSource(f.exec,f.authority).planContext.execution_id,originalRun.planContext.execution_id);
+ f.add('user/message',{id:'neutral-resume',role:'user',source:{kind:'user'},content:[{type:'text',text:'请继续原任务'}]});
+ assert.equal(readArkTaskSource(f.exec,f.authority).planContext?.execution_id,originalRun.planContext.execution_id);
  f.add('user/message',{id:'human-other',role:'user',source:{kind:'user'},content:[{type:'text',text:'解释这段代码'}]});
  assert.equal(readArkTaskSource(f.exec,f.authority).planContext,undefined);
  assert.equal(currentTurnDirectHumanPublishAuthorization(f.exec,f.authority).planContext,undefined);
@@ -318,7 +318,7 @@ test('product preset mounts native scheduling and grants only the main preset it
  const {fillProfilePlaceholders}=await import('../../app/agent-host/lib/profile-paths.mjs');
  const {realpathSync}=await import('node:fs');const {tmpdir}=await import('node:os');
  const root=realpathSync(tmpdir());
- const config=fillProfilePlaceholders(guard.config,{appResources:root,userData:root,workspace:root,skillsRoot:root});
+ const config=fillProfilePlaceholders(guard.config,{appResources:root,userData:root,workspace:root,skillsRoot:root},{homeDir:root});
  const policy=workspaceFilePolicy(config);
  for(const name of ['seedance_generate','task_status','schedule_create','schedule_list','schedule_view','schedule_edit']){
   assert.ok(guard.config.businessTools.includes(name));
@@ -554,4 +554,292 @@ for(const [name,arrange] of [
   assert.throws(()=>readArkTaskSource(f.exec,f.authority),{code:'SCHEDULE_TASK_SOURCE_UNBOUND'});
   assert.throws(()=>currentTurnDirectHumanPublishAuthorization(f.exec,f.authority));
  } finally {await f.runtime.dispose();Date.now=savedNow;}
+});
+
+test('only an express ordered human instruction selects saved generation candidates for this definition', async()=>{
+  const f=fixture();
+  try{
+    assert.equal((await f.runtime.runNow(id)).admitted, true);
+    const originalCapture=f.authority.currentScheduleDelivery.bind(f.authority);
+    const profiles=['甲','乙'].map((name,i)=>({id:'config-'+i,name,model:'approved',revision:'saved',endpoint:null}));
+    f.authority.currentScheduleDelivery=(...args)=>{
+      const value=originalCapture(...args);
+      return {...value,generationBinding:{version:value.version,defaultId:'config-0',profiles,roles:[]}};
+    };
+    const user=f.events.find(e=>e.type==='user/message'&&e.data.id===original.user.id);
+    const content=user.data.content.find(x=>x.type==='text'), prefix=content.text;
+    const chosen=suffix=>{
+      content.text=prefix+'。'+suffix;
+      return readArkTaskSource(f.exec,f.authority).planContext.generation_binding.profiles.map(p=>p.id);
+    };
+    assert.deepEqual(chosen('授权依次使用配置：乙、甲。'),['config-1','config-0']);
+    assert.deepEqual(chosen('不允许依次使用配置：乙、甲。'),['config-0']);
+    assert.deepEqual(chosen('示例：“授权依次使用配置：乙、甲。”'),['config-0']);
+    assert.deepEqual(chosen('授权依次使用配置：乙、未登记。'),[]);
+    assert.deepEqual(chosen('指定使用方舟配置：乙。'),['config-1']);
+    assert.deepEqual(chosen('授权依次使用配置：乙、乙。'),[]);
+  }finally{await f.runtime.dispose()}
+});
+
+
+async function confirmedLoginWait(t,platforms=['douyin']){
+ const {publishFixture}=await import('./one-sentence-prd-t6-r1-publish-fixture.mjs');
+ const {createLoginWatcher}=await import('../../app/input/packages/dsh-platform-publish/lib/publish-preflight.js');
+ const {createDirectHumanPublishTool}=await import('../../app/input/packages/dsh-platform-publish/lib/tools.js');
+ const p=publishFixture(t,'以后每次发布都需要确认',{platforms});
+ await p.consent.sync(p.exec);
+ const reply=await startScheduledPublish(t,p.host,p.exec.agent);
+ const loginWatcher=createLoginWatcher({preflight:p.preflight,setTimer:()=>null});
+ t.after(()=>loginWatcher.close());
+ const tool=createDirectHumanPublishTool(p.publisher,p.assets,p.sessionAuthority,p.intentAuthority,
+   {consent:p.consent,preflight:p.preflight,loginWatcher});
+ const call=(args={})=>tool.execute({manifestPath:p.manifestPath,platforms,...args},p.exec);
+ const card=await call();
+ assert.equal(card.status,'CONFIRMATION_REQUIRED');
+ reply('确认发布');
+ for(const platform of platforms)p.loggedIn[platform]=false;
+ const paused=await call();
+ assert.equal(paused.status,'LOGIN_REQUIRED');
+ assert.equal(paused.login.resumes_automatically,false);
+ assert.equal(loginWatcher.active().length,0);
+ assert.match(paused.message,/原任务/);
+ assert.equal(paused.next_action,'RESUME_ORIGINAL_TASK_AFTER_BROWSER_READY');
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+ for(const platform of platforms)p.loggedIn[platform]=true;
+ return {p,reply,call,card,tool};
+}
+
+test('scheduled pending card waits for the original task after login and continues once on the same occurrence', async t=>{
+ const {p,reply,tool}=await confirmedLoginWait(t);
+ reply('继续');
+ const request={manifestPath:p.manifestPath,platforms:['douyin']};
+ const finished=await tool.execute(request,p.exec);
+ assert.ok(finished.intent_id);
+ await tool.execute(request,p.exec);
+ reply.notify();
+ const read=await p.host.call('task_status',{});
+ assert.equal(read.error.code,'TASK_EXECUTION_UNTRUSTED');
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[1,1]);
+});
+
+for(const withId of [false,true]){
+ for(const [text,expected] of [
+  ['继续发布原任务',1],['继续发布抖音',1],['继续只发抖音',1],['快手已提交，继续抖音',1],
+  ['继续发布视频号',0],['继续，只发视频号，抖音已经提交了',0],['继续，抖音，先不要提交',0],
+  ['先不要发布抖音',0],['只查抖音是否已经提交',0]
+ ])test('scheduled pending card after login '+text+' explicit locator='+withId,async t=>{
+  const {p,reply,call,card}=await confirmedLoginWait(t);
+  reply(text);
+  const next=()=>call(withId?{confirmationId:card.confirmationId}:{}).catch(e=>({refused:e.code}));
+  const first=await next(),again=await next();
+  t.diagnostic(JSON.stringify({text,withId,first:first.status??first.refused,again:again.status??again.refused}));
+  assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[expected,expected]);
+  if(expected)assert.ok(first.intent_id);
+ });
+}
+test('scheduled pending card cannot turn a single destination into two after login',async t=>{
+ const {p,reply,call,card}=await confirmedLoginWait(t,['douyin','kuaishou']);
+ reply('继续，只发抖音');
+ for(const platforms of [null,['douyin','kuaishou'],['kuaishou']]){
+  await call({platforms,confirmationId:card.confirmationId}).catch(e=>({refused:e.code}));
+  assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+ }
+ const narrow=()=>call({platforms:['douyin'],confirmationId:card.confirmationId});
+ assert.ok((await narrow()).intent_id);
+ await narrow();
+ assert.deepEqual(p.counts.upload.map(row=>row.platform),['douyin']);
+ assert.deepEqual(p.counts.submit.map(row=>row.platform),['douyin']);
+});
+for(const [text,withId] of [['继续',false],['继续',true],['确认发布',true],[null,true],['notice',true]]){
+ test('scheduled pending card cannot follow a later occurrence '+text+' locator='+withId,async t=>{
+  const {p,reply,call,card}=await confirmedLoginWait(t);
+  assert.equal((await reply.nextOccurrence()).admitted,true);
+  if(text==='notice')reply.notify();
+  else if(text)reply(text);
+  await assert.rejects(call(withId?{confirmationId:card.confirmationId}:{}),
+   {code:text==='notice'?'SCHEDULE_TASK_SOURCE_UNBOUND':'PUBLISH_INTENT_PLAN_MISMATCH'});
+  assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+ });
+}
+test('scheduled pending card after login still requires the exact confirmed manifest',async t=>{
+ const {p,reply,call}=await confirmedLoginWait(t);
+ const {writeFileSync}=await import('node:fs'),{join}=await import('node:path');
+ const path=join(p.exec.agent.session.header.cwd,p.manifestPath);
+ writeFileSync(path,JSON.stringify({...JSON.parse(readFileSync(path,'utf8')),package_id:'another-work'}));
+ reply('继续');
+ await assert.rejects(call(),{code:'PUBLISH_INTENT_CONTENT_CHANGED'});
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+});
+
+test('scheduled pending card after login honors a request to show a new preview first',async t=>{
+ const {p,reply,call,card}=await confirmedLoginWait(t);
+ reply('继续发布抖音这条视频，先展示新确认卡');
+ const next=await call({confirmationId:card.confirmationId});
+ assert.equal(next.status,'CONFIRMATION_REQUIRED');
+ assert.notEqual(next.confirmationId,card.confirmationId);
+ assert.equal((await call()).confirmationId,next.confirmationId);
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+ reply('确认发布');
+ const result=await call({confirmationId:next.confirmationId});
+ assert.ok(result.intent_id,result.status);
+ await call({confirmationId:next.confirmationId});
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[1,1]);
+});
+
+async function reopenDirect(t,p) {
+ await p.publisher.close();
+ const {createPublishConsent}=await import('../../app/input/packages/dsh-platform-publish/lib/publish-consent.js');
+ const {createPublishSessionAuthority}=await import('../../app/input/packages/dsh-platform-publish/lib/publish-session-authority.js');
+ const {createPublishIntentAuthority}=await import('../../app/input/packages/dsh-platform-publish/lib/publish-intent.js');
+ const {createDirectHumanPublisher}=await import('../../app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js');
+ const {createDirectHumanPublishTool}=await import('../../app/input/packages/dsh-platform-publish/lib/tools.js');
+ const ctx=p.host.ctx, hostStateRoot=p.host.userData;
+ const sessionAuthority=createPublishSessionAuthority(ctx),intentAuthority=createPublishIntentAuthority({hostStateRoot});
+ const consent=createPublishConsent({ctx,sessionAuthority,intentAuthority});
+ const publisher=createDirectHumanPublisher({workspaceRoot:p.assets,hostStateRoot,adapter:p.adapter});
+ t.after(()=>publisher.close());
+ const tool=createDirectHumanPublishTool(publisher,p.assets,sessionAuthority,intentAuthority,{consent,preflight:p.preflight});
+ return (platforms,confirmationId)=>tool.execute({manifestPath:p.manifestPath,platforms,...(confirmationId?{confirmationId}:{})},p.exec);
+}
+
+test('scheduled pending card waits across service reopen and requires a reply to the redisplayed preview',async t=>{
+ const {p,reply,call,card}=await confirmedLoginWait(t);
+ reply('继续发布抖音这条视频，先展示新确认卡');
+ const preview=await call({confirmationId:card.confirmationId});
+ assert.equal(preview.status,'CONFIRMATION_REQUIRED');
+ const tool=await reopenDirect(t,p);
+ const next=id=>tool(['douyin'],id);
+ reply('继续');
+ const waiting=await next(card.confirmationId);
+ assert.equal(waiting.status,'CONFIRMATION_REQUIRED');
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+ reply('确认发布');
+ const result=await next(waiting.confirmationId);
+ assert.ok(result.intent_id,result.status);
+ await next(waiting.confirmationId).catch(e=>e.code);
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[1,1]);
+});
+
+
+test('requested preview confirmation covers only its platform after reopen',async t=>{
+ const {publishFixture}=await import('./one-sentence-prd-t6-r1-publish-fixture.mjs');
+ const p=publishFixture(t,'请发布抖音和快手，先展示新确认卡',{platforms:['douyin','kuaishou']});
+ assert.equal((await p.direct()).status,'CONFIRMATION_REQUIRED');
+ const next=await reopenDirect(t,p);
+ p.host.human('请只发抖音');
+ const first=await next(['douyin']);
+ assert.equal(first.status,'CONFIRMATION_REQUIRED');
+ p.host.human('确认发布抖音');
+ assert.ok((await next(['douyin'],first.confirmationId)).intent_id);
+ p.host.human('请发布快手');
+ const other=await next(['kuaishou']);
+ assert.equal(other.status,'CONFIRMATION_REQUIRED');
+ assert.deepEqual(p.counts.submit.map(e=>e.platform),['douyin']);
+});
+
+test('requested preview cannot use a different source for the saved request after reopen',async t=>{
+ const {publishFixture}=await import('./one-sentence-prd-t6-r1-publish-fixture.mjs');
+ const p=publishFixture(t,'请发布抖音，先展示新确认卡');
+ assert.equal((await p.direct()).status,'CONFIRMATION_REQUIRED');
+ const next=await reopenDirect(t,p);
+ p.exec.agent.session.snapshotEvents().find(e=>e.type==='user/message').data.source={kind:'extension'};
+ p.host.human('请发布抖音');
+ await assert.rejects(next(['douyin']),{code:'PUBLISH_CONSENT_INVALID'});
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+});
+
+test('requested preview remains pending in the original session when the same member confirms another card',async t=>{
+ const {publishFixture}=await import('./one-sentence-prd-t6-r1-publish-fixture.mjs');
+ const original=publishFixture(t,'请发布抖音，先展示确认卡');
+ const first=await original.direct();
+ assert.equal(first.status,'CONFIRMATION_REQUIRED');
+ const other=publishFixture(t,'准备作品');
+ const {agent}=other.exec,ctx=other.host.ctx;
+ agent.id=agent.session.id=agent.session.header.id='session-other';
+ ctx.sessions.get=id=>id===agent.id?agent.session:undefined;
+ ctx.agents.get=id=>id===agent.id?agent:undefined;
+ other.host.services.set('credentials',original.host.services.get('credentials'));
+ other.host.human('请发布抖音，先展示确认卡');
+ const second=await other.direct();
+ assert.equal(second.status,'CONFIRMATION_REQUIRED');
+ assert.notEqual(first.confirmationId,second.confirmationId);
+ other.host.human('确认发布');
+ assert.ok((await other.direct({confirmationId:second.confirmationId})).intent_id);
+ const next=await reopenDirect(t,original);
+ original.host.human('继续发布抖音');
+ assert.equal((await next(['douyin'])).status,'CONFIRMATION_REQUIRED');
+ assert.deepEqual([other.counts.submit.length,original.counts.upload.length,original.counts.submit.length],[1,0,0]);
+});
+
+for(const scheduled of [true,false])for(const reopened of [false,true])for(const locator of [true,false]){
+ for(const follow of scheduled?['继续','确认发布']:['继续','确认发布','wake']){
+  test('login before requested preview waits for a later reply '+JSON.stringify({scheduled,reopened,locator,follow}),async t=>{
+   let p,reply,card,next,tick,notice;
+   if(scheduled){
+    const f=await confirmedLoginWait(t);
+    ({p,reply,card}=f);
+    next=(_,id)=>f.call(id?{confirmationId:id}:{});
+   }else{
+    const {publishFixture}=await import('./one-sentence-prd-t6-r1-publish-fixture.mjs');
+    const {createLoginWatcher}=await import('../../app/input/packages/dsh-platform-publish/lib/publish-preflight.js');
+    const {createDirectHumanPublishTool}=await import('../../app/input/packages/dsh-platform-publish/lib/tools.js');
+    p=publishFixture(t,'以后每次发布都需要确认');
+    await p.consent.sync(p.exec);
+    const loginWatcher=createLoginWatcher({preflight:p.preflight,setTimer:fn=>(tick=fn,1),clearTimer(){},notify:async(_,value)=>{notice=value;}});
+    t.after(()=>loginWatcher.close());
+    const tool=createDirectHumanPublishTool(p.publisher,p.assets,p.sessionAuthority,p.intentAuthority,{consent:p.consent,preflight:p.preflight,loginWatcher});
+    next=(platforms,confirmationId)=>tool.execute({manifestPath:p.manifestPath,platforms,...(confirmationId?{confirmationId}:{})},p.exec);
+    reply=p.host.human;
+    reply('请发布抖音');
+    card=await next(['douyin']);
+    assert.equal(card.status,'CONFIRMATION_REQUIRED');
+    reply('确认发布，记住我的发布授权');
+    p.loggedIn.douyin=false;
+    assert.equal((await next(['douyin'],card.confirmationId)).status,'LOGIN_REQUIRED');
+   }
+   p.loggedIn.douyin=false;
+   reply('继续发布抖音这条视频，先展示新确认卡');
+   const id=locator?card.confirmationId:undefined;
+   const wait=await next(['douyin'],id);
+   assert.equal(wait.status,'LOGIN_REQUIRED');
+   assert.equal(wait.login.resumes_automatically,!scheduled);
+   p.loggedIn.douyin=true;
+   if(follow==='wake'){
+    await tick();
+    assert.equal(notice.source.kind,'publish-login');
+    const events=p.exec.agent.session.snapshotEvents(),n=events.length+1;
+    events.push({type:'turn/start',seq:n,time:2000+n,data:{turn:n}},
+      {type:'user/message',seq:n+1,time:2001+n,data:{id:'notice-'+n,role:'user',source:notice.source,content:[{type:'text',text:notice.text}]}});
+   }else reply(follow);
+   if(reopened)next=await reopenDirect(t,p);
+   if(reopened&&follow==='wake'){
+    // An already queued wake has lost its in-memory watcher origin.
+    await assert.rejects(next(['douyin'],id),{code:'DIRECT_PUBLISH_AUTH_SESSION_REQUIRED'});
+    reply('请继续发布抖音');
+   }
+   const preview=await next(['douyin'],id);
+   assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+   assert.equal(preview.status,'CONFIRMATION_REQUIRED');
+   assert.notEqual(preview.confirmationId,card.confirmationId);
+   reply('确认发布');
+   assert.ok((await next(['douyin'],preview.confirmationId)).intent_id);
+   await next(['douyin'],preview.confirmationId).catch(e=>e.code);
+   assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[1,1]);
+  });
+ }
+}
+
+test('login before requested preview without any previous card still requires a reply after display',async t=>{
+ const {publishFixture}=await import('./one-sentence-prd-t6-r1-publish-fixture.mjs');
+ const p=publishFixture(t,'请发布抖音，先展示确认卡',{loggedIn:{douyin:false}});
+ assert.equal((await p.direct()).status,'LOGIN_REQUIRED');
+ p.loggedIn.douyin=true;
+ const next=await reopenDirect(t,p);
+ p.host.human('请发布抖音');
+ const shown=await next(['douyin']);
+ assert.equal(shown.status,'CONFIRMATION_REQUIRED');
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[0,0]);
+ p.host.human('确认发布');
+ assert.ok((await next(['douyin'],shown.confirmationId)).intent_id);
+ assert.deepEqual([p.counts.upload.length,p.counts.submit.length],[1,1]);
 });

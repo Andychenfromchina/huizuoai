@@ -1,4 +1,4 @@
-// Exact accepted miniPaint assets; generated from the original pinned archive.
+// Exact accepted miniPaint assets; pinned editor files and the shared renderer font.
 export const editorAssets = Object.freeze({
   "MIT-LICENSE.txt": {
     "bytes": 1074,
@@ -19,6 +19,11 @@ export const editorAssets = Object.freeze({
   "fonts/NotoSansCJKsc-Black.otf": {
     "bytes": 17797908,
     "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4"
+  },
+  "fonts/NotoSansCJKsc-Bold.otf": {
+    "bytes": 17002248,
+    "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a",
+    "resource": "../../../preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Bold.otf"
   },
   "fonts/NotoSansCJKsc-Medium.otf": {
     "bytes": 16523632,

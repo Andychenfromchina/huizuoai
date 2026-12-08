@@ -50,7 +50,7 @@ describe('Huizuo staging release family', () => {
 
   it('does not change upstream member discovery or validation', () => {
     const member: ReleaseMember = { directory: 'packages/example', name: '@deepseek-ai/dsh-example', version: '0.2.2-rc.1', manifest: {} }
-    expect(releaseFamily('dsh').members).toBeDefined()
+    expect(typeof releaseFamily('dsh').members).toBe('function')
     expect(member.sourceVersion).toBeUndefined()
     expect(tarballName(member)).toBe('deepseek-ai-dsh-example-0.2.2-rc.1.tgz')
   })

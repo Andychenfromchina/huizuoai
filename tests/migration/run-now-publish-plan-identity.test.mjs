@@ -16,7 +16,7 @@ const host=read('../../app/input/packages/dsh-delivery-results/lib/schedule-task
 const publisher=read('../../app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),hash=value=>sha(JSON.stringify(value));
 const between=(source,from,to)=>{const begin=source.indexOf(from),end=source.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);return source.slice(begin,end);};
-const hostPlan=new Function('hash','delivery','human','text','session',between(host,'const planContext = {','const assertActivePlan')+'return planContext;');
+const hostPlan=new Function('hash','delivery','human','text','session','readScope',between(host,'const planContext = {','const assertActivePlan')+'return planContext;');
 const refused=(code,message)=>{throw Object.assign(new Error(message),{code});};
 const {planContextFromAuthority,assertStoredPlan}=new Function('utilTypes','isRecord','bytesDigest','fail',`
 ${between(publisher,'const CONTROL = ','\n')}

@@ -11,7 +11,7 @@
 // existing executor checks (claims, compose-page bindings, submit attempts) stay;
 // this is one more independent line, and the source of the interface states.
 import { createHash, randomBytes } from 'node:crypto';
-import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, readFile, readdir, realpath, rename, unlink } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { types } from 'node:util';
 const isProxy = value => types.isProxy(value);
@@ -191,7 +191,7 @@ export const PUBLISH_TASK_TRANSITIONS = Object.freeze({
   FORM_FILLED: Object.freeze(['SUBMIT_CLICKED', 'FAILED_NO_WRITE']),
   SUBMIT_CLICKED: Object.freeze(['SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT']),
   SUBMITTED: Object.freeze(['VERIFIED']),
-  UNKNOWN_AFTER_SUBMIT: Object.freeze(['FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED', 'SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED']),
+  UNKNOWN_AFTER_SUBMIT: Object.freeze(['SUBMITTED', 'VERIFIED']),
   VERIFIED: Object.freeze([]),
   FAILED_NO_WRITE: Object.freeze([]),
 });
@@ -199,6 +199,7 @@ export const PUBLISH_TASK_TRANSITIONS = Object.freeze({
 export const MAY_HAVE_SUBMITTED_STATES = Object.freeze(['SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT']);
 const BEFORE_SUBMIT = new Set(['FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED']);
 const ORDER = ['FILE_SELECTED', 'UPLOADED', 'COVERS_APPLIED', 'FORM_FILLED'];
+export const WECHAT_COVER_PIXELS_UNVERIFIED = 'WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED';
 const MAX_ATTEMPTS = 3; // historical basis for the two automatic repair error deferrals below
 // Owner decision (14 Oct, 08:24): PB-09 stops a platform after the same error twice.
 export const SAME_ERROR_LIMIT = 2;
@@ -218,9 +219,9 @@ export const DESIGNED_REPAIRS = Object.freeze({
   KUAISHOU_DIRECT_EXISTING_UPLOAD_CONFIRM_ONCE: Object.freeze({ platform: 'kuaishou', codes: ['KUAISHOU_COVER_BINDING_UNVERIFIED'], tries: 2 }),
   // WeChat existing cover: the exact-pixel read before the confirmation may fail once and be read again
   // (the first finish read plus one re-read: a read failure does not consume the confirmation) ...
-  EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED: Object.freeze({ platform: 'wechat_channels', codes: ['WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED'], tries: 2 }),
+  EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED: Object.freeze({ platform: 'wechat_channels', codes: [WECHAT_COVER_PIXELS_UNVERIFIED], tries: 2 }),
   // ... then the confirm-only step, once.
-  EXISTING_COVER_CONFIRM_ONLY: Object.freeze({ platform: 'wechat_channels', codes: ['WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED'], tries: 1, after: 'EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED' }),
+  EXISTING_COVER_CONFIRM_ONLY: Object.freeze({ platform: 'wechat_channels', codes: [WECHAT_COVER_PIXELS_UNVERIFIED], tries: 1, after: 'EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED' }),
   // Defer two automatic zero-effect repair errors; this is not a cap on confirmed task audits.
   ZERO_EFFECT_RETRY: Object.freeze({ platform: '*', codes: '*', zeroEffectOnly: true, tries: MAX_ATTEMPTS - 1 }),
 });
@@ -301,14 +302,16 @@ const ACTIONS_BY_STATE = Object.freeze({
   SUBMIT_CLICKED: ['STATUS_READ'],
   SUBMITTED: ['STATUS_READ'],
   VERIFIED: ['STATUS_READ'],
-  UNKNOWN_AFTER_SUBMIT: ['SELECT_FILE', 'CONTINUE_COMPOSE', 'PRESUBMIT_CHECK', 'CLICK_SUBMIT', 'STATUS_READ'],
+  UNKNOWN_AFTER_SUBMIT: ['STATUS_READ'],
   FAILED_NO_WRITE: ['STATUS_READ'],
 });
 
 /** Interface §4: what the caller does next, by state. */
 export function nextFor(state, { login = false, card = false, stuck = false } = {}) {
   if (state === 'READ_UNCERTAIN') return 'CONTINUE';
-  if (MAY_HAVE_SUBMITTED_STATES.includes(state)) return ['SUBMITTED', 'VERIFIED'].includes(state) ? 'NONE' : 'RESUME';
+  // After the submit boundary the only next step is the read-only lookup of the original operation. A caller never
+  // receives an ambiguous RESUME for a platform that may already have submitted.
+  if (MAY_HAVE_SUBMITTED_STATES.includes(state)) return ['SUBMITTED', 'VERIFIED'].includes(state) ? 'NONE' : 'STATUS_READ_ONLY';
   // Owner decision (14 Oct, 08:24): the same error twice stops the platform; only support can continue it.
   if (stuck) return 'NEEDS_SUPPORT';
   if (state === 'FAILED_NO_WRITE') return 'NEW_CARD';
@@ -364,11 +367,17 @@ async function syncDir(path) {
 
 // Durable before the action it allows: the file is fsynced, renamed into place,
 // and its folder fsynced, so the claim survives a power loss, not only an app kill.
-async function writeRecord(path, value) {
+async function writeRecord(path, value, assertCurrent) {
   const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
   const handle = await open(temporary, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o600);
   try { await handle.writeFile(`${JSON.stringify(value, null, 2)}\n`); await handle.sync(); } finally { await handle.close(); }
-  await rename(temporary, path);
+  try {
+    assertCurrent?.();
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
   await chmod(path, 0o600);
   await syncDir(dirname(path));
 }
@@ -404,6 +413,14 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     });
   };
 
+  // A new attempt and a manual attribution must see the same work/platform index.
+  // Always acquire the work lock before the row lock, as for support and repair.
+  async function serialAttempt(taskId, platform, work, fn) {
+    const key = workKeyOf(work ?? {}) ?? (await get(taskId, platform))?.work?.work_key;
+    const row = () => serial(`${taskId}:${platform}`, fn);
+    return key ? serial(`work:${key}:${platform}`, row) : row();
+  }
+
   async function get(taskId, platform) {
     const record = await readRecord(pathOf(taskId, platform));
     if (record && (record.schema_version !== PUBLISH_TASK_STATE_SCHEMA || record.task_id !== taskId || record.platform !== platform ||
@@ -412,7 +429,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     return record;
   }
 
-  async function save(record) {
+  async function save(record, assertCurrent) {
     await privateDir(root);
     const taskDir = join(root, record.task_id);
     const fresh = await lstat(taskDir).then(() => false, () => true);
@@ -422,7 +439,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     const stored = await get(record.task_id, record.platform);
     if ((stored?.revision ?? 0) !== record.revision - 1)
       fail('PUBLISH_TASK_STATE_CONFLICT', '发布状态已被另一操作更新；为避免重复操作，未执行', 409);
-    await writeRecord(pathOf(record.task_id, record.platform), record);
+    await writeRecord(pathOf(record.task_id, record.platform), record, assertCurrent);
     return record;
   }
 
@@ -436,7 +453,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
    * refused). After a possible submit there is never a new attempt.
    */
   async function openTask(taskId, platform, { work, authorization, intentId = null, retired = null, allowSameWork = false }) {
-    return serial(`${taskId}:${platform}`, async () => {
+    return serialAttempt(taskId, platform, work, async () => {
       let existing = await get(taskId, platform);
       if (existing && (intentId === null || existing.intent_id === intentId || existing.intent_id === null)) return existing;
       // Before any new PREFLIGHT (a new task, or a new attempt of this one): a work
@@ -569,7 +586,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
    * UNKNOWN_AFTER_SUBMIT (read only).
    */
   async function bootstrap(taskId, platform, { state, work, authorization, intentId }) {
-    return serial(`${taskId}:${platform}`, async () => {
+    return serialAttempt(taskId, platform, work, async () => {
       const existing = await get(taskId, platform);
       if (existing) return existing;
       if (!PUBLISH_TASK_STATES.includes(state) || state === 'PREFLIGHT') fail('PUBLISH_TASK_STATE_MISSING', '该平台还没有经确认的发布状态；不能执行', 409);
@@ -706,6 +723,40 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
    * R12A A12-2: store what a confirmed management row proved (publication, and the visibility read back
    * on the row). Only for a SUBMITTED or VERIFIED record; never REMOVED (that is the list-read rule's).
    */
+  async function reconcileBootstrap(taskId, platform, expected, proof, assertCurrent) {
+    return serial(`${taskId}:${platform}`, async () => {
+      const row = await get(taskId,platform);
+      if (row?.revision !== expected || row.intent_id !== proof.intent_id || row.state !== 'UNKNOWN_AFTER_SUBMIT' ||
+          row.history.length !== 1 || row.history[0].reason !== 'BOOTSTRAPPED_FROM_EXECUTOR_RECORDS' ||
+          !['FILE_SELECTED','UPLOADED','FORM_FILLED'].includes(proof.recovered_stage)) return null;
+      assertCurrent();
+      return save({...row, state:proof.recovered_stage, publication:'NOT_SUBMITTED', submit_actions:0,
+        unsubmitted_proof:{...proof, prior_state:row.state, prior_assumed_submit_actions:row.submit_actions},
+        revision:row.revision+1, updated_at:now(), history:[...row.history,
+          {from:row.state,to:proof.recovered_stage,at:now(),reason:'ORIGINAL_PAGE_PROVES_NO_SUBMIT'}]}, assertCurrent);
+    });
+  }
+
+  async function registerManualCompletion(taskId, platform, expected, observation, assertCurrent) {
+    return serialAttempt(taskId, platform, null, async () => {
+      const record = await get(taskId, platform);
+      assertCurrent();
+      if (!record || record.intent_id !== observation.intent_id) fail('PUBLICATION_READ_BINDING_INVALID', '原平台操作已改变');
+      if (record.manual_completion) return record;
+      if (record.revision !== expected || record.state === 'SUBMIT_CLICKED')
+        fail('PUBLISH_TASK_STATE_CONFLICT', '原平台操作正在变化，请重新核对管理页');
+      if (!record.work?.work_key) return null;
+      const siblings = await recordsForWork(record.work, platform);
+      if (record.prior_attempts?.some(prior => prior.state !== 'FAILED_NO_WRITE') ||
+          siblings.some(other => other.task_id !== taskId && other.state !== 'FAILED_NO_WRITE')) return null;
+      const to = observation.publication === 'PUBLISHED' ? 'VERIFIED' : 'SUBMITTED';
+      return save({ ...record, state: to, publication: observation.publication, revision: record.revision + 1, updated_at: now(),
+        manual_completion: { ...observation, original_state: record.state, host_submit_actions: record.submit_actions,
+          ...(record.needs_support ? {prior_support:record.needs_support} : {}) }, needs_support:null,
+        history: [...record.history, { from: record.state, to, at: now(), reason: 'HUMAN_COMPLETION_MANAGEMENT_READ' }].slice(-40) }, assertCurrent);
+    });
+  }
+
   async function notePublication(taskId, platform, { publication, visibility = null } = {}) {
     if (!['PUBLISHED', 'UNDER_REVIEW', 'SCHEDULED', 'REJECTED'].includes(publication) || (visibility !== null && !['ONLY_SELF', 'PUBLIC'].includes(visibility))) return null;
     return serial(`${taskId}:${platform}`, async () => {
@@ -775,7 +826,7 @@ export function createPublishTaskStateStore({ hostStateRoot, clock = Date.now })
     });
   }
 
-  return Object.freeze({ get, open: openTask, bootstrap, transition, advanceTo, beginAction, noteSubmitNotApplied, list, recordsForWork, maySubmittedForWork, blockedForWork, observeListRead, notePublication, useRepair,
+  return Object.freeze({ get, open: openTask, bootstrap, transition, advanceTo, beginAction, noteSubmitNotApplied, list, recordsForWork, maySubmittedForWork, blockedForWork, observeListRead, reconcileBootstrap, registerManualCompletion, notePublication, useRepair,
     supportHoldsForWork, recordError, clearSupportHold, root });
 }
 
@@ -817,7 +868,7 @@ export function guardAdapterWithTaskState(adapter, store, resolveTask, observeEf
       catch (error) {
         // A refusal the adapter proves happened before the file selection ends the attempt with no write.
         // Any other upload failure stays FILE_SELECTED: only the same page may continue (never a new selection).
-        if (action === 'SELECT_FILE' && noFileSelected(error))
+        if (action === 'SELECT_FILE' && noFileSelected(error, task.platform))
           await store.transition(task.taskId, task.platform, 'FAILED_NO_WRITE', { reason: String(error?.code ?? 'NO_WRITE') }).catch(() => {});
         if (action === 'CLICK_SUBMIT') {
           const noSubmit = await store.noteSubmitNotApplied?.(task.taskId, task.platform, admitted, error).catch(() => null);
@@ -860,9 +911,14 @@ export async function admitTaskAction(store, task, action) {
 }
 
 /** Proof, carried by the adapter error, that no file was selected. */
-function noFileSelected(error) {
+function noFileSelected(error, platform) {
   const diagnostic = error && typeof error === 'object' ? error.receiptDiagnostic : null;
   if (error?.outcome !== 'DEFINITIVE_NOT_APPLIED') return false;
+  if (platform === 'wechat_channels') return isRecord(diagnostic) &&
+    diagnostic.schema_version === 'wechat-before-file-diagnostic.v1' &&
+    diagnostic.stage === 'BEFORE_FILE_SELECTION' && diagnostic.resuming_bound === false &&
+    diagnostic.file_selection_attempted === false && diagnostic.upload_started === false &&
+    diagnostic.submit_attempted === false && Object.keys(diagnostic).length === 6;
   if (isRecord(diagnostic) && (diagnostic.file_selection_attempted === false || diagnostic.video_file_selection_attempted === false)) return true;
   return error?.file_selection_attempted === false;
 }
@@ -983,7 +1039,7 @@ export function stateFromLegacyResult(result) {
   // conflicting record, a possible submit, a page in an unknown state) is read only.
   if (typeof result.code === 'string' && result.code.startsWith('PUBLISH_TASK_'))
     return NO_WRITE_REFUSALS.has(result.code) ? 'FAILED_NO_WRITE' : 'UNKNOWN_AFTER_SUBMIT';
-  if (['LOGIN_REQUIRED','CHROME_REQUIRED'].includes(status)&&result.external_effect==='NOT_ATTEMPTED'&&result.submit_attempted===false&&result.upload_attempted===false)return 'PREFLIGHT';
+  if (['LOGIN_REQUIRED','CHROME_REQUIRED','EXTENSION_REQUIRED'].includes(status)&&result.external_effect==='NOT_ATTEMPTED'&&result.submit_attempted===false&&result.upload_attempted===false)return 'PREFLIGHT';
   if (result.external_effect === 'NOT_ATTEMPTED') return 'FAILED_NO_WRITE';
   if (result.submit_attempted === true || result.submit_attempted === null || result.next_action === 'OBSERVE_EXISTING_TASK') return 'UNKNOWN_AFTER_SUBMIT';
   if (result.upload_attempted === true) return 'FILE_SELECTED';
@@ -1024,6 +1080,18 @@ export function publishTaskResult({ taskId = null, platforms, records = {}, resu
       message: '同一错误已出现两次，该平台已停止；需要技术支持', retryable: false } : null);
     if (error && view.next === 'NEEDS_SUPPORT') error.retryable = false;
     if (error) view.error = error;
+    if (record?.manual_completion) view.manual_completion = record.manual_completion;
+    const blocked = error?.code ?? login?.code ?? login?.status ?? '';
+    if (/COMPOSE.*(?:BINDING|PROOF|NOT_UNIQUE)|(?:PAGE|DIALOG).*NOT_UNIQUE|EXTENSION.*(?:DISCONNECT|REQUIRED)|MEDIA.*(?:UNAVAILABLE|MISSING)/u.test(blocked)) {
+      view.recovery_options = ['RETURN_TO_ORIGINAL_PAGE', 'VERIFY_MANUALLY', 'REGISTER_MANUAL_COMPLETION'];
+      if (/EXTENSION/u.test(blocked)) view.recovery_options.unshift('RECONNECT_EXTENSION');
+      if (platform === 'douyin' && !view.may_have_submitted) view.recovery_options.push('RETIRE_FAILED_UPLOAD_WITH_NEW_AUTHORIZATION');
+      view.recovery_help = [
+        ...(/EXTENSION/u.test(blocked) ? ['将扩展重新连接至原发布浏览器。'] : []),
+        '返回原发布页核对账号、媒体和封面，也可手动完成后在原会话补登记。',
+        ...(platform === 'douyin' && !view.may_have_submitted ? ['确认原上传失败后，可另行授权关闭该次失败上传。'] : []),
+      ].join('');
+    }
     out[platform] = view;
   }
   const overall = deriveOverall(out, { card: Boolean(card), login: Boolean(login) });
@@ -1053,7 +1121,7 @@ export function validatePublishTaskResult(value) {
   if (value.overall === 'NEEDS_CONFIRMATION' && !isRecord(value.card)) bad('card', 'required when NEEDS_CONFIRMATION');
   if (value.card !== undefined && (!isRecord(value.card) || !Array.isArray(value.card.platforms))) bad('card', '{card_id, platforms[]}');
   if (value.overall === 'NEEDS_LOGIN' && !isRecord(value.login)) bad('login', 'required when NEEDS_LOGIN');
-  if (value.login !== undefined && (!isRecord(value.login) || !['LOGIN_REQUIRED', 'CHROME_REQUIRED'].includes(value.login.status))) bad('login.status', 'LOGIN_REQUIRED|CHROME_REQUIRED');
+  if (value.login !== undefined && (!isRecord(value.login) || !['LOGIN_REQUIRED', 'CHROME_REQUIRED', 'EXTENSION_REQUIRED'].includes(value.login.status))) bad('login.status', 'LOGIN_REQUIRED|CHROME_REQUIRED|EXTENSION_REQUIRED');
   if (!isRecord(value.platforms) || !Object.keys(value.platforms).length) bad('platforms', 'non-empty object');
   for (const [platform, view] of Object.entries(isRecord(value.platforms) ? value.platforms : {})) {
     const at = `platforms.${platform}`;

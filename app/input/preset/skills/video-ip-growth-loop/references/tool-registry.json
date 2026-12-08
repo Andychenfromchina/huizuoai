@@ -220,7 +220,7 @@
     },
     {
       "id": "scene_reference.validate",
-      "capability": "validate a scene-reference image and provenance manifest",
+      "capability": "validate a scene-reference image and its source manifest",
       "implementation": null,
       "origin": "external_adapter_not_bundled",
       "status": "quarantined",

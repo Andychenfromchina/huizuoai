@@ -1,5 +1,5 @@
 import { constants, lstatSync, realpathSync } from 'node:fs';
-import { open, lstat } from 'node:fs/promises';
+import { open, lstat, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -17,6 +17,25 @@ const fileKeys=['dev','ino','mode','uid','nlink','size','mtimeNs','ctimeNs'];
 const dirKeys=['dev','ino','mode','uid'];
 const decimal=value=>typeof value==='string'&&/^(0|[1-9][0-9]*)$/.test(value);
 export const publicationFileIdentity=info=>Object.fromEntries(fileKeys.map(k=>[k,String(info[k])]));
+export async function readPublicationBytes(file,pin,check,tick=check) {
+  await check();const info=await lstat(file,{bigint:true});
+  if(!info.isFile()||info.nlink!==1n||info.size>32n*1024n*1024n||await realpath(file)!==file)fail();
+  const identity=publicationFileIdentity(info);
+  if(pin&&(pin.path!==file||pin.bytes!==Number(info.size)||digest(pin.identity)!==digest(identity)))fail();
+  const fd=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{
+    if(digest(publicationFileIdentity(await fd.stat({bigint:true})))!==digest(identity))fail();
+    const buffer=Buffer.alloc(Number(info.size)+1);let offset=0;
+    while(offset<buffer.length){await tick();const {bytesRead}=await fd.read(buffer,offset,Math.min(65536,buffer.length-offset),offset);if(!bytesRead)break;offset+=bytesRead;}
+    await check();
+    if(offset!==Number(info.size)||digest(publicationFileIdentity(await fd.stat({bigint:true})))!==digest(identity)||
+      digest(publicationFileIdentity(await lstat(file,{bigint:true})))!==digest(identity)||await realpath(file)!==file)fail();
+    const bytes=buffer.subarray(0,offset);
+    if(pin&&createHash('sha256').update(bytes).digest('hex')!==pin.sha256)fail();
+    return bytes;
+  }finally{await fd.close();}
+}
+
 const directoryIdentity=info=>Object.fromEntries(dirKeys.map(k=>[k,String(info[k])]));
 function identity(value,keys){need(exact(value,keys)&&keys.every(k=>decimal(value[k])));}
 function file(value,capability=false){
@@ -81,7 +100,38 @@ function physical(path,expected,directory=false,parentsChecked=false){
 export function publicationAccess(value,work,version,ownerKey,receipt=version.receipt){
   return publicationReadAccess(value,work,version,ownerKey,receipt,new Map());
 }
-function publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities){
+/**
+ * The identity half of a registered publication. Every parent, directory, authority record and leaf
+ * keeps its own identity, and a device number that changed across boots is accepted only through the
+ * same one-to-one old/new mapping the byte proof uses. No leaf content is read here: the caller still
+ * reads and hashes the authority receipts it needs, against the identity this returns.
+ */
+export async function publicationIdentityAccess(value,work,version,ownerKey,check,receipt=version.receipt){
+  const verifiedIdentities=new Map();
+  const access=publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities,new Set());
+  const r=value.confirmation.result,root=r.outputRoot.path,devices=new Map(),currentDevices=new Map();
+  const capture=(path,expected,directory=false,delivery=false)=>{
+    need(realpathSync(path)===path);const info=lstatSync(path,{bigint:true});
+    need(directory?info.isDirectory():info.isFile()&&info.nlink===1n);
+    const observed=directory?directoryIdentity(info):publicationFileIdentity(info);
+    need(isDeepStrictEqual({...observed,dev:expected.dev,...(delivery?{ctimeNs:expected.ctimeNs}:{})},expected));
+    need((!devices.has(expected.dev)||devices.get(expected.dev)===observed.dev)&&
+      (!currentDevices.has(observed.dev)||currentDevices.get(observed.dev)===expected.dev));
+    devices.set(expected.dev,observed.dev);currentDevices.set(observed.dev,expected.dev);
+    if(verifiedIdentities.has(path))need(isDeepStrictEqual(verifiedIdentities.get(path),observed));
+    verifiedIdentities.set(path,observed);
+  };
+  await check();
+  for(const p of r.outputRoot.parents)capture(p.path,p.identity,true);
+  capture(root,r.outputRoot.identity,true);capture(join(root,'tmp'),r.tmp,true);capture(join(root,'.writer-control'),r.control,true);
+  capture(join(root,'.writer-control/writer.lock'),r.lock);
+  for(const d of r.directories)capture(join(root,d.path),d.identity,true);
+  const pins=[...value.confirmation.records,value.confirmation.proof,...[...access.files.entries()].map(([,pin])=>pin)];
+  for(const pin of pins)capture(isAbsolute(pin.path)?pin.path:join(root,pin.path),pin.identity,false,pin.capability==='delivery'&&!isAbsolute(pin.path));
+  await check();
+  return {access,identityAt:path=>verifiedIdentities.get(path)};
+}
+function publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities,absentCovers=new Set()){
   validateArtifactPublication(value,work,version,ownerKey,receipt);
   const r=value.confirmation.result,root=r.outputRoot.path;
   const files=new Map(r.files.map(f=>[join(root,f.path),f]));
@@ -103,14 +153,16 @@ function publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdent
   // A synchronous batch checks every leaf between fresh shared authority pins.
   const assertFiles=(allFiles=true)=>{
     check();
-    for(const [path,pin] of files)if(allFiles||pin.capability!=='delivery')fileIdentity(path,pin.sha256,'evidence');
+    for(const path of absentCovers)need(lstatSync(path,{throwIfNoEntry:false})===undefined);
+    for(const [path,pin] of files)if(!absentCovers.has(path)&&(allFiles||pin.capability!=='delivery'))fileIdentity(path,pin.sha256,'evidence');
     check();
   };
   return {check,assertFile,assertFiles,files};
 }
 
-export async function verifyPublicationFiles(value,work,version,ownerKey,check,receipt=version.receipt){
-  const verifiedIdentities=new Map(),access=publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities);
+export async function verifyPublicationFiles(value,work,version,ownerKey,check,receipt=version.receipt,replacingCovers=[]){
+  const absentCovers=new Set(),verifiedIdentities=new Map();
+  const access=publicationReadAccess(value,work,version,ownerKey,receipt,verifiedIdentities,absentCovers);
   const r=value.confirmation.result,root=r.outputRoot.path,devices=new Map(),currentDevices=new Map();
   // Device numbers can change across boots. These candidate pins stay private
   // until every original file hash and its live authority have been verified.
@@ -130,7 +182,14 @@ export async function verifyPublicationFiles(value,work,version,ownerKey,check,r
   capture(root,r.outputRoot.identity,true);capture(join(root,'tmp'),r.tmp,true);capture(join(root,'.writer-control'),r.control,true);
   capture(join(root,'.writer-control/writer.lock'),r.lock);
   for(const d of r.directories)capture(join(root,d.path),d.identity,true);
-  const pins=[...value.confirmation.records,value.confirmation.proof,...access.files.values()];
+  // Only a missing requested cover leaf may be replaced. Its parent directories, declared
+  // hash, producer and every other artifact remain bound to the original publication.
+  for(const item of receipt.artifacts){
+    if(item.kind!=='cover'||!replacingCovers.some(target=>target.kind==='cover'&&target.platform===item.platform&&target.orientation===item.orientation))continue;
+    const path=join(root,item.path);
+    if(lstatSync(path,{throwIfNoEntry:false})===undefined)absentCovers.add(path);
+  }
+  const pins=[...value.confirmation.records,value.confirmation.proof,...[...access.files.entries()].filter(([path])=>!absentCovers.has(path)).map(([,pin])=>pin)];
   for(const pin of pins)capture(isAbsolute(pin.path)?pin.path:join(root,pin.path),pin.identity,false,pin.capability==='delivery'&&!isAbsolute(pin.path));
   access.assertFiles();
   for(const pin of pins){
@@ -148,11 +207,35 @@ export async function verifyPublicationFiles(value,work,version,ownerKey,check,r
   await check();access.assertFiles();return access;
 }
 
-// Host-only final write; a pre-existing uncertain file is never overwritten or adopted.
-export async function writePublicationManifest(path,bytes,check){
-  await check();const handle=await open(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
-  let first;try{await handle.writeFile(bytes);await check();await handle.sync();first=await handle.stat({bigint:true});need(first.isFile()&&first.nlink===1n&&first.size===BigInt(Buffer.byteLength(bytes)));}
-  finally{await handle.close();}
+// Recovery may attest existing bytes only against the previously saved plan for this operation.
+export async function writePublicationManifest(path,bytes,check,matchExisting=false){
+  await check();
+  let handle,existing=false;
+  try{handle=await open(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);}
+  catch(error){
+    if(error.code!=='EEXIST'||!matchExisting)throw error;
+    need(realpathSync(path)===path);
+    handle=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);existing=true;
+  }
+  let first,observed;
+  try{
+    if(existing){
+      const info=await handle.stat({bigint:true});need(info.isFile()&&info.nlink===1n);
+      observed=publicationFileIdentity(info);
+      const expected=Buffer.from(bytes);
+      const mismatch=()=>{throw Object.assign(new Error('RENDER_COMMIT_EVIDENCE_MISMATCH'),{code:'RENDER_COMMIT_EVIDENCE_MISMATCH'});};
+      if(info.size!==BigInt(expected.length))mismatch();
+      const buffer=Buffer.alloc(Math.min(expected.length,65536));let offset=0;
+      while(offset<expected.length){
+        await check();const {bytesRead}=await handle.read(buffer,0,Math.min(buffer.length,expected.length-offset),offset);
+        if(!bytesRead||!buffer.subarray(0,bytesRead).equals(expected.subarray(offset,offset+bytesRead)))mismatch();
+        offset+=bytesRead;
+      }
+    }else await handle.writeFile(bytes);
+    await check();await handle.sync();first=await handle.stat({bigint:true});
+    need(first.isFile()&&first.nlink===1n&&first.size===BigInt(Buffer.byteLength(bytes)));
+    if(existing)need(isDeepStrictEqual(observed,publicationFileIdentity(first)));
+  }finally{await handle.close();}
   const dir=await open(dirname(path),constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);try{await dir.sync();}finally{await dir.close();}
   await check();need(isDeepStrictEqual(publicationFileIdentity(first),publicationFileIdentity(await lstat(path,{bigint:true}))));
   return {path,bytes:Buffer.byteLength(bytes),sha256:createHash('sha256').update(bytes).digest('hex'),identity:publicationFileIdentity(first)};

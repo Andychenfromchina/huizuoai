@@ -44,13 +44,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * registers the browser.
      */
     'sidebar.workspaces': { kind: 'single'; scope: 'root'; owner: SidebarSectionOwnerProps }
-    /**
-     * The settings seat at the sidebar foot. Declared by this package's
-     * 'sidebar' entry; ui-settings registers its trigger row + modal panel.
-     * The sidebar passes only its column state — it holds no settings state.
-     */
     /** Native membership entry, with the shell footer as its fallback. */
     'sidebar.account': { kind: 'single'; scope: 'root'; owner: SidebarAccountOwnerProps }
+    /**
+     * Register the settings trigger and panel at the sidebar foot. The component
+     * receives the column width state and an optional trigger visibility flag.
+     * Without a registration the sidebar renders no settings control.
+     */
     'sidebar.settings': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /**
      * Optional actions beside Settings at the sidebar foot. Declared by this
@@ -142,6 +142,7 @@ export interface SidebarAccountOwnerProps {
   renderNativeActions: (open: boolean, dismiss: () => void) => ReactNode
 }
 
+/** Layout state used to show the sidebar settings trigger independently of its panel. */
 export interface SidebarSettingsOwnerProps {
   /** Hide only the trigger while preserving its active panel. */
   triggerHidden?: boolean

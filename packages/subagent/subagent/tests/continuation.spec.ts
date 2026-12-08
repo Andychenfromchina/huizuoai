@@ -3104,8 +3104,11 @@ describe('continuable settlement delivery', () => {
     // waiting on was claimed out of the inbox and then swallowed by the failure.
     const child = await loadStoredSession(ctx.sessionPersistence, started.childId)
     expect(hasUserText(child.events, 'second task')).toBe(false)
+    // The settlement notice also names the failure category, so the parent can report why the
+    // child failed instead of a bare "failed"; a rejection without a code-shaped identifier is child-error.
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.childId} failed before it finished.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.childId} failed before it finished.\nIts closing message:\nthe answer\n`
+      + 'Subagent failure (provider: local; stage: session-run; category: child-error)',
     )
   })
 

@@ -10,6 +10,8 @@ import type { InputTriggerCandidate, TriggerChar, TriggerGuard, TriggerPosition 
 /** A detected trigger token under the caret. */
 export interface TriggerHit {
   readonly trigger: TriggerChar
+  /** A composer control opened this menu without inserting a trigger token. */
+  readonly fromLauncher?: true
   /** Text between the trigger char and the caret, live-filtered. */
   readonly query: string
   /** True only for an open quoted `@file` token. */

@@ -12,9 +12,11 @@ import { existsSync, globSync, readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { JSON_SCHEMA, load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
+import { productMembershipLibraryDirs } from './workspace-membership-libraries.ts'
 import { readCurrentSessionFormatVersion } from './gen-session-format-catalog.ts'
 
 const root = resolve(import.meta.dirname, '..')
+const productLibraryDirs = productMembershipLibraryDirs(root)
 const PACKAGE_README_GLOBS = [
   'packages/README.md',
   'packages/README.zh.md',
@@ -55,6 +57,7 @@ const KIND_TEMPLATES: Readonly<Record<string, string>> = {
  * library; the check re-derives the entry shape so a stale entry fails loud.
  */
 const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries([...productLibraryDirs].map(dir => [dir, 'Private desktop membership module with verified workspace identity.'])),
   'packages/util/file-drag': 'File naming and native transfer declarations without a plugin entry.',
   'packages/experimental/browser-use-runtime': 'Provider-owned browser resource management and MCP integration helpers; no plugin entry.',
   'packages/boot/app-boot': 'Boot library the app bins import; plain helper exports.',
@@ -138,8 +141,8 @@ function declaresBundle(dir: string): boolean {
 /** The expected kind for one package README, from the facts the skill documents. */
 function expectedKind(file: string): string {
   const normalized = file.replaceAll('\\', '/')
-  if (normalized.split('/').length <= 3) return 'package-group'
   const dir = packageDir(normalized)
+  if (normalized.split('/').length <= 3 && !productLibraryDirs.has(dir)) return 'package-group'
   if (declaresBundle(dir)) return 'package-bundle'
   if (Object.hasOwn(PACKAGE_LIBRARIES, dir)) return 'package-library'
   return 'package-reference'
@@ -405,7 +408,7 @@ describe('dsh-doc skill consolidation', () => {
   })
 
   it('keeps every package README on the summary, contents, and Dev Note skeleton', () => {
-    for (const file of packageReadmes().filter(file => file.split('/').length === 4)) {
+    for (const file of packageReadmes().filter(file => file.split('/').length === 4 || productLibraryDirs.has(packageDir(file)))) {
       const source = readFileSync(resolve(root, file), 'utf8')
       expect(packageReadmeStructureErrors(file, source), file).toEqual([])
     }

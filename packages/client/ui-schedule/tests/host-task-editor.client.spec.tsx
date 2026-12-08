@@ -60,6 +60,7 @@ function mount(rows: readonly ScheduleCatalogEntry[] = [task], overrides: Partia
     records: rows, status: 'ready', deleting: [], settled: true, readRequest: 1, readSettled: 1,
   }
   const props: TaskManagerPageProps = {
+    useChannelMember: select => select({ allowed: false, ownerKey: null, generation: '0' }),
     useStore: bindSnapshotSelector(editor), actions: editor.actions,
     ...allowAllAccess, useCatalog: select => select(snapshot), useSessions: select => select(sessions),
     useWorkspaces: select => select(workspaces), usePanelInfo: select => select({ activePanelId: null }),
@@ -120,6 +121,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('Host task editor on the existing manager', () => {
+  it.each([true, false])('distinguishes a saved rule from its own last blocked delivery (match=%s)', async (matches) => {
+    const last = { scheduledAt: '2098-12-02T09:00:00.000Z', deliveredAt: '2098-12-02T09:00:01.000Z',
+      targetSessionId: targetSession, messageId: 'original-delivery' as NonNullable<ScheduleCatalogEntry['lastDelivery']>['messageId'] }
+    mount([{ ...task, lastDelivery: last }], { loadHistory: async ({ id }) => ({ ok: true, value: {
+      id, earlierRecordsUnavailable: false, earlierRecordsPruned: false, retention: { days: 30, records: 200 }, records: [{ ...last,
+        ...(matches ? {} : { scheduledAt: '2098-12-03T09:00:00.000Z' }),
+        outcome: { status: 'not_started', firstStage: 'admission', reason: 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND', evidenceSeq: 21 } }],
+    } }) })
+    const detail = openEdit()
+    await waitFor(() => { expect(detail.textContent).toContain(matches ? 'Latest execution blocked' : 'Execution admission unverified') })
+    expect(detail.textContent).toContain('Definition saved')
+    expect(detail.textContent?.includes('SCHEDULE_PLATFORM_ACCOUNT_UNBOUND')).toBe(matches)
+    expect(within(detail).getByRole('textbox', { name: en['detail.name'] }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('keeps existing and new drafts when navigating through the shared editor', () => {
     mount()
     const detail = openEdit()

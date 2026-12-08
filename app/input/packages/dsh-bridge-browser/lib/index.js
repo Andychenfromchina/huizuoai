@@ -1,4 +1,4 @@
-import { BRIDGE_CONFIG_PATH, BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, BRIDGE_PATH, DEFAULT_SNAPSHOT_MAX_CHARS, parseBridgeFrame, parseBrowserProvenance, parseBrowserProvenanceRef, parseBrowserToolResult } from "./protocol.js";
+import { BRIDGE_CONFIG_PATH, BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, BRIDGE_PATH, BROWSER_TAB_CLAIM_MISSING, DEFAULT_SNAPSHOT_MAX_CHARS, createBridgeCaps, encodeTabClaimRef, hasBrowserResultIdentity, parseBridgeFrame, parseBrowserProvenance as parseBrowserTabClaim, readBrowserTabResult, readTabVerificationRequest, supportsBrowserTabClaims } from "./protocol.js";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { BrowserUseProviderName } from "@deepseek-ai/dsh-browser-use/brand";
 import z from "@deepseek-ai/schemastery";
@@ -9,16 +9,16 @@ import path, { dirname } from "node:path";
 import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-//#region lib/types/provenance.js
+//#region lib/types/tab-claim.js
 /**
-* Bridge-side ownership and same-page validation for browser provenance.
+* Bridge-side ownership and same-page validation for browser tab claims.
 *
 * This module deliberately contains no browser or CDP calls.  The extension
 * supplies the envelope; the Bridge only validates the independently required
 * identities and keeps one fail-closed claim owner per page target.
 */
 /** Stable error surfaced when an action cannot prove the same controlled page. */
-var BrowserProvenanceError = class extends Error {
+var BrowserTabClaimError = class extends Error {
 	code;
 	constructor(code, message) {
 		super(message);
@@ -26,6 +26,7 @@ var BrowserProvenanceError = class extends Error {
 		this.name = "BrowserProvenanceError";
 	}
 };
+Object.defineProperty(BrowserTabClaimError, "name", { value: "BrowserProvenanceError" });
 /**
 * In-memory claim registry owned by one BridgeServer generation.
 *
@@ -52,11 +53,11 @@ var BrowserProvenanceRegistry = class {
 	}
 	/** Read-only admission: never reserve, release or accept a claim here. */
 	assertOwnership(sessionId, ref, allowInvalidatedClaim = false) {
-		if (ref.sessionId !== sessionId || !allowInvalidatedClaim && this.invalidatedClaims.has(ref.claimId)) throw new BrowserProvenanceError("stale-target", "browser claim belongs elsewhere or was invalidated");
+		if (ref.sessionId !== sessionId || !allowInvalidatedClaim && this.invalidatedClaims.has(ref.claimId)) throw new BrowserTabClaimError("stale-target", "browser claim belongs elsewhere or was invalidated");
 		const claimOwner = this.claimOwners.get(ref.claimId);
 		const targetOwner = this.targetOwners.get(pageTargetKey(ref));
-		if (claimOwner !== void 0 && claimOwner !== sessionId || targetOwner !== void 0 && targetOwner !== sessionId) throw new BrowserProvenanceError("claim-conflict", "browser claim or target is owned by another session");
-		for (const [owner, current] of this.sessions) if (owner !== sessionId && current.cdpTargetId === ref.cdpTargetId) throw new BrowserProvenanceError("claim-conflict", "browser native target is owned by another session");
+		if (claimOwner !== void 0 && claimOwner !== sessionId || targetOwner !== void 0 && targetOwner !== sessionId) throw new BrowserTabClaimError("claim-conflict", "browser claim or target is owned by another session");
+		for (const [owner, current] of this.sessions) if (owner !== sessionId && current.cdpTargetId === ref.cdpTargetId) throw new BrowserTabClaimError("claim-conflict", "browser native target is owned by another session");
 	}
 	/**
 	* Accept one extension result.  `expected` is the identity consumed by the
@@ -64,25 +65,25 @@ var BrowserProvenanceRegistry = class {
 	* unchanged.  `follow` must establish a fresh claim before it can be used.
 	*/
 	accept(sessionId, value, options = {}) {
-		const provenance = parseBrowserProvenance(value);
-		if (provenance === void 0) throw new BrowserProvenanceError("provenance-missing", "browser result has no complete provenance envelope");
-		if (provenance.sessionId !== sessionId) throw new BrowserProvenanceError("stale-target", "browser provenance belongs to another session");
-		if (options.tabId !== void 0 && provenance.tabId !== options.tabId) throw new BrowserProvenanceError("stale-target", "followed tab does not match the requested tab");
-		if (this.invalidatedClaims.has(provenance.claimId)) throw new BrowserProvenanceError("stale-target", "browser claim was invalidated and cannot be replayed");
+		const tabClaim = parseBrowserTabClaim(value);
+		if (tabClaim === void 0) throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, "browser result is missing a complete tab claim");
+		if (tabClaim.sessionId !== sessionId) throw new BrowserTabClaimError("stale-target", "browser tab claim belongs to another session");
+		if (options.tabId !== void 0 && tabClaim.tabId !== options.tabId) throw new BrowserTabClaimError("stale-target", "followed tab does not match the requested tab");
+		if (this.invalidatedClaims.has(tabClaim.claimId)) throw new BrowserTabClaimError("stale-target", "browser claim was invalidated and cannot be replayed");
 		const current = this.sessions.get(sessionId);
 		if (options.follow === true) {
-			if (current !== void 0 && current.claimId === provenance.claimId) throw new BrowserProvenanceError("stale-target", "follow_tab did not establish a new claim");
+			if (current !== void 0 && current.claimId === tabClaim.claimId) throw new BrowserTabClaimError("stale-target", "follow_tab did not establish a new claim");
 		} else if (options.expected !== void 0) {
-			if (!sameTarget(options.expected, provenance) || provenance.version < options.expected.version) throw new BrowserProvenanceError("stale-target", "browser target changed; call browser_snapshot again");
-		} else if (current !== void 0 && current.claimId === provenance.claimId && sameTarget(current, provenance) && provenance.version < current.version) throw new BrowserProvenanceError("stale-target", "browser provenance version moved backwards");
-		this.assertOwnership(sessionId, provenance);
-		const targetKey = pageTargetKey(provenance);
-		if (current !== void 0 && current.claimId !== provenance.claimId) this.release(sessionId, true);
+			if (!sameTarget(options.expected, tabClaim) || tabClaim.version < options.expected.version) throw new BrowserTabClaimError("stale-target", "browser target changed; call browser_snapshot again");
+		} else if (current !== void 0 && current.claimId === tabClaim.claimId && sameTarget(current, tabClaim) && tabClaim.version < current.version) throw new BrowserTabClaimError("stale-target", "browser tab claim version is older than the current version");
+		this.assertOwnership(sessionId, tabClaim);
+		const targetKey = pageTargetKey(tabClaim);
+		if (current !== void 0 && current.claimId !== tabClaim.claimId) this.release(sessionId, true);
 		else this.release(sessionId);
-		this.sessions.set(sessionId, provenance);
-		this.claimOwners.set(provenance.claimId, sessionId);
+		this.sessions.set(sessionId, tabClaim);
+		this.claimOwners.set(tabClaim.claimId, sessionId);
 		this.targetOwners.set(targetKey, sessionId);
-		return provenance;
+		return tabClaim;
 	}
 	/** Invalidate one session's claim after navigation, cancellation, or close. */
 	invalidate(sessionId) {
@@ -90,7 +91,7 @@ var BrowserProvenanceRegistry = class {
 	}
 	/** Invalidate every session currently attached to one tab. */
 	invalidateTab(tabId) {
-		for (const [sessionId, provenance] of this.sessions) if (provenance.tabId === tabId) this.release(sessionId, true);
+		for (const [sessionId, tabClaim] of this.sessions) if (tabClaim.tabId === tabId) this.release(sessionId, true);
 	}
 	/** Invalidate all claims when the authenticated extension disconnects. */
 	clear() {
@@ -332,8 +333,8 @@ const ORDERED_SESSION_METHODS = new Set([
 	"session.prompt",
 	"session.cancel"
 ]);
-/** Browser calls which require a bound same-page provenance envelope. */
-const PROVENANCE_BOUND_TOOLS = new Set([
+/** Browser calls which require a claim bound to the same browser page. */
+const CLAIM_BOUND_TOOLS = new Set([
 	"browser_click",
 	"browser_type",
 	"browser_press",
@@ -346,7 +347,7 @@ const PROVENANCE_BOUND_TOOLS = new Set([
 	"browser_wait",
 	"browser_close_tab"
 ]);
-const PROVENANCE_FRAME_TOOLS = new Set([
+const FRAME_BOUND_TOOLS = new Set([
 	"browser_click",
 	"browser_type",
 	"browser_press",
@@ -355,7 +356,7 @@ const PROVENANCE_FRAME_TOOLS = new Set([
 	"browser_wait"
 ]);
 /** Calls that invalidate the current proof before dispatch. */
-const PROVENANCE_INVALIDATING_TOOLS = new Set([
+const CLAIM_INVALIDATING_TOOLS = new Set([
 	"browser_navigate",
 	"browser_back",
 	"browser_forward",
@@ -364,8 +365,8 @@ const PROVENANCE_INVALIDATING_TOOLS = new Set([
 	"browser_close_tab",
 	"browser_follow_tab"
 ]);
-/** Results that must establish or refresh a complete page provenance envelope. */
-const PROVENANCE_RESULT_TOOLS = new Set(["browser_snapshot", "browser_follow_tab"]);
+/** Results that must establish or refresh the session, page and claim identity. */
+const CLAIM_RETURNING_TOOLS = new Set(["browser_snapshot", "browser_follow_tab"]);
 /** Loopback IPv4/IPv6 literals (IPv4-mapped included). Exported for tests and reuse. */
 function isLoopbackAddress(address) {
 	return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
@@ -406,7 +407,7 @@ var BridgeServer = class {
 	wss = new WebSocketServer({ noServer: true });
 	current = null;
 	pendingTools = /* @__PURE__ */ new Map();
-	provenance = new BrowserProvenanceRegistry();
+	tabClaims = new BrowserProvenanceRegistry();
 	proofGenerations = /* @__PURE__ */ new Map();
 	identityListeners = /* @__PURE__ */ new Map();
 	orderedSessionRpcs = /* @__PURE__ */ new Map();
@@ -415,6 +416,9 @@ var BridgeServer = class {
 	closed = false;
 	constructor(deps) {
 		this.deps = deps;
+	}
+	get requiresTabClaim() {
+		return this.deps.tabClaimRequired === true || this.deps.provenanceRequired === true;
 	}
 	/**
 	* Handle one HTTP upgrade for the bridge path.
@@ -448,23 +452,22 @@ var BridgeServer = class {
 		const conn = this.current;
 		if (conn === null) throw new BridgeToolError("bridge-closed", "no browser extension is connected to the bridge");
 		if (signal.aborted) throw new BridgeToolError("call-cancelled", "tool call cancelled before dispatch");
-		const strictProvenance = this.deps.provenanceRequired === true;
-		const requiresProvenance = strictProvenance && PROVENANCE_BOUND_TOOLS.has(name);
-		const resultRequiresProvenance = strictProvenance && PROVENANCE_RESULT_TOOLS.has(name);
-		if (strictProvenance && (requiresProvenance || resultRequiresProvenance || PROVENANCE_INVALIDATING_TOOLS.has(name)) && sessionId === void 0) throw new BridgeToolError("provenance-missing", "browser action requires an owning Agent session");
+		const enforceTabClaims = this.requiresTabClaim;
+		const requiresClaim = enforceTabClaims && CLAIM_BOUND_TOOLS.has(name);
+		const resultRequiresClaim = enforceTabClaims && CLAIM_RETURNING_TOOLS.has(name);
+		if (enforceTabClaims && (requiresClaim || resultRequiresClaim || CLAIM_INVALIDATING_TOOLS.has(name)) && sessionId === void 0) throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, "browser action requires an owning Agent session");
 		const requestedTabId = typeof args.tabId === "number" && Number.isSafeInteger(args.tabId) && args.tabId >= 0 ? args.tabId : void 0;
-		if (strictProvenance && name === "browser_follow_tab" && requestedTabId === void 0) throw new BridgeToolError("bad-args", "browser_follow_tab requires a non-negative integer tabId");
-		const hasFrame = name === "browser_snapshot" || PROVENANCE_FRAME_TOOLS.has(name);
-		const requestedFrameId = strictProvenance && hasFrame ? args.frame === void 0 ? 0 : args.frame : void 0;
+		if (enforceTabClaims && name === "browser_follow_tab" && requestedTabId === void 0) throw new BridgeToolError("bad-args", "browser_follow_tab requires a non-negative integer tabId");
+		const hasFrame = name === "browser_snapshot" || FRAME_BOUND_TOOLS.has(name);
+		const requestedFrameId = enforceTabClaims && hasFrame ? args.frame === void 0 ? 0 : args.frame : void 0;
 		if (requestedFrameId !== void 0 && (typeof requestedFrameId !== "number" || !Number.isSafeInteger(requestedFrameId) || requestedFrameId < 0)) throw new BridgeToolError("bad-args", "frame must be a non-negative integer");
-		const previousProvenance = strictProvenance && sessionId !== void 0 ? this.provenance.ref(sessionId) : void 0;
-		const expectedProvenance = name === "browser_follow_tab" ? void 0 : previousProvenance;
-		if (requiresProvenance && sessionId === void 0) throw new BridgeToolError("provenance-missing", "browser action requires an owning Agent session");
-		if (requiresProvenance && expectedProvenance === void 0) throw new BridgeToolError("provenance-missing", "call browser_snapshot or browser_follow_tab before this action");
-		if (strictProvenance && PROVENANCE_FRAME_TOOLS.has(name) && expectedProvenance?.frameId !== requestedFrameId) throw new BridgeToolError("stale-target", "call browser_snapshot with the requested frame before this action");
-		if (strictProvenance && sessionId !== void 0 && PROVENANCE_INVALIDATING_TOOLS.has(name)) {
-			for (const previous of [...this.pendingTools.values()]) if (previous.sessionId === sessionId && (previous.identityRequired || PROVENANCE_INVALIDATING_TOOLS.has(previous.name))) previous.cancelLocal(new BridgeToolError("call-cancelled", "browser session control moved to a newer call"));
-			this.provenance.invalidate(sessionId);
+		const previousClaim = enforceTabClaims && sessionId !== void 0 ? this.tabClaims.ref(sessionId) : void 0;
+		const expectedClaim = name === "browser_follow_tab" ? void 0 : previousClaim;
+		if (requiresClaim && expectedClaim === void 0) throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, "call browser_snapshot or browser_follow_tab before this action");
+		if (enforceTabClaims && FRAME_BOUND_TOOLS.has(name) && expectedClaim?.frameId !== requestedFrameId) throw new BridgeToolError("stale-target", "call browser_snapshot with the requested frame before this action");
+		if (enforceTabClaims && sessionId !== void 0 && CLAIM_INVALIDATING_TOOLS.has(name)) {
+			for (const previous of [...this.pendingTools.values()]) if (previous.sessionId === sessionId && (previous.identityRequired || CLAIM_INVALIDATING_TOOLS.has(previous.name))) previous.cancelLocal(new BridgeToolError("call-cancelled", "browser session control moved to a newer call"));
+			this.tabClaims.invalidate(sessionId);
 		}
 		const id = randomUUID();
 		const expiresAt = Date.now() + timeoutMs;
@@ -501,7 +504,7 @@ var BridgeServer = class {
 			};
 			const cancel = (error) => {
 				if (settled) return;
-				if (strictProvenance) this.invalidateExpectedProvenance(sessionId, expectedProvenance);
+				if (enforceTabClaims) this.invalidateExpectedClaim(sessionId, expectedClaim);
 				try {
 					sendFrame(conn.ws, {
 						t: "tool.cancel",
@@ -522,20 +525,24 @@ var BridgeServer = class {
 					lifetime.signal
 				]),
 				expiresAt,
-				...previousProvenance === void 0 ? {} : { previousProvenance },
-				identityRequired: strictProvenance && (requiresProvenance || resultRequiresProvenance),
+				...previousClaim === void 0 ? {} : { previousClaim },
+				identityRequired: enforceTabClaims && (requiresClaim || resultRequiresClaim),
 				explicitFrame: hasFrame && args.frame !== void 0,
 				cancelLocal: cancel,
 				...sessionId === void 0 ? {} : { sessionId },
 				...requestedTabId === void 0 ? {} : { requestedTabId },
 				...typeof requestedFrameId !== "number" ? {} : { requestedFrameId },
-				...expectedProvenance === void 0 ? {} : { expectedProvenance },
-				requiresProvenance,
-				resultRequiresProvenance,
+				...expectedClaim === void 0 ? {} : { expectedClaim },
+				requiresClaim,
+				resultRequiresClaim,
 				settle,
 				rejectLocal: (error) => {
 					settleReject(error, true);
 				}
+			};
+			const callOwner = {
+				...sessionId === void 0 ? {} : { sessionId },
+				...encodeTabClaimRef(expectedClaim)
 			};
 			try {
 				this.recordToolCall({
@@ -544,8 +551,7 @@ var BridgeServer = class {
 					name,
 					expiresAt,
 					recordedAt: Date.now(),
-					...sessionId === void 0 ? {} : { sessionId },
-					...expectedProvenance === void 0 ? {} : { provenance: expectedProvenance }
+					...callOwner
 				});
 			} catch (error) {
 				settleReject(this.recorderError(error));
@@ -571,8 +577,7 @@ var BridgeServer = class {
 					name,
 					args,
 					expiresAt,
-					...sessionId === void 0 ? {} : { sessionId },
-					...expectedProvenance === void 0 ? {} : { provenance: expectedProvenance }
+					...callOwner
 				}), (error) => {
 					if (error != null) pending.rejectLocal(new BridgeToolError("bridge-closed", `bridge socket failed before delivery: ${error.message}`));
 				});
@@ -593,7 +598,7 @@ var BridgeServer = class {
 	async closeOnce() {
 		this.closed = true;
 		this.replaceConnection();
-		this.provenance.clear();
+		this.tabClaims.clear();
 		for (const socket of this.wss.clients) socket.terminate();
 		this.current = null;
 		try {
@@ -639,8 +644,8 @@ var BridgeServer = class {
 					ws.close(4002, "bad token");
 					return;
 				}
-				if (this.deps.provenanceRequired === true && frame.caps.provenance !== "v1") {
-					ws.close(4003, "provenance capability required");
+				if (this.requiresTabClaim && !supportsBrowserTabClaims(frame.caps)) {
+					ws.close(4003, "extension must support same-page target checks");
 					return;
 				}
 				clearTimeout(helloTimer);
@@ -764,13 +769,13 @@ var BridgeServer = class {
 			return;
 		}
 		if (frame.method === "bridge.injectBrowserSnapshot") {
-			if (this.deps.provenanceRequired === true) {
+			if (this.requiresTabClaim) {
 				sendFrame(conn.ws, {
 					t: "rpc.result",
 					id: frame.id,
 					ok: false,
 					error: {
-						code: "provenance-missing",
+						code: BROWSER_TAB_CLAIM_MISSING,
 						message: "strict browser snapshots require a verified pending tool call"
 					}
 				});
@@ -904,21 +909,21 @@ var BridgeServer = class {
 	}
 	assertIdentityReference(pending, ref) {
 		if (pending.sessionId === void 0 || ref.sessionId !== pending.sessionId || !pending.identityRequired) throw new BridgeToolError("stale-target", "browser identity does not belong to this call");
-		const expected = pending.expectedProvenance;
-		if (pending.requiresProvenance && (expected === void 0 || !sameTarget(expected, ref) || ref.version !== expected.version)) throw new BridgeToolError("stale-target", "browser identity differs from the dispatched reference");
-		if (pending.requiresProvenance && expected !== void 0) {
-			const current = this.provenance.ref(pending.sessionId);
-			if (PROVENANCE_INVALIDATING_TOOLS.has(pending.name) ? current !== void 0 : current === void 0 || !sameTarget(current, expected) || current.version !== expected.version) throw new BridgeToolError("stale-target", "accepted browser reference changed after dispatch");
+		const expected = pending.expectedClaim;
+		if (pending.requiresClaim && (expected === void 0 || !sameClaimRevision(expected, ref))) throw new BridgeToolError("stale-target", "browser identity differs from the dispatched reference");
+		if (pending.requiresClaim && expected !== void 0) {
+			const current = this.tabClaims.ref(pending.sessionId);
+			if (CLAIM_INVALIDATING_TOOLS.has(pending.name) ? current !== void 0 : current === void 0 || !sameClaimRevision(current, expected)) throw new BridgeToolError("stale-target", "accepted browser reference changed after dispatch");
 		}
 		if (pending.requestedFrameId !== void 0 && (ref.frameId !== pending.requestedFrameId || ref.topLevel !== (pending.requestedFrameId === 0))) throw new BridgeToolError("stale-target", "browser identity differs from the requested frame");
 		if (pending.name === "browser_snapshot") {
-			const current = this.provenance.ref(pending.sessionId);
-			if (expected === void 0 ? current !== void 0 : current === void 0 || !sameTarget(current, expected) || current.version !== expected.version) throw new BridgeToolError("stale-target", "a newer capture superseded this call");
+			const current = this.tabClaims.ref(pending.sessionId);
+			if (expected === void 0 ? current !== void 0 : current === void 0 || !sameClaimRevision(current, expected)) throw new BridgeToolError("stale-target", "a newer capture superseded this call");
 			if (expected !== void 0 && (pageTargetKey(expected) !== pageTargetKey(ref) || !sameTarget(expected, ref) && expected.claimId === ref.claimId)) throw new BridgeToolError("stale-target", "snapshot changed page ownership or retained a changed document claim");
 		}
-		if (pending.name === "browser_follow_tab" && (ref.tabId !== pending.requestedTabId || ref.claimId === pending.previousProvenance?.claimId)) throw new BridgeToolError("stale-target", "follow must establish a fresh claim for the requested tab");
-		const dispatchedInvalidation = PROVENANCE_INVALIDATING_TOOLS.has(pending.name) && expected !== void 0 && sameTarget(expected, ref) && expected.version === ref.version;
-		this.provenance.assertOwnership(pending.sessionId, ref, dispatchedInvalidation);
+		if (pending.name === "browser_follow_tab" && (ref.tabId !== pending.requestedTabId || ref.claimId === pending.previousClaim?.claimId)) throw new BridgeToolError("stale-target", "follow must establish a fresh claim for the requested tab");
+		const dispatchedInvalidation = CLAIM_INVALIDATING_TOOLS.has(pending.name) && expected !== void 0 && sameClaimRevision(expected, ref);
+		this.tabClaims.assertOwnership(pending.sessionId, ref, dispatchedInvalidation);
 		for (const other of this.pendingTools.values()) {
 			const reserved = other.identityReference;
 			if (other !== pending && reserved !== void 0 && (reserved.cdpTargetId === ref.cdpTargetId || reserved.claimId === ref.claimId)) throw new BridgeToolError("claim-conflict", "another pending call reserved this browser target");
@@ -930,7 +935,7 @@ var BridgeServer = class {
 		const revoke = () => {
 			this.identityListeners.delete(binding.signal);
 			for (const [sessionId, signal] of this.proofGenerations) if (signal === binding.signal) {
-				this.provenance.invalidate(sessionId);
+				this.tabClaims.invalidate(sessionId);
 				this.proofGenerations.delete(sessionId);
 			}
 			for (const pending of [...this.pendingTools.values()]) if (pending.identityBinding?.signal === binding.signal) pending.cancelLocal(new BridgeToolError("stale-target", "CDP identity generation was revoked"));
@@ -946,10 +951,10 @@ var BridgeServer = class {
 		try {
 			const payload = frame.payload;
 			if (typeof payload !== "object" || payload === null || Array.isArray(payload)) throw new BridgeToolError("bad-args", "browser identity payload is required");
-			const value = payload;
-			const ref = parseBrowserProvenanceRef(value.provenance);
-			if (typeof value.callId !== "string" || value.callId.length === 0 || ref === void 0 || Object.keys(value).some((key) => key !== "callId" && key !== "provenance")) throw new BridgeToolError("bad-args", "callId and a complete provenance reference are required");
-			callId = value.callId;
+			const request = readTabVerificationRequest(payload);
+			if (request === void 0) throw new BridgeToolError("bad-args", "expected only callId and a complete session and page reference");
+			const ref = request.tabClaim;
+			callId = request.callId;
 			pending = this.pendingTools.get(callId);
 			if (pending === void 0) throw new BridgeToolError("stale-target", "browser call does not exist");
 			this.assertPending(callId, pending, conn);
@@ -983,7 +988,7 @@ var BridgeServer = class {
 				result: { verified: true }
 			});
 		} catch (error) {
-			const failure = error instanceof BridgeToolError || error instanceof BrowserProvenanceError ? new BridgeToolError(error.code, error.message) : new BridgeToolError("stale-target", "independent CDP target verification failed");
+			const failure = identityVerificationError(error, "independent CDP target verification failed");
 			if (admitted && pending !== void 0 && callId !== void 0 && this.pendingTools.get(callId) === pending) if (pending.identityReference === void 0) {
 				try {
 					sendFrame(conn.ws, {
@@ -1011,19 +1016,20 @@ var BridgeServer = class {
 			this.assertPending(id, pending, conn);
 			const ref = pending.identityReference;
 			const binding = pending.identityBinding;
-			if (pending.identityState !== "verified" || ref === void 0 || binding === void 0 || binding.signal.aborted || !binding.isCurrent()) throw new BridgeToolError("provenance-missing", "browser result has no live preflight binding");
+			if (pending.identityState !== "verified" || ref === void 0 || binding === void 0 || binding.signal.aborted || !binding.isCurrent()) throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, "browser result has no live preflight binding");
 			pending.identityState = "result-checking";
-			const envelope = parseBrowserToolResult(payload);
-			if (envelope === void 0 && typeof payload === "object" && payload !== null && (Object.hasOwn(payload, "provenance") || Object.hasOwn(payload, "documents"))) throw new BridgeToolError("provenance-missing", "browser result contains a malformed identity envelope");
+			const envelope = readBrowserTabResult(payload);
+			if (envelope === void 0 && hasBrowserResultIdentity(payload)) throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, "browser result contains a malformed identity envelope");
 			const invalidating = pending.name === "browser_navigate" || pending.name === "browser_back" || pending.name === "browser_forward" || pending.name === "browser_reload" || pending.name === "browser_open_tab" || pending.name === "browser_close_tab";
-			if (envelope?.provenance !== void 0 && envelope.provenance !== null) {
-				if (!sameTarget(ref, envelope.provenance) || envelope.provenance.version < ref.version) throw new BridgeToolError("stale-target", "browser result differs from its verified target");
+			const observed = envelope?.tabClaim;
+			if (observed !== void 0 && observed !== null) {
+				if (!sameTarget(ref, observed) || observed.version < ref.version) throw new BridgeToolError("stale-target", "browser result differs from its verified target");
 				if (await this.deps.browserTargetIdentity.verifyPageTarget({
 					targetId: ref.cdpTargetId,
 					signal: pending.signal,
 					expectedBinding: binding
 				}) !== binding) throw new BridgeToolError("stale-target", "CDP verifier replaced the original binding");
-			} else if (!invalidating) throw new BridgeToolError("provenance-missing", "browser result requires a live identity envelope");
+			} else if (!invalidating) throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, "browser result requires a live identity envelope");
 			this.assertPending(id, pending, conn);
 			if (binding.signal.aborted || !binding.isCurrent()) throw new BridgeToolError("stale-target", "CDP identity generation expired");
 			this.assertIdentityReference(pending, ref);
@@ -1031,7 +1037,7 @@ var BridgeServer = class {
 			this.settleTool(id, true, payload);
 		} catch (error) {
 			if (this.pendingTools.get(id) !== pending) return;
-			const failure = error instanceof BridgeToolError || error instanceof BrowserProvenanceError ? new BridgeToolError(error.code, error.message) : new BridgeToolError("stale-target", "independent CDP result verification failed");
+			const failure = identityVerificationError(error, "independent CDP result verification failed");
 			pending.cancelLocal(failure);
 		}
 	}
@@ -1040,7 +1046,7 @@ var BridgeServer = class {
 		if (pending === void 0) return;
 		pending.settle(() => {
 			if (!ok) {
-				if (pending.sessionId !== void 0 && this.deps.provenanceRequired === true && (payloadCode(payload) === "stale-target" || payloadCode(payload) === "claim-conflict")) this.invalidateExpectedProvenance(pending.sessionId, pending.expectedProvenance);
+				if (pending.sessionId !== void 0 && this.requiresTabClaim && (payloadCode(payload) === "stale-target" || payloadCode(payload) === "claim-conflict")) this.invalidateExpectedClaim(pending.sessionId, pending.expectedClaim);
 				const error = new BridgeToolError(payloadCode(payload), payloadMessage(payload));
 				try {
 					this.recordToolResult(id, pending, false, payload);
@@ -1049,19 +1055,21 @@ var BridgeServer = class {
 				}
 				throw error;
 			}
-			let committedProvenance;
+			let committedClaim;
 			try {
-				const previous = this.provenance.get(pending.sessionId ?? "");
+				const claims = this.tabClaims;
+				const sessionId = pending.sessionId ?? "";
+				const previous = claims.get(sessionId);
 				const result = this.validateToolResult(pending, payload);
-				if (this.provenance.get(pending.sessionId ?? "") !== previous) {
-					committedProvenance = this.provenance.ref(pending.sessionId ?? "");
+				if (claims.get(sessionId) !== previous) {
+					committedClaim = claims.ref(sessionId);
 					if (pending.sessionId !== void 0 && pending.identityBinding !== void 0) this.proofGenerations.set(pending.sessionId, pending.identityBinding.signal);
 				}
 				this.recordToolResult(id, pending, true, payload);
 				return result;
 			} catch (error) {
-				if (pending.sessionId !== void 0 && this.deps.provenanceRequired === true) this.invalidateExpectedProvenance(pending.sessionId, committedProvenance ?? pending.expectedProvenance);
-				const code = error instanceof BrowserProvenanceError ? error.code : "internal";
+				if (pending.sessionId !== void 0 && this.requiresTabClaim) this.invalidateExpectedClaim(pending.sessionId, committedClaim ?? pending.expectedClaim);
+				const code = error instanceof BrowserTabClaimError ? error.code : "internal";
 				const message = error instanceof Error ? error.message : String(error);
 				const bridgeError = error instanceof BridgeToolError ? error : new BridgeToolError(code, message);
 				try {
@@ -1080,8 +1088,8 @@ var BridgeServer = class {
 		this.deps.toolRecorder?.record(record);
 	}
 	recordToolResult(id, pending, ok, payload) {
-		const raw = ok ? parseBrowserToolResult(payload)?.provenance : void 0;
-		const provenance = raw === void 0 || raw === null ? void 0 : (() => {
+		const raw = ok ? readBrowserTabResult(payload)?.tabClaim : void 0;
+		const tabClaim = raw === void 0 || raw === null ? void 0 : (() => {
 			const { capturedAt: _capturedAt, ...reference } = raw;
 			return reference;
 		})();
@@ -1092,7 +1100,7 @@ var BridgeServer = class {
 			recordedAt: Date.now(),
 			...pending.sessionId === void 0 ? {} : { sessionId: pending.sessionId },
 			...ok ? {} : { code: payloadCode(payload) },
-			...provenance === void 0 ? {} : { provenance }
+			...encodeTabClaimRef(tabClaim)
 		};
 		this.deps.toolRecorder?.record(record);
 	}
@@ -1100,46 +1108,47 @@ var BridgeServer = class {
 		return new BridgeToolError("bridge-closed", `durable tool recorder failed: ${error instanceof Error ? error.message : String(error)}`);
 	}
 	/** A late failure must not revoke a newer accepted capture from another call. */
-	invalidateExpectedProvenance(sessionId, expected) {
+	invalidateExpectedClaim(sessionId, expected) {
 		if (sessionId === void 0 || expected === void 0) return;
-		const current = this.provenance.ref(sessionId);
-		if (current !== void 0 && sameTarget(current, expected) && current.version === expected.version) this.provenance.invalidate(sessionId);
+		const current = this.tabClaims.ref(sessionId);
+		if (current !== void 0 && sameClaimRevision(current, expected)) this.tabClaims.invalidate(sessionId);
 	}
 	/** Validate and commit the extension's same-page result before resolving a tool. */
 	validateToolResult(pending, payload) {
-		if (this.deps.provenanceRequired !== true) return payload;
-		if (!pending.resultRequiresProvenance && !pending.requiresProvenance) return payload;
-		const envelope = parseBrowserToolResult(payload);
+		if (!this.requiresTabClaim) return payload;
+		if (!pending.resultRequiresClaim && !pending.requiresClaim) return payload;
+		const envelope = readBrowserTabResult(payload);
 		if (envelope === void 0) {
 			if (pending.name === "browser_navigate" || pending.name === "browser_back" || pending.name === "browser_forward" || pending.name === "browser_reload" || pending.name === "browser_open_tab" || pending.name === "browser_close_tab") return payload;
-			throw new BrowserProvenanceError("provenance-missing", "browser result must contain text and provenance");
+			throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, "browser result must include text and its tab claim field");
 		}
-		if (pending.resultRequiresProvenance && envelope.provenance === null) throw new BrowserProvenanceError("provenance-missing", "snapshot/follow result must contain a live provenance envelope");
-		if (envelope.provenance === null) throw new BrowserProvenanceError("stale-target", "browser action invalidated its target without a live proof");
-		const observed = envelope.provenance;
-		const documents = envelope.documents;
-		if (pending.resultRequiresProvenance && (documents === void 0 || documents.length === 0 || !documents.some((document) => document.frameId === observed.frameId && document.documentId === observed.documentId))) throw new BrowserProvenanceError("provenance-missing", "snapshot/follow must identify its contributing documents");
+		const { tabClaim: observed, documents } = envelope;
+		if (observed === null) {
+			if (pending.resultRequiresClaim) throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, "snapshot/follow result must contain a live provenance envelope");
+			throw staleResultTarget("browser action invalidated its target without a live proof");
+		}
+		if (pending.resultRequiresClaim && (documents === void 0 || documents.length === 0 || !documents.some((document) => document.frameId === observed.frameId && document.documentId === observed.documentId))) throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, "snapshot/follow must identify its contributing documents");
 		const frameDocuments = /* @__PURE__ */ new Map();
 		const documentFrames = /* @__PURE__ */ new Map();
 		for (const document of documents ?? []) {
-			if (pending.explicitFrame && (document.frameId !== pending.requestedFrameId || document.documentId !== observed.documentId)) throw new BrowserProvenanceError("stale-target", "explicit frame result includes another frame or document");
+			if (pending.explicitFrame && (document.frameId !== pending.requestedFrameId || document.documentId !== observed.documentId)) throw staleResultTarget("explicit frame result includes another frame or document");
 			const knownDocument = frameDocuments.get(document.frameId);
 			const knownFrame = documentFrames.get(document.documentId);
-			if (knownDocument !== void 0 && knownDocument !== document.documentId || knownFrame !== void 0 && knownFrame !== document.frameId) throw new BrowserProvenanceError("stale-target", "browser contribution frame/document identity is ambiguous");
+			if (knownDocument !== void 0 && knownDocument !== document.documentId || knownFrame !== void 0 && knownFrame !== document.frameId) throw staleResultTarget("browser contribution frame/document identity is ambiguous");
 			frameDocuments.set(document.frameId, document.documentId);
 			documentFrames.set(document.documentId, document.frameId);
-			if (createHash("sha256").update(envelope.text.slice(document.start, document.end), "utf8").digest("hex") !== document.sha256) throw new BrowserProvenanceError("stale-target", "browser text contribution digest differs");
+			if (createHash("sha256").update(envelope.text.slice(document.start, document.end), "utf8").digest("hex") !== document.sha256) throw staleResultTarget("browser text contribution digest differs");
 		}
-		const current = this.provenance.ref(pending.sessionId ?? "");
-		if (current !== void 0 && current.claimId === observed.claimId && (!sameTarget(current, observed) || observed.version <= current.version)) throw new BrowserProvenanceError("stale-target", "browser claim changed target or moved backwards");
-		if (pending.requestedFrameId !== void 0 && (observed.frameId !== pending.requestedFrameId || observed.topLevel !== (pending.requestedFrameId === 0))) throw new BrowserProvenanceError("stale-target", "browser result does not match the requested frame");
+		const current = this.tabClaims.ref(pending.sessionId ?? "");
+		if (current !== void 0 && current.claimId === observed.claimId && (!sameTarget(current, observed) || observed.version <= current.version)) throw staleResultTarget("browser claim changed target or moved backwards");
+		if (pending.requestedFrameId !== void 0 && (observed.frameId !== pending.requestedFrameId || observed.topLevel !== (pending.requestedFrameId === 0))) throw staleResultTarget("browser result does not match the requested frame");
 		if (pending.name === "browser_snapshot") {
-			const expected = pending.expectedProvenance;
-			if (expected === void 0 ? current !== void 0 : current === void 0 || !sameTarget(current, expected) || current.version !== expected.version) throw new BrowserProvenanceError("stale-target", "a newer capture superseded this snapshot");
-			if (expected !== void 0 && (pageTargetKey(expected) !== pageTargetKey(observed) || !sameTarget(expected, observed) && expected.claimId === observed.claimId)) throw new BrowserProvenanceError("stale-target", "snapshot must preserve page ownership and refresh a changed document claim");
+			const expected = pending.expectedClaim;
+			if (expected === void 0 ? current !== void 0 : current === void 0 || !sameClaimRevision(current, expected)) throw staleResultTarget("a newer capture superseded this snapshot");
+			if (expected !== void 0 && (pageTargetKey(expected) !== pageTargetKey(observed) || !sameTarget(expected, observed) && expected.claimId === observed.claimId)) throw staleResultTarget("snapshot must preserve page ownership and refresh a changed document claim");
 		}
-		this.provenance.accept(pending.sessionId ?? "", envelope.provenance, {
-			...pending.expectedProvenance === void 0 || pending.name === "browser_snapshot" ? {} : { expected: pending.expectedProvenance },
+		this.tabClaims.accept(pending.sessionId ?? "", observed, {
+			...pending.expectedClaim === void 0 || pending.name === "browser_snapshot" ? {} : { expected: pending.expectedClaim },
 			...pending.name === "browser_follow_tab" ? {
 				follow: true,
 				...pending.requestedTabId === void 0 ? {} : { tabId: pending.requestedTabId }
@@ -1152,7 +1161,7 @@ var BridgeServer = class {
 		const conn = this.current;
 		if (conn === null) return;
 		this.current = null;
-		this.provenance.clear();
+		this.tabClaims.clear();
 		this.proofGenerations.clear();
 		for (const [signal, listener] of this.identityListeners) signal.removeEventListener("abort", listener);
 		this.identityListeners.clear();
@@ -1176,6 +1185,15 @@ var BridgeServer = class {
 		while (this.ownedWork.size > 0) await Promise.allSettled([...this.ownedWork]);
 	}
 };
+function sameClaimRevision(a, b) {
+	return sameTarget(a, b) && a.version === b.version;
+}
+function staleResultTarget(message) {
+	return new BrowserTabClaimError("stale-target", message);
+}
+function identityVerificationError(error, fallback) {
+	return error instanceof BridgeToolError || error instanceof BrowserTabClaimError ? new BridgeToolError(error.code, error.message) : new BridgeToolError("stale-target", fallback);
+}
 function browserSnapshotPayload(payload) {
 	if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return void 0;
 	const { sessionId, snapshot } = payload;
@@ -1233,7 +1251,7 @@ function payloadMessage(payload) {
 /**
 * Append-only, payload-redacted tool lifecycle evidence for the Browser bridge.
 *
-* The recorder intentionally stores ownership/provenance metadata and outcome
+* The recorder intentionally stores session and browser claim identifiers and outcome
 * codes, never tool arguments or page/model payloads. A recorder failure is
 * handled by BridgeServer as a fail-closed transport failure.
 */
@@ -1275,7 +1293,7 @@ var JsonlToolRecorder = class {
 *
 * @module
 */
-/** Provenance key used for snapshot supersession and transcript presentation. */
+/** Plugin identifier used for snapshot supersession and transcript presentation. */
 const BROWSER_CONTEXT_PLUGIN = "@yuxianglin/dsh-bridge-browser";
 /** Bound orphaned provisional sessions while retaining normal recent tabs. */
 const DEFAULT_MAX_PENDING = 32;
@@ -1402,7 +1420,7 @@ const FAILURE_CODE_CLASSES = {
 	"page-unsupported": "PAGE_UNSUPPORTED",
 	"bad-args": "ACTION_FAILED",
 	"action-failed": "ACTION_FAILED",
-	"provenance-missing": "ACTION_FAILED",
+	[BROWSER_TAB_CLAIM_MISSING]: "ACTION_FAILED",
 	"stale-target": "ACTION_FAILED",
 	"claim-conflict": "ACTION_FAILED",
 	"internal": "ACTION_FAILED"
@@ -2768,13 +2786,8 @@ function mountBridge(ctx, resolved, tokenRes, hostApi) {
 			browserTargetIdentity,
 			api,
 			toolTimeoutMs: resolved.toolTimeoutMs,
-			caps: {
-				textOnly: true,
-				snapshotMaxChars: resolved.snapshotMaxChars,
-				maxInteractiveItems: resolved.maxInteractiveItems,
-				provenance: "v1"
-			},
-			provenanceRequired: true,
+			caps: createBridgeCaps(resolved.snapshotMaxChars, resolved.maxInteractiveItems),
+			tabClaimRequired: true,
 			toolRecorder: new JsonlToolRecorder(TOOL_LIFECYCLE_LOG),
 			injectBrowserSnapshot: (sessionId, snapshot) => {
 				browserContext.inject(sessionId, snapshot);

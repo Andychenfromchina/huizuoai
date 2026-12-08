@@ -15,19 +15,43 @@ function object(value: JsonValue | undefined): { [key: string]: JsonValue } | un
 }
 const number = (value: JsonValue | undefined): value is number => typeof value === 'number' && Number.isFinite(value)
 
-/** @param preview - actual measurements. @param seconds - clip time. @returns currently visible boxes. */
-export function measuredBoxes(preview: Preview, seconds: number): MeasuredBox[] {
-  if (preview.target.kind !== 'subtitle' && preview.target.kind !== 'cover') return []
+function measuredTarget(preview: Preview) {
   const previewTarget = preview.target
+  if (previewTarget.kind !== 'subtitle' && previewTarget.kind !== 'cover') return
   const targets = preview.measurements.targets
-  if (!Array.isArray(targets)) return []
-  const match = targets.map(object).find(row => {
+  if (!Array.isArray(targets)) return undefined
+  return targets.map(object).find((row) => {
     const target = object(row?.target)
     return target?.kind === previewTarget.kind && (previewTarget.kind === 'subtitle'
       || target.platform === previewTarget.platform && target.orientation === previewTarget.orientation)
   })
+}
+
+/**
+ * Read the suggested title displacement from the selected cover preview.
+ * @param preview - Rendered preview and measurements for its target.
+ * @returns A signed fraction of the cover height for a measured overlap, if available.
+ */
+export function faceAvoidanceShift(preview: Preview): number | undefined {
+  if (preview.target.kind !== 'cover') return
+  const safety = object(measuredTarget(preview)?.faceSafety)
+  const shift = safety?.suggestedShiftY
+  if (safety?.status === 'MEASURED' && Array.isArray(safety.overlapRoles) && safety.overlapRoles.length
+    && number(shift) && shift !== 0 && Math.abs(shift) < 1) return shift
+}
+
+/**
+ * Locate the measured text boxes for the selected preview frame.
+ * @param preview - actual measurements.
+ * @param seconds - clip time.
+ * @returns currently visible boxes.
+ */
+export function measuredBoxes(preview: Preview, seconds: number): MeasuredBox[] {
+  if (preview.target.kind !== 'subtitle' && preview.target.kind !== 'cover') return []
+  const match = measuredTarget(preview)
   const canvas = object(match?.canvas)
-  if (!canvas || !number(canvas.width) || !number(canvas.height) || canvas.width <= 0 || canvas.height <= 0 || !Array.isArray(match?.boxes)) return []
+  if (!canvas || !number(canvas.width) || !number(canvas.height) || canvas.width <= 0 || canvas.height <= 0 || !Array.isArray(
+    match?.boxes)) return []
   const result: MeasuredBox[] = []
   for (const entry of match.boxes) {
     const box = object(entry)
@@ -47,7 +71,13 @@ export function measuredBoxes(preview: Preview, seconds: number): MeasuredBox[] 
   return result
 }
 
-/** @param draft - current style. @param box - measured bounds. @param next - requested center. @returns explicit position changes. */
+/**
+ * Convert a moved box into a position edit for the selected draft.
+ * @param draft - current style.
+ * @param box - measured bounds.
+ * @param next - requested center.
+ * @returns explicit position changes.
+ */
 export function positionPatch(draft: Draft, box: MeasuredBox, next: Position): StylePatch {
   if (!('referenceCanvas' in draft.style) && !('canvas' in draft.style)) return {}
   const style = 'referenceCanvas' in draft.style ? draft.style : box.role === 'subtitle' ? draft.style.subtitle : draft.style.title

@@ -25,7 +25,12 @@ import { frameSummary } from './summarizer.ts'
 import type { CompactionSummaryOrigin, SummarizationInput, SummaryResult } from './summarizer.ts'
 interface RegionDependencies {
   readonly meter: TokenMeter
-  summarize(input: SummarizationInput, agent: Agent, signal: AbortSignal | undefined, origin: CompactionSummaryOrigin): Promise<SummaryResult>
+  summarize(
+    input: SummarizationInput,
+    agent: Agent,
+    signal: AbortSignal | undefined,
+    origin: CompactionSummaryOrigin
+  ): Promise<SummaryResult>
   recover(error: unknown, agent: Agent, sourceEventSeqs: readonly SessionSeq[], signal?: AbortSignal): boolean
 }
 
@@ -64,7 +69,7 @@ interface CompactionTransactionOptions {
 }
 
 interface CompactionEntryState {
-  readonly openTurn: number | null
+  readonly openTurn: SessionEvent<'turn/start'> | null
   readonly unmatchedCompactionStart: SessionEvent<'compaction/start'> | undefined
   readonly latestEndSeedSeq: SessionSeq | undefined
 }
@@ -188,31 +193,24 @@ export async function compactSurfaceRegion(
     'compaction',
   )
 
-  let owner: number | null
+  const turnStart = entryState.openTurn
   if (options.owner === null) {
-    if (entryState.openTurn !== null) {
+    if (turnStart !== null) {
       throw new ManualCompactionError('busy', 'manual compaction: the session already has an open turn')
     }
-    owner = null
   } else {
-    if (entryState.openTurn === null) {
+    if (turnStart === null) {
       throw new Error('compactRegion: no open turn — automatic compaction events must be enclosed in a turn')
     }
-    owner = entryState.openTurn
   }
 
   const compactionId = CompactionId(randomUUID())
   const lifecycle = {
     compactionId,
     ...options.sourceCommandId === undefined ? {} : { sourceCommandId: options.sourceCommandId },
-    turn: owner,
+    turn: turnStart?.data.turn ?? null,
   }
-  let ownerTurn: CompactionSummaryOrigin['ownerTurn'] = null
-  if (owner !== null) {
-    const turnStart = session.snapshotEvents().findLast(event => event.type === 'turn/start' && event.data.turn === owner)
-    if (turnStart === undefined) throw new Error('compaction: the open turn has no original turn/start boundary')
-    ownerTurn = { sessionId: session.id, turn: owner, turnStartSeq: turnStart.seq }
-  }
+  const ownerTurn = turnStart === null ? null : { sessionId: session.id, turn: turnStart.data.turn, turnStartSeq: turnStart.seq }
   const startEvent = session.append('compaction/start', lifecycle)
   const origin: CompactionSummaryOrigin = { compactionId, startSeq: startEvent.seq, ownerTurn }
   const assertStable: StabilityCheck = options.stability === 'whole-surface'
@@ -584,7 +582,7 @@ function buildSummarizationInput(
 
 /** Inspect open-turn, unmatched-compaction, and latest seed-boundary state independently. */
 function inspectCompactionEntryState(session: Session): CompactionEntryState {
-  let openTurn: number | null = null
+  let openTurn: SessionEvent<'turn/start'> | null = null
   let openTurnStateKnown = false
   let unmatchedCompactionStart: SessionEvent<'compaction/start'> | undefined
   let compactionEntryStateKnown = false
@@ -606,7 +604,7 @@ function inspectCompactionEntryState(session: Session): CompactionEntryState {
     }
     if (!openTurnStateKnown) {
       if (event.type === 'turn/start') {
-        openTurn = event.data.turn
+        openTurn = event
         openTurnStateKnown = true
       } else if (event.type === 'turn/end') {
         openTurnStateKnown = true

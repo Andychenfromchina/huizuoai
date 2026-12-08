@@ -159,6 +159,7 @@ function mount(
     records, status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0, ...initial,
   }
   const props: TaskManagerPageProps = {
+    useChannelMember: select => select({ allowed: false, ownerKey: null, generation: '0' }),
     useStore: bindSnapshotSelector(editor), actions: editor.actions,
     useCatalog: select => select(snapshot),
     useSessions: select => select(sessions),
@@ -633,7 +634,7 @@ describe('Task manager catalog', () => {
         scheduledAt: new Date(base + 3 * 60_000).toISOString(),
       }
       mount({ records: [soon] })
-      const rowList = (): HTMLElement => screen.getByRole('list')
+      const rowList = (): HTMLElement => screen.getByRole('list', { name: en['list.label'] })
       expect(relativeText(rowList())).toBe('(in 3 minutes)')
       fireEvent.click(screen.getByRole('button', { name: 'Three minutes out' }))
       const detail = screen.getByRole('complementary', { name: en['detail.label'] })
@@ -1084,7 +1085,7 @@ describe.each([['English', en], ['Chinese', zh]] as const)('task detail views in
     expect(within(list).queryByRole('tablist')).toBeNull()
     expectDetailOrder(detail, dictionary, 'Review release')
     const rules = expectDetailView(dictionary, 'rules')
-    expect(h.props.loadHistory).not.toHaveBeenCalled()
+    expect(h.props.loadHistory).toHaveBeenCalledExactlyOnceWith({ id: at.id, limit: 1, includeOutcomes: true })
     expect(editorPrompt(rules)).toBe(at.prompt)
     // One compact next-run line leads the scrolling area under the task name.
     expect(nextRunTime(detail)?.dateTime).toBe(at.scheduledAt)
@@ -1117,7 +1118,8 @@ describe.each([['English', en], ['Chinese', zh]] as const)('task detail views in
     fireEvent.click(within(detail).getByRole('tab', { name: labels.records }))
     const recordPanel = expectDetailView(dictionary, 'records')
     const receipt = await within(recordPanel).findByRole('region', { name: dictionary['delivery.label'] })
-    expect(h.props.loadHistory).toHaveBeenCalledExactlyOnceWith({ id: at.id, limit: 20 })
+    expect(h.props.loadHistory).toHaveBeenCalledTimes(2)
+    expect(h.props.loadHistory).toHaveBeenNthCalledWith(2, { id: at.id, limit: 20, includeOutcomes: true })
     expect(within(recordPanel).getAllByRole('region', { name: dictionary['delivery.label'] })).toHaveLength(1)
     expect(receipt.querySelector<HTMLTimeElement>(`.${css.deliveryTime}`)?.dateTime).toBe(delivery.scheduledAt)
     expect(receipt.querySelector('details')).toBeNull()
@@ -1328,7 +1330,7 @@ describe('saved-history task binding', () => {
     } })
     mount({ records: [ended] }, dictionary, { loadHistory })
     fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
-    expect(loadHistory).not.toHaveBeenCalled()
+    expect(loadHistory).toHaveBeenCalledExactlyOnceWith({ id: ended.id, limit: 1, includeOutcomes: true })
     fireEvent.click(screen.getByRole('tab', { name: dictionary['detail.records'] }))
     const record = await screen.findByRole('region', { name: dictionary['delivery.label'] })
     expect(record.textContent).toContain(savedPrompt)
@@ -1356,7 +1358,12 @@ describe('saved-history task binding', () => {
   it.each(['success', 'rejection'] as const)('ignores old-task late %s and never displays its records in another task', async (outcome) => {
     const pending = Promise.withResolvers<Awaited<ReturnType<TaskManagerPageProps['loadHistory']>>>()
     const secondMessage = 'other-session-message' as typeof delivery.messageId
-    const loadHistory = vi.fn<TaskManagerPageProps['loadHistory']>().mockReturnValueOnce(pending.promise)
+    const loadHistory = vi.fn<TaskManagerPageProps['loadHistory']>()
+      .mockResolvedValueOnce({ ok: true, value: {
+        id: ended.id, records: [delivery], earlierRecordsUnavailable: false,
+        earlierRecordsPruned: false, retention: { days: 30, records: 200 },
+      } })
+      .mockReturnValueOnce(pending.promise)
       .mockResolvedValue({ ok: true, value: {
         id: every.id, records: [{ ...delivery, messageId: secondMessage, scheduledAt: every.scheduledAt, targetSessionId: gamma }],
         earlierRecordsUnavailable: false,
@@ -1367,10 +1374,13 @@ describe('saved-history task binding', () => {
     fireEvent.click(screen.getByRole('tab', { name: en['detail.records'] }))
     fireEvent.click(screen.getByRole('button', { name: 'Check metrics' }))
     expectDetailView(en, 'rules')
-    expect(loadHistory).toHaveBeenCalledTimes(1)
+    expect(loadHistory.mock.calls).toEqual([
+      [{ id: ended.id, limit: 1, includeOutcomes: true }],
+      [{ id: ended.id, limit: 20, includeOutcomes: true }],
+    ])
     fireEvent.click(screen.getByRole('tab', { name: en['detail.records'] }))
     await screen.findByText(deliveryText(every.scheduledAt, en))
-    expect(loadHistory).toHaveBeenLastCalledWith({ id: every.id, limit: 20 })
+    expect(loadHistory).toHaveBeenLastCalledWith({ id: every.id, limit: 20, includeOutcomes: true })
     await act(async () => {
       if (outcome === 'success') pending.resolve({ ok: true, value: {
         id: ended.id, records: [delivery], earlierRecordsUnavailable: true,
@@ -1462,7 +1472,7 @@ describe('Task manager details', () => {
     const detail = screen.getByRole('complementary')
     expect(within(detail).getByText(en['status.ended'])).toBeDefined()
     expect(visibleText(detail, en['detail.nextRun'])).toHaveLength(0)
-    expect(screen.getByRole('list').querySelector('time')).toBeNull()
+    expect(screen.getByRole('list', { name: en['list.label'] }).querySelector('time')).toBeNull()
     expect(detail.querySelector('time')).toBeNull()
     fireEvent.click(within(detail).getByRole('tab', { name: detailViewLabels(en).records }))
     const panel = expectDetailView(en, 'records')
@@ -2159,7 +2169,7 @@ describe('Task manager deletion', () => {
     // The row and the open detail both stay on screen, so the refresh that
     // answers the deletion shows no spinner of its own.
     expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByRole('list').getAttribute('aria-busy')).toBe('true')
+    expect(screen.getByRole('list', { name: en['list.label'] }).getAttribute('aria-busy')).toBe('true')
     expect(screen.getByRole('complementary')).toBeDefined()
     expect(taskNames()).toEqual(['Review release'])
     await act(async () => { refresh.resolve({ ok: true, value: [] }); await expect(h.onDelete.mock.results[0]!.value).resolves.toBe('deleted') })

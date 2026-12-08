@@ -9,6 +9,12 @@ interface MembershipReadOwner {
   captureBusinessSession(): { readonly accountOwner: AccountOwner; assertCurrent(): void }
 }
 
+/** Recognize the Host identity service before using its read capability. */
+function hasMembershipCapture(value: unknown): value is MembershipReadOwner {
+  return typeof value === 'object' && value !== null && 'captureBusinessSession' in value
+    && typeof value.captureBusinessSession === 'function'
+}
+
 /** A read may inspect only headers belonging to its original owner. */
 export interface CapturedSessionAccess extends SessionReadAccess {
   readonly persistence: SessionPersistence | undefined
@@ -35,33 +41,37 @@ export class SessionAccessScope {
 
   /** @param ctx - Host owning the optional persistence and membership services. */
   constructor(private readonly ctx: Context) {
-    ctx.on('internal/service', name => {
+    ctx.on('internal/service', (name) => {
       if (name === 'sessionPersistence' || name === 'membershipSession') this.epoch += 1
     })
     ctx.effect(() => () => { this.closed = true }, 'sessionQuery.readAccess')
   }
 
   /**
+   * Capture the current session read authority and its cancellation lifetime.
    * @param signal - cancellation shared by all awaits and retained leases.
    * @param options - control drain and caller-owned cancellation behavior; identity and registration checks remain mandatory.
    * @returns original read access; disposal always prevents new captures.
    */
-  capture(signal?: AbortSignal, { drainOnDispose = false, preserveAbortReason = false }: {
+  capture(signal?: AbortSignal, options: {
     readonly drainOnDispose?: boolean
     readonly preserveAbortReason?: boolean
   } = {}): CapturedSessionAccess {
+    const { drainOnDispose = false, preserveAbortReason = false } = options
     throwIfAborted(signal, preserveAbortReason)
     const epoch = this.epoch
     const persistence = this.ctx.get('sessionPersistence')
     const persistenceIdentity = persistence?.identity
     // This Host-only capability deliberately has no dependency on the UI presenter package.
     const serviceName: string = 'membershipSession'
-    const owner: MembershipReadOwner | undefined = this.ctx.get(serviceName)
+    const owner: unknown = this.ctx.get(serviceName)
     if (owner !== undefined) this.membershipRequired = true
     if (this.closed) throw changed(undefined, 'ACCESS_SCOPE_CLOSED')
     if (this.membershipRequired && owner === undefined) throw changed(undefined, 'MEMBERSHIP_SERVICE_REQUIRED')
+    if (owner !== undefined && !hasMembershipCapture(owner)) throw changed(undefined, 'MEMBERSHIP_SERVICE_REQUIRED')
     const member = owner?.captureBusinessSession()
-    const admission = persistence?.captureAdmission?.()
+    const admissionChecks: Partial<Pick<SessionPersistence, 'captureAdmission' | 'assertAdmission'>> | undefined = persistence
+    const admission = admissionChecks?.captureAdmission?.()
     const accountOwner = member?.accountOwner ?? admission?.accountOwner
     if (member !== undefined && admission !== undefined
       && !sameOwner(member.accountOwner, admission.accountOwner)) throw changed(undefined, 'MEMBER_ADMISSION_OWNER_MISMATCH')
@@ -79,7 +89,7 @@ export class SessionAccessScope {
         }
         try {
           member?.assertCurrent()
-          persistence?.assertAdmission?.(admission, header, failure)
+          admissionChecks?.assertAdmission?.(admission, header, failure)
         } catch (error: unknown) {
           throw changed(failure ?? error, 'ADMISSION_ASSERT_FAILED')
         }

@@ -323,11 +323,11 @@ Host service owning upload storage and receipts keyed by each receiving Agent's 
 registerAgentResolver(resolve: AgentResolver): () => void
 
 /**
-  * Register the installed Host's real-volume media admission policy.
+* Register the installed Host's real-volume media admission policy.
 Register the Host media admission policy.
-  * @param preflight - media admission preflight callback
-  * @returns - () => void
-  */
+* @param preflight - media admission preflight callback
+* @returns - () => void
+*/
 registerMediaPreflight(preflight: MediaUploadPreflight): () => void
 
 /**
@@ -344,7 +344,7 @@ registerMediaPreflight(preflight: MediaUploadPreflight): () => void
  * @param request - Session identity, ordered bytes, cancellation, and optional display name.
  * @returns the staged receipt and durable file reference.
  */
-async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string readonly purpose?: 'media' readonly sourceBytes?: number }): Promise<FileUploadValue>
+async uploadStream(request: { readonly sessionId: SessionId; readonly data: AsyncIterable<Uint8Array>; readonly signal?: AbortSignal; readonly name?: string; readonly purpose?: 'media'; readonly sourceBytes?: number }): Promise<FileUploadValue>
 
 /**
  * Persist one prompt image for a Session: read at most the smaller of the
@@ -358,7 +358,7 @@ async uploadStream(request: { readonly sessionId: SessionId readonly data: Async
  * must accept, cancellation, and optional display name.
  * @returns the staged receipt and durable normalized image reference.
  */
-async uploadImageStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly mediaType: string readonly signal?: AbortSignal readonly name?: string }): Promise<ImageUploadValue>
+async uploadImageStream(request: { readonly sessionId: SessionId; readonly data: AsyncIterable<Uint8Array>; readonly mediaType: string; readonly signal?: AbortSignal; readonly name?: string }): Promise<ImageUploadValue>
 
 /**
  * Resolve one staged receipt for the receiving Agent's exact Session.

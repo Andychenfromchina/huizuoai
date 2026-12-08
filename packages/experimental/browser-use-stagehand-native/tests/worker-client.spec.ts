@@ -121,8 +121,9 @@ it('rejects cleanup after a Worker crashes', async () => {
 
 it('preserves the explicit source tsconfig for its Worker', async () => {
   vi.stubEnv('TSX_TSCONFIG_PATH', '/fixture/tsconfig.json')
+  vi.stubEnv('TSX_DISABLE_CACHE', '1')
   const runtime = await open()
-  expect(await runtime.execute('tabs', { action: 'list' })).toMatchObject({ env: { TSX_TSCONFIG_PATH: '/fixture/tsconfig.json' } })
+  expect(await runtime.execute('tabs', { action: 'list' })).toMatchObject({ env: { TSX_TSCONFIG_PATH: '/fixture/tsconfig.json', TSX_DISABLE_CACHE: '1' } })
 })
 
 it('waits for the active extension request to drain after cancellation', async () => {

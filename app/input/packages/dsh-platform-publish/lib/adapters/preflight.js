@@ -75,7 +75,7 @@ export function interpretPreflight(platform, raw, { checkedAt, mapVersion, strat
 /** Per-platform driver method: read-only check of an already-open platform page. */
 export function createPreflightReader(platform, { clock = () => Date.now(), runtime = null } = {}) {
   const rt = runtime ?? createSelectorRuntime({ platform });
-  return async function preflight(page) {
+  return async function preflight(page, { signal } = {}) {
     if (!page || typeof page.evaluate !== 'function') {
       const error = new Error(`${platform} preflight needs an open page`);
       error.code = 'PLATFORM_PREFLIGHT_PAGE_REQUIRED';
@@ -88,7 +88,8 @@ export function createPreflightReader(platform, { clock = () => Date.now(), runt
       throw error;
     }
     const raw = await page.evaluate(rt.bind('preflight', readPreflightInPage));
-    await rt.collect(page);
+    signal?.throwIfAborted();
+    await rt.collect(page, signal);
     return interpretPreflight(platform, raw, {
       checkedAt: new Date(clock()).toISOString(), mapVersion: rt.version, strategies: rt.evidence().steps.preflight ?? null,
     });

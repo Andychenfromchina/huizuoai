@@ -5,7 +5,10 @@ import type { zh } from './locales.ts'
 import css from './VideoSettings.module.css'
 
 export function StoredColorNotice({ mode, disabled, t, onOriginal }: {
-  mode: 'auto' | 'custom'; disabled: boolean; t: (key: keyof typeof zh) => string; onOriginal: () => void
+  mode: 'auto' | 'custom'
+  disabled: boolean
+  t: (key: keyof typeof zh) => string
+  onOriginal: () => void
 }) {
   return <div className={css.field} data-color-mode={mode}>
     <span>{t('colorMode')}</span>

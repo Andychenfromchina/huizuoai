@@ -92,7 +92,7 @@ export const OWNED_CODES = Object.freeze({
   GENERATION_DELIVERY_BINDING_INVALID: {message:'生成结果与原任务记录不一致。',hint:'保留文件和原任务，交技术核对；不要再次付费生成。',retryable:false},
   GENERATION_REGISTRATION_UNVERIFIED: {message:'作品登记尚未完成核验。',hint:'继续原任务的登记核验，不能视为已交付，也不要重新生成。',retryable:false},
   EMPLOYEE_PIPELINE_REGISTRATION_FAILED: { message: '新媒体员工的剪辑、生成、发布和状态能力注册失败。', hint: '保留当前任务和作品，交技术核对启动注册阶段及原始错误；不要改用底层工具绕过。', retryable: false },
-  EMPLOYEE_EXTERNAL_MAINTENANCE_REQUIRED: { message: '这个操作需要技术同事处理，当前员工不能执行。', hint: '不要换工具重试；如确需维护，用 baishang_maintenance_handoff 生成回执并告诉用户已交接。' },
+  EMPLOYEE_EXTERNAL_MAINTENANCE_REQUIRED: { message: '这个操作需要技术同事处理，当前员工不能执行。', hint: '不要换工具重试；如确需维护，用 baishang_maintenance_handoff 生成回执，成功后说明维护回执已在本地保存，可查看或导出。' },
   EMPLOYEE_SKILL_HISTORY_NOT_READABLE: { message: '这是技能的测试或历史资料，员工不读取。', hint: '按技能 SKILL.md 和它的 references 执行；不要为此改用其他工具读取。' },
   EMPLOYEE_WORKSPACE_FILE_SCOPE_REQUIRED: { message: '这个文件位置受保护或路径不规范，不能读写。', hint: '使用规范的绝对路径；凭据、内部记录、App 程序文件和原始素材不能写入，新成果写到受管 workspace。', retryable: true, expected: '规范绝对路径，位于受管 workspace 或用户允许访问的素材目录' },
   EMPLOYEE_FILE_PROTECTED: { message: '本次操作触及凭据、账号记录或运行文件保护。', hint: '任务素材使用原任务或作品记录中的实际文件路径，不要求用户搬到指定目录。' },
@@ -120,7 +120,7 @@ export const OWNED_CODES = Object.freeze({
   EMPLOYEE_HOST_RUN_PARENT_IS_PRIOR_RUN: { message: '不能把已有运行目录当作新的输出父目录。', hint: '省略 outputDirectory 或指定一个普通的成果父目录。', retryable: true },
   DELIVERY_TASK_ID_INVALID: { message: '任务编号格式不正确。', hint: 'taskId 用 Host 返回的原值（不超过 512 个字符、不含控制字符），或省略。', retryable: true, expected: 'Host 返回的 taskId 字符串' },
   MAINTENANCE_MAIN_SESSION_REQUIRED: { message: '维护交接只能由主员工发起。', hint: '在主会话中调用 baishang_maintenance_handoff。' },
-  INVALID_MAINTENANCE_SUMMARY: { message: '维护摘要为空或过长。', hint: '用 1–2000 字概括问题，不含凭据或命令。', retryable: true, expected: 'summary: 1–2000 字的脱敏描述' },
+  INVALID_MAINTENANCE_SUMMARY: { message: '维护交接的参数没有通过校验：summary 不是 1–2000 字的非空文本，或除了 summary 还传了别的参数。', hint: '只传 summary 一个参数：用 1–2000 字概括问题（不含凭据或命令）；任务与操作标识由本轮 task_status 结果自动解析，不要自己传。', retryable: true, expected: 'summary: 1–2000 字的脱敏描述；只传 summary；任务与操作标识由本轮 task_status 结果自动解析' },
   SENSITIVE_MAINTENANCE_SUMMARY: { message: '维护摘要里疑似包含密钥或凭据，已拒绝。', hint: '删去密钥、Cookie、授权头等内容后重写摘要。', retryable: true },
   // Internal configuration / integrity codes: not caused by the model's arguments.
   EMPLOYEE_PROTECTED_PATH_INVALID: { message: '本地处理的受保护路径配置异常。', hint: '这是配置问题：生成维护回执交技术处理，不要重试。' },
@@ -138,6 +138,20 @@ export const OWNED_CODES = Object.freeze({
   EMPLOYEE_BUSINESS_TOOLS_REQUIRED: { message: '员工工具清单配置异常。', hint: '生成维护回执交技术处理。' },
   MAINTENANCE_SOURCE_UNAVAILABLE: { message: '维护交接无法读取原会话记录。', hint: '告诉用户维护回执未生成，并说明遇到的问题。' },
   MAINTENANCE_CALL_NOT_PERSISTED: { message: '维护交接调用尚未写入会话记录。', hint: '稍后再调用一次 baishang_maintenance_handoff。', retryable: true },
+  // Speech preparation and runtime codes: the step did not finish. The message says what stopped it, the hint says
+  // what to do next and never promises a capability that is not there.
+  ASR_WORKER_FAILED: { message: '语音识别的处理进程没有完成，转写没有提交。', hint: '保留原任务和素材，先看返回的 diagnostic 与 recovery：按其中的可恢复方式重新准备，或改用带时间码字幕（subtitleCues）继续；不要补造字幕、对白或标题。', retryable: false },
+  ASR_WORKER_KILLED: { message: '语音识别的处理进程被终止，这一轮转写没有完成。', hint: '重新准备一次（retryPreparation 或新 attempt）就能恢复同一任务：保留原素材和原任务沿原计划继续；不要补造字幕、对白或标题，也不要重复提交同一份转写。', retryable: true },
+  ASR_RUNTIME_CODESIGN_BLOCKED: { message: '语音识别的运行组件被 macOS 拦截，没有启动。', hint: '安装修复签名的语音识别运行组件版本后再继续当前任务；不要在当前安装上反复重试，也不要改用其他工具绕过签名检查。', retryable: false },
+  ASR_RUNTIME_PROBE_FAILED: { message: '语音识别运行组件的可用性探测没有通过。', hint: '保留原任务和素材，交技术核对语音识别运行组件的安装与权限；不要在当前安装上反复重试，也不要改用其他工具绕过这次探测。', retryable: false },
+  // The publish fallback code: the step failed without a more specific code of its own.
+  PUBLISH_FAILED: { message: '发布这一步没有完成，返回里没有带更具体的失败码。', hint: '这是发布失败的兜底码：按返回记录里实际的具体错误码（DIRECT_PUBLISH_* 等）处理，先只读核对原页面和已完成的步骤，不要直接重复提交或重新上传。', retryable: false },
+  // The publish codes that name the argument that was wrong: the message says what actually happened, the hint says
+  // which value to use, and retryable stays false for the anti-replay guard.
+  DIRECT_PUBLISH_MANIFEST_PATH_INVALID: { message: '本次使用的清单路径不是当前发布任务绑定的那一个，发布这一步没有开始。', hint: '用出片工具返回的同一个 manifestPath 原值继续；保留原任务和已填写的页面，不要自行拼接路径，也不要改写成工作区相对路径。', field: 'manifestPath', expected: '出片工具返回的同一个 manifestPath 原值（任务绑定的清单绝对路径）；不要改写成工作区相对路径', retryable: true },
+  DIRECT_PUBLISH_MANIFEST_MISSING: { message: '本次使用的清单文件在磁盘上不存在或不是常规文件，发布这一步没有开始。', hint: '按原任务记录里已存在的清单路径继续；保留原任务和已填写的页面，不要自行拼接或改写清单路径。', field: 'manifestPath', expected: '原任务记录里已存在的清单路径；不要自行拼接或改写', retryable: true },
+  DIRECT_PUBLISH_MESSAGE_ALREADY_CONSUMED: { message: '这条人工消息已经用于过一次发布执行，本次没有再提交。', hint: '只读核验原页面和已有的执行记录；回复任意一句即可继续原页提交，不要再次提交同一条消息，也不要重放同一条人工恢复消息。', field: 'taskIntentId', expected: '一条新的人工消息；同一条人工恢复消息不得重放', retryable: false },
+  PUBLISH_ORIGINAL_INTENT_MISSING: { message: '这次查询里某个平台没有原发布记录的 intentId，无法定位原来的发布任务。', hint: '先只读核对原发布记录：每个平台都要有原发布记录的 intentId；缺 intentId 时改用 {workId, version} 或 {expectedPublishBinding} 查询原任务，不要凭空填写 intentId，也不要重新提交发布。', field: 'platforms', expected: '每个平台都要有原发布记录的 intentId；缺 intentId 时改用 {workId, version} 或 {expectedPublishBinding} 查询原任务', retryable: true },
   INVALID_REQUEST: { message: '请求参数不符合要求。', hint: '按 field 和 expected 修正这一处后重新调用，其他参数保持不变。', retryable: true },
 });
 
@@ -323,6 +337,8 @@ export const CODE_TEXT_OVERRIDES = Object.freeze({
   RESUME_NO_TASK: '当前会话没有可继续的任务',
   CARD_EVIDENCE_SAVE_FAILED: '交付卡的证据未能保存，已保留原卡片和任务记录',
   DELIVERY_TRIGGER_FAILED: '交付核对未能开始，原任务和已有文件已保留',
+  // The publish fallback code: the Host raises it when a publish step failed without a code of its own.
+  PUBLISH_FAILED: '发布没有完成',
 });
 
 /** A one-sentence message composed from the code's words; null when a word is unknown (the check names it). */

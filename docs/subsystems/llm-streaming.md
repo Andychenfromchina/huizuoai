@@ -490,6 +490,12 @@ interface LlmConfigurableProvider {
    */
   settingsPath: readonly string[]
   /**
+   * Managed routes are configured by their owning product service. Configuration
+   * surfaces must not offer generic endpoint or credential editing for them.
+   * Absent means the ordinary provider-editing behavior remains unchanged.
+   */
+  configurationMode?: 'managed'
+  /**
    * Whether the owning adapter knows this route only because configuration
    * declared it — a gateway or self-hosted server it ships nothing about.
    * Absent means the adapter draws no such distinction; false means it does

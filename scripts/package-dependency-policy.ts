@@ -87,8 +87,12 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   // appendPluginRecord writes through the Session class's private log; pluginRecordOf is stateless.
   '@deepseek-ai/dsh-session': ['SESSION_FORMAT_VERSION', 'appendPluginRecord', 'pluginRecordOf'],
   '@deepseek-ai/dsh-session-persistence': ['SessionPersistenceNotFoundError'],
+  // SessionAccessScope captures the shared Session Query service epoch and its errors.
+  '@deepseek-ai/dsh-session-query': ['SessionAccessScope'],
   // Readers recognize a deadline's TimeoutReason only by `instanceof` against their own copy.
   '@deepseek-ai/dsh-timeout': ['deadline'],
+  // Frozen video inputs and registered tool calls use the installed tool registry's schema dialect.
+  '@deepseek-ai/dsh-tools': ['validateJsonSchemaValue'],
 } as const satisfies HostDependencyExports
 
 /** Exact import specifier to reviewed runtime exports. */

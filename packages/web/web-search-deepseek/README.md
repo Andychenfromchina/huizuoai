@@ -9,9 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-With `dsh-web-search-deepseek`, the harness searches the web through DeepSeek's native search using the DeepSeek account sign-in or an existing `DEEPSEEK_API_KEY`. Choose it when a deployment wants DeepSeek native search and accepts that one search costs a full model turn in latency and tokens; the DeepSeek Search and Fetch APIs in [dsh-web-deepseek-api](../web-deepseek-api/README.md) retrieve without one. Results come from DeepSeek's structured search blocks, never from reply text. It is not ready for a model request without a credential, so `dsh-tool-web` withholds `web_search` from that request; a call that still arrives, or a response without a search-result block, fails with a structured error.
-
-Programmatic consumers may pass an authenticated transport as the second `DeepSeekSearchProvider` constructor argument. The provider sends it the exact secret-free Messages request once and maps its structured response through the same result mapper. This transport owns authentication, dispatch, and usage settlement; its errors propagate without native-credential fallback or a second request. The normal plugin keeps its existing credential-based HTTP path.
+The harness searches through DeepSeek using the configured account or API key. Each search consumes one model turn. The provider returns structured search blocks and exposes availability for the selected credential. For retrieval without a model turn, use the [DeepSeek Search and Fetch API](../web-deepseek-api/README.md).
 
 ## Table of Contents
 
@@ -26,6 +24,10 @@ Programmatic consumers may pass an authenticated transport as the second `DeepSe
 
 <a id="use-this-package"></a>
 ## Use this package
+
+With `dsh-web-search-deepseek`, the harness searches the web through DeepSeek's native search using the DeepSeek account sign-in or an existing `DEEPSEEK_API_KEY`. Choose it when a deployment wants DeepSeek native search and accepts that one search costs a full model turn in latency and tokens; the DeepSeek Search and Fetch APIs in [dsh-web-deepseek-api](../web-deepseek-api/README.md) retrieve without one. Results come from DeepSeek's structured search blocks, never from reply text. It is not ready for a model request without a credential, so `dsh-tool-web` withholds `web_search` from that request; a call that still arrives, or a response without a search-result block, fails with a structured error.
+
+Programmatic consumers may pass an authenticated transport as the second `DeepSeekSearchProvider` constructor argument. The provider sends it the exact secret-free Messages request once and maps its structured response through the same result mapper. This transport owns authentication, dispatch, and usage settlement; its errors propagate without native-credential fallback or a second request. The normal plugin keeps its existing credential-based HTTP path.
 
 Mount the provider in a composition that already loads the web service; it registers as the `deepseek-official` search provider, so `ctx.web.search()` resolves it automatically when it is the only usable search backend — or pin it with `searchProvider: deepseek-official`.
 

@@ -1,33 +1,35 @@
-# 汇作AI Ark Seedance Host 桥
+# HuiZuo AI Ark Seedance Host bridge
 
-`@baishang-ai/dsh-ark-generation` 使用当前会员的视频配置和真实素材，沿原持久任务完成准备、一次生成提交及结果收集。安装、真实生成、费用和发布各自验收，不能由包版本或离线测试推断。
+English | [中文](README.zh.md)
 
-## 当前入口与任务
+`@baishang-ai/dsh-ark-generation` uses the current member’s video configuration and source assets to prepare a durable job, submit one generation request and collect the result under the original job ID. Installation, live generation, charges and publication each require their own acceptance evidence.
 
-员工公开参数见 [Ark Skill](../../preset/skills/ark-seedance-video-generation/SKILL.md)，冻结数据见 [任务契约](../../preset/skills/ark-seedance-video-generation/references/job-contract.md)。当前准备器生成 `ark-human-video-job.v7`、`ark-preparation.v2` 快照和 `ark-generation-preparation.v3` 描述；旧版记录保留读取和同 ID 核对能力。
+## Entry points and jobs
 
-正常注册使用以下工具：
+The [Ark skill](../../preset/skills/ark-seedance-video-generation/SKILL.md) lists the employee-facing arguments. The [job contract](../../preset/skills/ark-seedance-video-generation/references/job-contract.md) describes frozen inputs. The current preparer emits `ark-human-video-job.v7`, a `ark-preparation.v2` snapshot and a `ark-generation-preparation.v3` descriptor. Older records remain readable and can be reconciled by their original IDs.
 
-1. `ark_generation_prepare`：按实际用户意图准备原任务、素材摘要和配置，不调用供应商。
-2. `ark_generation_character_status`：读取脱敏角色和凭据 configured 状态。
-3. `ark_generation_status`：读取原持久任务本地状态，不派发生成。
-4. `ark_generation_execute`：沿已准备的原任务提交一次 Create POST。
-5. `ark_generation_complete`：核对、收集已有供应商任务，绝不发 Create。
+The regular tool registrations are
 
-大模型根据当前用户指令选择生成、询价、查询或取消，并可直接调用上述工具及已注册的技能。Host 不再用关键词判定器第二次解释自然语言，也不以固定工具白名单或 HOST_ONLY 拒绝模型选择；它执行调用并返回真实结果。模型选择 `ark_generation_execute` 后，Host 将该执行绑定到真实会员消息以记录任务，而不是重新推断用户是否授权。当前会员、会话、工作区、冻结素材和账户归属仍由实际服务核对。准备成功不等于生成完成，发布操作由模型按用户要求选择。
+1. `ark_generation_prepare` prepares the original job, asset digests and configuration for the user’s request without contacting the provider.
+2. `ark_generation_character_status` reads redacted character information and the configured status of the credential.
+3. `ark_generation_status` reads the local state of the original durable job without dispatching generation.
+4. `ark_generation_execute` sends one Create POST for the prepared job.
+5. `ark_generation_complete` checks and collects an existing provider job. It never calls Create.
 
-## 单次提交与恢复
+The model chooses the tool. Before a paid submission the Host and executor use the actual member message to identify the requested action. A request for a quote, a status check or local editing cannot start a new provider job. The services also verify membership, session, workspace, frozen inputs and account ownership. Preparing a job and publishing a video are separate actions.
 
-新任务冻结 `retry={max_paid_submissions:1, automatic_post_retry:false, poll_get_retry:true, reuse_successful_task:true}`，它参与输入摘要和提交前校验。缺失、额外字段或放宽策略均不能提交；历史无此字段的任务仍可读取。
+## Single submission and recovery
 
-网络错误、超时、408/429/5xx、缺 task ID 或发送结果不明时保留原任务和 UNKNOWN 责任，不自动重新 Create。持久状态为 SUBMISSION_UNCERTAIN 时，模型可按原参数显式再次调用；执行器追加 UNKNOWN 重试标记、保留原任务 ID 与全部历史，新的提交和费用单独核验。已取得 task ID 后复用该任务，正常 GET 查询与收集不受禁止 POST 自动重试的限制。
+New jobs freeze `retry={max_paid_submissions:1, automatic_post_retry:false, poll_get_retry:true, reuse_successful_task:true}`. The input digest and pre-submission check cover that policy. Missing or extra fields and a relaxed policy block submission. Historical jobs without the field remain readable.
 
-只有原账本同时证明尚未派发、没有供应商 task ID、没有提交意图且结果为 NOT_SENT，才可经原恢复入口重新准备缺少策略的旧输入；保留原任务 ID、作品版本、输出目录和旧冻结证据。普通已经派发的记录不能经转换、改参数或新 ID 绕过；UNKNOWN 只能沿上述显式重试入口处理。
+Network errors, timeouts, HTTP 408/429/5xx and missing task IDs keep the original outcome UNKNOWN. Check that job and reuse its provider task ID when available. GET polling and collection may retry. Neither a repeated model call nor a historical retry marker increases the submission limit. An explicit request for another video can start a separate operation under its own authorization.
 
-## 凭据、结果与费用
+The original recovery entry can prepare older inputs missing the policy only when the ledger proves all four facts together: nothing was dispatched, no provider task ID exists, no submission intent exists and the outcome is NOT_SENT. It preserves the task ID, work version, output directory and earlier frozen evidence. Already-dispatched records remain ineligible regardless of conversion, changed arguments or a new ID. An original UNKNOWN remains available for reconciliation.
 
-凭据仅由 Host 延迟解析，不写入任务、工具结果或长期回执。现有 workspace owner、会话和配置变更检查、防重复提交与原任务关联规则均保持。`integrated-generation-entry` 复用原 Host 组合，不提供第二套生成环境。
+## Credentials, results and charges
 
-供应商实扣、参考估价和会员账务是不同口径。没有供应商账单时实扣为 UNKNOWN；不能用 token 乘费率或账户聚合余额冒充单请求实扣。源视频、字幕、封面、本地导出与发布结果分开报告；未运行的内容检查明确列为 NOT_RUN。
+Only the Host resolves credentials, on demand. Jobs, tool responses and durable receipts omit them. Workspace ownership, session and configuration checks, duplicate-submission protection and linkage to the original task remain in force. `integrated-generation-entry` uses the existing Host composition.
 
-本包 `npm test` 使用 Node 24 的正常 `node --test` 入口，回归调用真实准备器、契约、SQLite 持久队列和执行器，以替身供应商边界验证不重复 POST。它不发真实付费请求，也不代替安装版业务验收。
+Provider settlement, estimated price and member accounting have separate evidence. Without a provider bill the actual charge is UNKNOWN. A token-rate estimate or an account-wide balance cannot establish the charge for an individual request. Report source video, subtitles, covers, local exports and publication individually. Mark unexecuted content checks NOT_RUN.
+
+`npm test` uses the standard Node 24 `node --test` runner. Regressions exercise the real preparer, contract, persistent SQLite queue and executor with a simulated provider to verify there is no duplicate POST. They incur no real charge. Installed end-to-end acceptance is separate.

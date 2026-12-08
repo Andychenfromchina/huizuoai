@@ -7,6 +7,8 @@ import ts from 'typescript'
 type ProjectFace = 'host' | 'client'
 
 interface ProjectReferenceConfig {
+  readonly files?: readonly unknown[]
+  readonly include?: unknown
   readonly extends?: unknown
   readonly references?: ReadonlyArray<{ readonly path?: unknown }>
 }
@@ -22,13 +24,15 @@ const WORKSPACE_MANIFESTS = [
  *
  * A single-config project is neutral and may participate in either graph. Once
  * a package declares both face configs, every reachable reference must name
- * the leaf matching the aggregate from which traversal began.
+ * the matching leaf or a shared project whose files emit no runtime code.
  *
  * @param root - Repository root containing both aggregate tsconfigs.
  * @returns Repo-relative diagnostics for every mismatched reference edge.
  */
 export function collectProjectReferenceFaceViolations(root: string): string[] {
   const splitRoots = splitProjectRoots(root)
+  const sharedTypes = new Set(splitRoots.map(dir => resolve(dir, 'tsconfig.shared.json'))
+    .filter(file => existsSync(file) && isSharedTypeProject(root, file, splitRoots)))
   const violations: string[] = []
   const pending = [resolve(root, 'tsconfig.host.json'), resolve(root, 'tsconfig.client.json')]
   const visited = new Set<string>()
@@ -40,7 +44,7 @@ export function collectProjectReferenceFaceViolations(root: string): string[] {
     for (const reference of projectReferences(config)) {
       const targetConfig = referenceConfigPath(configPath, reference)
       const splitRoot = containingSplitRoot(splitRoots, targetConfig)
-      if (splitRoot !== undefined) {
+      if (splitRoot !== undefined && !sharedTypes.has(targetConfig)) {
         if (face === undefined) {
           violations.push(
             `${repoPath(root, configPath)}: Project Reference ${JSON.stringify(reference)} enters split project ${repoPath(root, splitRoot)} from a config with no Host/Client face`,
@@ -60,6 +64,49 @@ export function collectProjectReferenceFaceViolations(root: string): string[] {
   }
 
   return violations.sort()
+}
+
+/** Both faces may reference a closed set of type declarations that imports only its neutral prerequisites. */
+function isSharedTypeProject(root: string, file: string, splitRoots: readonly string[]): boolean {
+  const config = projectConfig(root, file)
+  if (!Array.isArray(config.files) || config.include !== undefined) return false
+  const parsed = ts.parseJsonConfigFileContent(config, ts.sys, dirname(file), {}, file)
+  if (parsed.errors.length || !parsed.fileNames.length) return false
+  const prerequisiteDirs = projectReferences(config).map(ref => dirname(referenceConfigPath(file, ref)))
+  if (prerequisiteDirs.some(dir => containingSplitRoot(splitRoots, resolve(dir, 'tsconfig.json')) !== undefined)) return false
+  const src = resolve(dirname(file), 'src') + sep
+  return parsed.fileNames.every((name) => {
+    const text = ts.sys.readFile(name)
+    if (!name.startsWith(src) || text === undefined) return false
+    const refs = ts.preProcessFile(text)
+    if (refs.referencedFiles.length || refs.typeReferenceDirectives.length || refs.libReferenceDirectives.length) return false
+    if (!refs.importedFiles.every((ref) => {
+      const target = ts.resolveModuleName(ref.fileName, name, parsed.options, ts.sys).resolvedModule?.resolvedFileName
+      return target !== undefined && (parsed.fileNames.includes(target) || prerequisiteDirs.some(dir => target.startsWith(dir + sep)))
+    })) return false
+    if (name.endsWith('.d.ts')) return true
+    const js = ts.transpileModule(text, { fileName: name, reportDiagnostics: true, compilerOptions: {
+      module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, verbatimModuleSyntax: true, removeComments: true,
+    } })
+    return !js.diagnostics?.length && ['', 'export {};'].includes(js.outputText.trim())
+  })
+}
+
+/**
+ * Resolve the emitted JavaScript of a single closed, runtime-empty shared source file.
+ * @param root - Workspace root used to resolve compiler faces.
+ * @param directory - Package directory containing both faces and their shared type project.
+ * @returns The package-relative output file when one empty JavaScript module suffices.
+ */
+export function sharedTypeRuntimeFile(root: string, directory: string): string | undefined {
+  const file = resolve(directory, 'tsconfig.shared.json')
+  if (!existsSync(file) || !existsSync(resolve(directory, 'tsconfig.host.json'))
+    || !existsSync(resolve(directory, 'tsconfig.client.json')) || !isSharedTypeProject(root, file, splitProjectRoots(root))) return
+  const parsed = ts.parseJsonConfigFileContent(projectConfig(root, file), ts.sys, directory, {}, file)
+  const [input] = parsed.fileNames
+  if (parsed.fileNames.length !== 1 || input === undefined || input.endsWith('.d.ts')) return
+  const js = ts.getOutputFileNames(parsed, input, !ts.sys.useCaseSensitiveFileNames).find(output => output.endsWith('.js'))
+  if (js !== undefined && js.startsWith(directory + sep)) return repoPath(directory, js)
 }
 
 function splitProjectRoots(root: string): string[] {

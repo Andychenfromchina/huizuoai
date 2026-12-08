@@ -39,13 +39,21 @@ export interface PreviewLabels {
  * @param props - owner-validated media URLs and explicit user file selection.
  * @returns media preview controls.
  */
-export function MediaPreview({ media, before, labels, guides, guideInset, handles, onTimeChange, onGuidesChange, onPickFile, accept, busy, hideThumbnail = false, hideOriginal = false }: {
+export function MediaPreview({ media, before, labels, guides, guideInset, handles, onTimeChange, onGuidesChange, onPickFile,
+  accept, busy, hideThumbnail = false, hideOriginal = false }: {
   media: PreviewMedia | undefined
   before: PreviewMedia | undefined
   labels: PreviewLabels
   guides: boolean
   guideInset: { top: number; right: number; bottom: number; left: number } | undefined
-  handles?: readonly { key: string; position: Position; label: string; width: number; height: number; onCommit: (position: Position) => void }[]
+  handles?: readonly {
+    key: string
+    position: Position
+    label: string
+    width: number
+    height: number
+    onCommit: (position: Position) => void
+  }[]
   onTimeChange?: (seconds: number) => void
   onGuidesChange: (enabled: boolean) => void
   onPickFile?: ((file: File) => void) | undefined
@@ -60,7 +68,7 @@ export function MediaPreview({ media, before, labels, guides, guideInset, handle
   useEffect(() => {
     const node = root.current
     if (node === null || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(entries => { setWide((entries[0]?.contentRect.width ?? 0) >= 520) })
+    const observer = new ResizeObserver((entries) => { setWide((entries[0]?.contentRect.width ?? 0) >= 520) })
     observer.observe(node)
     return () => { observer.disconnect() }
   }, [])
@@ -83,49 +91,50 @@ export function MediaPreview({ media, before, labels, guides, guideInset, handle
     {before !== undefined && !paired && <Button variant="outline" aria-pressed={showBefore}
       onClick={() => { setShowBefore(!showBefore) }}>{showBefore ? labels.after : labels.before}</Button>}
     <div className={css.comparison} data-paired={paired}>
-    {sides.map(({ side, media: displayed }) => <div key={side} className={css.comparisonSide}>
-      {before !== undefined && <h4>{side === 'before' ? labels.beforeLabel : labels.afterLabel}</h4>}
-    {displayed === undefined ? <p className={css.muted}>{labels.empty}</p> : <>
-      <div className={`${css.previewScroll} ${css.previewViewport}`} data-preview-size={zoom}>
-        <div className={css.previewCanvas} style={{
-          '--preview-natural-width': `${displayed.width}px`,
-          '--preview-aspect-ratio': displayed.width / displayed.height,
-        } as CSSProperties}>
-          {displayed.kind === 'image'
-            ? <img key={displayed.id} src={displayed.src} alt={displayed.caption}
-                width={displayed.width} height={displayed.height}
-                onError={() => { setFailedIds(current => new Set(current).add(side + ':' + displayed.id)) }} />
-            : <PreviewVideo key={displayed.id} src={displayed.src} controls preload="metadata"
-                aria-label={displayed.caption}
-                onPlay={event => { root.current?.querySelectorAll('video').forEach(video => {
-                  if (video !== event.currentTarget && !video.paused) video.pause()
-                }) }} width={displayed.width} height={displayed.height}
-                onTimeUpdate={event => { if (side === 'after') onTimeChange?.(event.currentTarget.currentTime) }}
-                onError={() => { setFailedIds(current => new Set(current).add(side + ':' + displayed.id)) }} />}
-          {guides && side === 'after' && guideInset !== undefined && <div className={css.guide} aria-hidden="true"
-            style={{ top: `${guideInset.top}%`, right: `${guideInset.right}%`,
-              bottom: `${guideInset.bottom}%`, left: `${guideInset.left}%` }} />}
-          {guides && side === 'after' && handles?.map(handle => <Fragment key={handle.key}>
-            <div className={css.guide} aria-hidden="true" style={{ left: `${(handle.position.x - handle.width / 2) * 100}%`,
-              top: `${(handle.position.y - handle.height / 2) * 100}%`, width: `${handle.width * 100}%`, height: `${handle.height * 100}%` }} />
-            <PositionHandle position={handle.position} label={handle.label} onCommit={handle.onCommit} disabled={busy} />
-          </Fragment>)}
-        </div>
-      </div>
-      {failedIds.has(side + ':' + displayed.id) && <p role="alert" className={css.error}>{labels.failed}</p>}
-      <p className={css.muted}>{displayed.caption}</p>
-      {!hideThumbnail && displayed.kind === 'image' && (!paired || side === 'after') && <figure className={css.previewScroll}>
-        <img className={css.thumbnail} style={{ width: displayed.width / 4 }} src={displayed.src} alt={labels.thumbnail} />
-        <figcaption className={css.muted}>{labels.thumbnail}</figcaption>
-      </figure>}
-    </>}
-    </div>)}
+      {sides.map(({ side, media: displayed }) => <div key={side} className={css.comparisonSide}>
+        {before !== undefined && <h4>{side === 'before' ? labels.beforeLabel : labels.afterLabel}</h4>}
+        {displayed === undefined ? <p className={css.muted}>{labels.empty}</p> : <>
+          <div className={`${css.previewScroll} ${css.previewViewport}`} data-preview-size={zoom}>
+            <div className={css.previewCanvas} style={{
+              '--preview-natural-width': `${displayed.width}px`,
+              '--preview-aspect-ratio': displayed.width / displayed.height,
+            } as CSSProperties}>
+              {displayed.kind === 'image'
+                ? <img key={displayed.id} src={displayed.src} alt={displayed.caption}
+                  width={displayed.width} height={displayed.height}
+                  onError={() => { setFailedIds(current => new Set(current).add(side + ':' + displayed.id)) }} />
+                : <PreviewVideo key={displayed.id} src={displayed.src} controls preload="metadata"
+                  aria-label={displayed.caption}
+                  onPlay={(event) => { root.current?.querySelectorAll('video').forEach((video) => {
+                    if (video !== event.currentTarget && !video.paused) video.pause()
+                  }) }} width={displayed.width} height={displayed.height}
+                  onTimeUpdate={(event) => { if (side === 'after') onTimeChange?.(event.currentTarget.currentTime) }}
+                  onError={() => { setFailedIds(current => new Set(current).add(side + ':' + displayed.id)) }} />}
+              {guides && side === 'after' && guideInset !== undefined && <div className={css.guide} aria-hidden="true"
+                style={{ top: `${guideInset.top}%`, right: `${guideInset.right}%`,
+                  bottom: `${guideInset.bottom}%`, left: `${guideInset.left}%` }} />}
+              {guides && side === 'after' && handles?.map(handle => <Fragment key={handle.key}>
+                <div className={css.guide} aria-hidden="true" style={{ left: `${(handle.position.x - handle.width / 2) * 100}%`,
+                  top: `${(handle.position.y - handle.height / 2) * 100}%`, width: `${handle.width * 100}%`, height: `${handle.height * 100}%` }} />
+                <PositionHandle position={handle.position} label={handle.label} onCommit={handle.onCommit} disabled={busy} />
+              </Fragment>)}
+            </div>
+          </div>
+          {failedIds.has(side + ':' + displayed.id) && <p role="alert" className={css.error}>{labels.failed}</p>}
+          <p className={css.muted}>{displayed.caption}</p>
+          {!hideThumbnail && displayed.kind === 'image' && (!paired || side === 'after') && <figure className={css.previewScroll}>
+            <img className={css.thumbnail} style={{ width: displayed.width / 4 }} src={displayed.src} alt={labels.thumbnail} />
+            <figcaption className={css.muted}>{labels.thumbnail}</figcaption>
+          </figure>}
+        </>}
+      </div>)}
     </div>
-    {(guideInset !== undefined || (handles?.length ?? 0) > 0) && <Checkbox label={labels.guides} checked={guides} onChange={onGuidesChange} />}
+    {(guideInset !== undefined || (handles?.length ?? 0) > 0) && <Checkbox label={labels.guides} checked={guides} onChange={
+      onGuidesChange} />}
     {onPickFile !== undefined && <div className={css.field}>
       <label htmlFor={`${id}-file`}>{accept === 'image' ? labels.chooseImage : accept === 'video' ? labels.chooseVideo : labels.chooseMedia}</label>
       <input id={`${id}-file`} type="file" accept={accept === 'image' ? 'image/*' : accept === 'video' ? 'video/*' : 'image/*,video/*'}
-        aria-describedby={`${id}-material-hint`} disabled={busy} onChange={event => {
+        aria-describedby={`${id}-material-hint`} disabled={busy} onChange={(event) => {
           const file = event.currentTarget.files?.[0]
           if (file !== undefined) onPickFile(file)
           event.currentTarget.value = ''

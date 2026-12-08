@@ -296,3 +296,26 @@ test('Build93 native completed subtitle version keeps pending-platform lineage: 
     assert.deepEqual((await f.publisher.taskStates.list(first.intent_id)).filter(row=>row.platform!=='wechat_channels'),originalRows);
   }
 });
+
+test('REP-20: changing the named platform and account creates a different confirmed publication',async t=>{
+ const accounts={douyin:'账号甲',kuaishou:'账号乙'},accountIds={douyin:'fixture-a',kuaishou:'fixture-b'};
+ const f=publishFixture(t,'以后每次发布都需要确认',{platforms:['douyin','kuaishou'],accounts,accountIds});
+ await f.consent.sync(f.exec);
+ f.host.human('把这条视频发到抖音',2);
+ const earlier=await f.direct({platforms:['douyin']});
+ assert.equal(earlier.status,'CONFIRMATION_REQUIRED');
+ accounts.douyin='账号丙';accountIds.douyin='fixture-c';
+ f.host.human('确认发布');
+ await assert.rejects(f.direct({platforms:['douyin'],confirmationId:earlier.confirmationId}),e=>/ACCOUNT/.test(e.code));
+ assert.equal(f.counts.upload.length,0);
+ f.host.human('这次改发快手，用账号乙发布',3);
+ const next=await f.direct({platforms:['kuaishou']});
+ assert.equal(next.status,'CONFIRMATION_REQUIRED',JSON.stringify(next));
+ assert.notEqual(next.confirmationId,earlier.confirmationId);
+ f.host.human('确认发布');
+ const out=await f.direct({platforms:['kuaishou'],confirmationId:next.confirmationId});
+ assert.deepEqual(f.counts.upload.map(row=>row.platform),['kuaishou'],JSON.stringify(out));
+ assert.deepEqual(f.counts.submit.map(row=>row.platform),['kuaishou']);
+ t.diagnostic(JSON.stringify({rep:'REP-20',oldConfirmation:earlier.confirmationId,newConfirmation:next.confirmationId,
+  intent:out.intent_id,status:out.status,upload:f.counts.upload,submission:f.counts.submit,realPlatformWrites:0}));
+});

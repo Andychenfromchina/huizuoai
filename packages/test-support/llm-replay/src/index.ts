@@ -215,8 +215,92 @@ export function parseSessionLog(text: string): SessionEvent[] {
   return parseSessionFixture(text).events
 }
 
+const projectedSessionToken = /^\{\{session:([1-9]\d*)\}\}$/u
+
+/** Materialize only the locally issued request coordinates. The suffix is the original attempt counter. */
+function mapSnapshotRequestOwner(record: Record<string, unknown>, from: string, to: string): void {
+  if (record.type === 'session') {
+    if (record.id === from) record.id = to
+    return
+  }
+  if (!isRecord(record.data)) return
+  const data = record.data
+  const trace = record.type === 'assistant/message' || record.type === 'assistant/attempt' ? data.requestTrace
+    : record.type === 'request/images' || record.type === 'request/phases' ? data : undefined
+  if (!isRecord(trace)) return
+  if (trace.sessionId === from) trace.sessionId = to
+  if (typeof trace.attemptId === 'string' && trace.attemptId.startsWith(from + ':')) {
+    const ordinal = trace.attemptId.slice(from.length + 1)
+    if (/^[1-9]\d*$/u.test(ordinal)) trace.attemptId = to + ':' + ordinal
+  }
+}
+
+/** Materialize known tool image message ids only at their emitter and at typed native image references. */
+function mapSnapshotImageMessages(
+  row: Record<string, unknown>, ids: Map<string, string>, source?: string,
+): void {
+  const data = row.data
+  if (!isRecord(data)) return
+  if (row.type === 'tool/result') {
+    const message = data.message
+    if (!isRecord(message) || message.role !== 'tool' || !isRecord(message.source)
+      || message.source.kind !== 'tool' || message.toolCallId !== message.source.callId
+      || !Array.isArray(message.content) || !message.content.some(block => isRecord(block) && block.type === 'image')
+      || typeof message.id !== 'string') return
+    const token = /^\{\{message:([1-9]\d*)\}\}$/u.exec(message.id)
+    if (source !== undefined && token?.[1] !== undefined && !ids.has(message.id)) {
+      let wire = 'dsh-fixture-image-message:' + token[1]
+      while (source.includes(wire)) wire += '-x'
+      ids.set(message.id, wire)
+    }
+    message.id = ids.get(message.id) ?? message.id
+  }
+  if (row.type !== 'request/images' || !isRecord(data.observation)) return
+  const obs = data.observation
+  const stages = [obs.dispatch, obs.consumption]
+  if (Array.isArray(obs.payloads)) {
+    for (const payload of obs.payloads) if (isRecord(payload)) stages.push(payload.images)
+  }
+  for (const stage of stages) {
+    if (!isRecord(stage) || stage.state !== 'observed' || !Array.isArray(stage.images)) continue
+    for (const image of stage.images) {
+      if (isRecord(image) && typeof image.messageId === 'string') image.messageId = ids.get(image.messageId) ?? image.messageId
+    }
+  }
+}
+
+/**
+ * Bind the projected header and native request evidence to the replay session.
+ * @param text Projected native session JSONL with snapshot session identifiers.
+ * @param sessionId Concrete identifier assigned to this session by the SDK.
+ * @returns The input with matching owner and attempt identifiers restored.
+ */
+export function bindSnapshotRequestOwner(text: string, sessionId: string): string {
+  if (!text.includes('"request/images"') && !text.includes('"request/phases"')) return text
+  const lines = text.split(/\r?\n/u)
+  const first = lines.find(line => line.trim().length !== 0)
+  if (first === undefined) return text
+  const header: unknown = JSON.parse(first)
+  if (!isRecord(header) || header.type !== 'session' || header.version !== SESSION_FORMAT_VERSION
+    || typeof header.id !== 'string'
+    || !projectedSessionToken.test(header.id)) return text
+  const source = header.id
+  const imageIds = new Map<string, string>()
+  return lines.map((line) => {
+    if (line.trim().length === 0) return line
+    const row: unknown = JSON.parse(line)
+    if (!isRecord(row)) return line
+    mapSnapshotRequestOwner(row, source, sessionId)
+    mapSnapshotImageMessages(row, imageIds, text)
+    return JSON.stringify(row)
+  }).join('\n')
+}
+
 /** Parse, complete, decode, and migrate one projected snapshot artifact without writing its source. */
 function parseSessionFixture(text: string): ParsedSessionFixture {
+  let owner: { token: string; wire: string } | undefined
+  const imageIds = new Map<string, string>()
+  let inheritedOwner: { token: string; wire: string; lastLine: number } | undefined
   let headerLineNumber: number | undefined
   let sourceHeader: Record<string, unknown> | undefined
   let restore: ReturnType<typeof sessionFormatCatalog.createRestore> | undefined
@@ -239,7 +323,32 @@ function parseSessionFixture(text: string): ParsedSessionFixture {
     const recordValue = value as Record<string, unknown>
     if (restore === undefined) {
       headerLineNumber = lineNumber
-      sourceHeader = recordValue
+      sourceHeader = { ...recordValue }
+      // Offline comparison has no live session. Keep one owner per header for strict physical restore.
+      const token = typeof recordValue.id === 'string' ? projectedSessionToken.exec(recordValue.id) : null
+      if (recordValue.version === SESSION_FORMAT_VERSION && token?.[1] !== undefined
+        && (text.includes('"request/images"') || text.includes('"request/phases"'))) {
+        let wire = 'dsh-fixture-session:' + token[1]
+        while (text.includes(wire)) wire += '-x'
+        owner = { token: token[0], wire }
+        mapSnapshotRequestOwner(recordValue, owner.token, owner.wire)
+        if (recordValue.isSeeded === true && typeof recordValue.parentSession === 'string') {
+          const parent = projectedSessionToken.exec(recordValue.parentSession)
+          if (parent?.[1] !== undefined && parent[0] !== owner.token) {
+            const lastLine = text.split(/\r?\n/u).findLastIndex((line) => {
+              if (!line.includes('session/end-seed')) return false
+              const marker: unknown = JSON.parse(line)
+              return isRecord(marker) && marker.type === 'session/end-seed' && isRecord(marker.data) && marker.data.inherited === true
+            })
+            if (lastLine > index) {
+              let wire = 'dsh-fixture-session:' + parent[1]
+              while (text.includes(wire)) wire += '-x'
+              inheritedOwner = { token: parent[0], wire, lastLine }
+              recordValue.parentSession = wire
+            }
+          }
+        }
+      }
       try {
         restore = createSessionFormatCatalogWithChildren([]).createRestore(normalizeProjectedHeader(recordValue), {
           recovery: 'strict',
@@ -249,6 +358,13 @@ function parseSessionFixture(text: string): ParsedSessionFixture {
         throw fixtureFormatError(error, lineNumber, [], [])
       }
       continue
+    }
+    if (owner !== undefined) {
+      mapSnapshotRequestOwner(recordValue, owner.token, owner.wire)
+      if (inheritedOwner !== undefined && index < inheritedOwner.lastLine) {
+        mapSnapshotRequestOwner(recordValue, inheritedOwner.token, inheritedOwner.wire)
+      }
+      mapSnapshotImageMessages(recordValue, imageIds, text)
     }
     const record = normalizeProjectedRow(recordValue)
     const packed = PACKED_CHUNK_ROW_TYPES.has(record.type as string)
@@ -284,7 +400,19 @@ function parseSessionFixture(text: string): ParsedSessionFixture {
     throw new Error('session snapshot must start with a session header')
   }
   try {
-    return parsedSessionFixture(restore.finish(), sourceHeader)
+    const artifact = restore.finish()
+    if (owner === undefined) return parsedSessionFixture(artifact, sourceHeader)
+    const detached = structuredClone(artifact)
+    const imageTokens = new Map([...imageIds].map(([token, wire]) => [wire, token]))
+    for (const event of detached.events) {
+      mapSnapshotRequestOwner(event, owner.wire, owner.token)
+      if (inheritedOwner !== undefined) mapSnapshotRequestOwner(event, inheritedOwner.wire, inheritedOwner.token)
+      mapSnapshotImageMessages(event, imageTokens)
+    }
+    return parsedSessionFixture({
+      ...detached,
+      header: { ...detached.header, id: owner.token, ...inheritedOwner === undefined ? {} : { parentSession: inheritedOwner.token } },
+    }, sourceHeader)
   } catch (error: unknown) {
     throw fixtureFormatError(error, headerLineNumber, rowLines, eventLines)
   }

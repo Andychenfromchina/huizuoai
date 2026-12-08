@@ -5,7 +5,7 @@ import {cardScopeFixture} from './generation-cover-input.test.mjs';
 import {gate2CoverPlan} from './r68-integration.test.mjs';
 import {canonicalJson,styleSha256} from '../../packages/settings/video-settings/src/style.ts';
 
-test('subtitle revision producer: completed new version reads original ingest provenance',async t=>{
+test('subtitle revision producer: completed new version reads the original ingest receipt',async t=>{
  for(const mode of ['valid','failed-receipt','missing','wrong-owner','wrong-task','wrong-ingest','changed-during-read'])await t.test(mode,async t=>{
   const f=await cardScopeFixture(t,'reviseSubtitle'),input=structuredClone(f.originalInput),oldRenderer={schemaVersion:1,files:[{path:'old-renderer',sha256:'a'.repeat(64),bytes:1}]};
   const currentRenderer={schemaVersion:1,files:[{path:'current-renderer',sha256:'b'.repeat(64),bytes:1}]};
@@ -47,7 +47,7 @@ test('subtitle revision producer: completed new version reads original ingest pr
 });
 
 test('subtitle revision producer: independent repair reservation retains original preparation',async t=>{
- for(const mode of ['valid','sentences','tampered-sentence','wrong-attempt','changed-during-display','wrong-producer'])await t.test(mode,async t=>{
+ for(const mode of ['valid','sentences','retimed-cover','other-media','tampered-sentence','wrong-attempt','changed-during-display','wrong-producer'])await t.test(mode,async t=>{
   const f=await gate2CoverPlan(t),plan=f.plan;
   await f.service.asrPreparation({action:'plan',task:f.task,operationId:f.operationId,attemptId:f.attemptId,plan},f.caller);
   const review={operationId:f.operationId,attemptId:f.attemptId,status:'TRANSCRIBED_NOT_QC',semanticQC:'UNVERIFIED',warnings:[],emptyResult:false};
@@ -62,15 +62,25 @@ test('subtitle revision producer: independent repair reservation retains origina
   if(mode==='wrong-producer')await f.mutate(record=>{record.selection.sourceBinding={sessionId:'other-session'};record.intentDigest=f.digest(record.selection);});
   let displays=0;
   f.bindings.capabilities=async()=>({rendererIdentity:current});
-  f.bindings.readTaskDisplayInputs=async(_request,_owner,options)=>{displays++;assert.deepEqual(options.historicalProducer,{rendererIdentity:f.selection.rendererIdentity,runtime:f.selection.runtime});if(mode==='changed-during-display')await f.mutate(record=>{record.selection.rendererIdentity=current;record.intentDigest=f.digest(record.selection);});await options.assertCurrent();return null;};
+  f.bindings.readTaskDisplayInputs=async(_request,_owner,options)=>{displays++;if(!options.historicalProducer)throw Object.assign(Error('EDIT_INGEST_CONTRACT_INVALID'),{code:'EDIT_INGEST_CONTRACT_INVALID'});assert.deepEqual(options.historicalProducer,{rendererIdentity:f.selection.rendererIdentity,runtime:f.selection.runtime});if(mode==='changed-during-display')await f.mutate(record=>{record.selection.rendererIdentity=current;record.intentDigest=f.digest(record.selection);});await options.assertCurrent();return null;};
   const input={task:f.task,operationId:'subtitle-revision',kind:'repair',baseVersion:1,title:'revision',requestDigest:f.digest(revised),snapshot:revised};
-  if(mode==='sentences'||mode==='tampered-sentence'){
+  if(['sentences','retimed-cover','other-media','tampered-sentence'].includes(mode)){
    const edits=[{wordIndex:0,endWordIndex:1,text:'剪辑视频、发布视频'}];
    input.identities={workActionRequest:{action:'reviseSubtitle',workId:initial.workId,version:1,operationId:input.operationId,replacements:edits}};
    revised.cueEdits=structuredClone(edits);revised.subtitleRevision=null;
+   if(mode==='retimed-cover'||mode==='other-media'){
+    const coverTitles={title:'一个AI员工',subtitle:'24小时的新媒体部门'};
+    input.identities.workActionRequest.coverTitles=coverTitles;
+    revised.content={...revised.content,...coverTitles};
+    revised.source={...revised.source,frameSeconds:(revised.source.frameSeconds??0)+0.5};
+    if(mode==='other-media')revised.source.sha256='d'.repeat(64);
+   }
    if(mode==='tampered-sentence')revised.cueEdits[0].text='未经确认';
    input.requestDigest=f.digest(revised);
-   if(mode==='tampered-sentence')await assert.rejects(f.service.reserveExecution(input,f.caller),{code:'SUBTITLE_CUE_BINDING_INVALID'});
+   if(mode==='other-media'){
+    await assert.rejects(f.service.reserveExecution(input,f.caller),{code:'EDIT_INGEST_CONTRACT_INVALID'});
+    assert.equal((await f.store.read(f.begun.ownerKey,()=>{})).works[initial.workId].versions.length,1);
+   }else if(mode==='tampered-sentence')await assert.rejects(f.service.reserveExecution(input,f.caller),{code:'SUBTITLE_CUE_BINDING_INVALID'});
    else{
     const res=await f.service.reserveExecution(input,f.caller);assert.equal(res.version,2);
     assert.equal((await f.service.reserveExecution(input,f.caller)).replayed,true);

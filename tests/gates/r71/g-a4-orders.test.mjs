@@ -7,7 +7,7 @@
 // provider-side retry rules (lost answers, 5xx, the task list) are R69 G-PAY's; this gate is the Host's admission and
 // replay discipline.
 //
-// Owner: chat C (Host admission and recovery). Expected on 801b1202: partly GREEN (R69's single-dispatch rules hold);
+// Owner: chat C (Host admission and recovery). Before the fix: partly GREEN (R69's single-dispatch rules hold);
 // sentence variants are the open question (see RESULTS for the run).
 import test from 'node:test';
 import assert from 'node:assert/strict';

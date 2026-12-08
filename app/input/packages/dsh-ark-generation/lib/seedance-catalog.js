@@ -2,6 +2,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { canonicalDigest, parseJsonNoDuplicates } from './executor.js';
 
+export const SEEDANCE_FLASH_MODEL = 'doubao-seedance-2-5-flash-261115';
 const trusted = new WeakSet();
 const hex = /^[a-f0-9]{64}$/;
 const integer = /^(0|[1-9][0-9]{0,24})$/;
@@ -144,7 +145,9 @@ export function selectCatalogUpdate(text, options, current) {
 // Model/account availability remains a provider fact, not inferred from this table.
 export function seedanceModelCapabilities(model,snapshot) {
   let profile;
-  if(/^doubao-seedance-2-5(?:-|$)/.test(model))profile={duration_min:4,duration_max:30,auto:true,resolutions:['480p','720p','1080p'],images:30,videos:10,audios:10,total:50,formats:['mp4','mov'],taskTypes:['auto','reference','edit','extend']};
+  if(model===SEEDANCE_FLASH_MODEL)profile={duration_min:4,duration_max:30,auto:true,resolutions:['480p','720p'],images:10,videos:5,audios:5,total:20,formats:['mp4','mov'],taskTypes:['auto','reference','edit','extend']};
+  else if(/^doubao-seedance-2-5-flash(?:-|$)/.test(model))contractError('MODEL_CAPABILITY_UNVERIFIED','settings.model');
+  else if(/^doubao-seedance-2-5(?:-|$)/.test(model))profile={duration_min:4,duration_max:30,auto:true,resolutions:['480p','720p','1080p'],images:30,videos:10,audios:10,total:50,formats:['mp4','mov'],taskTypes:['auto','reference','edit','extend']};
   else if(/^doubao-seedance-2-0(?:-|$)/.test(model))profile={duration_min:4,duration_max:15,auto:true,resolutions:/^doubao-seedance-2-0-(?:fast|mini)(?:-|$)/.test(model)?['480p','720p']:['480p','720p','1080p','4k'],images:9,videos:3,audios:3,total:15,formats:['mp4'],taskTypes:[]};
   else if(/^doubao-seedance-1-0-pro(?:-|$)/.test(model))profile={duration_min:2,duration_max:12,auto:false,resolutions:['480p','720p','1080p'],images:/-fast(?:-|$)/.test(model)?1:2,videos:0,audios:0,total:2,formats:['mp4'],taskTypes:[]};
   else contractError('MODEL_CAPABILITY_UNVERIFIED','settings.model');
@@ -162,6 +165,7 @@ export function seedanceTaskTypeParameter(model,taskType) {
 export function validateSeedanceSpec(snapshot,spec) {
   if(!record(spec)||typeof spec.model!=='string')contractError('INVALID_CONTRACT','settings');
   const model=seedanceModelCapabilities(spec.model,snapshot);
+  if(model.id===SEEDANCE_FLASH_MODEL&&(spec.draft===true||spec.draft_task_id!==undefined))contractError('API_PARAMETER_UNSUPPORTED','settings.draft');
   if(!model.resolutions.includes(spec.resolution))contractError('API_PARAMETER_UNSUPPORTED','settings.resolution');
   if(![...ratios,'adaptive'].includes(spec.ratio))contractError('API_PARAMETER_UNSUPPORTED','settings.ratio');
   if(!Number.isSafeInteger(spec.duration_seconds)||(spec.duration_seconds===-1?!model.auto:spec.duration_seconds<model.duration_min||spec.duration_seconds>model.duration_max))
@@ -215,12 +219,22 @@ function calculateQuote(snapshot, spec, { preparationSha256, now, ttlMs = 900000
 }
 
 export function quoteSeedance(snapshot,spec,context) {
-  validateSeedanceSpec(snapshot,spec);
+  const model=validateSeedanceSpec(snapshot,spec);
+  const catalog=snapshot?.catalog;
+  const frozen={};
+  if(spec.model===SEEDANCE_FLASH_MODEL){
+    const withVideo=spec.input_video_ms>0;
+    const rate=model.rates_micro_cny_per_million?.[spec.resolution]?.[withVideo?'with_video':'without_video'];
+    const effective=Number.isSafeInteger(context?.now)&&Date.parse(catalog?.verified_at)<=context.now&&context.now<Date.parse(catalog?.price_valid_until);
+    Object.assign(frozen,{catalog_revision:catalog?.revision??null,catalog_sha256:snapshot?.sha256??null,
+      input_has_video:withVideo,rate_micro_cny_per_million:effective&&typeof rate==='string'&&/^[1-9]\d*$/.test(rate)?rate:null});
+  }
   try {
+    if(spec.model===SEEDANCE_FLASH_MODEL&&frozen.rate_micro_cny_per_million===null)contractError('PRICE_NOT_VERIFIED','catalog.price_valid_until');
     if(spec.input_video_ms>0)contractError('QUOTE_UNAVAILABLE','reference_video.minimum_tokens');
-    return calculateQuote(snapshot,spec,context);
+    return Object.freeze({...calculateQuote(snapshot,spec,context),...frozen});
   } catch(error) {
-    return Object.freeze({schema_version:'ark-quote.v1',status:'UNKNOWN',currency:'CNY',amount_scale:1000000,
+    return Object.freeze({schema_version:'ark-quote.v1',status:'UNKNOWN',currency:'CNY',amount_scale:1000000,...frozen,
       estimated_min_units:null,estimated_max_units:null,basis:'ESTIMATE_UNAVAILABLE',reason:error.code??'PRICE_UNAVAILABLE',provider_bill:'UNKNOWN'});
   }
 }

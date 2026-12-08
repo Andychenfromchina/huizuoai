@@ -1,28 +1,12 @@
 # Golden user-patch fixtures (desktop batch, class user-patch)
 
-Synthetic fixtures for the two user patch layers under the R71 desktop
-data-root layout (stage1-r30 reconnaissance): the profile layer
-`<dshHome>/profiles/desktop/cordis.patch.yml` and the Harness-home layer
-`<dshHome>/cordis.patch.yml`, with `dshHome` at
-`<appData>/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness`.
-One fixture is one profile directory plus its optional home-layer file.
+English | [中文](README.zh.md)
 
-The profile layer's durable bytes come from this repository's real write paths
-wherever a product writer exists: app-boot `initProfile` (shipped empty
-template) and plugin-manager's `writePluginEnabled` (comment-preserving
-enablement edits through `writeFileAtomic` at mode 0600). The Harness-home
-layer is a user-authored file with no product writer; its bytes are synthetic
-user-authored. Corruption fixtures start from real or authored bytes and apply
-one documented byte replacement each; every fixture labels its origin in
-`byteOrigin`. No real member data; no network.
+Synthetic fixtures for the two user patch layers under the R71 desktop data-root layout (stage1-r30 reconnaissance): the profile layer `<dshHome>/profiles/desktop/cordis.patch.yml` and the Harness-home layer `<dshHome>/cordis.patch.yml`, with `dshHome` at `<appData>/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness`. One fixture is one profile directory plus its optional home-layer file.
 
-The layered patch stack these fixtures pin (app-boot `readProfilePatches`):
-bundle layers in `dsh.profile.bundles` order → the profile's own
-`cordis.patch.yml` → the Harness-home `cordis.patch.yml` → `--patch` overlays →
-the telemetry switch. Two invalidity levels are pinned separately: an invalid
-FILE (unparsable, non-array) fails loud and is never silently skipped; a valid
-file referencing an absent ROW is a loud per-entry Loader warning whose valid
-siblings still apply.
+The profile layer's durable bytes come from this repository's real write paths wherever a product writer exists: app-boot `initProfile` (shipped empty template) and plugin-manager's `writePluginEnabled` (comment-preserving enablement edits through `writeFileAtomic` at mode 0600). The Harness-home layer is a user-authored file with no product writer; its bytes are synthetic user-authored. Corruption fixtures start from real or authored bytes and apply one documented byte replacement each; every fixture labels its origin in `byteOrigin`. No real member data; no network.
+
+The layered patch stack these fixtures pin (app-boot `readProfilePatches`): bundle layers in `dsh.profile.bundles` order → the profile's own `cordis.patch.yml` → the Harness-home `cordis.patch.yml` → `--patch` overlays → the telemetry switch. Two invalidity levels are pinned separately: an invalid FILE (unparsable, non-array) fails loud and is never silently skipped; a valid file referencing an absent ROW is a loud per-entry Loader warning whose valid siblings still apply.
 
 | fixture | byte origin | pinned semantics |
 | --- | --- | --- |
@@ -33,8 +17,7 @@ siblings still apply.
 | corrupt-profile-layer-refused | real write path + documented replacement | a non-array profile layer fails loud on a full load; a bundles-only load (`userLayer: false`) skips it; the patch loader never silently skips it; the medium is never rewritten |
 | unknown-target-warnings | synthetic user-authored bytes | absent-id override, id-less patch, name mismatch, insert into absent group, and insert into non-group each produce their exact Loader warning in order; nothing throws; the valid sibling override still applies; the medium is never rewritten |
 
-Regenerate (self-checks every fixture through the real recovery path before
-writing):
+Regenerate (self-checks every fixture through the real recovery path before writing):
 
 ```sh
 node --experimental-transform-types tests/migration/golden/user-patch/generate.mjs

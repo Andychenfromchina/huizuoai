@@ -25,6 +25,11 @@ import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { assertLocalAcceptancePaths, desktopAcceptanceRoot, parseLocalAcceptanceMode } from './local-acceptance.ts'
 import type { MembershipStartupModule } from './startup-contract.ts'
 
+function isMembershipStartup(value: unknown): value is MembershipStartupModule {
+  return typeof value === 'object' && value !== null && 'createElectronMembershipStartup' in value
+    && typeof value.createElectronMembershipStartup === 'function'
+}
+
 function launchPath(value: string | undefined): string {
   if (value === undefined || !isAbsolute(value) || resolve(value) !== value || value.includes('\0')) {
     throw new Error('desktop membership: trusted launch path is required')
@@ -67,9 +72,10 @@ async function main(): Promise<void> {
   const product = resolveMembershipLaunchPaths(process.argv)
   let stopping: Promise<void> | undefined
   const prepareHost = product === undefined ? undefined : await (async () => {
-    const membership: MembershipStartupModule = await import(
-      pathToFileURL(join(product.entryRoot, 'app', 'electron-membership-startup.mjs')).href
+    const membership: unknown = await import(
+      pathToFileURL(join(product.entryRoot, 'app', 'electron-membership-startup.mjs')).href,
     )
+    if (!isMembershipStartup(membership)) throw new Error('desktop membership: packaged startup export is unavailable')
     return membership.createElectronMembershipStartup(product.resourcesRoot, dshHome, product.workspaceRoot,
       localAcceptanceMode === 'strict-local' ? { localAcceptanceMode } : {})
   })()
@@ -95,8 +101,8 @@ async function main(): Promise<void> {
   })
   let rootAcceptanceReady = false
   const rootAcceptance = createRootAcceptanceControl(prepareHost?.activateRootAcceptanceOnce
-    ?? (async () => { throw new Error('desktop ROOT: product launch is required') }),
-  () => prepareHost !== undefined && rootAcceptanceReady && stopping === undefined && process.connected === true)
+    ?? (() => Promise.reject(new Error('desktop ROOT: product launch is required'))),
+  () => prepareHost !== undefined && rootAcceptanceReady && stopping === undefined && process.connected)
   const dragReads = new Map<number, AbortController>()
   const dragTasks = new Set<Promise<void>>()
   const control: {

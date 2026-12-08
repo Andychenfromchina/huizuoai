@@ -7,6 +7,8 @@ import type { AddressInfo } from 'node:net'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { AttachmentId, ImageVariantId, type RequestImageAttachment } from '@deepseek-ai/dsh-attachment'
+import { requestImageStore } from '../../llm/llm-deepseek/tests/helpers.ts'
 import type { AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'
 import { LlmError, type GenerateOptions, type ImageBlock, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import { resolveAdapterOptions, type DeepSeekAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
@@ -46,7 +48,7 @@ const eventId = '22222222-2222-4222-8222-222222222222'
 const providerKey = 'server-membership-key'
 const providerUserId = 'member_test-member'
 const imageRef: ImageBlock['attachment'] = {
-  attachmentId: `sha256:${'a'.repeat(64)}` as ImageBlock['attachment']['attachmentId'],
+  attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
   mediaType: 'image/png',
   bytes: 3,
   width: 1,
@@ -58,9 +60,9 @@ function imageRequest(): GenerateOptions {
 }
 
 function imageDependencies(data: Uint8Array, onFiles: () => void): Partial<DeepSeekAdapterOptions> {
-  const version = {
+  const version: RequestImageAttachment = {
     attachment: imageRef,
-    variantId: `sha256:${'b'.repeat(64)}`,
+    variantId: ImageVariantId(`sha256:${'b'.repeat(64)}`),
     mediaType: 'image/png',
     bytes: data.byteLength,
     data,
@@ -70,9 +72,7 @@ function imageDependencies(data: Uint8Array, onFiles: () => void): Partial<DeepS
     space: 'srgb',
     hasAlpha: false,
   }
-  const attachments = {
-    readImageRequest: async () => version,
-  } as unknown as NonNullable<ReturnType<NonNullable<DeepSeekAdapterOptions['resolveAttachments']>>>
+  const attachments = requestImageStore(async () => version)
   return {
     resolveAttachments: () => attachments,
     resolveImageAccess: () => ({ readonlyPath: '/workspace/image.png' }),
@@ -113,7 +113,7 @@ function account() {
 }
 
 function sse(events: readonly unknown[]): string {
-  return events.map(event => {
+  return events.map((event) => {
     const type = (event as { type: string }).type
     return `event: ${type}\ndata: ${JSON.stringify(event)}\n\n`
   }).join('')
@@ -207,14 +207,14 @@ function fixture(options: { accountFailure?: Error; phases?: MembershipPhaseObse
   }
   const save = store.save.bind(store)
   const removeState = store.remove.bind(store)
-  store.save = async state => {
+  store.save = async (state) => {
     if (failUsageSave && state.lifecycle === 'usage_received') throw new Error('REQUEST_STATE_WRITE_FAILED')
     await save(state)
     const persisted = await store.load(state.requestId)
     if (!persisted) throw new Error('REQUEST_STATE_READBACK_FAILED')
     states.set(state.requestId, structuredClone(persisted))
   }
-  store.remove = async id => {
+  store.remove = async (id) => {
     await removeState(id)
     states.delete(id)
   }
@@ -225,12 +225,12 @@ function fixture(options: { accountFailure?: Error; phases?: MembershipPhaseObse
   const refreshEvents = async () => {
     outbox.events.splice(0, outbox.events.length, ...await list())
   }
-  outbox.enqueue = async event => {
+  outbox.enqueue = async (event) => {
     if (outbox.failEnqueue) throw new Error('OUTBOX_WRITE_FAILED')
     await enqueue(event)
     await refreshEvents()
   }
-  outbox.remove = async idempotencyKey => {
+  outbox.remove = async (idempotencyKey) => {
     await remove(idempotencyKey)
     await refreshEvents()
   }
@@ -340,8 +340,8 @@ function fixture(options: { accountFailure?: Error; phases?: MembershipPhaseObse
     }
     return createMembershipDeepSeekAdapter(native, {
       client,
-      onMembershipPhase: event => { options.phases?.push(event) },
-      ...(options.facts === undefined ? {} : { onAttemptFacts: facts => { options.facts!.push({ ...facts }) } }),
+      onMembershipPhase: (event) => { options.phases?.push(event) },
+      ...(options.facts === undefined ? {} : { onAttemptFacts: (facts) => { options.facts!.push({ ...facts }) } }),
       ...(proxyClient === undefined ? {} : { proxyClient }),
       requirePlatformProxy,
       providerFetch: (input, init) => providerTransport(input, init),
@@ -390,7 +390,9 @@ test('platform-proxy membership uses the Host proxy Messages route and confirms 
   const proxyCalls: Array<{ url: string; init: RequestInit }> = []
   const recoveries: string[] = []
   const proxyClient: Pick<MembershipProxyClient, 'createMessagesFetch' | 'recover'> = {
-    createMessagesFetch: (getContext: () => MembershipNativeCallContext | undefined) => async (url: string | URL | Request, init?: RequestInit) => {
+    createMessagesFetch: (
+      getContext: () => MembershipNativeCallContext | undefined,
+    ) => async (url: string | URL | Request, init?: RequestInit) => {
       assert.equal(String(url), MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT)
       assert.equal(init?.method, 'POST')
       assert.equal(getContext() !== undefined, true)
@@ -504,7 +506,7 @@ test('final native payload authorizes once, then sends and settles the same Mess
   assert.ok(adapter.imageRequestPricing('deepseek-official', 'deepseek-flash'))
 })
 
-test('direct local HTTP sends only verified Session-log consent and preserves the model body', async t => {
+test('direct local HTTP sends only verified Session-log consent and preserves the model body', async (t) => {
   const received: Record<string, unknown>[] = []
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
@@ -517,7 +519,7 @@ test('direct local HTTP sends only verified Session-log consent and preserves th
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => new Promise<void>((resolve, reject) => { server.close(error => { if (error) reject(error); else resolve() }) }))
+  t.after(() => new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve() }) }))
   const { port } = server.address() as AddressInfo
   const owner = { platformOrigin: 'https://membership.invalid', memberId: 'test-member' }
   const consent = { at: 0, receiver: 'deepseek-official', accountOwner: owner }
@@ -608,7 +610,7 @@ test('incomplete provider usage after HTTP success retains UNKNOWN and cannot re
 
 test('initial zero output without final usage retains UNKNOWN and emits no billing usage', async () => {
   const h = fixture()
-  const values = responseEvents().map(event => {
+  const values = responseEvents().map((event) => {
     const value = event as { type: string; usage?: unknown }
     return value.type === 'message_delta' ? { ...value, usage: {} } : value
   })

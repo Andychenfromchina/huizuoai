@@ -64,6 +64,17 @@ export class RemoteSnapshotStream<Snapshot, Delta> {
     await this.done
   }
 
+  /**
+   * Track teardown until the owning controller is ready to release pending streams.
+   * @param pending - the controller's outstanding disposals
+   * @param onFailure - report a rejected teardown without losing the original promise
+   */
+  trackDisposal(pending: Set<Promise<void>>, onFailure: () => void): void {
+    const disposal = this.dispose()
+    pending.add(disposal)
+    void disposal.then(() => { pending.delete(disposal) }, () => { pending.delete(disposal); onFailure() })
+  }
+
   private async consume(): Promise<void> {
     let generation = 0
     let snapshotSeen = false

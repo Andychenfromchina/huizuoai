@@ -2,6 +2,7 @@ import { sessionEvents } from './publish-session-authority.js';
 import { isDirectHumanSource } from './publish-task-dialogue-authority.js';
 import { SUPPORT_ROUTE, createSupportHandler, createSupportPath, packageVersion } from './support-path.js';
 import { createPublishConsent } from './publish-consent.js';
+import { createUserObservationTool } from './user-observation-tool.js';
 import { homedir } from "node:os";
 import { realpathSync, readFileSync, lstatSync } from "node:fs";
 import { SessionAccessScope } from '@deepseek-ai/dsh-session-query';
@@ -17,7 +18,7 @@ import { createPublishIntentAuthority } from "./publish-intent.js";
 import { configurePublishTargetPaths } from "./publish-targets.js";
 import { createSessionNotifier } from "./session-notify.js";
 import { createPublishFollowups } from "./publish-followup.js";
-import { createLoginWatcher, createPublishPreflight } from "./publish-preflight.js";
+import { createLoginWatcher, createPublishPreflight, loginCardPlatform } from "./publish-preflight.js";
 import { PlatformBridgeError, PUBLISH_CODE_MESSAGES_ZH, bytesDigest, canonicalDigest } from "./contracts.js";
 import { CONFIRMATION_ROUTE, createConfirmationHandler } from "./confirmation-route.js";
 import {
@@ -35,7 +36,6 @@ export const inject = ["tools", "agents", "sessions", "goals", "credentials", "m
 
 // No developer-machine defaults: the workspace comes from Host config, Host state
 // defaults under the home folder.
-const DEFAULT_CDP_ENDPOINT = "http://127.0.0.1:9333";
 const DEFAULT_HOST_STATE_ROOT = join(homedir(), ".dsh", "host-state", "baishang-platform-publish");
 
 function absoluteSetting(value, fallback, label) {
@@ -103,6 +103,7 @@ export function createLazyAdapterOwner(options, createAdapter = createCdpPlatfor
     if (adapter === undefined) {
       adapter = createAdapter({
         endpoint: options.cdpEndpoint,
+        managedProfileDirectory: join(options.hostStateRoot, "publishing-browser"),
         evidenceRoot: join(options.hostStateRoot, "visual-evidence"),
         failureBundleRoot: options.hostStateRoot,
         identityOwnerSignal: identityLifetime.signal,
@@ -127,7 +128,7 @@ export function createLazyAdapterOwner(options, createAdapter = createCdpPlatfor
     identityLifetime.signal.throwIfAborted();
     return binding;
   };
-  return Object.freeze({ get, close, verifyPageTarget, revokeIdentity: () => identityLifetime.abort() });
+  return Object.freeze({ get, close, verifyPageTarget, managedBrowserConnected: () => adapter?.managedBrowserConnected?.() === true, revokeIdentity: () => identityLifetime.abort() });
 }
 
 /**
@@ -148,20 +149,21 @@ export function registerProductionTools(ctx, publisher, workspaceRoot, intentAut
     createDeletedDraftReconcileTool(publisher, workspaceRoot,sessionAuthority),
   ];
   const coded = tools.map(withCodedErrors);
-  for (const tool of coded) ctx.tools.register(tool);
+  for (const tool of [...coded, createUserObservationTool({ ctx, sessionAuthority, readSessionEvents: (exec) => sessionEvents(exec?.agent?.session, sessionAuthority) })]) ctx.tools.register(tool);
   return coded;
 }
 
 export async function apply(ctx, config = {}) {
   const workspaceRoot = absoluteSetting(config.workspaceRoot, undefined, "workspaceRoot");
   const hostStateRoot = absoluteSetting(config.hostStateRoot, DEFAULT_HOST_STATE_ROOT, "hostStateRoot");
+  const cdpEndpoint = config.cdpEndpoint ?? null;
   // A5: checked before anything is configured or mounted.
   const adapterBundleRoot = resolveAdapterBundleRoot(config);
   // The fresh-target replay reads this Host's own ledgers, never a developer path.
   configurePublishTargetPaths({ hostStateRoot,
     ...(config.rightsAuthorityLedgerPath === undefined ? {} : { rightsAuthorityLedgerPath: absoluteSetting(config.rightsAuthorityLedgerPath, undefined, "rightsAuthorityLedgerPath") }) });
   const adapterOwner = createLazyAdapterOwner({
-    cdpEndpoint: config.cdpEndpoint,
+    cdpEndpoint,
     hostStateRoot,
     adapterBundleRoot,
   });
@@ -196,12 +198,15 @@ export async function apply(ctx, config = {}) {
   const followups = createPublishFollowups({ hostStateRoot, notify,
     readStatus: input => publisher.readFollowupStatus(input) });
   // PB-08: Chrome and login preflight before any upload; login pages opened and watched.
-  const preflight = createPublishPreflight({ adapter: adapterOwner.get, cdpEndpoint: config.cdpEndpoint ?? DEFAULT_CDP_ENDPOINT,
+  const preflight = createPublishPreflight({ adapter: adapterOwner.get, managedBrowserConnected: adapterOwner.managedBrowserConnected,
+    configuredBrowserKnown: () => Boolean(lstatSync(join(homedir(), '.local', 'chrome-cdp-profile'), { throwIfNoEntry: false })),
+    managedProfileKnown: () => lstatSync(join(hostStateRoot, 'publishing-browser'), { throwIfNoEntry: false })?.isDirectory() === true,
+    cdpEndpoint,
     ...(typeof config.chromeOpenHint === "string" && config.chromeOpenHint ? { chromeOpenHint: config.chromeOpenHint } : {}) });
   const loginWatcher = createLoginWatcher({ preflight, notify });
   const supportPath = createSupportPath({ taskStates: publisher.taskStates, liftEnabled: config.appSupportLift !== false,
     messages: PUBLISH_CODE_MESSAGES_ZH, versions: { package: packageVersion(), app: typeof config.appVersion === 'string' ? config.appVersion : null } });
-  registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publisher, supportPath });
+  registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publisher, supportPath, preflight, followups });
   const mounted = await mountPublisher(ctx, publisher, workspaceRoot, adapterOwner.close, intentAuthority,
     { followups, preflight, loginWatcher, notifyConsent: notify, stopNotifications: () => notifications.abort() });
   await followups.start();
@@ -210,10 +215,11 @@ export async function apply(ctx, config = {}) {
 
 // Historical cards can no longer mint authority via HTTP. Dialogue output uses
 // a generic work preview; only native user/message events can confirm it.
-function registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publisher, supportPath }) {
+function registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publisher, supportPath, preflight, followups }) {
   if (typeof ctx.inject !== "function") return;
   ctx.inject(["webServer"], inner => {
     const sessionAuthority = createPublishSessionAuthority(ctx);
+    const receiptAccess = new SessionAccessScope(inner);
     const authorizeRequest = async (_req, body) => {
       const agent = typeof body.sessionId === 'string' ? ctx.agents?.get?.(body.sessionId) : null;
       const member = sessionAuthority.captureMember({ agent });
@@ -232,6 +238,75 @@ function registerConfirmationRoutes(ctx, intentAuthority, workspaceRoot, { publi
     };
     inner.effect(() => inner.webServer.register({ kind: 'exact', path: SUPPORT_ROUTE,
       handler: createSupportHandler({ supportPath, authorizeRequest,
+        readReceipts: async sessionId => {
+          const access = receiptAccess.capture();
+          const header = ctx.sessions.get(sessionId)?.header;
+          if (!access.restricted || header?.id !== sessionId)
+            throw new PlatformBridgeError('SUPPORT_TASK_SESSION_MISMATCH', '请打开原会话查看回执', 403);
+          access.assertCurrent(header);
+          const intents = await ctx.get('videoSettingsBindings')?.deliveryTaskControl?.('currentFollowupIntents',
+            {sessionId,accountKey:canonicalDigest(header.accountOwner)}, {assertCurrent:() => access.assertCurrent(header)});
+          const rows = await followups.listReceipts(sessionId, intents ?? []);
+          access.assertCurrent(header);
+          return rows;
+        },
+        browserRequest: async body => {
+          const works = ctx.get('videoWorks');
+          let platform = 'wechat_channels';
+          let check, binding = null, localDraft = null, draftUnavailable = false, hasOriginalBrowser = false;
+          if (body.workId !== undefined) {
+            const authority = works.captureReadAuthority();
+            check = authority.check;
+            const { work, ownerKey } = await works.call({ action: 'detail', projection: 'basic', workId: body.workId, version: body.version, ownerEpoch: body.ownerEpoch });
+            check();
+            if (work.sourceSessionId !== body.sessionId || work.selectedVersion !== body.version) throw new PlatformBridgeError('SUPPORT_TASK_SESSION_MISMATCH', '请选择原作品和版本', 403);
+            const pin = await ctx.get('videoSettingsBindings')?.deliveryTaskControl?.('readWorkPreview',
+              {accountKey:ownerKey, sessionId:work.sourceSessionId,taskId:work.sourceTaskId,workId:work.workId,version:work.selectedVersion,platform:'wechat_channels'},
+              {assertCurrent:check});
+            if (pin) localDraft = await ctx.get('platformPublishReadback').readWorkDraft(pin, 'wechat_channels').catch(error => {
+              if (!['ENOENT','DIRECT_PUBLISH_MANIFEST_PATH_INVALID'].includes(error.code)) throw error;
+              draftUnavailable = true;
+              return null;
+            });
+            check();
+            hasOriginalBrowser = work.publishing?.items?.some(row => row.platform === 'wechat_channels' && row.intentId) === true;
+            if (body.intentId) {
+              const original = await works.getBoundExecution(work.workId, work.selectedVersion, { sessionId: work.sourceSessionId });
+              check();
+              binding = original.identities?.publications?.find(row => row.platform === 'wechat_channels' && row.intentId === body.intentId);
+              if (!binding) throw new PlatformBridgeError('PUBLICATION_BINDING_UNAVAILABLE', '未找到本版本的原发布记录', 409);
+            }
+          } else {
+            const agent = ctx.agents?.get?.(body.sessionId);
+            check = sessionAuthority.captureMember({ agent }).assertCurrent;
+            const event = sessionEvents(agent.session)?.find(row => row.seq === body.eventSeq && row.type === 'tool/result');
+            const message = event?.data?.message, first = message?.content?.[0];
+            const parts = first?.type === 'tool-result' ? first.content : message?.content;
+            const text = parts?.find(part => part.type === 'text')?.text;
+            const result = typeof text === 'string' && text.includes('publish-preflight-result.v1') ? JSON.parse(text) : null;
+            platform = loginCardPlatform(result, body.platform);
+            if (!platform)
+              throw new PlatformBridgeError('SUPPORT_TASK_SESSION_MISMATCH', '请选择原平台登录卡', 403);
+          }
+          const inspection = await preflight.browserAction({ action: ['openDraft','checkManagement'].includes(body.action) ? 'checkBrowser' : body.action, platform, boundBrowser: hasOriginalBrowser || body.eventSeq !== undefined, assertCurrent: check });
+          check();
+          const inspectAction = body.action === 'checkManagement' ? 'checkBrowser' : body.action;
+          const result = binding ? await publisher.inspectOriginalBrowser(binding, inspection, inspectAction, check) : { ...inspection, accountMatch:'UNBOUND' };
+          if (body.action === 'checkManagement' && binding && result.draft === 'MANAGEMENT' && result.accountMatch === 'MATCH') {
+            check();
+            const observation = await works.call({ action: 'readPublication', ownerEpoch: body.ownerEpoch,
+              workId: body.workId, version: body.version, platform, account: binding.account },
+              { sessionId: body.sessionId }, undefined, { publicationIntentId: binding.intentId });
+            result.publicationStatus = observation.result.status;
+          }
+          if (!binding && inspection.status === 'READY' && localDraft?.account && !['current_session','当前会话'].includes(localDraft.account)) {
+            result.expectedAccount = localDraft.account;
+            const shown = [inspection.accountId,inspection.accountName].filter(Boolean);
+            result.accountMatch = shown.includes(localDraft.account) ? 'MATCH' : shown.length ? 'MISMATCH' : 'UNKNOWN';
+          }
+          check();
+          return { ...result, ...(localDraft ? {localDraft} : {}), ...(draftUnavailable ? {draftUnavailable} : {}) };
+        },
         verifyClick: async (req, body) => {
           const verifier = inner.get?.('publishConfirmClickVerifier');
           if (typeof verifier?.verify === 'function') return verifier.verify(req, body);
@@ -257,7 +332,14 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
   for (const event of ['session/created', 'session/event', 'session/disposed']) ctx.on?.(event, () => { nativeSequence++; });
   // Host-only observation port. T3 admits the member/work/version binding and
   // owns the result event/CAS; this service grants no publication capability.
+  let candidateSessionAccess;
   const readback = Object.freeze({
+    async readFollowup(exec, source) {
+      const member = sessionAuthority.captureMember(exec);
+      const receipt = await followups?.readNotice(exec.agent.id, source);
+      member.assertCurrent();
+      return receipt;
+    },
     // Render receipts carry absolute paths. Translate only at the trusted Host
     // boundary, using this publisher's root (which need not be the chat cwd).
     // Public tools retain their relative-path contract and all file checks.
@@ -281,6 +363,63 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
       }
       return run(relativePath);
     },
+    // A model-direct publish tool keeps the absolute manifestPath the produce tool returned and
+    // its arguments are not rewritten at that boundary. Open the same task-bound scope step()
+    // uses, so the publisher translates exactly this path; any other absolute path stays rejected.
+    withDirectManifest(path, exec, binding, run) {
+      if (closing || typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path)
+        throw new PlatformBridgeError('DIRECT_PUBLISH_MANIFEST_PATH_INVALID', '清单路径不属于当前发布工作区', 400);
+      return hostManifests.withManifest(path, exec, binding, run);
+    },
+    async listChannelsAccountCandidates({sessionId, planId, version}) {
+      if (closing || typeof sessionId !== 'string' || !sessionId || sessionId.length > 512)
+        throw new PlatformBridgeError('PUBLISH_ACCOUNT_SOURCE_UNAVAILABLE', '原会话不可用', 409);
+      const membership = ctx.get('membershipSession');
+      const query = ctx.get('sessionQuery');
+      if (!membership || !query?.readSession)
+        throw new PlatformBridgeError('PUBLISH_ACCOUNT_SOURCE_UNAVAILABLE', '请登录后从原会话选择账号', 409);
+      const access = (candidateSessionAccess ??= new SessionAccessScope(ctx)).capture();
+      if (!access.restricted) throw new PlatformBridgeError('MEMBERSHIP_LOGIN_REQUIRED', '请先登录当前汇作账号', 409);
+      const snapshot = await query.readSession(sessionId);
+      const header = snapshot.session;
+      const check = () => {
+        access.assertCurrent(header);
+        if (closing || header?.id !== sessionId || !header.accountOwner?.memberId || !header.accountOwner.platformOrigin ||
+            original(ctx.get('sessionQuery')) !== original(query))
+          throw new PlatformBridgeError('PUBLISH_ACCOUNT_SOURCE_UNAVAILABLE', '原会话归属已变化', 409);
+      };
+      check();
+      const humanTurns = new Map();
+      let turn;
+      for (const event of snapshot.events.slice(snapshot.inheritedEventCount)) {
+        if (event.type === 'turn/start') turn = event.data?.turn;
+        if (Number.isSafeInteger(turn) && event.type === 'user/message' && event.data?.role === 'user' && isDirectHumanSource(event.data.source)) {
+          const id = event.data.id;
+          if (!humanTurns.has(id)) humanTurns.set(id, new Set());
+          humanTurns.get(id).add(turn);
+        }
+      }
+      const result = await publisher.listChannelsAccountCandidates(sessionId, header.accountOwner.memberId, humanTurns, intentAuthority);
+      check();
+      // Only the original read-plan card supplies its verified definition. A fresh identity check allows
+      // the member to choose an account before this conversation has published anything.
+      if (!preflight || typeof planId !== 'string' || !planId.startsWith('schedule-') || !/^[a-f0-9]{64}$/u.test(version ?? '')) return result;
+      const platform = 'wechat_channels';
+      let inspection;
+      try {
+        inspection = await preflight.browserAction({action: 'checkBrowser', platform, assertCurrent: check});
+      } catch (error) {
+        check();
+        if (result.length) return result;
+        throw error;
+      }
+      check();
+      const {status, accountId, accountName, checkedAt} = inspection;
+      if (!['READY', 'CANNOT_PUBLISH'].includes(status) || !accountId || !checkedAt || result.some(row => row.accountId === accountId)) return result;
+      return [...result, {platform, accountId, accountName, sourceSessionId: sessionId,
+        observation: {kind: 'checkBrowser', platform, status, accountId, accountOwner: header.accountOwner, sessionId, planId, version, checkedAt}}];
+    },
+    readWorkDraft: (pin,platform) => hostManifests.readWorkDraft(pin,platform),
     async previewWorkCard(draft,origin,exec){
       const {member}=await consent.sync(exec);
       const edited=await hostManifests.prepareWorkDraft(draft,exec);
@@ -530,7 +669,7 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
     createDirectHumanPublishTool(publisher, workspaceRoot,sessionAuthority,intentAuthority,{ followups, preflight, loginWatcher, consent }),
     createDirectHumanResumeComposeTool(publisher, workspaceRoot,sessionAuthority,intentAuthority,{ followups, preflight, loginWatcher, consent }),
     createPublishStatusReadTool(publisher, workspaceRoot,sessionAuthority,{ followups }),
-    createDeletedDraftReconcileTool(publisher, workspaceRoot,sessionAuthority),
+    createDeletedDraftReconcileTool(publisher, workspaceRoot,sessionAuthority,preflight),
   ].map(withCodedErrors);
   const unregister = [];
   const close = () => closing ??= (async () => {
@@ -571,13 +710,7 @@ export async function mountPublisher(ctx, publisher, workspaceRoot, closeAdapter
         });
       } catch { /* Wrong owner or unavailable membership never changes a setting. */ }
     }));
-    // announce() emits this after registering the live agent. Retry only an
-    // already stored result; opening a session must not re-query a platform.
-    if (followups && typeof ctx.on === 'function') unregister.push(ctx.on('agent/created', ({ agent, signal }) => {
-      if (closing || signal?.aborted || ctx.agents.get(agent.id) !== agent) return;
-      return followups.retryNotifications(agent.id, { signal });
-    }));
-    for (const tool of productionTools) unregister.push(ctx.tools.register(tool));
+    for (const tool of [...productionTools, createUserObservationTool({ ctx, sessionAuthority, readSessionEvents: (exec) => sessionEvents(exec?.agent?.session, sessionAuthority) })]) unregister.push(ctx.tools.register(tool));
     ctx.effect(() => close, "baishang-platform-publish: unregister, cancel and drain, then release adapter");
   } catch (error) {
     try { await close(); } catch { /* Preserve the registration failure. */ }

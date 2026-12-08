@@ -28,11 +28,13 @@ describe('normal preview closure adoption', () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ calls: 1, mediaProcesses: 0, roles: 138 })
   })
 
-  it.each(['stale font', 'missing role', 'duplicate binding'])('rejects %s without refreshing any pin', async change => {
+  it.each(['stale font', 'missing role', 'duplicate binding'])('rejects %s without refreshing any pin', async (change) => {
     const root = mkdtempSync(join(repository, '.preview-closure-test-')); roots.push(root)
-    const profile = load(readFileSync(template, 'utf8')) as { insert?: { id: string; config: { ingest: { implementation: {
-      sha256: string; files: { role: string; bytes: number; sha256: string }[]
-    } } } }[] }[]
+    const profile = load(readFileSync(template, 'utf8')) as { insert?: { id: string
+      config: { ingest: { implementation: {
+        sha256: string
+        files: { role: string; bytes: number; sha256: string }[]
+      } } } }[] }[]
     const section = profile.find(patch => patch.insert?.some(entry => entry.id === 'baishang-video-settings-bindings'))!
     const entry = section.insert!.find(entry => entry.id === 'baishang-video-settings-bindings')!
     if (change === 'stale font') {

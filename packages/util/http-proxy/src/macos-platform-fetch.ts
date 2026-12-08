@@ -10,25 +10,30 @@ function manualProxy(text: string, target: URL): string | undefined {
   if (lines.shift() !== '<dictionary> {' || lines.pop() !== '}') throw new Error('FORMAT')
   const values = new Map<string, string>()
   const exceptions: string[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
+  const remaining = lines.values()
+  for (const line of remaining) {
     if (line === '') continue
     if (line === 'ExceptionsList : <array> {') {
       if (values.has('ExceptionsList')) throw new Error('FORMAT')
       values.set('ExceptionsList', 'present')
-      while (lines[++i] !== '}') {
-        const item = /^\d+ : ([A-Za-z0-9._*-]+)$/.exec(lines[i] ?? '')
-        if (!item) throw new Error('EXCEPTIONS')
-        exceptions.push(item[1]!)
+      for (;;) {
+        const entry = remaining.next()
+        if (entry.done) throw new Error('EXCEPTIONS')
+        if (entry.value === '}') break
+        const item = /^\d+ : ([A-Za-z0-9._*-]+)$/.exec(entry.value)?.[1]
+        if (item === undefined) throw new Error('EXCEPTIONS')
+        exceptions.push(item)
       }
       continue
     }
     const pair = /^([A-Za-z][A-Za-z0-9]*) : ([^<>]*)$/.exec(line)
-    if (!pair || values.has(pair[1]!)) throw new Error('SCOPED_OR_FORMAT')
-    values.set(pair[1]!, pair[2]!)
+    const key = pair?.[1], value = pair?.[2]
+    if (key === undefined || value === undefined || values.has(key)) throw new Error('SCOPED_OR_FORMAT')
+    values.set(key, value)
   }
   for (const name of ['ProxyAutoConfigEnable', 'ProxyAutoDiscoveryEnable', 'ExcludeSimpleHostnames', 'HTTPEnable', 'HTTPSEnable', 'SOCKSEnable']) {
-    if (values.has(name) && !['0', '1'].includes(values.get(name)!)) throw new Error('FORMAT')
+    const value = values.get(name)
+    if (value !== undefined && value !== '0' && value !== '1') throw new Error('FORMAT')
   }
   if (values.get('ProxyAutoConfigEnable') === '1' || values.get('ProxyAutoDiscoveryEnable') === '1') throw new Error('PAC')
   const host = target.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
@@ -84,7 +89,7 @@ export async function createMacOSPlatformFetch(
   try {
     text = await new Promise<string>((resolve, reject) => {
       execFile('/usr/sbin/scutil', ['--proxy'], { encoding: 'utf8', timeout, maxBuffer: 65536 },
-        (error, stdout) => { if (error) reject(error); else resolve(stdout) })
+        (error, stdout) => { if (error) reject(new Error('scutil failed', { cause: error })); else resolve(stdout) })
     })
   } catch { notify('READ_FAILED'); return unchanged }
   let proxy: string | undefined

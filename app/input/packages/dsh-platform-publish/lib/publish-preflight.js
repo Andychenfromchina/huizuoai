@@ -27,14 +27,33 @@ export const PREFLIGHT_STATUSES = Object.freeze({
 // one sleeping tab made Playwright's attach wait 30 s and fail with CDP_CONNECT_TIMEOUT).
 export const BROWSER_UNRESPONSIVE_CODES = Object.freeze(['CDP_CONNECT_TIMEOUT']);
 export const BROWSER_UNRESPONSIVE_CODE = 'PUBLISH_BROWSER_TAB_UNRESPONSIVE';
+export const EXTENSION_DISCONNECTED_CODE = 'PUBLISH_EXTENSION_DISCONNECTED';
 // PROPOSAL for the owner (R12A): the user-facing sentence. One place; config may replace it (`browserUnresponsiveHint`).
 export const DEFAULT_BROWSER_UNRESPONSIVE_HINT = '发布浏览器有标签页无响应，请点一下各个标签页或关闭不用的标签页后再试。';
 const unresponsiveCode = error => (typeof error?.code === 'string' && BROWSER_UNRESPONSIVE_CODES.includes(error.code) ? error.code : null);
 // One sentence; the product owner may replace it through config (`chromeOpenHint`).
 // Product owner's wording (12 Oct 2026).
-export const DEFAULT_CHROME_OPEN_HINT = '请打开谷歌浏览器并登录好账号。';
+export const DEFAULT_CHROME_OPEN_HINT = '请打开或重新连接发布浏览器。';
 const PLATFORM_NAMES = { douyin: '抖音', wechat_channels: '视频号', kuaishou: '快手' };
 const SAFE_CODE = /^[A-Z][A-Z0-9_]{2,80}$/u;
+
+/** Choose a registered platform from the original login receipt. Old cards omitted the selection. */
+export function loginCardPlatform(result, selection) {
+  if (result?.schema_version !== 'publish-preflight-result.v1' || !['LOGIN_REQUIRED', 'CHROME_REQUIRED', 'EXTENSION_REQUIRED'].includes(result.status)) return null;
+  const rows = result.preflight?.platforms;
+  const allowed = Object.keys(rows ?? {}).filter(name => getPlatformRegistration(name) && rows[name] && typeof rows[name] === 'object'
+    && (result.status !== 'EXTENSION_REQUIRED' || rows[name].status === PREFLIGHT_STATUSES.LOGIN_REQUIRED));
+  if (selection !== undefined) return allowed.includes(selection) ? selection : null;
+  return allowed.includes('wechat_channels') ? 'wechat_channels' : allowed[0] ?? null;
+}
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '[::1]'];
+
+function validDebuggerUrl(value) {
+  if (typeof value !== 'string' || !/^wss?:\/\//iu.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return LOOPBACK_HOSTS.includes(url.hostname) && !url.username && !url.password && url.port !== '0' && !value.includes('#');
+}
 
 function cleanAccountName(value) {
   return typeof value === 'string' && value.trim() && value.length <= 120 && !/[\u0000-\u001f\u007f]/u.test(value) ? value.trim() : null;
@@ -49,10 +68,16 @@ function cleanUrl(value) {
   try { const url = new URL(value); return `${url.origin}${url.pathname}`; } catch { return null; }
 }
 
+function preflightErrorCode(error) {
+  if (['bridge-closed', 'BRIDGE_CONNECTION'].includes(error?.code)) return EXTENSION_DISCONNECTED_CODE;
+  return typeof error?.code === 'string' && SAFE_CODE.test(error.code) ? error.code : 'PREFLIGHT_READ_FAILED';
+}
+
 /** Normalize one adapter result. Anything not clearly logged in is not READY. */
 export function platformPreflightStatus(raw) {
   if (!raw || typeof raw !== 'object') return PREFLIGHT_STATUSES.UNKNOWN;
-  if (raw.loggedIn === false) return PREFLIGHT_STATUSES.LOGIN_REQUIRED;
+  if (raw.loggedIn === false) return raw.evidence?.platform === 'wechat_channels' && raw.evidence.login_marker_present === false
+    ? PREFLIGHT_STATUSES.UNKNOWN : PREFLIGHT_STATUSES.LOGIN_REQUIRED;
   if (raw.loggedIn !== true) return PREFLIGHT_STATUSES.UNKNOWN;
   if (raw.canPublish === false) return PREFLIGHT_STATUSES.CANNOT_PUBLISH;
   return PREFLIGHT_STATUSES.READY;
@@ -68,23 +93,30 @@ export function platformPreflightStatus(raw) {
  * @param {string} [options.chromeOpenHint]
  */
 export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint = 'http://127.0.0.1:9333', fetchImpl = globalThis.fetch,
+  configuredBrowserKnown = () => false, managedProfileKnown = () => false, managedBrowserConnected = () => adapterOrGetter?.managedBrowserConnected?.() === true,
   clock = Date.now, chromeTimeoutMs = 3000, chromeOpenHint = DEFAULT_CHROME_OPEN_HINT, browserUnresponsiveHint = DEFAULT_BROWSER_UNRESPONSIVE_HINT } = {}) {
   const adapterOf = async () => (typeof adapterOrGetter === 'function' ? adapterOrGetter() : adapterOrGetter);
 
+  let sawConfiguredBrowser = false;
   async function chromeReachable(signal) {
     signal?.throwIfAborted();
     const checkedAt = new Date(clock()).toISOString();
+    if (managedBrowserConnected()) return { reachable: true, error_code: null, checked_at: checkedAt };
+    if (cdpEndpoint === null) return { reachable: false, error_code: 'CDP_UNREACHABLE', checked_at: checkedAt };
     if (typeof fetchImpl !== 'function') return { reachable: false, error_code: 'CDP_CHECK_UNAVAILABLE', checked_at: checkedAt };
     let url;
     try { url = new URL('/json/version', cdpEndpoint); } catch { return { reachable: false, error_code: 'CDP_ENDPOINT_INVALID', checked_at: checkedAt }; }
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return { reachable: false, error_code: 'CDP_ENDPOINT_NOT_LOOPBACK', checked_at: checkedAt };
+    if (!LOOPBACK_HOSTS.includes(url.hostname)) return { reachable: false, error_code: 'CDP_ENDPOINT_NOT_LOOPBACK', checked_at: checkedAt };
     const timeout = AbortSignal.timeout(chromeTimeoutMs);
     try {
       const response = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, redirect: 'error' });
       signal?.throwIfAborted();
       const body = await response.json().catch(() => null);
       signal?.throwIfAborted();
-      return { reachable: response.ok && typeof body?.webSocketDebuggerUrl === 'string', error_code: response.ok ? null : 'CDP_HTTP_ERROR', checked_at: checkedAt };
+      if (!response.ok) return { reachable: false, error_code: 'CDP_HTTP_ERROR', checked_at: checkedAt };
+      if (!validDebuggerUrl(body?.webSocketDebuggerUrl)) return { reachable: false, error_code: 'CDP_RESPONSE_INVALID', checked_at: checkedAt };
+      sawConfiguredBrowser = true;
+      return { reachable: true, error_code: null, checked_at: checkedAt };
     } catch (error) {
       signal?.throwIfAborted();
       return { reachable: false, error_code: error?.name === 'TimeoutError' ? 'CDP_TIMEOUT' : 'CDP_UNREACHABLE', checked_at: checkedAt };
@@ -95,8 +127,14 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
    * Check every platform. `ready` is true only when Chrome is reachable and every
    * selected platform is READY.
    */
-  async function run(platforms, { signal } = {}) {
+  async function run(platforms, { signal, setReadWindow, keepLoginPage=false, restoreManaged=false } = {}) {
     const list = [...new Set(platforms)].filter(p => getPlatformRegistration(p));
+    if (list.length && restoreManaged && cdpEndpoint === null && !managedBrowserConnected() && managedProfileKnown()) {
+      // The member profile survives a desktop restart, but its browser connection does not.
+      signal?.throwIfAborted();
+      try { await (await adapterOf()).openManagedBrowser({signal}); }
+      catch { signal?.throwIfAborted(); } // The normal login card handles a browser that could not reopen.
+    }
     const chrome = await chromeReachable(signal);
     signal?.throwIfAborted();
     const results = {};
@@ -111,7 +149,7 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
         if (adapterError) {
           const stuck = unresponsiveCode(adapterError);
           results[platform] = { status: stuck ? PREFLIGHT_STATUSES.BROWSER_UNRESPONSIVE : PREFLIGHT_STATUSES.UNKNOWN, account_name: null, can_publish: null, evidence: null,
-            error_code: stuck ?? 'PREFLIGHT_ADAPTER_UNAVAILABLE' };
+            error_code: stuck ?? (preflightErrorCode(adapterError) === EXTENSION_DISCONNECTED_CODE ? EXTENSION_DISCONNECTED_CODE : 'PREFLIGHT_ADAPTER_UNAVAILABLE') };
           continue;
         }
         if (typeof adapter?.preflight !== 'function') {
@@ -120,7 +158,7 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
         }
         try {
           signal?.throwIfAborted();
-          const raw = await adapter.preflight({ platform, origin: PLATFORM_ORIGINS[platform], signal });
+          const raw = await adapter.preflight({ platform, origin: PLATFORM_ORIGINS[platform], signal, ...(keepLoginPage ? {keepLoginPage:true} : {}), ...(setReadWindow ? { setReadWindow } : {}) });
           signal?.throwIfAborted();
           results[platform] = { status: platformPreflightStatus(raw), account_name: cleanAccountName(raw?.accountName),
             // Only where the platform shows an ID (抖音号, 视频号ID): what the card shows is what the click binds.
@@ -132,7 +170,7 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
           // R12A A12-1 (merged onto build 79: T5's abort check stays first; a caller abort is never "unresponsive").
           results[platform] = { status: unresponsiveCode(error) ? PREFLIGHT_STATUSES.BROWSER_UNRESPONSIVE : PREFLIGHT_STATUSES.UNKNOWN,
             account_name: null, can_publish: null, evidence: null,
-            error_code: typeof error?.code === 'string' && SAFE_CODE.test(error.code) ? error.code : 'PREFLIGHT_READ_FAILED' };
+            error_code: preflightErrorCode(error) };
         }
       }
     }
@@ -152,7 +190,7 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
   }
 
   /** Open each platform's login page in the controlled browser (read-only navigation; optional capability). */
-  async function openLogin(platforms, { signal } = {}) {
+  async function openLogin(platforms, { signal, setReadWindow } = {}) {
     signal?.throwIfAborted();
     const adapter = await adapterOf().catch(() => null);
     signal?.throwIfAborted();
@@ -161,7 +199,7 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
       signal?.throwIfAborted();
       if (typeof adapter?.openLoginPage !== 'function') { opened[platform] = false; continue; }
       try {
-        await adapter.openLoginPage({ platform, origin: PLATFORM_ORIGINS[platform], signal });
+        await adapter.openLoginPage({ platform, origin: PLATFORM_ORIGINS[platform], signal, ...(setReadWindow ? { setReadWindow } : {}) });
         signal?.throwIfAborted();
         opened[platform] = true;
       } catch { signal?.throwIfAborted(); opened[platform] = false; }
@@ -173,29 +211,74 @@ export function createPublishPreflight({ adapter: adapterOrGetter, cdpEndpoint =
   // raced away, and combines caller cancellation with this plugin's lifetime.
   const operations = createPublishOperationLifecycle();
   const calls = operations.bindAdapter({
-    run: ({ platforms, signal }) => run(platforms, { signal }),
+    run: ({ platforms, signal, keepLoginPage, restoreManaged }) => run(platforms, { signal, keepLoginPage, restoreManaged }),
     openLogin: ({ platforms, signal }) => openLogin(platforms, { signal }),
     chromeReachable: ({ signal }) => chromeReachable(signal),
+    async browserAction({ action, platform, boundBrowser, assertCurrent, signal, setReadWindow }) {
+      if (!getPlatformRegistration(platform) || !['checkBrowser','openBrowser','loginBrowser'].includes(action)) throw new TypeError('未知发布浏览器操作');
+      assertCurrent();
+      const keepConfigured = cdpEndpoint !== null && (sawConfiguredBrowser || configuredBrowserKnown() || (boundBrowser && !managedProfileKnown()));
+      if (action === 'openBrowser' && !keepConfigured && !(await chromeReachable(signal)).reachable) {
+        const adapter = await adapterOf();
+        assertCurrent();
+        await adapter.openManagedBrowser({ signal });
+      }
+      assertCurrent();
+      const inspection = await run([platform], { signal, setReadWindow, keepLoginPage: action === 'loginBrowser' });
+      const row = inspection.platforms[platform];
+      assertCurrent();
+      const loginOpened = action === 'loginBrowser' && row.status === PREFLIGHT_STATUSES.LOGIN_REQUIRED
+        ? (await openLogin([platform], { signal, setReadWindow }))[platform] : false;
+      assertCurrent();
+      const reconnect = row.status === PREFLIGHT_STATUSES.CHROME_UNREACHABLE ? keepConfigured :
+        row.status === PREFLIGHT_STATUSES.BROWSER_UNRESPONSIVE && (sawConfiguredBrowser || managedBrowserConnected());
+      const code = inspection.chrome.error_code ?? row.error_code;
+      return { reconnect: !!reconnect, status: row.status, ...(code ? {error_code:code} : {}),
+        accountName: row.account_name, accountId: row.account_id ?? null, loginOpened, checkedAt: inspection.checked_at };
+    },
   });
   const accept = (name, platforms, signal) => signal?.aborted ? Promise.reject(signal.reason)
     : operations.run(signal, () => calls[name]({ platforms }));
   return Object.freeze({
-    run: (platforms, { signal } = {}) => accept('run', platforms, signal),
+    run: (platforms, { signal, keepLoginPage=false, restoreManaged=false } = {}) => operations.run(signal, () => calls.run({ platforms, keepLoginPage, restoreManaged })),
     openLogin: (platforms, { signal } = {}) => accept('openLogin', platforms, signal),
     chromeReachable: signal => accept('chromeReachable', undefined, signal),
+    async browserAction({ action, platform, boundBrowser = false, assertCurrent = () => {}, signal }) {
+      // Time outstanding browser reads separately from a responsive page waiting for its UI.
+      const deadline = new AbortController();
+      const readSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+      let timer;
+      const setReadWindow = milliseconds => {
+        clearTimeout(timer);
+        if (milliseconds && !readSignal.aborted) timer = setTimeout(() => deadline.abort(), milliseconds);
+      };
+      try {
+        setReadWindow(30_000);
+        return await operations.run(readSignal, () => calls.browserAction({ action, platform, boundBrowser, assertCurrent, setReadWindow }));
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!deadline.signal.aborted) throw error;
+        assertCurrent();
+        return { status: PREFLIGHT_STATUSES.BROWSER_UNRESPONSIVE, accountName: null, accountId: null, loginOpened: false,
+          reconnect: cdpEndpoint === null ? managedBrowserConnected() : sawConfiguredBrowser || boundBrowser || configuredBrowserKnown() || managedProfileKnown(), checkedAt: new Date(clock()).toISOString() };
+      } finally { clearTimeout(timer); }
+    },
     close: operations.close,
   });
 }
 
 /** The user-facing sentence for a blocked preflight (one sentence for Chrome, else the platforms to log in). */
-export function preflightMessage(result, { autoResume = true } = {}) {
+export function preflightMessage(result, { autoResume = true, manual = false } = {}) {
+  if (result.chrome?.error_code === 'CDP_RESPONSE_INVALID') return '发布浏览器返回的本机调试地址无效。' + (result.chrome_open_hint ?? DEFAULT_CHROME_OPEN_HINT);
   if (!result.chrome?.reachable) return result.chrome_open_hint ?? DEFAULT_CHROME_OPEN_HINT;
+  if (result.blocked.some(platform => result.platforms[platform]?.error_code === EXTENSION_DISCONNECTED_CODE))
+    return `${EXTENSION_DISCONNECTED_CODE}：发布浏览器扩展桥未连接。请确认扩展连接的是当前受控 Chrome，恢复连接后再继续原任务。`;
   // R12A A12-1: an unresponsive tab blocks every platform's check alike; say that, never "log in".
   if (result.browser_unresponsive) return `${result.browser_unresponsive.code}：${result.browser_unresponsive.hint ?? DEFAULT_BROWSER_UNRESPONSIVE_HINT}${autoResume ? '恢复后会自动继续。' : ''}在此之前不会上传到任何平台。`;
   const need = result.blocked.filter(p => result.platforms[p].status === PREFLIGHT_STATUSES.LOGIN_REQUIRED).map(p => PLATFORM_NAMES[p]);
   const cannot = result.blocked.filter(p => result.platforms[p].status === PREFLIGHT_STATUSES.CANNOT_PUBLISH).map(p => PLATFORM_NAMES[p]);
   const unknown = result.blocked.filter(p => result.platforms[p].status === PREFLIGHT_STATUSES.UNKNOWN).map(p => PLATFORM_NAMES[p]);
-  return [need.length ? `请在发布浏览器中扫码登录${need.join('、')}，${autoResume ? '登录后会自动继续' : '登录后计划下次运行时继续'}` : null,
+  return [need.length ? `请在发布浏览器中扫码登录${need.join('、')}，${autoResume ? '登录后会自动继续' : manual ? '登录后从原任务继续' : '登录后计划下次运行时继续'}` : null,
     cannot.length ? `${cannot.join('、')}账号当前没有发布权限` : null,
     unknown.length ? `${unknown.join('、')}的登录状态没能读到，请确认发布浏览器已打开该平台` : null].filter(Boolean).join('；') + '。在此之前不会上传到任何平台。';
 }
@@ -244,7 +327,7 @@ export function createLoginWatcher({ preflight, notify, clock = Date.now, interv
     const tick = () => {
       if (closed || !watches.has(id)) return Promise.resolve();
       const task = (async () => {
-      const result = await preflight.run(entry.platforms, { signal: lifetime.signal }).catch(() => null);
+      const result = await preflight.run(entry.platforms, { signal: lifetime.signal, keepLoginPage:true }).catch(() => null);
       if (closed || !watches.has(id)) return;
       if (result?.ready) {
         stop(id);

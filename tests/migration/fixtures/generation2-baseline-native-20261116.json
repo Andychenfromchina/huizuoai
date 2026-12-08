@@ -1,0 +1,1998 @@
+{
+  "pipeline": {
+    "schema": "huizuo-pipeline.v1",
+    "kind": "produce",
+    "id": "produce:8ae7a97dbbd5",
+    "status": "NEEDS_ATTENTION",
+    "steps": [
+      {
+        "stage": "settings-capture",
+        "name": "video_settings",
+        "callId": "call_00_UFBsyiR98UsWybZzf5wl1864:host:38",
+        "state": "DONE",
+        "at": "2026-11-15T16:57:20.580Z",
+        "end": "2026-11-15T16:57:21.660Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "source-folder",
+        "name": "glob",
+        "callId": "call_00_UFBsyiR98UsWybZzf5wl1864:host:39",
+        "state": "DONE",
+        "at": "2026-11-15T16:57:21.665Z",
+        "end": "2026-11-15T16:57:21.861Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "source-continuation",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:01.121Z",
+        "humanSource": "d95d7a64bdbc3448bbb93255823d8caae8a1504f4059c651f427c5f9a5d1bf18",
+        "originalArgs": {
+          "coverFrameSeconds": 8,
+          "coverSubtitle": "这是我们最后的机会",
+          "covers": [
+            {
+              "orientation": "vertical",
+              "platform": "douyin"
+            },
+            {
+              "orientation": "horizontal",
+              "platform": "douyin"
+            },
+            {
+              "orientation": "vertical",
+              "platform": "wechat_channels"
+            },
+            {
+              "orientation": "horizontal",
+              "platform": "wechat_channels"
+            },
+            {
+              "orientation": "vertical",
+              "platform": "kuaishou"
+            },
+            {
+              "orientation": "horizontal",
+              "platform": "kuaishou"
+            }
+          ],
+          "sourceFolder": "/Users/andy/Documents/视频素材",
+          "subtitles": true,
+          "title": "按下回车"
+        },
+        "correctedArgs": {
+          "coverFrameSeconds": 8,
+          "coverSubtitle": "这是我们最后的机会",
+          "covers": [
+            {
+              "orientation": "vertical",
+              "platform": "douyin"
+            },
+            {
+              "orientation": "horizontal",
+              "platform": "douyin"
+            },
+            {
+              "orientation": "vertical",
+              "platform": "wechat_channels"
+            },
+            {
+              "orientation": "horizontal",
+              "platform": "wechat_channels"
+            },
+            {
+              "orientation": "vertical",
+              "platform": "kuaishou"
+            },
+            {
+              "orientation": "horizontal",
+              "platform": "kuaishou"
+            }
+          ],
+          "sourceFolder": "/Users/andy/Documents/视频素材/20261116",
+          "subtitles": true,
+          "title": "按下回车"
+        }
+      },
+      {
+        "stage": "source-folder",
+        "name": "glob",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:40",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:01.123Z",
+        "end": "2026-11-15T18:40:01.145Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "read",
+        "name": "video_settings",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:41",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:01.147Z",
+        "end": "2026-11-15T18:40:01.174Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "cards",
+        "name": "video_cards",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:42",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:01.175Z",
+        "end": "2026-11-15T18:40:07.230Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "cards",
+        "name": "video_cards",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:43",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:07.231Z",
+        "end": "2026-11-15T18:40:12.221Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "hash",
+        "name": "baishang_local_exec",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:44",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:21.486Z",
+        "end": "2026-11-15T18:40:21.506Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "settings-check",
+        "name": "video_settings",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:45",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:21.508Z",
+        "end": "2026-11-15T18:40:22.645Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "render",
+        "name": "video_settings_render",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:46",
+        "operationId": "produce-ba3e7b43daf2",
+        "state": "STARTED",
+        "at": "2026-11-15T18:40:22.647Z",
+        "renderInput": {
+          "request": {
+            "action": "render",
+            "operationId": "produce-ba3e7b43daf2",
+            "ownerEpoch": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+            "task": {
+              "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+              "taskId": "session-986c9fd0-9807-43be-be26-c88e763fa185"
+            },
+            "targets": [
+              {
+                "kind": "editing"
+              },
+              {
+                "kind": "subtitle"
+              },
+              {
+                "kind": "cover",
+                "orientation": "vertical",
+                "platform": "douyin"
+              },
+              {
+                "kind": "cover",
+                "orientation": "horizontal",
+                "platform": "douyin"
+              },
+              {
+                "kind": "cover",
+                "orientation": "vertical",
+                "platform": "wechat_channels"
+              },
+              {
+                "kind": "cover",
+                "orientation": "horizontal",
+                "platform": "wechat_channels"
+              },
+              {
+                "kind": "cover",
+                "orientation": "vertical",
+                "platform": "kuaishou"
+              },
+              {
+                "kind": "cover",
+                "orientation": "horizontal",
+                "platform": "kuaishou"
+              }
+            ],
+            "content": {
+              "title": "按下回车",
+              "subtitle": "这是我们最后的机会"
+            },
+            "source": {
+              "path": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+              "sha256": "307778a64c789939f21b8761d33a9e2a2a3a8d33df4f25fe2a698ea8bb3c6c7d",
+              "frameSeconds": 8
+            },
+            "selectionGoal": "阅读当前素材全部转写并查看实际画面，保留原素材完整内容；按原话校对和语义分句，仅应用已确认纠正。按当前素材拟定缺少的封面主标题和副标题、选择实际帧，保留明确指定文案与保存样式；可见文字按已确认规则处理，不编造内容；有发布平台时按最终保留内容逐平台拟定独立标题与正文，填入 selectionPlan.platformCopy，保留用户明确文案。",
+            "dialogueReview": true
+          },
+          "requestSha256": "dc4af30d68045def951a337944223e893a73b5b85846898eecd7ce380a750b3a",
+          "argsSha256": "4c608fd3d3566765c223bf697c2dfefaee48e772191cfaaef15b2fbce1d8bbbc",
+          "humanSource": "cf204cfcffbffb63ddc6e1cadd7f95e5ce1e4d7b8264d79e5f1c4e93987d3d33",
+          "ownerKey": "ae4b4c7d4118b86c1bca7dd5578c42ff16fa6164edbb1001ecf5e3ba8c9926de",
+          "settingsSha256": "d67e0a8e5db42314dcc80d61686188c4ea22dc7745bc0cdaaddbf3cbadb38df4"
+        },
+        "execution": {
+          "state": "UNKNOWN"
+        },
+        "code": "TASK_BASELINE_MIGRATION_REQUIRED",
+        "end": "2026-11-15T18:40:24.169Z",
+        "toolOutcome": "RETURNED",
+        "preMediaRejection": {
+          "proof": {
+            "revision": 2,
+            "inputDigest": "ff0b6fe739cd7e36cce19bf273c6b111c3f939071b658b51930ca6e165806719",
+            "inputRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274"
+          },
+          "requestSha256": "dc4af30d68045def951a337944223e893a73b5b85846898eecd7ce380a750b3a"
+        }
+      },
+      {
+        "stage": "recovery-read",
+        "name": "video_settings",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:47",
+        "operationId": "produce-ba3e7b43daf2",
+        "state": "DONE",
+        "at": "2026-11-15T18:40:24.171Z",
+        "end": "2026-11-15T18:40:24.319Z",
+        "toolOutcome": "RETURNED"
+      }
+    ],
+    "data": {
+      "inputRequestKey": "05fc98a1a882",
+      "args": {
+        "coverFrameSeconds": 8,
+        "coverSubtitle": "这是我们最后的机会",
+        "covers": [
+          {
+            "orientation": "vertical",
+            "platform": "douyin"
+          },
+          {
+            "orientation": "horizontal",
+            "platform": "douyin"
+          },
+          {
+            "orientation": "vertical",
+            "platform": "wechat_channels"
+          },
+          {
+            "orientation": "horizontal",
+            "platform": "wechat_channels"
+          },
+          {
+            "orientation": "vertical",
+            "platform": "kuaishou"
+          },
+          {
+            "orientation": "horizontal",
+            "platform": "kuaishou"
+          }
+        ],
+        "sourceFolder": "/Users/andy/Documents/视频素材/20261116",
+        "subtitles": true,
+        "title": "按下回车"
+      },
+      "humanSource": "cf204cfcffbffb63ddc6e1cadd7f95e5ce1e4d7b8264d79e5f1c4e93987d3d33",
+      "originalRequestText": "/Users/andy/Documents/视频素材 已经保存在这个文件夹，现在制作字幕和六封面",
+      "sourceScope": {
+        "kind": "folder",
+        "requiredPaths": [],
+        "excludedPaths": []
+      },
+      "readiness": {
+        "status": "READY",
+        "source": "baishangReadiness",
+        "pipeline": "edit",
+        "checkedAt": "2026-11-15T18:40:21.484Z",
+        "blocked": []
+      },
+      "settingsSnapshot": {
+        "sha256": "d67e0a8e5db42314dcc80d61686188c4ea22dc7745bc0cdaaddbf3cbadb38df4",
+        "capturedAt": "2026-11-15T16:57:21.662Z"
+      },
+      "publicationPlan": {
+        "intent": "NONE",
+        "platforms": [],
+        "unsupported": [],
+        "publicationModes": {},
+        "defaultsRevision": null
+      },
+      "publicationUnavailable": [],
+      "perSourceSelection": true,
+      "sourceContinuation": {
+        "humanSource": "d95d7a64bdbc3448bbb93255823d8caae8a1504f4059c651f427c5f9a5d1bf18",
+        "argsSha256": "4c608fd3d3566765c223bf697c2dfefaee48e772191cfaaef15b2fbce1d8bbbc",
+        "stopBinding": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+      },
+      "folderSource": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+      "redoOfVersion": null,
+      "task": {
+        "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+        "taskId": "session-986c9fd0-9807-43be-be26-c88e763fa185"
+      },
+      "covers": [
+        {
+          "orientation": "vertical",
+          "platform": "douyin"
+        },
+        {
+          "orientation": "horizontal",
+          "platform": "douyin"
+        },
+        {
+          "orientation": "vertical",
+          "platform": "wechat_channels"
+        },
+        {
+          "orientation": "horizontal",
+          "platform": "wechat_channels"
+        },
+        {
+          "orientation": "vertical",
+          "platform": "kuaishou"
+        },
+        {
+          "orientation": "horizontal",
+          "platform": "kuaishou"
+        }
+      ],
+      "title": "按下回车",
+      "coverSubtitle": "这是我们最后的机会",
+      "coverFrameSeconds": 8,
+      "source": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+      "sourceTracks": null,
+      "sourcePlan": null,
+      "baseline": null,
+      "lastError": {
+        "code": "TASK_BASELINE_MIGRATION_REQUIRED",
+        "message": "原任务缺少可用的设置基线，需要先恢复任务记录。",
+        "execution": {
+          "state": "UNKNOWN"
+        },
+        "hint": "把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。",
+        "retryable": false
+      }
+    },
+    "createdAt": "2026-11-15T16:57:20.578Z",
+    "stage": "recovery-read",
+    "updatedAt": "2026-11-15T18:40:24.320Z"
+  },
+  "snapshot": {
+    "schema": "huizuo-task-settings.v3",
+    "execution": {
+      "mode": "ONE_SENTENCE",
+      "humanSource": {
+        "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+        "humanMessageId": "ded64a9f-c6c1-4793-be61-6bf83d47c853",
+        "contentSha256": "4b53d700dfd2f6da76ad882474f619871e2b036a7442342ab664cd28001cedc3"
+      },
+      "key": "42b748ac448243be3c3d6628e94c3251b6dd0fbe7bc3cad00c9fc32a3855426c"
+    },
+    "task": {
+      "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+      "sessionHandle": "b079432dfaddfb50",
+      "pipelineId": "produce:8ae7a97dbbd5",
+      "taskId": "session-986c9fd0-9807-43be-be26-c88e763fa185"
+    },
+    "capturedAt": "2026-11-15T16:57:21.662Z",
+    "capturedBy": "produce_video",
+    "ownerKey": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+    "edit": {
+      "defaultsRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+      "taskBaseline": {
+        "status": "migration-required",
+        "revision": null
+      },
+      "subtitle": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "classic-cover-title",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1920,
+          "width": 1080
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.8
+      },
+      "subtitleRatios": {
+        "16:9": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 1920
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        },
+        "1:1": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 1080
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        },
+        "21:9": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 2520
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        },
+        "3:4": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1440,
+            "width": 1080
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.8
+        },
+        "4:3": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 1440
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        }
+      },
+      "covers": {
+        "douyin": {
+          "vertical": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1440,
+              "width": 1080
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          },
+          "horizontal": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1080,
+              "width": 1440
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          }
+        },
+        "kuaishou": {
+          "vertical": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1440,
+              "width": 1080
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          },
+          "horizontal": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1080,
+              "width": 1440
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#5529a3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#5429a3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          }
+        },
+        "wechat_channels": {
+          "vertical": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1440,
+              "width": 1080
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          },
+          "horizontal": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1080,
+              "width": 1440
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#5529a3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#5429a3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          }
+        }
+      },
+      "editing": null,
+      "fonts": [
+        {
+          "fontId": "classic-cover-subtitle",
+          "family": "Noto Sans CJK SC",
+          "available": true
+        },
+        {
+          "fontId": "classic-cover-title",
+          "family": "Noto Sans CJK SC",
+          "available": true
+        },
+        {
+          "fontId": "pingfang-sc-semibold",
+          "family": "Noto Sans CJK SC",
+          "available": true
+        }
+      ]
+    },
+    "roles": [],
+    "unmatchedRoles": [],
+    "generationPlan": {
+      "source": "video-settings",
+      "workId": null,
+      "revision": "197ed371d07a067124a99f28928fbe32b5f13329f31ba01935b21ab038802a09",
+      "plan": {
+        "count": 1,
+        "duration": {
+          "mode": "fixed",
+          "seconds": 5
+        },
+        "format": "mp4",
+        "generateAudio": true,
+        "provider": null,
+        "ratio": "9:16",
+        "references": [],
+        "resolution": "720p",
+        "roles": [],
+        "shots": []
+      },
+      "presentation": {
+        "modelSubtitles": false,
+        "titleCards": false,
+        "localSubtitles": true,
+        "localCover": true
+      }
+    },
+    "materials": {
+      "root": "/Users/andy/Documents/视频素材"
+    },
+    "preset": {
+      "resultLimit": 2000,
+      "loopLimit": 3,
+      "stepBudget": 60,
+      "effortRouting": {
+        "plan": "max",
+        "relay": "low"
+      }
+    },
+    "sources": {
+      "videoSettings": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+      "characters": null,
+      "generationPlan": "197ed371d07a067124a99f28928fbe32b5f13329f31ba01935b21ab038802a09",
+      "materials": "9ed12bc9f4dca038bad14cab1d6ca3c23cb0620899e1e898fe560376cd28545b",
+      "preset": "674f6008c15fff089a20ad9764edbeaf5c42e849fd38ca98c57cf4f80b99f783"
+    },
+    "sha256": "d67e0a8e5db42314dcc80d61686188c4ea22dc7745bc0cdaaddbf3cbadb38df4"
+  },
+  "identity": {
+    "ownerEpoch": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+    "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+    "taskId": "session-986c9fd0-9807-43be-be26-c88e763fa185"
+  },
+  "taskState": {
+    "overrides": {},
+    "renderOperations": {
+      "produce-52c95df2706a": {
+        "attempts": [
+          {
+            "inputDigest": "4373b8198abcacc629299115902955f5eb033b42bb3bd805de13add618c1ad6b",
+            "inputRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+            "phase": "REJECTED_BEFORE_MEDIA",
+            "sourceDigest": "a4d6261cdea7a3361fd1f1a2a500f78dda5e0c4f452e9e85633324d9554b0cb2"
+          }
+        ],
+        "revision": 2
+      },
+      "produce-ba3e7b43daf2": {
+        "attempts": [
+          {
+            "inputDigest": "ff0b6fe739cd7e36cce19bf273c6b111c3f939071b658b51930ca6e165806719",
+            "inputRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+            "phase": "REJECTED_BEFORE_MEDIA",
+            "sourceDigest": "0f9ac96bbd3207effd73d8e74ae1ffce0a7b722ccdbc19e67211beaebe245aa0"
+          }
+        ],
+        "revision": 2
+      }
+    },
+    "task": {
+      "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+      "taskId": "session-986c9fd0-9807-43be-be26-c88e763fa185"
+    },
+    "versions": []
+  },
+  "styles": {
+    "covers": {
+      "douyin": {
+        "horizontal": {
+          "background": {
+            "autoBrightness": true,
+            "brightness": 1,
+            "cropPolicy": "classic",
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "gradient": {
+              "enabled": true,
+              "start": 0.5,
+              "strength": 165
+            },
+            "zoom": 1
+          },
+          "canvas": {
+            "height": 1080,
+            "width": 1440
+          },
+          "overflow": "warn",
+          "safeInset": 0.1,
+          "subtitle": {
+            "align": "center",
+            "color": "#0941c3",
+            "enabled": true,
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 64,
+            "gapEm": 1.25,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "positionMode": "after-title",
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.6
+          },
+          "textMaxWidth": 0.97,
+          "title": {
+            "align": "center",
+            "color": "#0941c3",
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 128,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.44
+          },
+          "titleAnchor": "classic-reference"
+        },
+        "vertical": {
+          "background": {
+            "autoBrightness": true,
+            "brightness": 1,
+            "cropPolicy": "classic",
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "gradient": {
+              "enabled": true,
+              "start": 0.5,
+              "strength": 165
+            },
+            "zoom": 1
+          },
+          "canvas": {
+            "height": 1440,
+            "width": 1080
+          },
+          "overflow": "warn",
+          "safeInset": 0.1,
+          "subtitle": {
+            "align": "center",
+            "color": "#0941c3",
+            "enabled": true,
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 64,
+            "gapEm": 1.25,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "positionMode": "after-title",
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.6
+          },
+          "textMaxWidth": 0.97,
+          "title": {
+            "align": "center",
+            "color": "#0941c3",
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 128,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.44
+          },
+          "titleAnchor": "classic-reference"
+        }
+      },
+      "kuaishou": {
+        "horizontal": {
+          "background": {
+            "autoBrightness": true,
+            "brightness": 1,
+            "cropPolicy": "classic",
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "gradient": {
+              "enabled": true,
+              "start": 0.5,
+              "strength": 165
+            },
+            "zoom": 1
+          },
+          "canvas": {
+            "height": 1080,
+            "width": 1440
+          },
+          "overflow": "warn",
+          "safeInset": 0.1,
+          "subtitle": {
+            "align": "center",
+            "color": "#5529a3",
+            "enabled": true,
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 64,
+            "gapEm": 1.25,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "positionMode": "after-title",
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#ffffff",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.6
+          },
+          "textMaxWidth": 0.97,
+          "title": {
+            "align": "center",
+            "color": "#5429a3",
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 128,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#ffffff",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.44
+          },
+          "titleAnchor": "classic-reference"
+        },
+        "vertical": {
+          "background": {
+            "autoBrightness": true,
+            "brightness": 1,
+            "cropPolicy": "classic",
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "gradient": {
+              "enabled": true,
+              "start": 0.5,
+              "strength": 165
+            },
+            "zoom": 1
+          },
+          "canvas": {
+            "height": 1440,
+            "width": 1080
+          },
+          "overflow": "warn",
+          "safeInset": 0.1,
+          "subtitle": {
+            "align": "center",
+            "color": "#0941c3",
+            "enabled": true,
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 64,
+            "gapEm": 1.25,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "positionMode": "after-title",
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.6
+          },
+          "textMaxWidth": 0.97,
+          "title": {
+            "align": "center",
+            "color": "#0941c3",
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 128,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.44
+          },
+          "titleAnchor": "classic-reference"
+        }
+      },
+      "wechat_channels": {
+        "horizontal": {
+          "background": {
+            "autoBrightness": true,
+            "brightness": 1,
+            "cropPolicy": "classic",
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "gradient": {
+              "enabled": true,
+              "start": 0.5,
+              "strength": 165
+            },
+            "zoom": 1
+          },
+          "canvas": {
+            "height": 1080,
+            "width": 1440
+          },
+          "overflow": "warn",
+          "safeInset": 0.1,
+          "subtitle": {
+            "align": "center",
+            "color": "#5529a3",
+            "enabled": true,
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 64,
+            "gapEm": 1.25,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "positionMode": "after-title",
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#ffffff",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.6
+          },
+          "textMaxWidth": 0.97,
+          "title": {
+            "align": "center",
+            "color": "#5429a3",
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 128,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#ffffff",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.44
+          },
+          "titleAnchor": "classic-reference"
+        },
+        "vertical": {
+          "background": {
+            "autoBrightness": true,
+            "brightness": 1,
+            "cropPolicy": "classic",
+            "fit": "cover",
+            "focusX": 0.5,
+            "focusY": 0.5,
+            "gradient": {
+              "enabled": true,
+              "start": 0.5,
+              "strength": 165
+            },
+            "zoom": 1
+          },
+          "canvas": {
+            "height": 1440,
+            "width": 1080
+          },
+          "overflow": "warn",
+          "safeInset": 0.1,
+          "subtitle": {
+            "align": "center",
+            "color": "#0941c3",
+            "enabled": true,
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 64,
+            "gapEm": 1.25,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "positionMode": "after-title",
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.6
+          },
+          "textMaxWidth": 0.97,
+          "title": {
+            "align": "center",
+            "color": "#0941c3",
+            "fontId": "classic-cover-subtitle",
+            "fontSizePx": 128,
+            "lineSpacingPx": 0,
+            "maxLines": 1,
+            "sizeMode": "classic-fit",
+            "stroke": {
+              "color": "#fefbfb",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.44
+          },
+          "titleAnchor": "classic-reference"
+        }
+      }
+    },
+    "generation": {
+      "count": 1,
+      "duration": {
+        "mode": "fixed",
+        "seconds": 5
+      },
+      "format": "mp4",
+      "generateAudio": true,
+      "provider": null,
+      "ratio": "9:16",
+      "references": [],
+      "resolution": "720p",
+      "roles": [],
+      "shots": []
+    },
+    "schemaVersion": 1,
+    "subtitle": {
+      "align": "center",
+      "color": "#FFFFFF",
+      "enabled": true,
+      "fontId": "classic-cover-title",
+      "fontSizePx": 90,
+      "lineSpacingPx": 0,
+      "maxCharsPerLine": 12,
+      "maxLines": 1,
+      "overflow": "fit-font",
+      "referenceCanvas": {
+        "height": 1920,
+        "width": 1080
+      },
+      "safeLeft": 0.04,
+      "safeRight": 0.04,
+      "stroke": {
+        "color": "#121212",
+        "enabled": true,
+        "widthPx": 15
+      },
+      "x": 0.5,
+      "y": 0.8
+    },
+    "subtitleRatios": {
+      "16:9": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "pingfang-sc-semibold",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1080,
+          "width": 1920
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.9
+      },
+      "1:1": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "pingfang-sc-semibold",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1080,
+          "width": 1080
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.9
+      },
+      "21:9": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "pingfang-sc-semibold",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1080,
+          "width": 2520
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.9
+      },
+      "3:4": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "pingfang-sc-semibold",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1440,
+          "width": 1080
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.8
+      },
+      "4:3": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "pingfang-sc-semibold",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1080,
+          "width": 1440
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.9
+      }
+    }
+  },
+  "defaultsRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+  "events": [
+    {
+      "type": "turn/start",
+      "seq": 708,
+      "time": 1794761807990,
+      "data": {
+        "turn": 10
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 711,
+      "time": 1794761808166,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "/Users/andy/Documents/视频素材 已经保存在这个文件夹，现在制作字幕和六封面"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "99593a22-e3ef-4244-8f67-666a3dee31ac",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "ded64a9f-c6c1-4793-be61-6bf83d47c853"
+      },
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 731,
+      "time": 1794761840202,
+      "data": {
+        "turn": 10,
+        "step": 3,
+        "callId": "call_00_UFBsyiR98UsWybZzf5wl1864",
+        "name": "produce_video",
+        "arguments": "{\"coverFrameSeconds\": 8, \"coverSubtitle\": \"这是我们最后的机会\", \"covers\": [{\"orientation\": \"vertical\", \"platform\": \"douyin\"}, {\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"horizontal\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"vertical\", \"platform\": \"kuaishou\"}, {\"orientation\": \"horizontal\", \"platform\": \"kuaishou\"}], \"sourceFolder\": \"/Users/andy/Documents/视频素材\", \"subtitles\": true, \"title\": \"按下回车\"}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 732,
+      "time": 1794761841864,
+      "data": {
+        "turn": 10,
+        "step": 3,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_UFBsyiR98UsWybZzf5wl1864"
+          },
+          "toolCallId": "call_00_UFBsyiR98UsWybZzf5wl1864",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"SOURCE_FOLDER_TOO_LARGE\",\"message\":\"「/Users/andy/Documents/视频素材」里的文件超过一次能列出的数量；请给出要剪辑的素材文件。\",\"field\":\"source\",\"expected\":\"「/Users/andy/Documents/视频素材」里的文件超过一次能列出的数量；请给出要剪辑的素材文件。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+            }
+          ],
+          "isError": false,
+          "id": "7a8f4ca1-ce11-446c-b5eb-b6516cd0d955"
+        }
+      },
+      "sourceEventSeqs": [
+        731
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "turn/start",
+      "seq": 749,
+      "time": 1794761992593,
+      "data": {
+        "turn": 11
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 753,
+      "time": 1794761992779,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "已经放在20261116"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "e22af5e8-ab1e-403f-b1d3-bb6a14940864",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "6082281e-03f8-4cd5-b164-e19b09e3539c"
+      },
+      "surfaceOp": "append"
+    },
+    {
+      "type": "step/start",
+      "seq": 795,
+      "time": 1794767993283,
+      "data": {
+        "turn": 12,
+        "step": 1
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 796,
+      "time": 1794767993284,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "素材已经放在20261116里，接着把字幕和六张封面做完。"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "2b29c8e1-b180-4a13-a3b6-5e776fba7b6c",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "4af12fdc-0fac-45b6-bf5e-9bcfa58b3aa3"
+      },
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 801,
+      "time": 1794768001094,
+      "data": {
+        "turn": 12,
+        "step": 1,
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984",
+        "name": "produce_video",
+        "arguments": "{\"coverFrameSeconds\": 8, \"coverSubtitle\": \"这是我们最后的机会\", \"covers\": [{\"orientation\": \"vertical\", \"platform\": \"douyin\"}, {\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"horizontal\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"vertical\", \"platform\": \"kuaishou\"}, {\"orientation\": \"horizontal\", \"platform\": \"kuaishou\"}], \"sourceFolder\": \"/Users/andy/Documents/视频素材/20261116\", \"subtitles\": true, \"title\": \"按下回车\"}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 802,
+      "time": 1794768024328,
+      "data": {
+        "turn": 12,
+        "step": 1,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_gvz1FpcyQugovWJucetF8984"
+          },
+          "toolCallId": "call_00_gvz1FpcyQugovWJucetF8984",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"pipeline\":\"produce:8ae7a97dbbd5\",\"status\":\"NEEDS_ATTENTION\",\"stage\":\"recovery-read\",\"error\":{\"code\":\"TASK_BASELINE_MIGRATION_REQUIRED\",\"message\":\"原任务缺少可用的设置基线，需要先恢复任务记录。\",\"execution\":{\"state\":\"UNKNOWN\"},\"hint\":\"把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。\",\"retryable\":false},\"next\":\"把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。\",\"message\":\"原剪辑在recovery-read阶段停止（TASK_BASELINE_MIGRATION_REQUIRED）。把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。\"}"
+            }
+          ],
+          "isError": false,
+          "id": "3e613ac2-a903-4aab-9cd7-899e0eeb13bc"
+        }
+      },
+      "sourceEventSeqs": [
+        801
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "turn/end",
+      "seq": 812,
+      "time": 1794768034387,
+      "data": {
+        "turn": 12,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    }
+  ],
+  "header": {
+    "id": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+    "cwd": "/Users/andy/Documents/视频素材",
+    "accountOwner": {
+      "platformOrigin": "https://bot8.ssslemon.com",
+      "memberId": "ff931491-c19c-4658-81d0-cfbe64f098e1"
+    }
+  },
+  "taskRun": {
+    "schema": "huizuo-task-run.v1",
+    "id": "42b748ac448243be3c3d6628e94c3251b6dd0fbe7bc3cad00c9fc32a3855426c",
+    "ownerKey": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+    "sessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+    "sessionHandle": "b079432dfaddfb50",
+    "defaultsRevision": null,
+    "sentence": {
+      "text": "/Users/andy/Documents/视频素材 已经保存在这个文件夹，现在制作字幕和六封面",
+      "humanMessageId": "ded64a9f-c6c1-4793-be61-6bf83d47c853",
+      "contentSha256": "4b53d700dfd2f6da76ad882474f619871e2b036a7442342ab664cd28001cedc3",
+      "capturedAt": "2026-11-15T16:56:48.166Z"
+    },
+    "origin": {
+      "turn": 10,
+      "turnStartSeq": 708,
+      "humanMessageId": "ded64a9f-c6c1-4793-be61-6bf83d47c853",
+      "callId": "call_00_UFBsyiR98UsWybZzf5wl1864"
+    },
+    "plan": {
+      "source": "HOST_PIPELINES",
+      "items": [
+        {
+          "id": "produce:8ae7a97dbbd5",
+          "kind": "produce",
+          "settingsSha256": "d67e0a8e5db42314dcc80d61686188c4ea22dc7745bc0cdaaddbf3cbadb38df4",
+          "dependsOn": [],
+          "title": "按下回车",
+          "roles": [],
+          "generation": null,
+          "publication": {
+            "platforms": [],
+            "unsupported": []
+          }
+        }
+      ]
+    },
+    "planHistory": [],
+    "bindings": [
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "taskId": "session-986c9fd0-9807-43be-be26-c88e763fa185"
+      }
+    ],
+    "steps": [
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_UFBsyiR98UsWybZzf5wl1864:host:38",
+        "operationId": null,
+        "stage": "settings-capture",
+        "tool": "video_settings",
+        "state": "DONE",
+        "startedAt": "2026-11-15T16:57:20.580Z",
+        "endedAt": "2026-11-15T16:57:21.660Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_UFBsyiR98UsWybZzf5wl1864:host:39",
+        "operationId": null,
+        "stage": "source-folder",
+        "tool": "glob",
+        "state": "DONE",
+        "startedAt": "2026-11-15T16:57:21.665Z",
+        "endedAt": "2026-11-15T16:57:21.861Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:40",
+        "operationId": null,
+        "stage": "source-folder",
+        "tool": "glob",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:01.123Z",
+        "endedAt": "2026-11-15T18:40:01.145Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:41",
+        "operationId": null,
+        "stage": "read",
+        "tool": "video_settings",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:01.147Z",
+        "endedAt": "2026-11-15T18:40:01.174Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:42",
+        "operationId": null,
+        "stage": "cards",
+        "tool": "video_cards",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:01.175Z",
+        "endedAt": "2026-11-15T18:40:07.230Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:43",
+        "operationId": null,
+        "stage": "cards",
+        "tool": "video_cards",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:07.231Z",
+        "endedAt": "2026-11-15T18:40:12.221Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:44",
+        "operationId": null,
+        "stage": "hash",
+        "tool": "baishang_local_exec",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:21.486Z",
+        "endedAt": "2026-11-15T18:40:21.506Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:45",
+        "operationId": null,
+        "stage": "settings-check",
+        "tool": "video_settings",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:21.508Z",
+        "endedAt": "2026-11-15T18:40:22.645Z",
+        "reasonCode": null
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:46",
+        "operationId": "produce-ba3e7b43daf2",
+        "stage": "render",
+        "tool": "video_settings_render",
+        "state": "STARTED",
+        "startedAt": "2026-11-15T18:40:22.647Z",
+        "endedAt": "2026-11-15T18:40:24.169Z",
+        "reasonCode": "TASK_BASELINE_MIGRATION_REQUIRED"
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:47",
+        "operationId": "produce-ba3e7b43daf2",
+        "stage": "recovery-read",
+        "tool": "video_settings",
+        "state": "DONE",
+        "startedAt": "2026-11-15T18:40:24.171Z",
+        "endedAt": "2026-11-15T18:40:24.319Z",
+        "reasonCode": null
+      }
+    ],
+    "result": {
+      "status": "RUNNING",
+      "items": [
+        {
+          "id": "produce:8ae7a97dbbd5",
+          "kind": "edit",
+          "dependsOn": [],
+          "state": "UNKNOWN",
+          "reasonCode": "TASK_BASELINE_MIGRATION_REQUIRED",
+          "workId": null,
+          "version": null,
+          "sourceRef": null,
+          "originalRequestId": null,
+          "platform": null,
+          "url": null,
+          "cost": {
+            "amountUnits": null,
+            "currency": "CNY",
+            "amountScale": 1000000,
+            "evidence": "UNKNOWN"
+          },
+          "adaptations": []
+        }
+      ],
+      "stop": null
+    },
+    "time": {
+      "startedAt": "2026-11-15T16:57:20.578Z",
+      "updatedAt": "2026-11-15T18:40:24.322Z",
+      "finishedAt": null,
+      "elapsedMs": 6183744
+    },
+    "cost": {
+      "amountUnits": null,
+      "currency": "CNY",
+      "amountScale": 1000000,
+      "evidence": "UNKNOWN"
+    },
+    "failureReasons": [
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": "call_00_gvz1FpcyQugovWJucetF8984:host:46",
+        "code": "TASK_BASELINE_MIGRATION_REQUIRED",
+        "message": null,
+        "at": "2026-11-15T18:40:24.169Z"
+      },
+      {
+        "pipelineId": "produce:8ae7a97dbbd5",
+        "callId": null,
+        "code": "TASK_BASELINE_MIGRATION_REQUIRED",
+        "message": "原任务缺少可用的设置基线，需要先恢复任务记录。",
+        "at": "2026-11-15T18:40:24.320Z"
+      }
+    ],
+    "report": {
+      "schema_version": "huizuo-run-report.v1",
+      "runId": "42b748ac448243be3c3d6628e94c3251b6dd0fbe7bc3cad00c9fc32a3855426c",
+      "parentRunId": null,
+      "revision": 5,
+      "state": "FAILED",
+      "startedAt": "2026-11-15T16:57:20.578Z",
+      "updatedAt": "2026-11-15T18:40:24.319Z",
+      "finishedAt": "2026-11-15T18:40:24.319Z",
+      "request": {
+        "sentence": "/Users/andy/Documents/视频素材 已经保存在这个文件夹，现在制作字幕和六封面",
+        "plan": [
+          {
+            "stepId": "produce:8ae7a97dbbd5",
+            "kind": "edit",
+            "title": "剪辑视频「按下回车」"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stepId": "produce:8ae7a97dbbd5",
+          "kind": "edit",
+          "title": "剪辑视频「按下回车」",
+          "state": "UNKNOWN",
+          "startedAt": "2026-11-15T16:57:20.580Z",
+          "finishedAt": "2026-11-15T18:40:24.319Z",
+          "autoRetries": 0,
+          "paidJobIds": [],
+          "results": [],
+          "reason": {
+            "reasonId": "RESULT_UNCERTAIN",
+            "text": "这一步的结果暂时无法确认，已保留原请求编号，不会重复提交或重复扣费。",
+            "nextAction": "稍后说「查看结果」，会按原编号核对。",
+            "nextActionKind": "CONTINUE"
+          }
+        }
+      ],
+      "cost": {
+        "jobs": [],
+        "total": {
+          "jobs": 0,
+          "openJobs": 0
+        }
+      },
+      "filled": {
+        "defaults": [],
+        "adaptations": []
+      },
+      "actions": {
+        "stop": {
+          "available": false
+        },
+        "account": {
+          "available": false
+        }
+      }
+    },
+    "reportDigest": "{\"schema_version\":\"huizuo-run-report.v1\",\"runId\":\"42b748ac448243be3c3d6628e94c3251b6dd0fbe7bc3cad00c9fc32a3855426c\",\"parentRunId\":null,\"startedAt\":\"2026-11-15T16:57:20.578Z\",\"request\":{\"sentence\":\"/Users/andy/Documents/视频素材 已经保存在这个文件夹，现在制作字幕和六封面\",\"plan\":[{\"stepId\":\"produce:8ae7a97dbbd5\",\"kind\":\"edit\",\"title\":\"剪辑视频「按下回车」\"}]},\"steps\":[{\"stepId\":\"produce:8ae7a97dbbd5\",\"kind\":\"edit\",\"title\":\"剪辑视频「按下回车」\",\"state\":\"UNKNOWN\",\"startedAt\":\"2026-11-15T16:57:20.580Z\",\"finishedAt\":\"2026-11-15T18:40:24.319Z\",\"autoRetries\":0,\"paidJobIds\":[],\"results\":[],\"reason\":{\"reasonId\":\"RESULT_UNCERTAIN\",\"text\":\"这一步的结果暂时无法确认，已保留原请求编号，不会重复提交或重复扣费。\",\"nextAction\":\"稍后说「查看结果」，会按原编号核对。\",\"nextActionKind\":\"CONTINUE\"}}],\"filled\":{\"defaults\":[],\"adaptations\":[]},\"costJobs\":[],\"stopRequested\":false,\"stopFinished\":false}"
+  },
+  "rawSource": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/workspace/media-output/run-d3CEuE/generated.mp4"
+}

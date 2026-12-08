@@ -185,7 +185,9 @@ export function createMembershipHost(options: MembershipMessagesHostOptions) {
   const common = {
     platformBaseUrl: options.platformBaseUrl,
     ...options.apiFetch === undefined ? {} : { fetch: options.apiFetch },
-    ...options.messagesAttributionContractVersion === undefined ? {} : { messagesAttributionContractVersion: options.messagesAttributionContractVersion },
+    ...options.messagesAttributionContractVersion === undefined ? {} : {
+      messagesAttributionContractVersion: options.messagesAttributionContractVersion,
+    },
     ...options.billingPolicyVersion === undefined ? {} : { billingPolicyVersion: options.billingPolicyVersion },
     ...options.onBillingStateChanged === undefined ? {} : { onBillingStateChanged: options.onBillingStateChanged },
     getSession: options.getSession,
@@ -197,7 +199,14 @@ export function createMembershipHost(options: MembershipMessagesHostOptions) {
   const client = new MembershipClient({ ...common, callMode: 'direct_key', directKeyProtocol: 'messages' })
   const proxySessionClient = new MembershipClient({ ...common, callMode: 'platform_proxy' })
   const proxyClient = new MembershipProxyClient(proxySessionClient, store.requestStore, options.apiFetch, options.onBillingStateChanged)
-  return { client, proxySessionClient, proxyClient, requestStore: store.requestStore, directory, oneQuestionAllowance: store.oneQuestionAllowance }
+  return {
+    client,
+    proxySessionClient,
+    proxyClient,
+    requestStore: store.requestStore,
+    directory,
+    oneQuestionAllowance: store.oneQuestionAllowance,
+  }
 }
 
 export function nativeContext(options: GenerateOptions, callbacks: MembershipMessagesCallbacks): MembershipNativeCallContext {
@@ -226,13 +235,13 @@ function proxyMessagesBodySupported(body: Record<string, unknown>): boolean {
   if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
     || Object.keys(metadata).some(key => key !== 'user_id'))) return false
   if (body.system !== undefined && !text(body.system)) return false
-  if (!Array.isArray(body.messages) || body.messages.some(raw => {
+  if (!Array.isArray(body.messages) || body.messages.some((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return true
     const message = raw as Record<string, unknown>
     if (!['user', 'assistant'].includes(String(message.role)) || 'files' in message || 'attachments' in message) return true
     const blocks = typeof message.content === 'string' ? [{ type: 'text', text: message.content }]
       : Array.isArray(message.content) ? message.content : undefined
-    return !blocks || blocks.some(rawBlock => {
+    return !blocks || blocks.some((rawBlock) => {
       if (!rawBlock || typeof rawBlock !== 'object' || Array.isArray(rawBlock)) return true
       const block = rawBlock as Record<string, unknown>
       if (block.type === 'text') return typeof block.text !== 'string' || Object.keys(block).some(key => !['type', 'text'].includes(key))
@@ -353,10 +362,20 @@ function sanitizedError(error: unknown): Error {
   if (error instanceof LlmError && error.code === 'TIMEOUT') {
     return new LlmError('Membership DeepSeek Messages request timed out', 'TIMEOUT')
   }
+  if (error instanceof LlmError && error.code === 'UPSTREAM_INBAND_ERROR') {
+    // 服务端契约：响应头已提前 200，上游非 2xx、额度拒绝、响应头超时、idle 超时与结算失败都只以带内 error 出现。
+    // 保留类型与上游状态供调用方只读核对原请求，不转发任何上游文本。
+    const status = typeof error.failure?.status === 'number' ? error.failure.status : undefined
+    return new LlmError('上游在带内返回错误，原请求状态待核对。', 'UPSTREAM_INBAND_ERROR', {
+      ...status === undefined ? {} : { status },
+    })
+  }
   const membership = findMembershipError(error)
   if (membership instanceof MembershipRequestBudgetError) {
+    const parts = membership.parts
+    const sizes = parts ? `；系统 ${parts.systemBytes}、对话及工具结果 ${parts.historyBytes}、工具定义 ${parts.toolsBytes}、其他 ${parts.otherBytes} 字节` : ''
     return new LlmError(`请求超出发送前的输入预算（估计 ${membership.inputTokensEstimate}，上限 ${membership.inputBudget}`
-      + `${membership.serializedBytes === undefined ? '' : `，请求 ${membership.serializedBytes} 字节`}）`, REQUEST_INPUT_BUDGET_EXCEEDED_CODE)
+      + `${membership.serializedBytes === undefined ? '' : `，请求 ${membership.serializedBytes} 字节`}${sizes}）`, REQUEST_INPUT_BUDGET_EXCEEDED_CODE)
   }
   if (membership !== undefined) {
     const safe = copyMembershipApiDiagnostic(new MembershipApiError(membership.code, membership.status, membership.details), membership)
@@ -455,7 +474,8 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
     const responseStop = new AbortController()
     let responseClosed = false
     // R69 UR-14: what this attempt reached, for the main-turn's automatic retry (check-the-original).
-    const attemptFacts: MembershipAttemptFacts = { sendingMarked: false, providerContacted: false, responseStatus: undefined, usageObserved: false, billing: undefined, code: undefined,
+    const attemptFacts: MembershipAttemptFacts = { sendingMarked: false, providerContacted: false, responseStatus: undefined,
+      usageObserved: false, billing: undefined, code: undefined,
       usageAuthority: 'unknown' }
     const onAttemptFacts = this.binding.onAttemptFacts
     const phaseOptions = () => {
@@ -475,7 +495,7 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
       ...this.native,
       options: () => connection,
       resolveAuth: async () => { throw new Error('MEMBERSHIP_PROVIDER_AUTH_BYPASS') },
-      onMessagesUsageEvidence: async event => {
+      onMessagesUsageEvidence: async (event) => {
         attemptFacts.messageStopReceived = event.source === 'message_stop'
         // Native parsing awaits this callback: exclude durable usage I/O from body timing.
         bodyPhase?.finish()
@@ -507,22 +527,25 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
       },
       requireCompleteUsage: true,
       imageTransport: 'inline-only',
-      onExtensionsUnaccepted: event => { extensionFailure ??= event.error },
-      prepareExtensions: async request => {
+      onExtensionsUnaccepted: (event) => { extensionFailure ??= event.error },
+      prepareExtensions: async (request) => {
         check(request.signal)
         const prepared = await this.native.prepareExtensions(request)
         check(request.signal)
-        const fields = normalizeDirectSessionLogBody(prepared.fields, { platformOrigin: session.platformBaseUrl, memberId: session.memberId })
+        const fields = normalizeDirectSessionLogBody(
+          prepared.fields,
+          { platformOrigin: session.platformBaseUrl, memberId: session.memberId },
+        )
         return { ...prepared, fields, accept: () => prepared.accept(fields) }
       },
-      messagesFetch: async request => {
+      messagesFetch: async (request) => {
         if (dispatched) throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409)
         dispatched = true
         const signal = AbortSignal.any([request.signal, responseStop.signal])
         check(signal)
         const context = nativeContext(request.options, this.binding)
         const observer = this.binding.onMembershipPhase
-        onPhase = event => {
+        onPhase = (event) => {
           recordMembershipPhase(request.options, event)
           return observer?.(event, request.options, context)
         }
@@ -562,7 +585,7 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
         if (proxyMode) {
           if (!proxyMessagesBodySupported(body)) throw new MembershipApiError('PROXY_TEXT_ONLY', 400)
           if (responseClosed) throw new MembershipApiError('MEMBERSHIP_REQUEST_ABORTED', 499)
-          const proxyFetch = proxyClient!.createMessagesFetch(() => context, event => {
+          const proxyFetch = proxyClient!.createMessagesFetch(() => context, (event) => {
             proxyRequestId = event.requestId
             attemptFacts.requestId = event.requestId
             if (event.stage === 'sending' || event.stage === 'dispatched') attemptFacts.sendingMarked = true
@@ -699,18 +722,18 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
           ? proxyClient!.recover(originalRequestId, { signal: AbortSignal.any([reader.signal, responseStop.signal]) })
           : client.recoverRequest(originalRequestId, {
             session, signal: AbortSignal.any([reader.signal, responseStop.signal]),
-            ...phaseOptions(), onPhase: event => {
+            ...phaseOptions(), onPhase: (event) => {
               if (!responseClosed && !responseStop.signal.aborted && !reader.signal.aborted) onPhase?.(event)
             },
           })
-        void readOriginal.then(status => {
+        void readOriginal.then((status) => {
           if (responseClosed || responseStop.signal.aborted || reader.signal.aborted) return
           checkResponse(parent)
           const terminal = proxyMode
             ? 'settlementStatus' in status && (status.settlementStatus === 'finalized' || ['cancelled', 'expired', 'settled'].includes(status.status))
             : 'usage' in status && (status.usage !== null || ['cancelled', 'expired', 'settled'].includes(status.authorization.status))
           if (terminal) responseStop.abort(new MembershipApiError('MEMBERSHIP_RESPONSE_RECONCILIATION_REQUIRED', 409))
-        }).catch(error => {
+        }).catch((error) => {
           if (responseClosed || responseStop.signal.aborted) return
           try { checkResponse(parent) } catch (stale) { responseStop.abort(stale); return }
           // A failed read cannot prove the model failed; revoked identity can.
@@ -836,7 +859,9 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
         // R69 UR-14: hand the facts to the Host (main-turn) before the call is closed.
         // Without these facts the Host never resends a request that reached the model (it treats
         // unknown as "may have been sent"), so a failure here can only make the retry more cautious.
-        try { onAttemptFacts?.(Object.freeze({ ...attemptFacts, usageDurable, requestId: call?.requestId ?? proxyRequestId ?? attemptFacts.requestId })) } catch { /* see above */ }
+        try { onAttemptFacts?.(
+          Object.freeze({ ...attemptFacts, usageDurable, requestId: call?.requestId ?? proxyRequestId ?? attemptFacts.requestId }),
+        ) } catch { /* see above */ }
         const current = call
         if (!proxyMode && current !== undefined && !usageDurable) {
           if (!usageObserved) {
@@ -861,7 +886,7 @@ class MembershipMessagesAdapter<C extends DeepSeekConnectionOptions> extends Llm
     let used = false
     return {
       model: prepared.model,
-      stream: options => {
+      stream: (options) => {
         if (used) throw new MembershipApiError('REQUEST_NOT_RESUMABLE', 409)
         used = true
         assertNoRawFiles(options)

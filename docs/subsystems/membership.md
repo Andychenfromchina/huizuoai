@@ -28,61 +28,69 @@ Register a Remote even when native/BYOK has no owner; no endpoint is inferred.
 
 ```ts cordis-catalog
 /**
-  * Return a safe snapshot, or explicit unavailable while the trusted owner is absent.
+* Return a safe snapshot, or explicit unavailable while the trusted owner is absent.
 Delegate this operation to the exact trusted membership owner.
-  * @returns - MembershipDisplay
-  */
+* @returns - MembershipDisplay
+*/
 @Remote getDisplay(): MembershipDisplay
 
 /**
-  * Read only the original owner's in-memory evidence; never infer it from the current display.
+ * This explicit form read returns phone numbers, never credentials or general display data.
+ * @param expectedMemberId - Member shown on the requesting login form, or null when signed out.
+ * @param expectedScope - Membership scope captured by the login form.
+ * @returns Saved phone choices visible in that member and scope.
+ */
+@Remote getSavedLoginChoices(expectedMemberId: string | null, expectedScope: string): SavedLoginChoice[]
+
+/**
+* Read only the original owner's in-memory evidence; never infer it from the current display.
 Delegate this operation to the exact trusted membership owner.
-  * @param ref - original operation reference
-  * @returns - Promise<MembershipOperationOutcome>
-  */
+* @param ref - original operation reference
+* @returns - Promise<MembershipOperationOutcome>
+*/
 @Remote async getOperation(ref: MembershipOperationRef): Promise<MembershipOperationOutcome>
 
 /**
-  * Request cancellation of the original attempt; only its later operation receipt establishes completion.
+* Request cancellation of the original attempt; only its later operation receipt establishes completion.
 Delegate this operation to the exact trusted membership owner.
-  * @param ref - original operation reference
-  * @returns - Promise<MembershipCancelResult>
-  */
+* @param ref - original operation reference
+* @returns - Promise<MembershipCancelResult>
+*/
 @Remote async cancelOperation(ref: MembershipOperationRef): Promise<MembershipCancelResult>
 
 /**
-  * Request a code for the form's phone, bound to its observed member. Never return the code.
+* Request a code for the form's phone, bound to its observed member. Never return the code.
 Delegate this operation to the exact trusted membership owner.
-  * @param phone - target phone; values are never logged
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param operation - caller-preserved operation reference
-  * @returns - Promise<MembershipSmsResult>
-  */
+* @param phone - target phone; values are never logged
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param operation - caller-preserved operation reference
+* @returns - Promise<MembershipSmsResult>
+*/
 @Remote async requestSms(phone: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<MembershipSmsResult>
 
 /**
-  * ROOT verifies and persists a login. This adapter receives no token or raw identity response.
+* ROOT verifies and persists a login. This adapter receives no token or raw identity response.
 Delegate this operation to the exact trusted membership owner.
-  * @param phone - target phone; values are never logged
-  * @param code - verification code
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param operation - caller-preserved operation reference
-  * @returns - completion after this operation settles
-  */
+* @param phone - target phone; values are never logged
+* @param code - verification code
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param operation - caller-preserved operation reference
+* @returns - completion after this operation settles
+*/
 @Remote async login(phone: string, code: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>
 
 /**
-  * Password goes only to the trusted Host owner; no credential response crosses Remote.
+* Password goes only to the trusted Host owner; no credential response crosses Remote.
 Delegate this operation to the exact trusted membership owner.
-  * @param phone - target phone; values are never logged
-  * @param password - user-supplied password; never logged
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param operation - caller-preserved operation reference
-  * @param acknowledgeUnconfirmedLogout - explicit acknowledgement of the earlier unconfirmed logout
-  * @param rememberPassword - explicit password-retention choice
-  * @returns - completion after this operation settles
-  */
-@Remote async loginPassword(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>
+* @param phone - target phone; values are never logged
+* @param password - user-supplied password; never logged
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param operation - caller-preserved operation reference
+* @param acknowledgeUnconfirmedLogout - explicit acknowledgement of the earlier unconfirmed logout
+* @param rememberPassword - explicit password-retention choice
+* @returns - completion after this operation settles
+*/
+@Remote async loginPassword( phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean, ): Promise<void>
 
 /**
 * Execute loginSaved through the exact trusted membership owner.
@@ -92,7 +100,7 @@ Delegate this operation to the exact trusted membership owner.
 * @param acknowledgeUnconfirmedLogout - explicit acknowledgement of the earlier unconfirmed logout
 * @returns - completion after this operation settles
 */
-@Remote async loginSaved(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>
+@Remote async loginSaved( accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, ): Promise<void>
 
 /**
 * Execute forgetSavedAccount through the exact trusted membership owner.
@@ -104,113 +112,113 @@ Delegate this operation to the exact trusted membership owner.
 @Remote async forgetSavedAccount(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>
 
 /**
-  * Check the captured identity, wallet and account using read-only SDK requests.
+* Check the captured identity, wallet and account using read-only SDK requests.
 Delegate this operation to the exact trusted membership owner.
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MembershipConnectionCheckResult>
-  */
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MembershipConnectionCheckResult>
+*/
 @Remote async checkConnection(expectedMemberId: string, expectedRevision: number): Promise<MembershipConnectionCheckResult>
 
 /**
-  * Explicitly attempt recovery for this identity; this receipt does not confirm settlement or an empty queue.
+* Explicitly attempt recovery for this identity; this receipt does not confirm settlement or an empty queue.
 Delegate this operation to the exact trusted membership owner.
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MembershipUsageRecoveryResult>
-  */
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MembershipUsageRecoveryResult>
+*/
 @Remote async recoverUsage(expectedMemberId: string, expectedRevision: number): Promise<MembershipUsageRecoveryResult>
 
 /**
-  * Read the original local archive only; neither a new usage body nor a URL is accepted.
+* Read the original local archive only; neither a new usage body nor a URL is accepted.
 Delegate this operation to the exact trusted membership owner.
-  * @param requestId - original request identity
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MembershipUsageReceiptResult>
-  */
+* @param requestId - original request identity
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MembershipUsageReceiptResult>
+*/
 @Remote async readUsageReceipt(requestId: string, expectedMemberId: string, expectedRevision: number): Promise<MembershipUsageReceiptResult>
 
 /**
-  * Explicitly replay only the finalized request's archived SHA; the SDK owns claim and dispatch.
+* Explicitly replay only the finalized request's archived SHA; the SDK owns claim and dispatch.
 Delegate this operation to the exact trusted membership owner.
-  * @param requestId - original request identity
-  * @param expectedBodySha - SHA-256 of the original finalized body
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MembershipUsageReplayResult>
-  */
-@Remote async replayFinalizedUsage(requestId: string, expectedBodySha: string, expectedMemberId: string, expectedRevision: number): Promise<MembershipUsageReplayResult>
+* @param requestId - original request identity
+* @param expectedBodySha - SHA-256 of the original finalized body
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MembershipUsageReplayResult>
+*/
+@Remote async replayFinalizedUsage( requestId: string, expectedBodySha: string, expectedMemberId: string, expectedRevision: number, ): Promise<MembershipUsageReplayResult>
 
 /**
-  * Refresh only the member observed by the initiating renderer.
+* Refresh only the member observed by the initiating renderer.
 Delegate this operation to the exact trusted membership owner.
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param operation - caller-preserved operation reference
-  * @returns - completion after this operation settles
-  */
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param operation - caller-preserved operation reference
+* @returns - completion after this operation settles
+*/
 @Remote async refresh(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<void>
 
 /**
-  * Preserve the distinction between local clearing and confirmed server revocation.
+* Preserve the distinction between local clearing and confirmed server revocation.
 Delegate this operation to the exact trusted membership owner.
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param operation - caller-preserved operation reference
-  * @returns - Promise<MembershipLogoutResult>
-  */
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param operation - caller-preserved operation reference
+* @returns - Promise<MembershipLogoutResult>
+*/
 @Remote async logout(expectedMemberId: string | null, operation?: MembershipOperationRef): Promise<MembershipLogoutResult>
 
 /**
-  * Read a member-bound page; only the SDK chooses HTTP and normalizes filters.
+* Read a member-bound page; only the SDK chooses HTTP and normalizes filters.
 Delegate this operation to the exact trusted membership owner.
-  * @param filters - ledger filter selection
-  * @param cursor - opaque continuation cursor
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MemberLedgerPageResult>
-  */
-@Remote async ledgerPage(filters: MemberLedgerQuery, cursor: string | null, expectedMemberId: string, expectedRevision: number): Promise<MemberLedgerPageResult>
+* @param filters - ledger filter selection
+* @param cursor - opaque continuation cursor
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MemberLedgerPageResult>
+*/
+@Remote async ledgerPage( filters: MemberLedgerQuery, cursor: string | null, expectedMemberId: string, expectedRevision: number, ): Promise<MemberLedgerPageResult>
 
 /**
-  * Preserve request, usage and stored-price provenance without reconstructing it.
+* Return the recorded request, usage source and pricing snapshot for this ledger entry.
 Delegate this operation to the exact trusted membership owner.
-  * @param id - requested detail identity
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MemberLedgerDetailResult>
-  */
+* @param id - requested detail identity
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MemberLedgerDetailResult>
+*/
 @Remote async ledgerDetail(id: string, expectedMemberId: string, expectedRevision: number): Promise<MemberLedgerDetailResult>
 
 /**
-  * Current open notification snapshot; no acknowledgement or inferred ledger link.
+* Current open notification snapshot; no acknowledgement or inferred ledger link.
 Delegate this operation to the exact trusted membership owner.
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MemberNotificationsResult>
-  */
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MemberNotificationsResult>
+*/
 @Remote async notifications(expectedMemberId: string, expectedRevision: number): Promise<MemberNotificationsResult>
 
 /**
-  * Enumerate protected original main-call links without inferring a total.
+* Enumerate protected original main-call links without inferring a total.
 Delegate this operation to the exact trusted membership owner.
-  * @param query - exact read query
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MemberTurnRequestsResult>
-  */
+* @param query - exact read query
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MemberTurnRequestsResult>
+*/
 @Remote async turnRequests(query: MemberTurnQuery, expectedMemberId: string, expectedRevision: number): Promise<MemberTurnRequestsResult>
 
 /**
-  * Keep the exact original request and cursor; existing detail reads take actual ledger IDs.
+* Keep the exact original request and cursor; existing detail reads take actual ledger IDs.
 Delegate this operation to the exact trusted membership owner.
-  * @param query - exact read query
-  * @param requestId - original request identity
-  * @param cursor - opaque continuation cursor
-  * @param expectedMemberId - expected member identity, or null for a new member
-  * @param expectedRevision - expected owner revision
-  * @returns - Promise<MemberTurnRequestLedgerPageResult>
-  */
-@Remote async turnRequestLedgerPage(query: MemberTurnQuery, requestId: string, cursor: string | null, expectedMemberId: string, expectedRevision: number): Promise<MemberTurnRequestLedgerPageResult>
+* @param query - exact read query
+* @param requestId - original request identity
+* @param cursor - opaque continuation cursor
+* @param expectedMemberId - expected member identity, or null for a new member
+* @param expectedRevision - expected owner revision
+* @returns - Promise<MemberTurnRequestLedgerPageResult>
+*/
+@Remote async turnRequestLedgerPage( query: MemberTurnQuery, requestId: string, cursor: string | null, expectedMemberId: string, expectedRevision: number, ): Promise<MemberTurnRequestLedgerPageResult>
 ```
 
 Source: [`packages/client/ui-membership/src/host.ts`](../../packages/client/ui-membership/src/host.ts)
@@ -275,13 +283,21 @@ turnRequests(query: MemberTurnQuery, expectedMemberId: string, expectedRevision:
 * @param expectedRevision - expected owner revision
 * @returns - the exact owner’s result after settlement
 */
-turnRequestLedgerPage(query: MemberTurnQuery, requestId: string, cursor: string | undefined, expectedMemberId: string, expectedRevision: number): Promise<unknown>
+turnRequestLedgerPage( query: MemberTurnQuery, requestId: string, cursor: string | undefined, expectedMemberId: string, expectedRevision: number ): Promise<unknown>
 
 /**
 * Delegate getDisplay to the exact trusted membership owner.
 * @returns - credential-free result supplied by the exact owner
 */
 getDisplay(): unknown
+
+/**
+ * Explicit login-form choice read; full phone is allowed only through this narrow DTO.
+ * @param expectedMemberId - Member shown on the requesting login form, or null when signed out.
+ * @param expectedScope - Membership scope captured by the login form.
+ * @returns Saved phone choices visible in that member and scope.
+ */
+getSavedLoginChoices?(expectedMemberId: string | null, expectedScope: string): SavedLoginChoice[]
 
 /**
 * Delegate getOperation to the exact trusted membership owner.
@@ -326,7 +342,7 @@ login(phone: string, code: string, expectedMemberId: string | null, operation?: 
 * @param rememberPassword - explicit password-retention choice
 * @returns - completion after this operation settles
 */
-loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>
+loginPassword?( phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean ): Promise<void>
 
 /**
 * Delegate loginSaved to the exact trusted membership owner.
@@ -336,7 +352,7 @@ loginPassword?(phone: string, password: string, expectedMemberId: string | null,
 * @param acknowledgeUnconfirmedLogout - explicit acknowledgement of the earlier unconfirmed logout
 * @returns - completion after this operation settles
 */
-loginSaved?(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>
+loginSaved?( accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean ): Promise<void>
 
 /**
 * Delegate forgetSavedAccount to the exact trusted membership owner.
@@ -413,6 +429,23 @@ A membership display or revision changed; listeners may invalidate readers that 
 ```
 
 Source: [`packages/client/ui-membership/src/types.ts`](../../packages/client/ui-membership/src/types.ts)
+
+<a id="membership-sessiondisplay-updated--emit"></a>
+
+#### `membership-session/display-updated` — emit
+
+A membership display revision changed.
+
+```ts cordis-catalog
+/**
+ * A membership display revision changed.
+ * @mode emit
+ * @param event - credential-free display generation update.
+ */
+'membership-session/display-updated'(event: { revision: number }): void
+```
+
+Source: [`packages/schedule/schedule/src/index.ts`](../../packages/schedule/schedule/src/index.ts)
 
 <a id="membership-sessiondisplay-updated--emit"></a>
 

@@ -32,6 +32,24 @@ import type {
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 
+/** Browser-owned lookup for the visible work in a member's original conversation. */
+export interface ConversationWorkReference {
+  /**
+   * Resolve the selected work for continuation text sent from the same Session.
+   * @param sessionId - Session where the text will be submitted.
+   * @param text - Composer input supplied by the member.
+   * @returns A work and version reference, or undefined when ownership or intent does not match.
+   */
+  read(sessionId: SessionId, text: string): string | undefined
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Work visible to this member in this conversation at submission time. */
+    conversationWorkReference: ConversationWorkReference
+  }
+}
+
 /**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
  * verbs and the input registry other plugins may reach — and exactly what a
@@ -280,6 +298,8 @@ export class ConversationController extends Service implements IConversation {
     // The composer owns the attachments until the Host accepts the prompt.
     const ownership = { accepted: false, retiredUnobserved: false }
     const acceptance = Promise.withResolvers<undefined>()
+    // Capture the selected version in the human message before an asynchronous paint or tab change.
+    const reference = attachments.length === 0 ? this.ctx.get('conversationWorkReference')?.read(session.sessionId, text) : undefined
     const submission = session.beginSubmission({
       mode,
       text,
@@ -299,7 +319,8 @@ export class ConversationController extends Service implements IConversation {
     try {
       await nextPaint()
       const uploaded = await serializeAttachments()
-      content = [...uploaded, ...(text === '' ? [] : [{ type: 'text' as const, text }])]
+      content = [...uploaded, ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+        ...(reference === undefined ? [] : [{ type: 'text' as const, text: reference }])]
     } catch (error) {
       submission.abandon()
       throw error

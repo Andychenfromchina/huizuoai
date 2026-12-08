@@ -96,11 +96,13 @@ export function buildGates(
   const gates: Gate[] = []
   if (scope === 'complete' || scope === 'artifacts') {
     gates.push(pnpmGate('native', 'native addon', ['run', 'build:native-system'], [], env))
-    gates.push(pnpmGate('membership-dist', 'membership dist', [
-      '--filter', '@horizon/harness-membership', '--filter', '@baishang-ai/dsh-horizon-membership-rc2', 'run', 'build',
-    ], ['native'], env))
     for (const step of libraryBuildSteps(root, 'all')) {
       gates.push(libraryGate(step, step.id === 'host-src' ? ['native', ...step.needs] : step.needs, env))
+      if (step.id === 'host-src') {
+        gates.push(pnpmGate('membership-dist', 'membership dist', [
+          '--filter', '@horizon/harness-membership', '--filter', '@baishang-ai/dsh-horizon-membership-rc2', 'run', 'build',
+        ], ['host-src'], env))
+      }
     }
     gates.push(pnpmGate('web', 'Web build', ['run', 'build:web'], ['client-bundle'], env))
   }

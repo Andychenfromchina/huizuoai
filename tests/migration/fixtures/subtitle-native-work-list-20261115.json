@@ -1,0 +1,51 @@
+{
+  "schema": "huizuo-native-list-fixture.v1",
+  "source": {
+    "evidenceSha256": "b71bf37c3b9489554020396d1aa74fa32fd62b31183025cfbe9bedcaaa09be0d",
+    "serviceSha256": "474f2c1421806e75eb64e1ce781ca577b7b00cfda1a4521a264f9923da294295",
+    "method": "createVideoWorks.call(list), copied actual ledger; controlled owner/session only; normal ledger unchanged"
+  },
+  "list": {
+    "ok": true,
+    "items": [
+      {
+        "workId": "d6bfe8c8-7a94-4989-9fc6-26e37cd21dab",
+        "displayId": "202611140002",
+        "title": "仅一成能赚钱",
+        "createdAt": "2026-11-14T10:34:48.168Z",
+        "updatedAt": "2026-11-14T18:58:36.470Z",
+        "localDate": "20261114",
+        "timezoneOffsetMinutes": 480,
+        "sourceSessionId": "session-5710aee6-b1f9-4169-8a49-9203bf5a95a9",
+        "sourceSessionAvailable": true,
+        "currentVersion": 3,
+        "availableVersion": 2,
+        "status": "PROCESSING",
+        "versions": [
+          {
+            "version": 1,
+            "status": "COMPLETED",
+            "startedAt": "2026-11-14T10:34:48.168Z",
+            "completedAt": "2026-11-14T10:42:09.823Z"
+          },
+          {
+            "version": 2,
+            "status": "COMPLETED",
+            "startedAt": "2026-11-14T13:11:33.252Z",
+            "completedAt": "2026-11-14T13:24:07.269Z"
+          },
+          {
+            "version": 3,
+            "status": "PROCESSING",
+            "startedAt": "2026-11-14T18:57:58.992Z",
+            "completedAt": null
+          }
+        ],
+        "thumbnail": {
+          "state": "none",
+          "version": 3
+        }
+      }
+    ]
+  }
+}

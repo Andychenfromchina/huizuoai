@@ -16,6 +16,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionFixture } from '@deepseek-ai/dsh-client-test-runtime'
 import { IconGoalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { InputTriggerController } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { ClientSessionContext, ConsumeTokenRequest, InputTriggerPick, InputTriggerSource, SubmitAttachment } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { CommandContribution, CommandDecoration, PopupSelectSpec, SelectOption } from '../src/client/contract.ts'
 import type { CommandDescriptor } from '../src/client/directory.ts'
@@ -368,6 +369,72 @@ describe('candidates', () => {
       { name: 'deploy', description: 'third-party command' },
     ]
     const Glyph = () => null
+    it.each([
+      { draft: '', start: 0, end: 0 },
+      { draft: '请继续编辑', start: 5, end: 5 },
+      { draft: '请继续编辑', start: 1, end: 3 },
+    ])('opens the permission picker from + without consuming the draft at $start:$end', async ({ draft, start, end }) => {
+      const { command, source, mint } = await bench({
+        commands: async () => ({ commands: SHIPPED }),
+        translate: (_namespace, key) => zh[key as CommandKey],
+      })
+      const scope = mint('s1')
+      const select = vi.fn()
+      const active = proj('s1')
+      const consume = vi.fn(() => true as const)
+      scope.ctx.on('slash/input-consume-token', consume)
+      command.decorate({
+        name: 'permission',
+        available: session => session.sessionId === active.sessionId,
+        ui: { kind: 'popupSelect', options: async () => [{ id: 'workspace-write', label: '工作区内修改' }], onSelect: select },
+      })
+      const controller = new InputTriggerController({
+        actx: scope.ctx, sessionId: active.sessionId, roster: { sources: () => [source], all: () => [source] },
+      })
+      onTestFinished(() =>{  controller.dispose() })
+      const position = draft.slice(0, start).trim() === '' ? 'leading' : 'inline'
+      controller.toggleSource('command', { trigger: '/', query: '', quoted: false, position, span: { start, end, draftRev: 1 } })
+      await vi.waitFor(() => {
+        expect(controller.menu.getSnapshot().groups[0]?.status).toBe('ready')
+      })
+      const items = controller.menu.getSnapshot().groups[0]!.items
+      const index = items.findIndex(row => row.name === 'permission')
+      expect(index).toBeGreaterThanOrEqual(0)
+      expect(items[index]?.label).toBe('本次对话权限')
+      controller.pick('command', index)
+      const popup = command.popupFor(scope.ctx)
+      await vi.waitFor(() => {
+        expect(popup.state.getSnapshot().status).toBe('ready')
+      })
+      await popup.select(0)
+      expect(select).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'workspace-write' }), active)
+      expect(consume).not.toHaveBeenCalled()
+      const typed = await source.candidates(active, req('', 'inline'))
+      expect(typed.map(row => row.name)).not.toContain('permission')
+    })
+    it('offers the + permission picker only for an available current-session host capability', async () => {
+      const { command, source, mint } = await bench({
+        commands: async ({ sessionId }) => ({ commands: sessionId === sid('other') ? [] : SHIPPED }),
+      })
+      const scope = mint('s1')
+      let enabled = true
+      command.decorate({ name: 'permission', available: session => session.sessionId !== sid('s2') && enabled, ui: themeUi() })
+      const request = { ...req(''), fromLauncher: true as const }
+      for (const id of ['s2', 'other']) {
+        mint(id)
+        const rows = await source.candidates(proj(id), request)
+        expect(rows.map(row => row.name)).not.toContain('permission')
+      }
+      const rows = await source.candidates(proj('s1'), request)
+      const candidate = rows.find(row => row.name === 'permission')!
+      expect(candidate).toBeDefined()
+      enabled = false
+      expect(source.onPick({
+        candidate, session: proj('s1'), position: 'leading', via: 'menu', action: 'pick',
+        span: { start: 0, end: 4, draftRev: 1 },
+      })).toBeUndefined()
+      expect(command.popupFor(scope.ctx).state.getSnapshot().open).toBe(false)
+    })
     const fileContribution = (run = vi.fn()): CommandContribution => ({
       name: 'file',
       label: () => 'command:label.file',

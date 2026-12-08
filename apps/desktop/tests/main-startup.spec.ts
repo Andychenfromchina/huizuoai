@@ -27,6 +27,7 @@ vi.mock('@deepseek-ai/dsh-tool-workspace-dependencies', async importOriginal => 
     node: '24.19.0', pnpm: '11.28.5', python: '3.9.25', pythonPackages: {} })),
 }))
 
+vi.mock('../src/extension-setup.ts', () => ({ prepareDesktopExtension: vi.fn() }))
 vi.mock('../src/web-document.ts', () => ({ authenticateWebHost: async () => 'test-cookie', serveWebDocument: vi.fn(), forwardWebRequest: vi.fn() }))
 vi.mock('../src/operation-report-job.ts', () => ({ runOperationReportJob: vi.fn(async () => ({ appended: false, timedOut: false, cancelled: false })) }))
 // Report persistence has its own unit tests; here it resolves within microtasks so the fatal
@@ -156,6 +157,7 @@ const harness = await vi.hoisted(async () => {
     }
   }
   class FakeHost {
+    readonly resumeOriginalRuns = vi.fn(async () => {})
     readonly updateTasks = vi.fn(async (_action: 'inspect' | 'lock' | 'unlock') => false)
     readonly inspectQuit = vi.fn(async () => ({ activeTasks: false, scheduledTasks: false }))
     url = 'http://127.0.0.1:3080/?token=test'
@@ -176,6 +178,7 @@ const harness = await vi.hoisted(async () => {
       readonly packageManager?: { pnpm: string; nodeBin: string },
       readonly onPlatformSession?: ConstructorParameters<typeof DesktopHostProcess>[8],
       readonly onPluginOperation?: ConstructorParameters<typeof DesktopHostProcess>[9],
+      readonly membership?: ConstructorParameters<typeof DesktopHostProcess>[10],
     ) { hosts.push(this) }
   }
   const app = Object.assign(new EventEmitter(), {
@@ -457,6 +460,7 @@ beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubEnv('DSH_DESKTOP_PNPM_ENTRY', 'test-pnpm')
+  vi.stubEnv('DSH_HOME', join(userData, 'development-home'))
   vi.stubEnv('DSH_DESKTOP_DSH_DIR', 'test-runtime')
   vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', 'test-primary-runtime')
   vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: 'desktop-test-resources' })
@@ -492,12 +496,77 @@ describe('desktop main startup', () => {
       ? join('desktop-test-resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe') : process.execPath)
     expect(host.primaryRuntime).toBe(packaged
       ? join('desktop-test-resources', 'runtime', 'primary-runtime') : 'test-primary-runtime')
+    const productEntry = join('desktop-test-resources', 'baishang-entry')
+    const runtime = packaged ? join(productEntry, 'core') : 'test-runtime'
+    expect(host.runtime).toBe(runtime)
+    expect(host.environment?.DSH_HOME).toBe(join(harness.app.getPath('userData'),
+      ...(packaged ? ['baishang-electron-v1', 'harness'] : ['development-home'])))
+    if (packaged) expect(host.membership?.entryRoot).toBe(productEntry)
+    else expect(host.membership).toBeUndefined()
+    const request = new Request('dsh-app://app/')
+    await harness.protocolHandle.mock.calls[0]![1](request)
+    expect((await import('../src/web-document.ts')).serveWebDocument).toHaveBeenLastCalledWith(request,
+      packaged ? join(runtime, 'apps', 'web', 'dist') : join(runtime, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+    const { prepareDesktopExtension } = await import('../src/extension-setup.ts')
+    const installationRoot = join(harness.app.getPath('userData'), 'prepared-extension')
+    const extensionPath = join(installationRoot, 'extension')
+    vi.mocked(prepareDesktopExtension).mockResolvedValue({
+      status: 'PENDING_MANUAL_LOAD_UNPACKED',
+      extensionVersion: '0.1.4', treeSha256: 'f'.repeat(64), bridgePort: Number(new URL(host.url).port),
+      installationRoot, extensionPath, instructionsPath: join(installationRoot, 'instructions.html'),
+      reused: false, chromeAvailable: false, opened: false, openErrors: [],
+      distributionChannel: 'PENDING_VERIFICATION', packagedChannel: 'BUNDLED_DESKTOP_PACKAGE',
+      bundleMatch: 'MATCH', bundleMatchEvidence: { state: 'MATCH', differing: [], extra: [] },
+      connection: 'UNVERIFIED', loaded: 'UNVERIFIED', connected: 'UNVERIFIED',
+      oldExtension: 'LEFT_UNCHANGED_NOT_INSPECTED', mainProgramAffected: false,
+      migration: { previousInstallation: 'NOT_INSPECTED', targetDirectory: extensionPath,
+        rollback: 'DEACTIVATE_NEW_COPY_AND_RESTORE_PREVIOUS_DIRECTORY', preparedOnce: true },
+      message: 'Prepared for manual loading',
+    })
+    await invoke(DESKTOP_IPC.extensionSetup, 'app')
+    expect(prepareDesktopExtension).toHaveBeenCalledWith(packaged ? productEntry : join(harness.app.getAppPath(), '..', '..'),
+      host.url, expect.any(Function))
     expect(host.packageManager).toMatchObject({
       pnpm: packaged
         ? join('desktop-test-resources', 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
         : 'test-pnpm',
       nodeBin: packaged ? join('desktop-test-resources', 'runtime', 'bin') : join('desktop-test-app', 'scripts', 'node-bin'),
     })
+  })
+
+  it('collects local session observations only for an explicitly selected target and the primary application frame', async () => {
+    const target = '15:' + 'a'.repeat(64) + ':' + 'b'.repeat(64)
+    vi.stubEnv('HUIZUO_SESSION_OBSERVATION', target)
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ webPreferences: { additionalArguments: ['--dsh-session-observation=' + target] } })
+    const listener = harness.ipcOn.mock.calls.find(([channel]) => channel === 'dsh-desktop:session-observation')?.[1]
+    expect(listener).toBeTypeOf('function')
+    const sender = window.webContents, frame = sender.mainFrame
+    const record = { stage: 'queued', source: 'snapshot', occurrence: 1, ordinal: 1, monotonicMs: 80, timeOriginMs: 1_700_000_000_000 }
+    const file = join(harness.app.getPath('userData'), 'session-observation', 'operations.jsonl')
+    listener!({ sender: {}, senderFrame: frame }, record)
+    listener!({ sender, senderFrame: { url: frame.url } }, record)
+    const originalUrl = frame.url
+    frame.url = 'dsh-app://app/preview.html'
+    listener!({ sender, senderFrame: frame }, record)
+    frame.url = originalUrl
+    listener!({ sender, senderFrame: frame }, { ...record, stage: 'raw-body' })
+    listener!({ sender, senderFrame: frame }, { ...record, ownerName: 'raw-account' })
+    listener!({ sender, senderFrame: frame }, { ...record, occurrence: 'raw-message-id' })
+    listener!({ sender, senderFrame: frame }, record)
+    await vi.waitFor(() =>{  expect(existsSync(file)).toBe(true) })
+    const rows = readFileSync(file, 'utf8').trimEnd().split('\n').map((line): unknown => JSON.parse(line))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ ...record, sequence: 15 })
+    expect(JSON.stringify(rows)).not.toContain('raw-')
+  })
+
+  it('keeps the session observation IPC and window switch absent on an ordinary launch', async () => {
+    vi.stubEnv('HUIZUO_SESSION_OBSERVATION', undefined)
+    await readyForUpdate()
+    expect(harness.windows[0]!.options).not.toHaveProperty('webPreferences.additionalArguments')
+    expect(harness.ipcOn.mock.calls.some(([channel]) => channel === 'dsh-desktop:session-observation')).toBe(false)
   })
 
   it('starts the Host with authentication popups disabled when local settings are invalid', async () => {
@@ -576,7 +645,7 @@ describe('desktop main startup', () => {
     const menu = applicationMenuItems()
     const visible = menu.filter(item => item.visible !== false)
     expect(visible.map(item => item.role === 'quit' ? 'quit' : item.label ?? item.type)).toEqual([
-      messages.aboutMenu, 'separator', messages.checkUpdatesMenu,
+      locale === 'en' ? 'About Huizuo Harness' : '关于 Huizuo Harness', 'separator', messages.checkUpdatesMenu,
       ...platform === 'linux' ? [] : [messages.cliCommandMenu],
       'separator', ...packaged ? [] : [messages.reloadPageMenu, messages.restartAppHostMenu],
       messages.toggleDevToolsMenu, 'separator',
@@ -620,7 +689,13 @@ describe('desktop main startup', () => {
     harness.app.isPackaged = packaged
     vi.spyOn(harness.app, 'getLocale').mockReturnValue(locale)
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([locale])
-    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([locale])
+    if (packaged) {
+      const resourcesPath = harness.app.getPath('userData')
+      writeFileSync(join(resourcesPath, 'release-info.json'), JSON.stringify({
+        appId: 'ai.baishang.desktop', productName: '汇作AI', employee_version: '0.2.2.1.109', buildNumber: '109',
+      }))
+      vi.stubGlobal('process', { ...process, resourcesPath })
+    }
     await readyForUpdate()
     const submenu = applicationMenuItems()
     const options = harness.app.setAboutPanelOptions.mock.calls[0]![0]
@@ -628,7 +703,7 @@ describe('desktop main startup', () => {
     const [about, separator] = submenu
     expect({ menu: [{ label: about!.label, ...about!.role === undefined ? {} : { role: about!.role } }, separator], options: { ...options, iconPath: '<app icon>' } })
       .toEqual(expected[`${platform}:${locale}`])
-    expect(options.iconPath).toBe(packaged ? join('desktop-test-resources', 'icon.png')
+    expect(options.iconPath).toBe(packaged ? join(process.resourcesPath, 'icon.png')
       : join('desktop-test-app', 'resources', 'icon-windows.png'))
     if (platform !== 'win32') { expect(about!.click).toBeUndefined(); return }
     // Windows reuses the dimmed update dialog because Electron's fallback is a bare message box.
@@ -637,8 +712,8 @@ describe('desktop main startup', () => {
     await vi.advanceTimersByTimeAsync(0)
     const zh = locale === 'zh-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: 'info', title: zh ? '关于 DeepSeek Harness' : 'About DeepSeek Harness', message: 'DeepSeek Harness',
-      detail: zh ? '版本 V1.0.0' : 'Version V1.0.0', buttons: [zh ? '确定' : 'OK'], cancelId: 0,
+      type: 'info', title: zh ? '关于 汇作AI' : 'About Huizuo Harness', message: packaged ? '汇作AI' : 'Huizuo Harness',
+      detail: zh ? '版本 V0.2.2.1.109' : 'Version V1.0.0', buttons: [zh ? '确定' : 'OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
     harness.dialog.showMessageBox.mockRejectedValueOnce(new Error('overlay unavailable'))
@@ -1081,7 +1156,7 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      '关于 DeepSeek Harness', 'separator', '检查更新…', '管理 dsh 命令…', 'separator', zh.toggleDevToolsMenu, 'separator', '退出',
+      '关于 Huizuo Harness', 'separator', '检查更新…', '管理 dsh 命令…', 'separator', zh.toggleDevToolsMenu, 'separator', '退出',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
     expect(harness.popup.mock.lastCall![0].callback).toBeTypeOf('function')
@@ -1667,6 +1742,7 @@ describe('desktop main startup', () => {
     await vi.advanceTimersByTimeAsync(1999)
     harness.windows[0]!.emit('focus')
     harness.powerMonitor.emit('resume')
+    expect(host.resumeOriginalRuns).toHaveBeenCalledOnce()
     expect(harness.updateCheck).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(1)
     expect(harness.updateCheck).toHaveBeenCalledTimes(2)
@@ -1680,6 +1756,7 @@ describe('desktop main startup', () => {
       await host.stopping.promise
       await vi.advanceTimersByTimeAsync(10_000)
       harness.powerMonitor.emit('resume')
+      expect(host.resumeOriginalRuns).toHaveBeenCalledOnce()
       expect(harness.updateCheck).toHaveBeenCalledTimes(4)
       expect(vi.getTimerCount()).toBe(0)
     } finally { host.exited.resolve(); await harness.quitCompleted.promise }
@@ -2569,8 +2646,8 @@ describe('desktop main startup', () => {
     await Promise.all([retry, secondRetry, harness.navigated.promise])
     expect(harness.applyRelease).toHaveBeenCalledTimes(1)
     expect(harness.hosts[0]).toMatchObject({
-      node: process.execPath,
-      runtime: join(harness.app.getAppPath(), 'dsh'),
+      node: join('desktop-test-resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
+      runtime: join('desktop-test-resources', 'baishang-entry', 'core'),
       primaryRuntime: join('desktop-test-resources', 'runtime', 'primary-runtime'),
       profile: 'desktop-test-profile',
     })
@@ -2735,7 +2812,6 @@ it('keeps an unconfigured product offline across startup, resume, and the manual
   expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({ message: en.updateUnconfigured }))
   expect(harness.dialog.showMessageBox.mock.calls.map(call => (call.at(-1) as { message: string }).message))
     .not.toContain(en.updateCurrent)
-  Reflect.set(harness.hosts[0]!, 'resumeOriginalRuns', vi.fn(async () => {}))
   harness.powerMonitor.emit('resume')
   await vi.advanceTimersByTimeAsync(10_000)
   expect(request).not.toHaveBeenCalled()

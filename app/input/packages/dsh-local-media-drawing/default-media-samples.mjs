@@ -1,6 +1,5 @@
 const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-const PROVENANCE = 'ARK_PUBLIC_STATIC_STYLE_EXAMPLE';
 const SUBTITLE_VARIANTS = ['21:9', '16:9', '4:3', '1:1', '3:4'];
 const unavailable = code => ({ status: 'UNAVAILABLE', code, samples: [] });
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -78,21 +77,20 @@ export function validateDefaultMediaManifest(manifest, verifiedResources = []) {
     return unavailable('ARK_SAMPLE_MANIFEST_INVALID');
   if (resources.some(expected => !verifiedResources.some(actual => samePin(expected, actual))))
     return unavailable('ARK_SAMPLE_RESOURCE_UNAVAILABLE');
+  const sampleOrigin = userProvided ? 'USER_PROVIDED_STATIC_STYLE_EXAMPLE' : 'ARK_PUBLIC_STATIC_STYLE_EXAMPLE';
+  const sample = (sampleId, label, file, kind) => ({
+    sampleId, label, provenance: sampleOrigin, source: { ...file, kind },
+  });
   return {
     status: 'AVAILABLE', code: null,
     samples: [
-      { sampleId: 'classic-cover-sample', label: userProvided ? '内置人像样式示例（用户供图）' : '方舟人像样式示例（尚未选择角色）',
-        provenance: userProvided ? 'USER_PROVIDED_STATIC_STYLE_EXAMPLE' : PROVENANCE,
-        source: { ...manifest.media.image, kind: 'image' } },
-      { sampleId: 'classic-subtitle-sample', label: userProvided ? '内置人像静态样式示例（非口播或识别结果）' : '方舟人像静态样式示例（非口播或识别结果）',
-        provenance: userProvided ? 'USER_PROVIDED_STATIC_STYLE_EXAMPLE' : PROVENANCE,
-        source: { ...manifest.media.video.file, kind: 'video' } },
-      ...variants.map(([ratio, video]) => ({
-        sampleId: `classic-subtitle-sample-${ratio.replace(':', 'x')}`,
-        label: `内置人像 ${ratio} 静态样式示例（非口播或识别结果）`,
-        provenance: 'USER_PROVIDED_STATIC_STYLE_EXAMPLE',
-        source: { ...video.file, kind: 'video' },
-      })),
+      sample('classic-cover-sample', userProvided ? '内置人像样式示例（用户供图）' : '方舟人像样式示例（尚未选择角色）',
+        manifest.media.image, 'image'),
+      sample('classic-subtitle-sample', userProvided ? '内置人像静态样式示例（非口播或识别结果）' : '方舟人像静态样式示例（非口播或识别结果）',
+        manifest.media.video.file, 'video'),
+      ...variants.map(([ratio, video]) => sample(
+        `classic-subtitle-sample-${ratio.replace(':', 'x')}`, `内置人像 ${ratio} 静态样式示例（非口播或识别结果）`, video.file, 'video',
+      )),
     ],
   };
 }

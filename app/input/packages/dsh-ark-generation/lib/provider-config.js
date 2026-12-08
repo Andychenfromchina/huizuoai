@@ -8,6 +8,16 @@ export const LEGACY_CONFIG_ID = 'legacy-ark';
 export const VIDEO_PROVIDER_ROUTE = '/api/baishang/video-providers';
 const KIND = 'volcengine-ark';
 const BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';
+const FLASH = 'doubao-seedance-2-5-flash-261115';
+export const DEFAULT_FLASH_PRESET = Object.freeze({ratio:'9:16',resolution:'720p',format:'mp4',duration:30,seconds:30,generateAudio:true,count:1});
+function validFlashPreset(value) {
+  const seconds = n => Number.isInteger(n) && n >= 4 && n <= 30;
+  return fields(value,Object.keys(DEFAULT_FLASH_PRESET))
+    && ['21:9','16:9','4:3','1:1','3:4','9:16','adaptive'].includes(value.ratio)
+    && ['480p','720p'].includes(value.resolution) && ['mp4','mov'].includes(value.format)
+    && seconds(value.seconds) && (value.duration === -1 || value.duration === value.seconds)
+    && typeof value.generateAudio === 'boolean' && Number.isInteger(value.count) && value.count >= 1 && value.count <= 8;
+}
 const LEGACY_MODELS = new Set(['doubao-seedance-2-0-260128', 'doubao-seedance-2-5-260628']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const REF = /^BAISHANG_VIDEO_[0-9A-F]{32}_API_KEY$/;
@@ -52,7 +62,7 @@ function validName(name) {
 }
 function validModel(model) { return typeof model==='string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(model); }
 function validBaseUrl(value) { try { const u=new URL(value); return u.protocol==='https:' && /^ark\.[a-z0-9-]+\.volces\.com$/.test(u.hostname) && u.port==='' && u.pathname.replace(/\/$/,'')==='/api/v3' && !u.search && !u.hash && !u.username && !u.password; } catch { return false; } }
-function catalogModels(catalog) { return new Set([...LEGACY_MODELS,...(catalog?.catalog?.models??[]).map(model=>model.id)]); }
+function catalogModels(catalog) { return new Set([...LEGACY_MODELS,FLASH,...(catalog?.catalog?.models??[]).map(model=>model.id)]); }
 function metadata(input, models) {
   if (typeof input.name !== 'string') fail('INVALID_NAME');
   const name = input.name.normalize('NFKC').trim();
@@ -62,7 +72,10 @@ function metadata(input, models) {
   if(!validBaseUrl(baseUrl))fail('INVALID_BASE_URL');
   const endpointId = input.endpointId ?? null;
   if (endpointId !== null && (typeof endpointId !== 'string' || !ENDPOINT.test(endpointId))) fail('INVALID_ENDPOINT');
-  return { name, kind: KIND, baseUrl, model: input.model, models: [...new Set([...models,input.model])], endpointId };
+  if (input.flashPreset !== undefined && !validFlashPreset(input.flashPreset)) fail('INVALID_FLASH_PRESET');
+  const flashPreset = input.flashPreset ?? (input.model === FLASH ? DEFAULT_FLASH_PRESET : undefined);
+  return { name, kind: KIND, baseUrl, model: input.model, models: [...new Set([...models,input.model])], endpointId,
+    ...(flashPreset ? {flashPreset:structuredClone(flashPreset)} : {}) };
 }
 
 /** Pure validation; no storage, credential lookup, fallback or caller mutation. */
@@ -97,7 +110,7 @@ function validateDocument(document, models) {
       || ids.has(item.id) || typeof item.removed !== 'boolean' || !Array.isArray(item.versions) || !item.versions.length) fail('STORAGE_INVALID', 500);
     ids.add(item.id);
     for (const version of item.versions) {
-      if (++versionCount > MAX_VERSIONS || !fields(version, [...PROFILE_FIELDS, 'models'], PROFILE_FIELDS) || !validName(version.name)
+      if (++versionCount > MAX_VERSIONS || !fields(version, [...PROFILE_FIELDS, 'models', 'flashPreset'], PROFILE_FIELDS) || version.flashPreset !== undefined && !validFlashPreset(version.flashPreset) || !validName(version.name)
         || version.models !== undefined && (!validModels(version.models) || !version.models.includes(version.model))
         || revisions.has(version.revision)) fail('STORAGE_INVALID', 500);
       try { checkedBinding({ schemaVersion: 1, configId: item.id, ...Object.fromEntries(PROFILE_FIELDS.filter(key => key !== 'name').map(key => [key, version[key]])) },undefined,storageModels); }
@@ -129,7 +142,7 @@ function validateDocument(document, models) {
       || (op.status==='superseded' ? typeof op.supersededByOperationId!=='string'||!OP.test(op.supersededByOperationId)||op.supersededByOperationId===op.operationId
         : Object.hasOwn(op,'supersededByOperationId'))
       || typeof op.requiresWrite !== 'boolean' || !(op.baseActiveRevision === null || UUID.test(op.baseActiveRevision))
-      || !fields(op.version, [...PROFILE_FIELDS, 'models']) || !validName(op.version.name)
+      || !fields(op.version, [...PROFILE_FIELDS, 'models', 'flashPreset'], [...PROFILE_FIELDS, 'models']) || op.version.flashPreset !== undefined && !validFlashPreset(op.version.flashPreset) || !validName(op.version.name)
       || (!validModels(op.version.models)||!op.version.models.includes(op.version.model))) fail('STORAGE_INVALID',500);
     try { bindingOf({id:op.configId,...op.version},undefined,storageModels); } catch { fail('STORAGE_INVALID',500); }
     if (refs.has(op.version.credentialRef) && (refs.get(op.version.credentialRef)!==op.configId || op.requiresWrite&&op.status!=='active')
@@ -148,20 +161,52 @@ function validateDocument(document, models) {
       seen.add(next.operationId);current=next;
     }
   }
+  const verificationFields=['accountOwner','configId','revision','credentialRef','modelId','verificationKind','verifiedAt','status'];
   for (const [key, value] of Object.entries(document.verificationByBinding ?? {})) {
-    if (!fields(value,['accountOwner','configId','revision','credentialRef','modelId','verificationKind','verifiedAt','status'])
+    if (!fields(value,[...verificationFields,'actualModel'],verificationFields)
+      || !validModelObservation(value)
       || !validOwner(value.accountOwner) || !['credential-check','model-call'].includes(value.verificationKind)
       || !['passed','failed'].includes(value.status) || !Number.isSafeInteger(value.verifiedAt) || value.verifiedAt < 0
       || key !== canonical([value.accountOwner,value.configId,value.revision,value.credentialRef,value.modelId,value.verificationKind])) fail('STORAGE_INVALID',500);
     const item=document.profiles.find(p=>p.id===value.configId && sameOwner(p.accountOwner,value.accountOwner));
-    if (!item?.versions.some(v=>v.revision===value.revision&&v.credentialRef===value.credentialRef&&(v.models??[v.model]).includes(value.modelId))) fail('STORAGE_INVALID',500);
+    if (!item?.versions.some(v=>v.revision===value.revision&&v.credentialRef===value.credentialRef&&connectionModels(v).includes(value.modelId))) fail('STORAGE_INVALID',500);
   }
   return document;
 }
+// A saved profile keeps its selected model and version. A direct-ID connection can
+// also select the new Flash model without rewriting its historical settings.
+const connectionModels = profile => [...new Set([...(profile.models ?? [profile.model]),FLASH])];
 const publicProfile = item => ({ id: item.id, ...item.versions.at(-1), readOnly: false });
-const bindingOf = (profile, model, models) => checkedBinding({ schemaVersion: 1, configId: profile.id,
+function validModelObservation(proof) {
+  if (proof.actualModel === undefined) return true;
+  return proof.verificationKind==='model-call' && (proof.actualModel===FLASH || LEGACY_MODELS.has(proof.actualModel))
+    && (proof.status==='passed') === (proof.actualModel===proof.modelId);
+}
+function connectionEvidence(document,item,profile) {
+  return Object.values(document.verificationByBinding??{}).filter(proof=>sameOwner(proof.accountOwner,item.accountOwner)
+    && proof.configId===item.id && proof.credentialRef===profile.credentialRef
+    && item.versions.some(version=>version.revision===proof.revision && version.baseUrl===profile.baseUrl
+      && version.endpointId===profile.endpointId));
+}
+function endpointModel(proofs) {
+  // A task receipt identifies what this connection actually served. A credential check alone does not.
+  const latest=proofs.filter(proof=>proof.verificationKind==='model-call' && (proof.actualModel || proof.status==='passed'))
+    .sort((a,b)=>b.verifiedAt-a.verifiedAt || Number(b.status==='failed')-Number(a.status==='failed'))[0];
+  return latest?.actualModel ?? latest?.modelId;
+}
+function checkEndpointModel(document,item,profile) {
+  if (!profile.endpointId) return;
+  const known=endpointModel(connectionEvidence(document,item,profile));
+  if (known && known!==profile.model) fail('MODEL_MISMATCH',409);
+}
+const bindingOf = (profile, model, models) => {
+  // Previously frozen jobs can recover the exact model/endpoint pair recorded by older builds.
+  if (profile.endpointId && model !== undefined && model !== profile.model
+    && (model===FLASH || profile.models?.includes(FLASH))) fail('MODEL_MISMATCH',409);
+  return checkedBinding({ schemaVersion: 1, configId: profile.id,
   revision: profile.revision, kind: profile.kind, baseUrl: profile.baseUrl,
-  model: model !== undefined && profile.models?.includes(model) ? model : profile.model ?? model, endpointId: profile.endpointId, credentialRef: profile.credentialRef }, model, models);
+  model: model !== undefined && connectionModels(profile).includes(model) ? model : profile.model ?? model, endpointId: profile.endpointId, credentialRef: profile.credentialRef }, model, models);
+};
 
 /** Non-secret catalog. Mutations use one exclusive lock and never touch credential values. */
 export function createVideoProviderStore({ path, describeCredential, captureOwner, queryCredentialWrite, readVerification, modelCatalog } = {}) {
@@ -243,15 +288,15 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
     const profiles=document.profiles.filter(item=>!item.removed&&sameOwner(item.accountOwner,auth.accountOwner));
     const providers=await Promise.all(profiles.map(async item=>{
       const profile=publicProfile(item), credential=await describe(profile.credentialRef,auth);
-      const verification=Object.values(document.verificationByBinding??{}).filter(v=>sameOwner(v.accountOwner,auth.accountOwner)
-        &&v.configId===item.id&&v.revision===profile.revision&&v.credentialRef===profile.credentialRef&&(profile.models??[profile.model]).includes(v.modelId));
-      return {...profile,ownership:'owned',credential,verification:(profile.models??[profile.model]).flatMap(modelId=>{
-        const entries=verification.filter(v=>v.modelId===modelId);return entries.length?structuredClone(entries):[{modelId,status:'unverified'}];
+      const verification=connectionEvidence(document,item,profile);
+      const known=profile.endpointId && endpointModel(verification);
+      return {...profile,...(known?{endpointModel:known}:{}),models:connectionModels(profile),ownership:'owned',credential,verification:connectionModels(profile).flatMap(modelId=>{
+        const entries=verification.filter(v=>v.modelId===modelId);return entries.length?entries.map(v=>({...v,connectionMatched:true,endpointId:profile.endpointId})):[{modelId,status:'unverified'}];
       })};
     }));
     auth.assertCurrent();
     return {schemaVersion:1,revision:revisionOf(document),defaultConfigId:document.defaultsByOwner?.[ownerKey(auth.accountOwner)]??null,
-      providers,legacyOwnership:'unconfirmed'};
+      availableModels:[...models],flashDefaults:DEFAULT_FLASH_PRESET,providers,legacyOwnership:'unconfirmed'};
   }
   async function writeDocument(document, auth) {
     validateDocument(document,models);
@@ -288,11 +333,11 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
   }
   function parseMutation(body) {
     const common=['action','expectedRevision'];
-    const allowed=body?.action==='create'?[...common,'operationId','name','kind','model','endpointId','baseUrl']
-      :body?.action==='update'?[...common,'operationId','id','name','model','endpointId','baseUrl','rotateCredential']
-      :body?.action==='replace-pending'?[...common,'operationId','previousOperationId','configId','pendingRevision','baseActiveRevision','name','model','endpointId','baseUrl','rotateCredential']
+    const allowed=body?.action==='create'?[...common,'operationId','name','kind','model','endpointId','baseUrl','flashPreset']
+      :body?.action==='update'?[...common,'operationId','id','name','model','endpointId','baseUrl','rotateCredential','flashPreset']
+      :body?.action==='replace-pending'?[...common,'operationId','previousOperationId','configId','pendingRevision','baseActiveRevision','name','model','endpointId','baseUrl','rotateCredential','flashPreset']
       :['set-default','remove'].includes(body?.action)?[...common,'id']:null;
-    if (!allowed||!fields(body,allowed,allowed.filter(k=>!['endpointId','baseUrl'].includes(k)))
+    if (!allowed||!fields(body,allowed,allowed.filter(k=>!['endpointId','baseUrl','flashPreset'].includes(k)))
       ||typeof body.expectedRevision!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedRevision)) fail('INVALID_MUTATION');
     if (['create','update','replace-pending'].includes(body.action)&&(typeof body.operationId!=='string'||!OP.test(body.operationId))) fail('INVALID_OPERATION');
     if (body.action==='create'&&body.kind!==KIND) fail('INVALID_KIND');
@@ -305,13 +350,14 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
     } else if (body.action!=='create'&&(typeof body.id!=='string'||!UUID.test(body.id))) fail('INVALID_CONFIG_ID');
     return structuredClone(body);
   }
-  async function resolve(binding, supplied) {
+  async function resolve(binding, supplied, checkEndpoint=false) {
     const auth=capture(supplied),checked=checkedBinding(binding,undefined,models);
     if (checked.configId===LEGACY_CONFIG_ID) fail('CONFIG_OWNERSHIP_UNCONFIRMED',409);
     const document=await readDocument();auth.assertCurrent();
     const item=owned(document.profiles.find(p=>p.id===checked.configId),auth);
     const version=item.versions.find(v=>v.revision===checked.revision);
     if (!version||canonical(bindingOf({id:item.id,...version},checked.model,models))!==canonical(checked)) fail('BINDING_NOT_FOUND',409);
+    if (checkEndpoint) checkEndpointModel(document,item,checked);
     return checked;
   }
   const store=Object.freeze({
@@ -347,7 +393,9 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
             if (item) owned(item,auth);
             if ((item?.activeRevision??null)!==previous.baseActiveRevision||item?.removed) fail('ACTIVE_REVISION_CONFLICT',409);
           }
-          const value=metadata({...body,baseUrl:body.baseUrl??item?.versions.at(-1)?.baseUrl},models);
+          const priorVersion=previous?.version ?? item?.versions.at(-1);
+          const value=metadata({...body,baseUrl:body.baseUrl??priorVersion?.baseUrl,flashPreset:body.flashPreset===undefined?priorVersion?.flashPreset:body.flashPreset},models);
+          if (item && body.rotateCredential===false) checkEndpointModel(document,item,{...value,credentialRef:item.versions.at(-1).credentialRef});
           if (document.profiles.some(p=>!p.removed&&sameOwner(p.accountOwner,auth.accountOwner)&&p.id!==item?.id&&nameKey(p.versions.at(-1).name)===nameKey(value.name))) fail('DUPLICATE_NAME',409);
           if ((!item&&document.profiles.length>=MAX_PROFILES)||Object.keys(document.pendingByOperation??{}).length>=MAX_VERSIONS) fail('STORAGE_LIMIT',409);
           const requiresWrite=!item||body.rotateCredential;
@@ -390,7 +438,7 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
             ||!sameOwner(result.accountOwner,auth.accountOwner)) fail('CREDENTIAL_WRITE_UNCONFIRMED',409);
         } else if (!(await describe(op.version.credentialRef,auth)).configured) fail('CREDENTIAL_NOT_CONFIGURED',409);
         let item=document.profiles.find(p=>p.id===op.configId);
-        if (item) owned(item,auth);
+        if (item) { owned(item,auth);checkEndpointModel(document,item,op.version); }
         if ((item?.activeRevision??null)!==op.baseActiveRevision||item?.removed) fail('ACTIVE_REVISION_CONFLICT',409);
         if (document.profiles.some(p=>!p.removed&&p.id!==op.configId&&sameOwner(p.accountOwner,auth.accountOwner)&&nameKey(p.versions.at(-1).name)===nameKey(op.version.name))) fail('DUPLICATE_NAME',409);
         if (document.profiles.reduce((n,p)=>n+p.versions.length,0)>=MAX_VERSIONS||!item&&document.profiles.length>=MAX_PROFILES) fail('STORAGE_LIMIT',409);
@@ -427,11 +475,22 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
       const id=configId??document.defaultsByOwner?.[ownerKey(auth.accountOwner)];
       if (id===LEGACY_CONFIG_ID) fail('CONFIG_OWNERSHIP_UNCONFIRMED',409);
       const item=owned(document.profiles.find(p=>p.id===id&&!p.removed),auth);
-      const binding=bindingOf(publicProfile(item),requestedModel,models);
+      const profile=publicProfile(item);
+      if (profile.endpointId && requestedModel!==undefined && requestedModel!==profile.model) fail('MODEL_MISMATCH',409);
+      const binding=bindingOf(profile,requestedModel,models);
+      checkEndpointModel(document,item,binding);
       if (!(await describe(binding.credentialRef,auth)).configured) fail('CREDENTIAL_NOT_CONFIGURED',409);
       auth.assertCurrent();return binding;
     },
     resolveBinding:resolve,
+    assertEndpointModel:(binding,supplied)=>resolve(binding,supplied,true),
+    async resolveFlashPreset(binding,supplied) {
+      const auth=capture(supplied), checked=await resolve(binding,auth);
+      const document=await readDocument(); auth.assertCurrent();
+      const item=owned(document.profiles.find(p=>p.id===checked.configId),auth);
+      const version=item.versions.find(v=>v.revision===checked.revision);
+      return checked.model===FLASH ? structuredClone(version.flashPreset??DEFAULT_FLASH_PRESET) : null;
+    },
     async resolveSelection(selection,supplied) {
       const auth=capture(supplied);
       if (!fields(selection,['configId','revision','model','endpointId'],['configId','revision','model'])||!models.has(selection.model)) fail('INVALID_BINDING');
@@ -453,6 +512,7 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
       const document=await readDocument();auth.assertCurrent();
       const item=owned(document.profiles.find(p=>p.id===binding.configId),auth);
       if (item.removed||canonical(bindingOf(publicProfile(item),selection.model,models))!==canonical(binding)) fail('BINDING_NOT_FOUND',409);
+      checkEndpointModel(document,item,binding);
       return binding;
     },
     async describeBinding(binding,supplied) {
@@ -464,16 +524,22 @@ export function createVideoProviderStore({ path, describeCredential, captureOwne
       const binding=await resolve(input.binding,auth);
       if (typeof readVerification!=='function') fail('VERIFICATION_AUTHORITY_UNAVAILABLE',503);
       const result=await readVerification({...input,binding},auth);auth.assertCurrent();
-      if (!result||!sameOwner(result.accountOwner,auth.accountOwner)||result.configId!==binding.configId||result.revision!==binding.revision
+      if (!result||!validModelObservation(result)||!sameOwner(result.accountOwner,auth.accountOwner)||result.configId!==binding.configId||result.revision!==binding.revision
         ||result.credentialRef!==binding.credentialRef||result.modelId!==binding.model||result.verificationKind!==input.verificationKind
         ||result.operationId!==input.operationId||!Number.isSafeInteger(result.verifiedAt)||result.verifiedAt<0||!['passed','failed'].includes(result.status)) fail('VERIFICATION_UNCONFIRMED',409);
       return locked(async()=>{
         const document=await readDocument();auth.assertCurrent();
         const item=owned(document.profiles.find(p=>p.id===binding.configId),auth);
-        if (item.removed||item.activeRevision!==binding.revision) fail('ACTIVE_REVISION_CONFLICT',409);
+        const active=publicProfile(item);
+        if (item.removed || active.baseUrl!==binding.baseUrl || active.endpointId!==binding.endpointId
+          || active.credentialRef!==binding.credentialRef) fail('ACTIVE_REVISION_CONFLICT',409);
         const value={accountOwner:auth.accountOwner,configId:binding.configId,revision:binding.revision,credentialRef:binding.credentialRef,
-          modelId:binding.model,verificationKind:input.verificationKind,verifiedAt:result.verifiedAt,status:result.status};
-        (document.verificationByBinding??={})[canonical([auth.accountOwner,binding.configId,binding.revision,binding.credentialRef,binding.model,input.verificationKind])]=value;
+          modelId:binding.model,verificationKind:input.verificationKind,verifiedAt:result.verifiedAt,status:result.status,
+          ...(result.actualModel===undefined?{}:{actualModel:result.actualModel})};
+        const key=canonical([auth.accountOwner,binding.configId,binding.revision,binding.credentialRef,binding.model,input.verificationKind]);
+        const proofs=document.verificationByBinding??={};
+        if (proofs[key]?.verifiedAt > value.verifiedAt) return structuredClone(proofs[key]);
+        proofs[key]=value;
         await writeDocument(document,auth);return structuredClone(value);
       });
     }

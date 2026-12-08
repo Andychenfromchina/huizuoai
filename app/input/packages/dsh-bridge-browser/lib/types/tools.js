@@ -13,6 +13,7 @@
  */
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { BridgeToolError } from "./server.js";
+import { BROWSER_TAB_CLAIM_MISSING } from "./protocol.js";
 export const DIAGNOSTIC_BROWSER_TOOL_NAMES = [
     'browser_snapshot',
     'browser_get_text',
@@ -56,7 +57,7 @@ const FAILURE_CODE_CLASSES = {
     'page-unsupported': 'PAGE_UNSUPPORTED',
     'bad-args': 'ACTION_FAILED',
     'action-failed': 'ACTION_FAILED',
-    'provenance-missing': 'ACTION_FAILED',
+    [BROWSER_TAB_CLAIM_MISSING]: 'ACTION_FAILED',
     'stale-target': 'ACTION_FAILED',
     'claim-conflict': 'ACTION_FAILED',
     'internal': 'ACTION_FAILED',

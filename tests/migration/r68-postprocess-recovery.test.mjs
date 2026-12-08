@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
-import {mkdtempSync,rmSync,realpathSync,mkdirSync,writeFileSync,readFileSync,cpSync} from 'node:fs';
+import {mkdtempSync,rmSync,realpathSync,mkdirSync,writeFileSync,readFileSync,cpSync,existsSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -312,6 +312,20 @@ test('NO_AUDIO_STREAM follows both original normalization facts without requirin
   ingest.normalization.parameters.audioStreamIndex=null;ingest.normalization.receipt.audioEvidence.sourceAbsent=false;}]){
   change();assert.equal(f.engine.preparationView(f.record).speechEvidence,'UNKNOWN');
  }
+});
+test('visual selection distinguishes verified digital silence in the analyzed window from a failed analysis',async t=>{
+ const f=visualContextFixture(t),code='ASR_INPUT_DIGITAL_SILENCE';
+ f.record.attempts[0].errorCode=code;
+ f.record.attempts[0].result.code=code;
+ f.setObservation({code});
+ const value=await f.read();
+ assert.equal(value.preparation.speechEvidence,'DIGITAL_SILENCE');
+ assert.equal(value.selection.speechEvidence,'DIGITAL_SILENCE');
+ assert.equal(value.selection.basis,'VISUAL_FRAMES');
+ assert.equal(value.preparation.automaticRetry,false);
+ f.setObservation({code,status:'UNKNOWN',processSettled:false});
+ assert.equal((await f.read()).preparation.speechEvidence,'UNKNOWN');
+ assert.equal(f.renderCalls.length,0);
 });
 test('readPreparation issues visual context for the same verified quiescent attempt without retrying ASR or adopting it',async t=>{
  const f=visualContextFixture(t),before=structuredClone(f.record);
@@ -646,7 +660,7 @@ test('visual plan completion retains failed empty speech and commits only the or
 });
 
 test('visual plan render lifecycle owns only its registered activity through the renderer boundary',async t=>{
- for(const mode of ['valid','parallel','full-source-clock','partial-source-clock','foreign','removed','aborted','active-before','live-writer','revoked'])await t.test(mode,async t=>{
+ for(const mode of ['valid','parallel','full-source-clock','partial-source-clock','wrong-output-owned','wrong-output-foreign','foreign','removed','aborted','active-before','live-writer','revoked'])await t.test(mode,async t=>{
   const f=visualContextFixture(t),r=f.record;
   delete f.engine.render; // Real render wrapper, renderInternal and completeSelection, without spies on these methods.
   const {createDefaultStyles,getStyle,setStyle}=await import(new URL('packages/settings/video-settings/src/style.ts',root));
@@ -712,7 +726,27 @@ test('visual plan render lifecycle owns only its registered activity through the
    return {operationId:r.operationId,reservationId:'reservation',workId:'work',displayId:'display',version:1};
   };
   f.engine.bindings.ingestExecution=async()=>{};
-  f.engine.bindings.allocateRun=async()=>{const path=join(r.cwd,'renderer-run');mkdirSync(path,{recursive:true});return path;};
+  f.engine.bindings.allocateRun=async(cwd,outputDirectory)=>{
+   assert.equal(cwd,r.cwd);
+   const path=join(outputDirectory??join(cwd,'media-output'),'run-fixture');
+   mkdirSync(path,{recursive:true});return path;
+  };
+  const wrongOutput = mode.startsWith('wrong-output-');
+  const otherRoot = join(r.cwd,'other-output');
+  let allocated, finishes = 0;
+  if (wrongOutput) {
+   const {apply} = await import(new URL('app/video-settings.mjs',root));
+   const services = new Map([['membershipSession',{captureBusinessSession:()=>f.id.captured}]]);
+   const ctx = {on(){},effect(){},inject(){},provide:(key,value)=>services.set(key,value),get:key=>services.get(key)};
+   apply(ctx,{root:join(r.cwd,'host-state'),runtime:r.selection.runtime,pathProtection:{workspaceRoot:r.cwd}});
+   const host = services.get('videoSettingsBindings');
+   f.engine.bindings.allocateRun=async cwd=>{
+    if(mode==='wrong-output-owned') allocated=await host.allocateRun(cwd,otherRoot);
+    else {allocated=join(otherRoot,'run-foreign');mkdirSync(allocated,{recursive:true});}
+    return allocated;
+   };
+   f.engine.bindings.finishRun=async(cwd,path)=>{finishes++;return host.finishRun(cwd,path);};
+  }
   f.engine.bindings.prepareExecution=async()=>{};
   f.engine.bindings.releaseExecution=async()=>{};
   f.engine.bindings.requestSha256=input=>styleSha256(input);
@@ -724,6 +758,14 @@ test('visual plan render lifecycle owns only its registered activity through the
   const run=()=>f.engine.render(request,f.id,{sessionId:r.task.sessionId},f.controller.signal);
   if(['valid','parallel','full-source-clock','partial-source-clock'].includes(mode)){
    await assert.rejects(run(),error=>error===reached);assert.equal(plans,1);assert.equal(reservations,1);assert.equal(renders,1);
+  }else if(wrongOutput){
+   await assert.rejects(run(),{code:'OUTPUT_DIRECTORY_INVALID'});
+   assert.equal(renders,0);assert.equal(plans,1);assert.equal(reservations,1);
+   assert.equal(finishes,1);
+   const {activeOutputsFor}=await import(new URL('app/input/guard/lib/host-runs.js',root));
+   assert.equal(activeOutputsFor(otherRoot).has(allocated),false);
+   assert.equal(existsSync(join(otherRoot,'.finished-'+allocated.split('/').at(-1)+'.json')),mode==='wrong-output-owned');
+   if(mode==='wrong-output-foreign')assert.deepEqual(readdirSync(allocated),[]);
   }else{await assert.rejects(run());assert.equal(plans,0);assert.equal(reservations,0);assert.equal(renders,0);}
   if(['foreign','active-before'].includes(mode)){assert.equal(f.engine.asrOperations.get(key),foreign);f.engine.asrOperations.delete(key);}
   else assert.equal(f.engine.asrOperations.has(key),false);

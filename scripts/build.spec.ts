@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, '..')
 
 const artifactGraph = {
   'native': [],
-  'membership-dist': ['native'],
+  'membership-dist': ['host-src'],
   'host-typert': [],
   'host-src': ['native', 'host-typert'],
   'host-bundle': ['host-src'],
@@ -73,6 +73,7 @@ describe('repository build steps', () => {
       const previous = serial[index - 1]
       if (previous !== undefined) expect(gate.needs).toContain(previous.id)
       for (const dependency of original[index]!.needs ?? []) expect(gate.needs).toContain(dependency)
+      for (const dependency of gate.needs ?? []) expect(serial.slice(0, index).some(step => step.id === dependency)).toBe(true)
     }
   })
 

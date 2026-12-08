@@ -92,7 +92,10 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
     this.snapshotCache = this.buildSnapshot()
   }
 
-  /** Invalidate prior read and unary completions before releasing the old identity. */
+  /**
+   * Invalidate prior read and unary completions before releasing the old identity.
+   * @param allowed - Whether the current membership context permits reads.
+   */
   setReadAccess(allowed: boolean): void {
     this.readAllowed = allowed
     this.readGeneration++

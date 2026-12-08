@@ -478,19 +478,47 @@ class VideoFrameClock(ProbeFrames):
 class AudioFrameClock(ProbeFrames):
     fields = (b'best_effort_timestamp', b'nb_samples')
     code = COPY
-    def __init__(self, timebase, rate, channels):
+    def __init__(self, timebase, rate, channels, recovery_rate=None):
         super().__init__()
         self.timebase, self.rate, self.channels, self.samples = timebase, rate, channels, 0
+        self.recovery_rate = recovery_rate
+        self.minimum = self.maximum = self.max_step = self.previous = Fraction(0)
+        self.repaired = False
+        self.sha = hashlib.sha256(b'{"frames":[')
 
     def frame(self, frame):
         tick = integer(frame.get(b'best_effort_timestamp'), -SAFE)
         samples = integer(frame.get(b'nb_samples'), 1, 1048576)
         if not self.count:
             self.first = tick
-        require(abs((tick - self.first) * self.timebase - Fraction(self.samples, self.rate)) <= max(Fraction(1, self.rate), self.timebase), COPY,
-                'audio.time_base', 'Continuous decoded audio samples on the measured presentation clock.')
+        require(not self.count or tick > self.last, COPY, 'audio.time_base')
+        offset = (tick - self.first) * self.timebase - Fraction(self.samples, self.rate)
+        step = offset - self.previous
+        if abs(offset) > max(Fraction(1, self.rate), self.timebase):
+            # Only original AAC can enter the explicit bounded recovery class.
+            # The working copy still has to pass the original strict inspector.
+            require(self.recovery_rate is not None and abs(offset) <= min(Fraction(1, 100), Fraction(1, 2) / self.recovery_rate), COPY,
+                    'audio.time_base', 'Continuous PCM or bounded AAC clock recovery; the working clock remains strict.')
+            self.repaired = True
+        self.minimum, self.maximum = min(self.minimum, offset), max(self.maximum, offset)
+        self.max_step = max(self.max_step, abs(step))
+        self.previous, self.last = offset, tick
+        self.sha.update(((',' if self.count else '') + json.dumps([tick, samples], separators=(',', ':'))).encode('ascii'))
         self.samples += samples
         require(self.samples * self.channels * 2 <= PCM_LIMIT, 'EDIT_AUDIO_RESOURCE_LIMIT')
+
+    def finish(self):
+        super().finish()
+        if self.repaired:
+            require(self.max_step <= Fraction(1, 1000), COPY, 'audio.time_base')
+        self.sha.update(b'],"schemaVersion":1,"timeBase":' + canonical(fraction(self.timebase)) + b'}')
+        self.clock_repair = ({'policy': 'BOUNDED_AAC_CLOCK_TO_NATIVE_PCM_V1',
+            'frameCount': self.count, 'firstPts': self.first, 'lastPts': self.last,
+            'timeBase': fraction(self.timebase), 'sampleFrames': self.samples,
+            'minOffsetSeconds': str(self.minimum), 'maxOffsetSeconds': str(self.maximum),
+            'maxStepSeconds': str(self.max_step), 'timestampsSha256': self.sha.hexdigest()}
+            if self.repaired else None)
+        return self
 
 
 PCM_FORMATS = {'pcm_s16le': (2, 1), 'pcm_s24le': (3, 1),
@@ -615,6 +643,7 @@ def geometry_filter(params):
 
 
 def measured_geometry(video):
+    """Resolve measured geometry before selecting the ordinary working-copy path."""
     side = video.get('side_data_list', [])
     matrices = [x for x in side if type(x) is dict and x.get('side_data_type') == 'Display Matrix'] if type(side) is list else []
     def check(ok, reason):
@@ -636,13 +665,24 @@ def measured_geometry(video):
     width, height = video.get('width'), video.get('height')
     check(all(type(v) is int and 1 <= v <= 2147483647 for v in [width, height]), 'dimensions')
     raw = video.get('sample_aspect_ratio')
-    if type(raw) is str and re.fullmatch(r'[1-9][0-9]{0,9}:[1-9][0-9]{0,9}', raw):
+    dar = video.get('display_aspect_ratio')
+    ratio_pattern = r'[1-9][0-9]{0,9}:[1-9][0-9]{0,9}'
+    has_dar = 'display_aspect_ratio' in video and dar not in ('N/A', '0:1')
+    check(not has_dar or isinstance(dar, str) and re.fullmatch(ratio_pattern, dar), 'display_aspect_ratio')
+    display_ratio = Fraction(dar.replace(':', '/')) if has_dar else None
+    canonicalize_unknown = 'sample_aspect_ratio' in video and raw in (None, '0:0')
+    if isinstance(raw, str) and re.fullmatch(ratio_pattern, raw):
         sar = Fraction(raw.replace(':', '/'))
+        check(not has_dar or sar * Fraction(width, height) == display_ratio, 'display_aspect_ratio')
     else:
-        check('sample_aspect_ratio' not in video or raw in ('N/A', '0:1'), 'sample_aspect_ratio')
+        check('sample_aspect_ratio' not in video or raw in ('N/A', '0:1') or canonicalize_unknown and has_dar, 'sample_aspect_ratio')
         sar = Fraction(1)
-        dar = video.get('display_aspect_ratio')
-        check('display_aspect_ratio' not in video or dar in ('N/A', '0:1') or type(dar) is str and re.fullmatch(r'[1-9][0-9]{0,9}:[1-9][0-9]{0,9}', dar) and Fraction(dar.replace(':', '/')) == Fraction(width, height), 'display_aspect_ratio')
+        if has_dar:
+            sar = display_ratio * Fraction(height, width)
+            try:
+                fraction(sar)
+            except ValueError:
+                check(False, 'display_aspect_ratio')
     check(type(side) is list and all(type(x) is dict for x in side) and len(matrices) <= 1, 'matrix_count')
     rotation = 0
     if matrices:
@@ -652,10 +692,19 @@ def measured_geometry(video):
         check(len(rows) == 3 and all(rows), 'matrix_format')
         values = [int(x) for row in rows for x in row.groups()]
         turns = [[65536,0,0,0,65536,0,0,0,1073741824], [0,-65536,0,65536,0,0,0,0,1073741824], [-65536,0,0,0,-65536,0,0,0,1073741824], [0,65536,0,-65536,0,0,0,0,1073741824]]
-        check(values in turns and type(m.get('rotation')) is int and abs(m['rotation']) <= 2147483647, 'matrix_rotation')
-        rotation = turns.index(values) * 90
+        # A canonical canvas translation changes its location, not its aperture.
+        # Keep the exact orthogonal basis, affine denominator and angle checks.
+        def same_canvas(turn):
+            if any(values[i] != turn[i] for i in (0, 1, 2, 3, 4, 5, 8)):
+                return False
+            xs = (0, turn[0] * width, turn[3] * height, turn[0] * width + turn[3] * height)
+            ys = (0, turn[1] * width, turn[4] * height, turn[1] * width + turn[4] * height)
+            return values[6:8] in ([0, 0], [-min(xs), -min(ys)])
+        matches = [i for i, turn in enumerate(turns) if same_canvas(turn)]
+        check(len(matches) == 1 and type(m.get('rotation')) is int and abs(m['rotation']) <= 2147483647, 'matrix_rotation')
+        rotation = matches[0] * 90
         check(m['rotation'] % 360 == rotation, 'matrix_rotation')
-    if not matrices and sar == 1 and max(width, height) <= 4096:
+    if not matrices and not canonicalize_unknown and sar == 1 and width % 2 == 0 and height % 2 == 0 and max(width, height) <= 4096:
         return {'width': width, 'height': height}
     source = {'width': width, 'height': height, 'sampleAspectRatio': fraction(sar), 'rotationDegrees': rotation}
     try:
@@ -737,13 +786,16 @@ def inspect_media(path, request, budget, diagnostics, label):
         require(duration <= POLICY['maxSourceDurationSeconds'], 'EDIT_DURATION_OR_FRAME_LIMIT', 'video.duration')
     cfr = frames.cfr and abs(duration - Fraction(count, 1) / candidate) <= Fraction(1, 1000)
     origins['videoFirst'] = str(frames.first * timebase)
+    audio_clock_repair = None
     if missing_audio:
         frame_samples = 0
         origins.update(audioFirst=None, priming=[])
     else:
         audio_base = rational(audio.get('time_base'), COPY)
-        audio_frames = probe_frames(audio['index'], AudioFrameClock(audio_base, sample_rate, channels), label + '-audio-timestamps')
+        recovery_rate = (candidate if cfr else rate(video.get('r_frame_rate')) or candidate) if label == 'original' and codec == 'aac' else None
+        audio_frames = probe_frames(audio['index'], AudioFrameClock(audio_base, sample_rate, channels, recovery_rate), label + '-audio-timestamps')
         frame_samples = audio_frames.samples
+        audio_clock_repair = audio_frames.clock_repair
         origins['audioFirst'] = str(audio_frames.first * audio_base)
         packets = strict_json(run([ffprobe, '-v', 'error', *INPUT_OPTIONS, '-select_streams', str(audio['index']),
             '-read_intervals', '%+#8', '-show_packets', '-show_entries', 'packet=pts:packet_side_data=side_data_type,skip_samples,discard_padding',
@@ -753,7 +805,7 @@ def inspect_media(path, request, budget, diagnostics, label):
                              for p in packets for d in p.get('side_data_list', []) if d.get('side_data_type') == 'Skip Samples']
     target = candidate if cfr else (rate(video.get('r_frame_rate')) or candidate)
     alignment = timeline_plan({'origins': origins, 'duration': duration, 'sampleRate': sample_rate, 'cfr': cfr,
-                               'channels': channels, 'samples': frame_samples, 'sampleWidth': sample_width}, target, missing_audio or multiple_streams or probe['format'].get('format_name', '').split(',')[0] != 'mov' or bool(geometry.get('sourceGeometry')) or pcm_codec != 'pcm_s16le' and (hdr or not cfr))
+                               'channels': channels, 'samples': frame_samples, 'sampleWidth': sample_width}, target, bool(audio_clock_repair) or missing_audio or multiple_streams or probe['format'].get('format_name', '').split(',')[0] != 'mov' or bool(geometry.get('sourceGeometry')) or pcm_codec != 'pcm_s16le' and (hdr or not cfr))
     padded_sha = hashlib.sha256()
     if alignment:
         for chunk in zero_chunks(alignment['audioPrefixSamples'] * channels * sample_width):
@@ -787,7 +839,8 @@ def inspect_media(path, request, budget, diagnostics, label):
                 'lastPts': frames.last, 'timestampsSha256': frames.timestamps_sha256, 'duration': fraction(duration)}
     return {'video': video['index'], 'audio': audio['index'], 'rate': candidate, 'cfr': cfr, 'hdr': hdr,
             'nominalRate': rate(video.get('r_frame_rate')), 'duration': duration,
-            'audioDuration': audio_duration, 'multipleStreams': multiple_streams, **geometry,
+            'audioDuration': audio_duration, 'multipleStreams': multiple_streams,
+            **({'audioClockRepair': audio_clock_repair} if audio_clock_repair else {}), **geometry,
             'colors': tags, 'pixel': pixel, 'container': container, 'codec': None if missing_audio else codec,
             'sampleRate': sample_rate, 'channels': channels, 'evidence': evidence,
             'pcmSha256': None if missing_audio else native.sha.hexdigest(), 'decodedBytes': decoded,
@@ -799,13 +852,14 @@ def parameters(media):
     target = media['rate']
     if not media['cfr']:
         target = media['nominalRate'] or media['rate']
-    timeline = timeline_plan(media, target, media['audio'] is None or media.get('multipleStreams') or media['container'] != 'mov' or bool(media.get('sourceGeometry')) or media.get('nativePcmCodec', 'pcm_s16le') != 'pcm_s16le' and (media.get('hdr') or not media['cfr']))
+    timeline = timeline_plan(media, target, bool(media.get('audioClockRepair')) or media['audio'] is None or media.get('multipleStreams') or media['container'] != 'mov' or bool(media.get('sourceGeometry')) or media.get('nativePcmCodec', 'pcm_s16le') != 'pcm_s16le' and (media.get('hdr') or not media['cfr']))
     normalized = not media['cfr'] or media.get('hdr', False) or timeline is not None
     return {
         'schemaVersion': 1, 'videoStreamIndex': media['video'], 'audioStreamIndex': media['audio'],
         'targetFrameRate': fraction(target), 'width': media['width'], 'height': media['height'],
         'sampleAspectRatio': {'numerator': 1, 'denominator': 1}, 'appliedRotationDegrees': media.get('sourceGeometry', {}).get('rotationDegrees', 0),
         **({'sourceGeometry': media['sourceGeometry']} if media.get('sourceGeometry') else {}),
+        **({'audioClockRepair': media['audioClockRepair']} if media.get('audioClockRepair') else {}),
         'colorTags': ({'primaries': 'bt709', 'transfer': 'bt709', 'matrix': 'bt709', 'range': 'tv'}
                       if media.get('hdr') else media['colors']),
         **({'hdrConversion': HDR_FILTER, 'sourceColorTags': media['colors']} if media.get('hdr') else {}),
@@ -829,13 +883,18 @@ def command_template(params):
     if params.get('timeline'):
         t = params['timeline']
         rate_text = '{}/{}'.format(fps['numerator'], fps['denominator'])
-        graph = ('[0:{video}]{color}setpts=PTS-STARTPTS+{prefix}*{d}/{n}/TB,fps={rate}:start_time=0[v];'
-                 '[1:v:0]trim=end_frame={tail},setpts=PTS-STARTPTS[tail];'
-                 '[v][tail]concat=n=2:v=1:a=0,trim=end_frame={total}[out]').format(
-            video=params['videoStreamIndex'], color=''.join(x + ',' for x in [params.get('hdrConversion'), geometry_filter(params)] if x), prefix=t['videoPrefixFrames'], d=fps['denominator'],
-            n=fps['numerator'], rate=rate_text, tail=max(1, t['workingFrames'] - t['videoBaseFrames']), total=t['workingFrames'])
-        if t['videoSuffixFrames'] == 0:
-            graph = graph.split('[v];', 1)[0] + ',trim=end_frame={}[out]'.format(t['workingFrames'])
+        graph = ('[0:{video}]{color}setpts=PTS-STARTPTS+{prefix}*{d}/{n}/TB,fps={rate}:start_time=0').format(
+            video=params['videoStreamIndex'], color=''.join(x + ',' for x in [params.get('hdrConversion'), geometry_filter(params)] if x),
+            prefix=t['videoPrefixFrames'], d=fps['denominator'], n=fps['numerator'], rate=rate_text)
+        if t['videoSuffixFrames']:
+            # Concat uses microsecond timestamps and does not carry the target frame rate.
+            # Rebuild PTS from frame order, then propagate the exact rational rate and final duration.
+            graph += ('[v];[1:v:0]trim=end_frame={tail},setpts=PTS-STARTPTS[tail];'
+                      '[v][tail]concat=n=2:v=1:a=0,setpts=N*{d}/({n}*TB),'
+                      'fps={rate}:start_time=0:eof_action=pass').format(
+                tail=max(1, t['workingFrames'] - t['videoBaseFrames']),
+                d=fps['denominator'], n=fps['numerator'], rate=rate_text)
+        graph += ',trim=end_frame={}[out]'.format(t['workingFrames'])
         tail_inputs = ['-loop', '1', '-framerate', rate_text, '-i', '$LAST_FRAME'] if t['videoSuffixFrames'] else []
         return ['<ffmpeg>', '-hide_banner', '-nostdin', '-v', 'error', '-n', '-noautorotate',
                 *(['-display_rotation:' + str(params['videoStreamIndex']), '0'] if params.get('sourceGeometry') else []), *INPUT_OPTIONS, '-i', '$ORIGINAL', *tail_inputs,

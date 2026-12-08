@@ -11,6 +11,7 @@ import {
 } from './experimental-package-policy.ts'
 import {
   checkDshFamilyVersion,
+  checkHierarchyShape,
   checkWorkspaceManifest,
   checkWorkspaceProtocol,
   checkExperimentalDependencyIsolation,
@@ -76,6 +77,55 @@ describe('workspace dependency ranges', () => {
         expect(check('external', '^1.2.3')).toEqual([])
       },
     )
+  })
+})
+
+describe('private membership workspace layout', () => {
+  it('admits the explicit private product member and still rejects ordinary group manifests', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-member-layout-'))
+    onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+    const library = 'packages/harness-membership'
+    const group = 'packages/core'
+    for (const directory of [library, group]) mkdirSync(join(root, directory), { recursive: true })
+    const name = '@horizon/harness-membership'
+    const write = (dir: string, memberName: string, privateMember: boolean) => {
+      writeFileSync(join(root, dir, 'package.json'), JSON.stringify({ name: memberName, private: privateMember }))
+    }
+    const configure = (patterns: string[]) => {
+      writeFileSync(join(root, 'pnpm-workspace.yaml'), JSON.stringify({ packages: patterns }))
+    }
+    write(library, name, true)
+    write(group, name, true)
+    configure([library, group])
+    expect(checkHierarchyShape(root).map(error => error.split(':')[0])).toEqual([group])
+    for (const [memberName, privateMember, patterns] of [
+      ['@other/harness-membership', true, [library]],
+      [name, false, [library]],
+      [name, true, ['packages/*']],
+      [name, true, [library, '!packages/harness-*']],
+    ] as const) {
+      configure([...patterns])
+      write(library, memberName, privateMember)
+      expect(checkHierarchyShape(root).map(error => error.split(':')[0]).sort()).toEqual([group, library])
+    }
+  })
+})
+
+describe('desktop video settings delivery', () => {
+  it.each([
+    ['packages/settings/video-settings', '@deepseek-ai/dsh-video-settings'],
+    ['packages/client/ui-settings-video', '@deepseek-ai/dsh-client-ui-settings-video'],
+  ])('keeps %s private without changing the public workspace policy', (dir, name) => {
+    const member = readWorkspaceManifests(join(import.meta.dirname, '..')).find(entry => entry.dir === dir)
+    expect(member?.manifest.name).toBe(name)
+    if (!member) throw new Error(`Missing workspace member ${dir}`)
+    expect(checkWorkspaceManifest(member)).toEqual([])
+    expect(checkWorkspaceManifest({ dir, manifest: { ...member.manifest, private: false } }))
+      .toContain(`${dir}/package.json: ${name}: package.json must set "private": true`)
+    expect(checkWorkspaceManifest({ dir: 'packages/settings/other', manifest: member.manifest }))
+      .toContain(`packages/settings/other/package.json: ${name}: release member must not set "private": true`)
+    const other = { ...member.manifest, name: '@deepseek-ai/dsh-other' }
+    expect(checkWorkspaceManifest({ dir, manifest: other })).toContain(`${dir}/package.json: ${other.name}: release member must not set "private": true`)
   })
 })
 

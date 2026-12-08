@@ -15,9 +15,7 @@ import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, it } from 'vitest'
-// @ts-expect-error -- deliberate built-artifact smoke import; the real Loader owns Agent creation.
-import AgentLoop from '../../../core/agent-loop/lib/index.js'
+import { expect, it, vi } from 'vitest'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { ApiSessionAgentController } from '../src/agent.ts'
 
@@ -89,7 +87,8 @@ async function boot(state: { owner: AccountOwner }): Promise<{
           case '@deepseek-ai/dsh-agent': return { default: AgentRegistry }
           case '@deepseek-ai/dsh-session-persistence-jsonl': return JsonlPlugin
           case '@deepseek-ai/dsh-session-query': return { default: TestSessionQuery }
-          case '@deepseek-ai/dsh-agent-loop': return { default: AgentLoop }
+          case '@deepseek-ai/dsh-agent-loop':
+            return vi.importActual<typeof import('@deepseek-ai/dsh-agent-loop')>('../../../core/agent-loop/lib/index.js')
           case 'test-membership-admission': return policy
           default: throw new Error(`Unexpected plugin: ${specifier}`)
         }

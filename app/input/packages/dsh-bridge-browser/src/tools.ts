@@ -15,7 +15,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { BridgeToolError, type BridgeServer } from './server.ts'
-import type { ToolErrorCode } from './protocol.ts'
+import { BROWSER_TAB_CLAIM_MISSING, type ToolErrorCode } from './protocol.ts'
 
 /** Options resolved from plugin config before tool registration. */
 export interface BrowserToolsOptions {
@@ -87,7 +87,7 @@ const FAILURE_CODE_CLASSES: Readonly<Record<ToolErrorCode, ToolFailureClass>> = 
   'page-unsupported': 'PAGE_UNSUPPORTED',
   'bad-args': 'ACTION_FAILED',
   'action-failed': 'ACTION_FAILED',
-  'provenance-missing': 'ACTION_FAILED',
+  [BROWSER_TAB_CLAIM_MISSING]: 'ACTION_FAILED',
   'stale-target': 'ACTION_FAILED',
   'claim-conflict': 'ACTION_FAILED',
   'internal': 'ACTION_FAILED',

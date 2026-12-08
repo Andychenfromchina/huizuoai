@@ -49,7 +49,9 @@ kind: "package-library"
 <a id="source-audit-and-refusal"></a>
 ### 来源审计与拒绝
 
-迁移 stage 要求源事件 seq 稠密；拒绝固定 V4 词表之外的未知必需事件类型；拒绝缺失、与最后一个继承 `session/end-seed` 标记不一致或超出事件数量的继承切点；拒绝指向其他 Session 的当前世代交付标记。未知的 `ignorable: true` 记录连同 payload 原样通过。
+迁移 stage 要求源事件 seq 稠密；拒绝已核 V4 词表之外的未知必需事件类型；拒绝缺失、与最后一个继承 `session/end-seed` 标记不一致或超出事件数量的继承切点；拒绝指向其他 Session 的当前世代交付标记。未知的 `ignorable: true` 记录连同 payload 原样通过。
+
+V4 归档还包含三个后来在同版本登记的日志事件。迁移按[作业生命周期声明](../../../docs/persistence-changes/2026-09-30-job-session-lifecycle.zh.md)校验 `job/registered` 和 `job/settled`，按[工作目录声明](../../../docs/persistence-changes/2026-09-13-working-directory.zh.md)校验 `working-directory/change`。通过的记录保留原始载荷与序号。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -72,7 +74,6 @@ kind: "package-library"
 ## 已知限制与延后工作
 
 - catalog 注册、物理 JSONL 世代读取与默认写入版本仍由已安装的当前格式拥有；本包不改变 harness 默认写入的格式。
-- 固定 V4 来源词表早于上游新增的 `job/registered`、`job/settled` 与 `working-directory/change`；接受包含这些事件的 V4 工件需要在 catalog 注册批次中显式复核词表。
 
 <a id="dev-note"></a>
 ### 开发备注

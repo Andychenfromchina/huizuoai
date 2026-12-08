@@ -23,7 +23,9 @@ function oneOf(...values) {
     return (value) => values.includes(value) ? value : invalid();
 }
 function nullable(parse) { return (value) => value === null ? null : parse(value); }
-function optional(parse) { return (value) => value === undefined ? undefined : parse(value); }
+function optional(parse) {
+    return (value) => value === undefined ? undefined : parse(value);
+}
 function matches(pattern) { return (value) => pattern.test(string(value)) ? value : invalid(); }
 const uuid = matches(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i);
 const money = matches(/^-?\d+(?:\.\d{1,9})?$/);
@@ -87,7 +89,8 @@ function parseRequest(value) {
 function parseUsage(value) {
     const usage = project(value, {
         source: oneOf('usage_event', 'trusted_receipt'), eventId: nullable(uuid), requestId: nullable(uuid),
-        counters: (v) => project(v, { prompt_tokens: nullable(counter), completion_tokens: nullable(counter), prompt_cache_hit_tokens: nullable(counter), prompt_cache_miss_tokens: nullable(counter) }),
+        counters: (v) => project(v, { prompt_tokens: nullable(counter), completion_tokens: nullable(counter),
+            prompt_cache_hit_tokens: nullable(counter), prompt_cache_miss_tokens: nullable(counter) }),
         occurredAt: nullable(iso), settlementStatus: oneOf('finalized', 'pending'), reason: nullable(string),
     });
     if (usage.source === 'usage_event' ? usage.eventId === null || usage.settlementStatus !== 'finalized'
@@ -161,7 +164,8 @@ function parseNotifications(value) {
                 id: uuid, code: string, type: string,
                 payload: (payload) => project(payload, {
                     action: oneOf('top_up'), scope: optional(oneOf('account', 'request')), message: string, reason: string,
-                    availableCnyAtStop: optional(money), requiredCny: optional(unsignedMoney), availableCnyAtRequest: optional(money), model: optional(string),
+                    availableCnyAtStop: optional(money), requiredCny: optional(unsignedMoney), availableCnyAtRequest: optional(money),
+                    model: optional(string),
                 }), createdAt: iso, acknowledgedAt: nullable(iso), resolvedAt: oneOf(null),
             }));
             if (new Set(items.map(item => item.id)).size !== items.length)
@@ -255,7 +259,7 @@ export function createRequestLedgerReadonlyReader(memberId, requestId, options, 
             const params = new URLSearchParams({ requestId: canonicalRequestId, limit: String(limit) });
             if (cursor !== undefined)
                 params.set('cursor', cursor);
-            return parseResponse(await read(`/v1/ledger?${params}`, options.signal), raw => {
+            return parseResponse(await read(`/v1/ledger?${params}`, options.signal), (raw) => {
                 const page = parsePage(raw, limit);
                 // Conflicting rows intentionally hide the two recorded IDs; detail retains those facts.
                 if (page.items.some(item => item.associationStatus !== 'conflict' && item.requestId?.toLowerCase() !== canonicalRequestId))

@@ -11,8 +11,9 @@
  */
 import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
+import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {
-  ConversationMatch, ConversationNodeDefinition, ToolResultNode, TurnLocation,
+  ConversationMatch, ConversationNodeDefinition, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { scheduleCreateCardModel } from './schedule-create-card.ts'
 
@@ -34,17 +35,8 @@ declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   }
 }
 
-/**
- * Turn-tail owner currency this row reads: the closing Turn with its sequence.
- *
- * Structurally equal to ui-chat's `TurnTailOwnerProps`; the fields are named
- * locally so this package keeps its existing dependency set.
- */
-export interface ScheduleTurnOwner {
-  readonly turn: TurnLocation
-  readonly seq: number
-  readonly openFile: (path: string) => void
-}
+/** Owner of the Chat turn-tail seat used by the schedule card. */
+export type ScheduleTurnOwner = Readonly<TurnTailOwnerProps>
 
 /** One in-window root call head, kept to build its result node. */
 interface ScheduleCall {

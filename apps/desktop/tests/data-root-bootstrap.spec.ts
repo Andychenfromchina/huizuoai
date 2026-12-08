@@ -16,9 +16,10 @@ afterEach(() => {
   while (roots.length > 0) rmSync(roots.pop()!, { recursive: true, force: true })
 })
 
-function sandbox(argv: string[], nativeUserData: string, ready = false, nativeAppData = dirname(nativeUserData)) {
-  const assigned: { paths: Record<string, string>, logs?: string } = { paths: {} }
+function sandbox(argv: string[], nativeUserData: string, ready = false, nativeAppData = dirname(nativeUserData), packaged = true) {
+  const assigned: { paths: Record<string, string>; logs?: string } = { paths: {} }
   const app = {
+    isPackaged: packaged,
     isReady: () => ready,
     getPath(name: string) {
       if (name === 'userData') return nativeUserData
@@ -37,7 +38,12 @@ function sandbox(argv: string[], nativeUserData: string, ready = false, nativeAp
     process: { argv, getuid: process.getuid?.bind(process) },
     lstatSync, mkdirSync, dirname, isAbsolute, join, normalize,
   }
-  const run = () => vm.runInNewContext(`${transformed}\n;({ appData, strictLocalAcceptance })`, context)
+  const run = () => {
+    const result: unknown = vm.runInNewContext(`${transformed}\n;({ appData, strictLocalAcceptance })`, context)
+    if (typeof result !== 'object' || result === null || !('appData' in result) || typeof result.appData !== 'string'
+      || !('strictLocalAcceptance' in result) || typeof result.strictLocalAcceptance !== 'boolean') throw new Error('Invalid bootstrap result')
+    return result
+  }
   return { assigned, run }
 }
 
@@ -66,6 +72,14 @@ it('derives the branded profile root from native userData with private 0700 dire
   expect(lstatSync(join(profile, 'baishang-electron-v1'), { throwIfNoEntry: false })).toBeUndefined()
 })
 
+it('keeps the user data selected by the unpackaged development launcher', () => {
+  const root = tempRoot()
+  const { assigned, run } = sandbox(['node', 'main'], join(root, 'electron-user-data'), false, root, false)
+  run()
+  expect(assigned.paths).toEqual({})
+  expect(lstatSync(join(root, 'BaishangAI'), { throwIfNoEntry: false })).toBeUndefined()
+})
+
 it('uses canonical appData when the native userData is scoped', () => {
   const cwd = tempRoot()
   const { assigned, run } = sandbox(['node', 'main'], join(cwd, '@deepseek-ai', 'dsh-desktop'), false, cwd)
@@ -90,24 +104,24 @@ it('strict-local acceptance pre-creates the harness data root layout', () => {
 it('rejects acceptance flags that are not exactly one strict-local switch', () => {
   const cwd = tempRoot()
   expect(() => sandbox(['node', 'main', '--baishang-local-acceptance=strict-local', '--baishang-local-acceptance=strict-local'], join(cwd, 'Electron')).run())
-    .toThrowError(/local acceptance requires exactly --baishang-local-acceptance=strict-local/)
+    .toThrow(/local acceptance requires exactly --baishang-local-acceptance=strict-local/)
   expect(() => sandbox(['node', 'main', '--baishang-local-acceptance'], join(cwd, 'Electron')).run())
-    .toThrowError(/local acceptance requires exactly --baishang-local-acceptance=strict-local/)
+    .toThrow(/local acceptance requires exactly --baishang-local-acceptance=strict-local/)
   expect(() => sandbox(['node', 'main', '--baishang-local-acceptance=other'], join(cwd, 'Electron')).run())
-    .toThrowError(/local acceptance requires exactly --baishang-local-acceptance=strict-local/)
+    .toThrow(/local acceptance requires exactly --baishang-local-acceptance=strict-local/)
 })
 
 it('refuses to initialize after the app is ready', () => {
   const cwd = tempRoot()
   expect(() => sandbox(['node', 'main'], join(cwd, 'Electron'), true).run())
-    .toThrowError(/initialization must precede ready/)
+    .toThrow(/initialization must precede ready/)
 })
 
 it('rejects a relative or non-normalized native userData path', () => {
   expect(() => sandbox(['node', 'main'], 'relative/user-data').run())
-    .toThrowError(/native appData must be an absolute normalized path/)
+    .toThrow(/native appData must be an absolute normalized path/)
   expect(() => sandbox(['node', 'main'], '/tmp/../tmp/user-data').run())
-    .toThrowError(/native appData must be an absolute normalized path/)
+    .toThrow(/native appData must be an absolute normalized path/)
 })
 
 it('rejects symlinked brand or product directories instead of resolving through them', () => {
@@ -116,7 +130,7 @@ it('rejects symlinked brand or product directories instead of resolving through 
   mkdirSync(elsewhere)
   symlinkSync(elsewhere, join(cwd, 'BaishangAI'))
   expect(() => sandbox(['node', 'main'], join(cwd, 'Electron')).run())
-    .toThrowError(/directory must not be a link or other file/)
+    .toThrow(/directory must not be a link or other file/)
   expect(lstatSync(join(cwd, 'BaishangAI')).isSymbolicLink()).toBe(true)
 })
 
@@ -125,7 +139,7 @@ it('rejects an existing private directory with loose permissions', () => {
   const profile = join(cwd, 'BaishangAI', 'official-electron', 'profile-v1')
   mkdirSync(profile, { recursive: true, mode: 0o755 })
   expect(() => sandbox(['node', 'main'], join(cwd, 'Electron')).run())
-    .toThrowError(/private directory must belong to the current uid with mode 0700/)
+    .toThrow(/private directory must belong to the current uid with mode 0700/)
 })
 
 it('reuses already conforming directories without failing', () => {

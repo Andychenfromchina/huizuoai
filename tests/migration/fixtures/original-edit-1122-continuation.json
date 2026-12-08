@@ -1,0 +1,1999 @@
+{
+  "record": {
+    "schema": "huizuo-task-record.v1",
+    "session": "a1468438eea70533",
+    "updatedAt": "2026-11-15T17:26:30.353Z",
+    "identity": {
+      "ownerEpoch": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+      "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+      "taskId": "local-c8ea76a4b865940e37ecf23c"
+    },
+    "versions": [],
+    "publish": {},
+    "ark": {},
+    "delivery": null,
+    "lastOutputRoot": null,
+    "receipts": [],
+    "writes": [],
+    "pipelines": {
+      "produce:20d4e177c1e9": {
+        "schema": "huizuo-pipeline.v1",
+        "kind": "produce",
+        "id": "produce:20d4e177c1e9",
+        "status": "NEEDS_ATTENTION",
+        "steps": [
+          {
+            "stage": "settings-capture",
+            "name": "video_settings",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:1",
+            "state": "DONE",
+            "at": "2026-11-15T17:15:16.244Z",
+            "end": "2026-11-15T17:15:16.592Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "source-folder",
+            "name": "glob",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:2",
+            "state": "DONE",
+            "at": "2026-11-15T17:15:16.595Z",
+            "end": "2026-11-15T17:15:16.613Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "read",
+            "name": "video_settings",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:3",
+            "state": "DONE",
+            "at": "2026-11-15T17:15:16.614Z",
+            "end": "2026-11-15T17:15:16.650Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "task",
+            "name": "video_settings",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:4",
+            "state": "DONE",
+            "at": "2026-11-15T17:15:17.598Z",
+            "end": "2026-11-15T17:15:17.991Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "hash",
+            "name": "baishang_local_exec",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:5",
+            "state": "DONE",
+            "at": "2026-11-15T17:15:17.992Z",
+            "end": "2026-11-15T17:15:18.000Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "settings-check",
+            "name": "video_settings",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:6",
+            "state": "DONE",
+            "at": "2026-11-15T17:15:18.001Z",
+            "end": "2026-11-15T17:15:18.087Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "render",
+            "name": "video_settings_render",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:7",
+            "operationId": "produce-13cf6f3c082a",
+            "state": "PREPARED",
+            "at": "2026-11-15T17:15:18.089Z",
+            "renderInput": {
+              "request": {
+                "action": "render",
+                "operationId": "produce-13cf6f3c082a",
+                "ownerEpoch": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+                "task": {
+                  "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+                  "taskId": "local-c8ea76a4b865940e37ecf23c"
+                },
+                "targets": [
+                  {
+                    "kind": "editing"
+                  },
+                  {
+                    "kind": "subtitle"
+                  },
+                  {
+                    "kind": "cover",
+                    "platform": "douyin",
+                    "orientation": "vertical"
+                  },
+                  {
+                    "kind": "cover",
+                    "platform": "douyin",
+                    "orientation": "horizontal"
+                  }
+                ],
+                "content": {
+                  "title": ""
+                },
+                "source": {
+                  "path": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+                  "sha256": "307778a64c789939f21b8761d33a9e2a2a3a8d33df4f25fe2a698ea8bb3c6c7d"
+                },
+                "selectionGoal": "完整保留全部内容，不删减，仅用于读取带时间的转写以确定标题与文案",
+                "dialogueReview": true
+              },
+              "requestSha256": "00d8139bb3958520924ebfd8218f98e26d0d80c93e5a58ab6b449e09625aae1e",
+              "argsSha256": "04e58ebe3927ef0bd0c4d707a2db8f812a7d0ffb22bfdc1df6ce4cf2f8ca9385",
+              "humanSource": "cc67906a960962eed54249d206f23e777c60c458559f30eb3f8a740a95db9d2a",
+              "ownerKey": "ae4b4c7d4118b86c1bca7dd5578c42ff16fa6164edbb1001ecf5e3ba8c9926de",
+              "settingsSha256": "2f3aafdce7e7dc07b035f089213e122d8ecb2d0a9d0be168eeff51c6babd4e0e"
+            },
+            "end": "2026-11-15T17:17:25.665Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "read",
+            "name": "video_settings",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:8",
+            "state": "DONE",
+            "at": "2026-11-15T17:17:53.931Z",
+            "end": "2026-11-15T17:17:54.854Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-frames",
+            "name": "video_settings",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:9",
+            "operationId": "produce-13cf6f3c082a",
+            "state": "DONE",
+            "at": "2026-11-15T17:17:54.856Z",
+            "end": "2026-11-15T17:18:09.644Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:10",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:09.651Z",
+            "end": "2026-11-15T17:18:09.663Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-image",
+            "name": "read_image",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:11",
+            "parentCallId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326",
+            "operationId": "produce-13cf6f3c082a",
+            "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+            "frameId": "0b3603e632beb7a14c71eefbb8c25e03e570c712d27cce372bde786e61a3cb29",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:09.664Z",
+            "image": {
+              "type": "image",
+              "attachment": {
+                "attachmentId": "sha256:492a3da059a75217e59cc873af9b11d038be77986ec7d45368841306fc2c96e0",
+                "mediaType": "image/png",
+                "bytes": 557129,
+                "width": 720,
+                "height": 1280,
+                "name": "frame.png"
+              }
+            },
+            "end": "2026-11-15T17:18:09.696Z"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:12",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:09.697Z",
+            "end": "2026-11-15T17:18:09.699Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:13",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:10.119Z",
+            "end": "2026-11-15T17:18:10.122Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-image",
+            "name": "read_image",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:14",
+            "parentCallId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326",
+            "operationId": "produce-13cf6f3c082a",
+            "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+            "frameId": "97b960716e4ba81350b7c6d5555db92fd6fb4434a6613faa6a9592a517d0bec6",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:10.123Z",
+            "image": {
+              "type": "image",
+              "attachment": {
+                "attachmentId": "sha256:833af406e37cea4cb187993c52c1ec442c88f7b6f67084296961eaad547ee5c8",
+                "mediaType": "image/png",
+                "bytes": 858931,
+                "width": 720,
+                "height": 1280,
+                "name": "frame.png"
+              }
+            },
+            "end": "2026-11-15T17:18:10.163Z"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:15",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:10.164Z",
+            "end": "2026-11-15T17:18:10.170Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:16",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:10.772Z",
+            "end": "2026-11-15T17:18:10.778Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-image",
+            "name": "read_image",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:17",
+            "parentCallId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326",
+            "operationId": "produce-13cf6f3c082a",
+            "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+            "frameId": "3eb724bcbdb1b9d2b10cf0292dd3710c7ea692d2a0e2526560e6ba992b667828",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:10.779Z",
+            "image": {
+              "type": "image",
+              "attachment": {
+                "attachmentId": "sha256:745b882b41414f682277ead70f3904e04995f3f63bd5f3c6423ee701ae970325",
+                "mediaType": "image/png",
+                "bytes": 649469,
+                "width": 720,
+                "height": 1280,
+                "name": "frame.png"
+              }
+            },
+            "end": "2026-11-15T17:18:10.826Z"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:18",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:10.827Z",
+            "end": "2026-11-15T17:18:10.832Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:19",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:11.429Z",
+            "end": "2026-11-15T17:18:11.434Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-image",
+            "name": "read_image",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:20",
+            "parentCallId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326",
+            "operationId": "produce-13cf6f3c082a",
+            "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+            "frameId": "102ef607698ae26cc33623bb74fb8e2f2c706c8ab38f8c9bdf49d939a7877ab8",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:11.434Z",
+            "image": {
+              "type": "image",
+              "attachment": {
+                "attachmentId": "sha256:090447e87a9acd8ed6f3decbcb67d37023bc3b58aa449af85ca410cfd254521b",
+                "mediaType": "image/png",
+                "bytes": 776575,
+                "width": 720,
+                "height": 1280,
+                "name": "frame.png"
+              }
+            },
+            "end": "2026-11-15T17:18:11.478Z"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:21",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:11.480Z",
+            "end": "2026-11-15T17:18:11.483Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:22",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:12.057Z",
+            "end": "2026-11-15T17:18:12.060Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "selection-image",
+            "name": "read_image",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:23",
+            "parentCallId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326",
+            "operationId": "produce-13cf6f3c082a",
+            "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+            "frameId": "209475c21fcb3a04eea68c8a8796a282f1a33227e5c5f0b10ccb2b418668dc5b",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:12.061Z",
+            "image": {
+              "type": "image",
+              "attachment": {
+                "attachmentId": "sha256:7b3f6bb7ddbb5337ee21208058a15ee8961bffa65a0a0df183e55dd99a161953",
+                "mediaType": "image/png",
+                "bytes": 764177,
+                "width": 720,
+                "height": 1280,
+                "name": "frame.png"
+              }
+            },
+            "end": "2026-11-15T17:18:12.089Z"
+          },
+          {
+            "stage": "selection-frame-pin",
+            "name": "baishang_local_exec",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:24",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:12.090Z",
+            "end": "2026-11-15T17:18:12.092Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "read",
+            "name": "video_settings",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:25",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:38.976Z",
+            "end": "2026-11-15T17:18:39.798Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "settings-check",
+            "name": "video_settings",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:26",
+            "state": "DONE",
+            "at": "2026-11-15T17:18:39.799Z",
+            "end": "2026-11-15T17:18:40.486Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "render",
+            "name": "video_settings_render",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:27",
+            "operationId": "produce-13cf6f3c082a",
+            "state": "STARTED",
+            "at": "2026-11-15T17:18:41.554Z",
+            "renderInput": {
+              "request": {
+                "action": "render",
+                "content": {
+                  "title": ""
+                },
+                "dialogueReview": true,
+                "operationId": "produce-13cf6f3c082a",
+                "selectionGoal": "完整保留全部内容，不删减，仅用于读取带时间的转写以确定标题与文案",
+                "source": {
+                  "path": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+                  "sha256": "307778a64c789939f21b8761d33a9e2a2a3a8d33df4f25fe2a698ea8bb3c6c7d"
+                },
+                "targets": [
+                  {
+                    "kind": "editing"
+                  },
+                  {
+                    "kind": "subtitle"
+                  },
+                  {
+                    "kind": "cover",
+                    "orientation": "vertical",
+                    "platform": "douyin"
+                  },
+                  {
+                    "kind": "cover",
+                    "orientation": "horizontal",
+                    "platform": "douyin"
+                  }
+                ],
+                "task": {
+                  "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+                  "taskId": "local-c8ea76a4b865940e37ecf23c"
+                },
+                "ownerEpoch": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+                "selectionPlan": {
+                  "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+                  "transcriptSha256": "1e34a06a457fc6db0438f36704578731a3ef43d012649ab7baf8206199e75b70",
+                  "ranges": [
+                    {
+                      "startSeconds": 0,
+                      "endSeconds": 15.08
+                    }
+                  ],
+                  "reason": "完整保留原片全部 15 秒内容，不删减任何镜头与台词，仅按语义分句添加字幕",
+                  "dialogue": {
+                    "task": {
+                      "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+                      "taskId": "local-c8ea76a4b865940e37ecf23c"
+                    },
+                    "operationId": "produce-13cf6f3c082a",
+                    "sourceSha256": "ed83af22acfcbc4621d283a4fb0307807f16b63b16e742e068415541885f00c6",
+                    "wavSha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3",
+                    "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+                    "coverage": "all-words",
+                    "corrections": [],
+                    "sentences": [
+                      {
+                        "firstWordIndex": 0,
+                        "lastWordIndex": 5
+                      },
+                      {
+                        "firstWordIndex": 6,
+                        "lastWordIndex": 13
+                      },
+                      {
+                        "firstWordIndex": 14,
+                        "lastWordIndex": 22
+                      },
+                      {
+                        "firstWordIndex": 23,
+                        "lastWordIndex": 23
+                      }
+                    ]
+                  },
+                  "cover": {
+                    "title": "最后机会",
+                    "subtitle": "三年前就没有退路了",
+                    "frame": {
+                      "operationId": "produce-13cf6f3c082a",
+                      "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+                      "frameId": "3eb724bcbdb1b9d2b10cf0292dd3710c7ea692d2a0e2526560e6ba992b667828"
+                    }
+                  },
+                  "platformCopy": {
+                    "douyin": {
+                      "title": "倒计时归零前，他得按下那个键",
+                      "description": "这是我们最后的机会了。\n三年前就没有退路，屏幕上的倒计时还在跳。\n#悬疑 #剧情 #倒计时"
+                    },
+                    "wechat_channels": {
+                      "title": "倒计时归零前他必须按下",
+                      "description": "这是我们最后的机会了。\n三年前就没有退路了，倒计时还在跳。"
+                    },
+                    "kuaishou": {
+                      "title": "这一下按下去，没有回头路",
+                      "description": "这是我们最后的机会了，三年前就没退路了。\n#悬疑 #剧情"
+                    }
+                  }
+                }
+              },
+              "requestSha256": "d1cb6feef052c9d17faae0dfee8712895c03f4b1c8a7de3b9079c13e9af4f2ad",
+              "argsSha256": "04e58ebe3927ef0bd0c4d707a2db8f812a7d0ffb22bfdc1df6ce4cf2f8ca9385",
+              "humanSource": "cc67906a960962eed54249d206f23e777c60c458559f30eb3f8a740a95db9d2a",
+              "ownerKey": "ae4b4c7d4118b86c1bca7dd5578c42ff16fa6164edbb1001ecf5e3ba8c9926de",
+              "settingsSha256": "2f3aafdce7e7dc07b035f089213e122d8ecb2d0a9d0be168eeff51c6babd4e0e"
+            },
+            "execution": {
+              "state": "UNKNOWN"
+            },
+            "code": "RENDER_COMMIT_UNKNOWN",
+            "end": "2026-11-15T17:23:08.890Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "read",
+            "name": "video_settings",
+            "callId": "call_00_oL74NQkHxInOE00FvcGR0442:host:28",
+            "state": "DONE",
+            "at": "2026-11-15T17:24:20.219Z",
+            "end": "2026-11-15T17:24:20.916Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "recovery-read",
+            "name": "video_settings",
+            "callId": "call_00_oL74NQkHxInOE00FvcGR0442:host:29",
+            "operationId": "produce-13cf6f3c082a",
+            "state": "DONE",
+            "at": "2026-11-15T17:24:20.918Z",
+            "end": "2026-11-15T17:24:21.009Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "read",
+            "name": "video_settings",
+            "callId": "call_00_T677RSQKZ2PPl89jrSLs6094:host:30",
+            "state": "DONE",
+            "at": "2026-11-15T17:25:33.969Z",
+            "end": "2026-11-15T17:25:34.151Z",
+            "toolOutcome": "RETURNED"
+          },
+          {
+            "stage": "recovery-read",
+            "name": "video_settings",
+            "callId": "call_00_T677RSQKZ2PPl89jrSLs6094:host:31",
+            "operationId": "produce-13cf6f3c082a",
+            "state": "DONE",
+            "at": "2026-11-15T17:25:34.153Z",
+            "end": "2026-11-15T17:25:34.181Z",
+            "toolOutcome": "RETURNED"
+          }
+        ],
+        "data": {
+          "inputRequestKey": "20d4e177c1e9",
+          "args": {
+            "selectionGoal": "完整保留全部内容，不删减，仅用于读取带时间的转写以确定标题与文案",
+            "sourceFolder": "/Users/andy/Documents/视频素材/20261116"
+          },
+          "humanSource": "cc67906a960962eed54249d206f23e777c60c458559f30eb3f8a740a95db9d2a",
+          "originalRequestText": "用 /Users/andy/Documents/视频素材/20261116 这条视频剪辑成片、加字幕、制作六张封面，做完发抖音视频号快手。",
+          "sourceScope": {
+            "kind": "folder",
+            "requiredPaths": [],
+            "excludedPaths": []
+          },
+          "readiness": {
+            "status": "READY",
+            "source": "baishangReadiness",
+            "pipeline": "edit",
+            "checkedAt": "2026-11-15T17:15:17.597Z",
+            "blocked": []
+          },
+          "settingsSnapshot": {
+            "sha256": "2f3aafdce7e7dc07b035f089213e122d8ecb2d0a9d0be168eeff51c6babd4e0e",
+            "capturedAt": "2026-11-15T17:15:16.594Z"
+          },
+          "publicationPlan": {
+            "intent": "NONE",
+            "platforms": [],
+            "unsupported": [],
+            "publicationModes": {},
+            "defaultsRevision": null
+          },
+          "publicationUnavailable": [],
+          "perSourceSelection": true,
+          "folderSource": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+          "redoOfVersion": null,
+          "task": {
+            "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+            "taskId": "local-c8ea76a4b865940e37ecf23c"
+          },
+          "covers": [
+            {
+              "platform": "douyin",
+              "orientation": "vertical"
+            },
+            {
+              "platform": "douyin",
+              "orientation": "horizontal"
+            }
+          ],
+          "title": "",
+          "coverSubtitle": null,
+          "coverFrameSeconds": null,
+          "source": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+          "sourceTracks": null,
+          "sourcePlan": null,
+          "baseline": null,
+          "editBaseline": "creation:d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+          "selectionContext": {
+            "operationId": "produce-13cf6f3c082a",
+            "task": {
+              "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+              "taskId": "local-c8ea76a4b865940e37ecf23c"
+            },
+            "attemptId": "c95fac50-ab53-46cf-9e4b-54661471d920",
+            "goal": "完整保留全部内容，不删减，仅用于读取带时间的转写以确定标题与文案",
+            "transcriptSha256": "1e34a06a457fc6db0438f36704578731a3ef43d012649ab7baf8206199e75b70",
+            "sourceSha256": "ed83af22acfcbc4621d283a4fb0307807f16b63b16e742e068415541885f00c6",
+            "wavSha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3",
+            "durationSeconds": 15.083333333333334,
+            "fps": 24,
+            "speed": 1,
+            "targetDuration": {
+              "mode": "smart"
+            },
+            "words": [
+              {
+                "wordIndex": 0,
+                "text": "大",
+                "startSeconds": 2.5200000000000022,
+                "endSeconds": 2.96
+              },
+              {
+                "wordIndex": 1,
+                "text": "臣",
+                "startSeconds": 2.96,
+                "endSeconds": 3.16
+              },
+              {
+                "wordIndex": 2,
+                "text": " 真",
+                "startSeconds": 3.16,
+                "endSeconds": 3.78
+              },
+              {
+                "wordIndex": 3,
+                "text": "要",
+                "startSeconds": 3.78,
+                "endSeconds": 3.92
+              },
+              {
+                "wordIndex": 4,
+                "text": "按",
+                "startSeconds": 3.92,
+                "endSeconds": 4.02
+              },
+              {
+                "wordIndex": 5,
+                "text": "下去",
+                "startSeconds": 4.02,
+                "endSeconds": 4.44
+              },
+              {
+                "wordIndex": 6,
+                "text": "这是",
+                "startSeconds": 4.44,
+                "endSeconds": 5.08
+              },
+              {
+                "wordIndex": 7,
+                "text": "我们",
+                "startSeconds": 5.08,
+                "endSeconds": 5.28
+              },
+              {
+                "wordIndex": 8,
+                "text": "最",
+                "startSeconds": 5.28,
+                "endSeconds": 5.42
+              },
+              {
+                "wordIndex": 9,
+                "text": "后",
+                "startSeconds": 5.42,
+                "endSeconds": 5.56
+              },
+              {
+                "wordIndex": 10,
+                "text": "的",
+                "startSeconds": 5.56,
+                "endSeconds": 5.7
+              },
+              {
+                "wordIndex": 11,
+                "text": "机",
+                "startSeconds": 5.7,
+                "endSeconds": 5.84
+              },
+              {
+                "wordIndex": 12,
+                "text": "会",
+                "startSeconds": 5.84,
+                "endSeconds": 5.98
+              },
+              {
+                "wordIndex": 13,
+                "text": "了",
+                "startSeconds": 5.98,
+                "endSeconds": 6.56
+              },
+              {
+                "wordIndex": 14,
+                "text": "三",
+                "startSeconds": 8.720000000000004,
+                "endSeconds": 9.160000000000002
+              },
+              {
+                "wordIndex": 15,
+                "text": "年前",
+                "startSeconds": 9.160000000000002,
+                "endSeconds": 9.6
+              },
+              {
+                "wordIndex": 16,
+                "text": "我们",
+                "startSeconds": 10.160000000000002,
+                "endSeconds": 10.6
+              },
+              {
+                "wordIndex": 17,
+                "text": "就",
+                "startSeconds": 10.6,
+                "endSeconds": 10.78
+              },
+              {
+                "wordIndex": 18,
+                "text": "已经",
+                "startSeconds": 10.78,
+                "endSeconds": 11
+              },
+              {
+                "wordIndex": 19,
+                "text": "没有",
+                "startSeconds": 11,
+                "endSeconds": 11.22
+              },
+              {
+                "wordIndex": 20,
+                "text": "退",
+                "startSeconds": 11.22,
+                "endSeconds": 11.44
+              },
+              {
+                "wordIndex": 21,
+                "text": "路",
+                "startSeconds": 11.44,
+                "endSeconds": 11.6
+              },
+              {
+                "wordIndex": 22,
+                "text": "了",
+                "startSeconds": 11.6,
+                "endSeconds": 12.26
+              },
+              {
+                "wordIndex": 23,
+                "text": "按",
+                "startSeconds": 13.680000000000001,
+                "endSeconds": 14.12
+              }
+            ],
+            "offset": 0,
+            "nextOffset": null,
+            "totalWords": 24,
+            "request": {
+              "action": "render",
+              "content": {
+                "title": ""
+              },
+              "dialogueReview": true,
+              "operationId": "produce-13cf6f3c082a",
+              "selectionGoal": "完整保留全部内容，不删减，仅用于读取带时间的转写以确定标题与文案",
+              "source": {
+                "path": "/Users/andy/Documents/视频素材/20261116/generated.mp4",
+                "sha256": "307778a64c789939f21b8761d33a9e2a2a3a8d33df4f25fe2a698ea8bb3c6c7d"
+              },
+              "targets": [
+                {
+                  "kind": "editing"
+                },
+                {
+                  "kind": "subtitle"
+                },
+                {
+                  "kind": "cover",
+                  "orientation": "vertical",
+                  "platform": "douyin"
+                },
+                {
+                  "kind": "cover",
+                  "orientation": "horizontal",
+                  "platform": "douyin"
+                }
+              ],
+              "task": {
+                "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+                "taskId": "local-c8ea76a4b865940e37ecf23c"
+              }
+            },
+            "semanticQC": "UNVERIFIED"
+          },
+          "selectionPaging": {
+            "id": "produce-13cf6f3c082a:c95fac50-ab53-46cf-9e4b-54661471d920:1e34a06a457fc6db0438f36704578731a3ef43d012649ab7baf8206199e75b70",
+            "operationId": "produce-13cf6f3c082a",
+            "expected": null,
+            "complete": true,
+            "nextOffset": null
+          },
+          "lastError": {
+            "code": "RENDER_COMMIT_UNKNOWN",
+            "message": "成品保存状态尚未确认，请查询原作品，勿重复制作。",
+            "execution": {
+              "state": "UNKNOWN"
+            },
+            "hint": "结果未知：只读核对，不要重复执行或付费；如实告诉用户。",
+            "retryable": false
+          }
+        },
+        "createdAt": "2026-11-15T17:15:16.244Z",
+        "stage": "recovery-read",
+        "updatedAt": "2026-11-15T17:25:34.181Z"
+      }
+    },
+    "hostSeq": 31,
+    "settingsSnapshots": {
+      "produce:20d4e177c1e9": {
+        "schema": "huizuo-task-settings.v3",
+        "execution": {
+          "mode": "ONE_SENTENCE",
+          "humanSource": {
+            "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+            "humanMessageId": "8d16375e-4f43-497d-941a-4551d2e079aa",
+            "contentSha256": "479bec81c36dff8177344883f51c7beb1ffaaf32a39a112d0524dfec06d829a6"
+          },
+          "key": "6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5"
+        },
+        "task": {
+          "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+          "sessionHandle": "a1468438eea70533",
+          "pipelineId": "produce:20d4e177c1e9",
+          "taskId": null
+        },
+        "capturedAt": "2026-11-15T17:15:16.594Z",
+        "capturedBy": "produce_video",
+        "ownerKey": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+        "edit": {
+          "defaultsRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+          "taskBaseline": {
+            "status": "none",
+            "revision": null
+          },
+          "subtitle": {
+            "align": "center",
+            "color": "#FFFFFF",
+            "enabled": true,
+            "fontId": "classic-cover-title",
+            "fontSizePx": 90,
+            "lineSpacingPx": 0,
+            "maxCharsPerLine": 12,
+            "maxLines": 1,
+            "overflow": "fit-font",
+            "referenceCanvas": {
+              "height": 1920,
+              "width": 1080
+            },
+            "safeLeft": 0.04,
+            "safeRight": 0.04,
+            "stroke": {
+              "color": "#121212",
+              "enabled": true,
+              "widthPx": 15
+            },
+            "x": 0.5,
+            "y": 0.8
+          },
+          "subtitleRatios": {
+            "16:9": {
+              "align": "center",
+              "color": "#FFFFFF",
+              "enabled": true,
+              "fontId": "pingfang-sc-semibold",
+              "fontSizePx": 90,
+              "lineSpacingPx": 0,
+              "maxCharsPerLine": 12,
+              "maxLines": 1,
+              "overflow": "fit-font",
+              "referenceCanvas": {
+                "height": 1080,
+                "width": 1920
+              },
+              "safeLeft": 0.04,
+              "safeRight": 0.04,
+              "stroke": {
+                "color": "#121212",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.9
+            },
+            "1:1": {
+              "align": "center",
+              "color": "#FFFFFF",
+              "enabled": true,
+              "fontId": "pingfang-sc-semibold",
+              "fontSizePx": 90,
+              "lineSpacingPx": 0,
+              "maxCharsPerLine": 12,
+              "maxLines": 1,
+              "overflow": "fit-font",
+              "referenceCanvas": {
+                "height": 1080,
+                "width": 1080
+              },
+              "safeLeft": 0.04,
+              "safeRight": 0.04,
+              "stroke": {
+                "color": "#121212",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.9
+            },
+            "21:9": {
+              "align": "center",
+              "color": "#FFFFFF",
+              "enabled": true,
+              "fontId": "pingfang-sc-semibold",
+              "fontSizePx": 90,
+              "lineSpacingPx": 0,
+              "maxCharsPerLine": 12,
+              "maxLines": 1,
+              "overflow": "fit-font",
+              "referenceCanvas": {
+                "height": 1080,
+                "width": 2520
+              },
+              "safeLeft": 0.04,
+              "safeRight": 0.04,
+              "stroke": {
+                "color": "#121212",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.9
+            },
+            "3:4": {
+              "align": "center",
+              "color": "#FFFFFF",
+              "enabled": true,
+              "fontId": "pingfang-sc-semibold",
+              "fontSizePx": 90,
+              "lineSpacingPx": 0,
+              "maxCharsPerLine": 12,
+              "maxLines": 1,
+              "overflow": "fit-font",
+              "referenceCanvas": {
+                "height": 1440,
+                "width": 1080
+              },
+              "safeLeft": 0.04,
+              "safeRight": 0.04,
+              "stroke": {
+                "color": "#121212",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.8
+            },
+            "4:3": {
+              "align": "center",
+              "color": "#FFFFFF",
+              "enabled": true,
+              "fontId": "pingfang-sc-semibold",
+              "fontSizePx": 90,
+              "lineSpacingPx": 0,
+              "maxCharsPerLine": 12,
+              "maxLines": 1,
+              "overflow": "fit-font",
+              "referenceCanvas": {
+                "height": 1080,
+                "width": 1440
+              },
+              "safeLeft": 0.04,
+              "safeRight": 0.04,
+              "stroke": {
+                "color": "#121212",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.9
+            }
+          },
+          "covers": {
+            "douyin": {
+              "vertical": {
+                "background": {
+                  "autoBrightness": true,
+                  "brightness": 1,
+                  "cropPolicy": "classic",
+                  "fit": "cover",
+                  "focusX": 0.5,
+                  "focusY": 0.5,
+                  "gradient": {
+                    "enabled": true,
+                    "start": 0.5,
+                    "strength": 165
+                  },
+                  "zoom": 1
+                },
+                "canvas": {
+                  "height": 1440,
+                  "width": 1080
+                },
+                "overflow": "warn",
+                "safeInset": 0.1,
+                "subtitle": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "enabled": true,
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 64,
+                  "gapEm": 1.25,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "positionMode": "after-title",
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.6
+                },
+                "textMaxWidth": 0.97,
+                "title": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 128,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.44
+                },
+                "titleAnchor": "classic-reference"
+              },
+              "horizontal": {
+                "background": {
+                  "autoBrightness": true,
+                  "brightness": 1,
+                  "cropPolicy": "classic",
+                  "fit": "cover",
+                  "focusX": 0.5,
+                  "focusY": 0.5,
+                  "gradient": {
+                    "enabled": true,
+                    "start": 0.5,
+                    "strength": 165
+                  },
+                  "zoom": 1
+                },
+                "canvas": {
+                  "height": 1080,
+                  "width": 1440
+                },
+                "overflow": "warn",
+                "safeInset": 0.1,
+                "subtitle": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "enabled": true,
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 64,
+                  "gapEm": 1.25,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "positionMode": "after-title",
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.6
+                },
+                "textMaxWidth": 0.97,
+                "title": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 128,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.44
+                },
+                "titleAnchor": "classic-reference"
+              }
+            },
+            "kuaishou": {
+              "vertical": {
+                "background": {
+                  "autoBrightness": true,
+                  "brightness": 1,
+                  "cropPolicy": "classic",
+                  "fit": "cover",
+                  "focusX": 0.5,
+                  "focusY": 0.5,
+                  "gradient": {
+                    "enabled": true,
+                    "start": 0.5,
+                    "strength": 165
+                  },
+                  "zoom": 1
+                },
+                "canvas": {
+                  "height": 1440,
+                  "width": 1080
+                },
+                "overflow": "warn",
+                "safeInset": 0.1,
+                "subtitle": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "enabled": true,
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 64,
+                  "gapEm": 1.25,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "positionMode": "after-title",
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.6
+                },
+                "textMaxWidth": 0.97,
+                "title": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 128,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.44
+                },
+                "titleAnchor": "classic-reference"
+              },
+              "horizontal": {
+                "background": {
+                  "autoBrightness": true,
+                  "brightness": 1,
+                  "cropPolicy": "classic",
+                  "fit": "cover",
+                  "focusX": 0.5,
+                  "focusY": 0.5,
+                  "gradient": {
+                    "enabled": true,
+                    "start": 0.5,
+                    "strength": 165
+                  },
+                  "zoom": 1
+                },
+                "canvas": {
+                  "height": 1080,
+                  "width": 1440
+                },
+                "overflow": "warn",
+                "safeInset": 0.1,
+                "subtitle": {
+                  "align": "center",
+                  "color": "#5529a3",
+                  "enabled": true,
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 64,
+                  "gapEm": 1.25,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "positionMode": "after-title",
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#ffffff",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.6
+                },
+                "textMaxWidth": 0.97,
+                "title": {
+                  "align": "center",
+                  "color": "#5429a3",
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 128,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#ffffff",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.44
+                },
+                "titleAnchor": "classic-reference"
+              }
+            },
+            "wechat_channels": {
+              "vertical": {
+                "background": {
+                  "autoBrightness": true,
+                  "brightness": 1,
+                  "cropPolicy": "classic",
+                  "fit": "cover",
+                  "focusX": 0.5,
+                  "focusY": 0.5,
+                  "gradient": {
+                    "enabled": true,
+                    "start": 0.5,
+                    "strength": 165
+                  },
+                  "zoom": 1
+                },
+                "canvas": {
+                  "height": 1440,
+                  "width": 1080
+                },
+                "overflow": "warn",
+                "safeInset": 0.1,
+                "subtitle": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "enabled": true,
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 64,
+                  "gapEm": 1.25,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "positionMode": "after-title",
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.6
+                },
+                "textMaxWidth": 0.97,
+                "title": {
+                  "align": "center",
+                  "color": "#0941c3",
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 128,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#fefbfb",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.44
+                },
+                "titleAnchor": "classic-reference"
+              },
+              "horizontal": {
+                "background": {
+                  "autoBrightness": true,
+                  "brightness": 1,
+                  "cropPolicy": "classic",
+                  "fit": "cover",
+                  "focusX": 0.5,
+                  "focusY": 0.5,
+                  "gradient": {
+                    "enabled": true,
+                    "start": 0.5,
+                    "strength": 165
+                  },
+                  "zoom": 1
+                },
+                "canvas": {
+                  "height": 1080,
+                  "width": 1440
+                },
+                "overflow": "warn",
+                "safeInset": 0.1,
+                "subtitle": {
+                  "align": "center",
+                  "color": "#5529a3",
+                  "enabled": true,
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 64,
+                  "gapEm": 1.25,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "positionMode": "after-title",
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#ffffff",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.6
+                },
+                "textMaxWidth": 0.97,
+                "title": {
+                  "align": "center",
+                  "color": "#5429a3",
+                  "fontId": "classic-cover-subtitle",
+                  "fontSizePx": 128,
+                  "lineSpacingPx": 0,
+                  "maxLines": 1,
+                  "sizeMode": "classic-fit",
+                  "stroke": {
+                    "color": "#ffffff",
+                    "enabled": true,
+                    "widthPx": 15
+                  },
+                  "x": 0.5,
+                  "y": 0.44
+                },
+                "titleAnchor": "classic-reference"
+              }
+            }
+          },
+          "editing": null,
+          "fonts": [
+            {
+              "fontId": "classic-cover-subtitle",
+              "family": "Noto Sans CJK SC",
+              "available": true
+            },
+            {
+              "fontId": "classic-cover-title",
+              "family": "Noto Sans CJK SC",
+              "available": true
+            },
+            {
+              "fontId": "pingfang-sc-semibold",
+              "family": "Noto Sans CJK SC",
+              "available": true
+            }
+          ]
+        },
+        "roles": [],
+        "unmatchedRoles": [],
+        "generationPlan": {
+          "source": "video-settings",
+          "workId": null,
+          "revision": "197ed371d07a067124a99f28928fbe32b5f13329f31ba01935b21ab038802a09",
+          "plan": {
+            "count": 1,
+            "duration": {
+              "mode": "fixed",
+              "seconds": 5
+            },
+            "format": "mp4",
+            "generateAudio": true,
+            "provider": null,
+            "ratio": "9:16",
+            "references": [],
+            "resolution": "720p",
+            "roles": [],
+            "shots": []
+          },
+          "presentation": {
+            "modelSubtitles": false,
+            "titleCards": false,
+            "localSubtitles": true,
+            "localCover": true
+          }
+        },
+        "materials": {
+          "root": "/Users/andy/Documents/视频素材"
+        },
+        "preset": {
+          "resultLimit": 2000,
+          "loopLimit": 3,
+          "stepBudget": 60,
+          "effortRouting": {
+            "plan": "max",
+            "relay": "low"
+          }
+        },
+        "sources": {
+          "videoSettings": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+          "characters": null,
+          "generationPlan": "197ed371d07a067124a99f28928fbe32b5f13329f31ba01935b21ab038802a09",
+          "materials": "9ed12bc9f4dca038bad14cab1d6ca3c23cb0620899e1e898fe560376cd28545b",
+          "preset": "674f6008c15fff089a20ad9764edbeaf5c42e849fd38ca98c57cf4f80b99f783"
+        },
+        "sha256": "2f3aafdce7e7dc07b035f089213e122d8ecb2d0a9d0be168eeff51c6babd4e0e"
+      }
+    },
+    "taskRuns": {
+      "6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5": {
+        "schema": "huizuo-task-run.v1",
+        "id": "6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5",
+        "ownerKey": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+        "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+        "sessionHandle": "a1468438eea70533",
+        "defaultsRevision": null,
+        "sentence": {
+          "text": "用 /Users/andy/Documents/视频素材/20261116 这条视频剪辑成片、加字幕、制作六张封面，做完发抖音视频号快手。",
+          "humanMessageId": "8d16375e-4f43-497d-941a-4551d2e079aa",
+          "contentSha256": "479bec81c36dff8177344883f51c7beb1ffaaf32a39a112d0524dfec06d829a6",
+          "capturedAt": "2026-11-15T17:14:30.213Z"
+        },
+        "origin": {
+          "turn": 1,
+          "turnStartSeq": 10,
+          "humanMessageId": "8d16375e-4f43-497d-941a-4551d2e079aa",
+          "callId": "call_00_shCidtAbbaVbPuC0tn1B9599"
+        },
+        "plan": {
+          "source": "HOST_PIPELINES",
+          "items": [
+            {
+              "id": "produce:20d4e177c1e9",
+              "kind": "produce",
+              "settingsSha256": "2f3aafdce7e7dc07b035f089213e122d8ecb2d0a9d0be168eeff51c6babd4e0e",
+              "dependsOn": [],
+              "title": null,
+              "roles": [],
+              "generation": null,
+              "publication": {
+                "platforms": [],
+                "unsupported": []
+              }
+            }
+          ]
+        },
+        "planHistory": [],
+        "bindings": [
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "taskId": "local-c8ea76a4b865940e37ecf23c"
+          }
+        ],
+        "steps": [
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:1",
+            "operationId": null,
+            "stage": "settings-capture",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:15:16.244Z",
+            "endedAt": "2026-11-15T17:15:16.592Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:2",
+            "operationId": null,
+            "stage": "source-folder",
+            "tool": "glob",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:15:16.595Z",
+            "endedAt": "2026-11-15T17:15:16.613Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:3",
+            "operationId": null,
+            "stage": "read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:15:16.614Z",
+            "endedAt": "2026-11-15T17:15:16.650Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:4",
+            "operationId": null,
+            "stage": "task",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:15:17.598Z",
+            "endedAt": "2026-11-15T17:15:17.991Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:5",
+            "operationId": null,
+            "stage": "hash",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:15:17.992Z",
+            "endedAt": "2026-11-15T17:15:18.000Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:6",
+            "operationId": null,
+            "stage": "settings-check",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:15:18.001Z",
+            "endedAt": "2026-11-15T17:15:18.087Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_shCidtAbbaVbPuC0tn1B9599:host:7",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "render",
+            "tool": "video_settings_render",
+            "state": "PREPARED",
+            "startedAt": "2026-11-15T17:15:18.089Z",
+            "endedAt": "2026-11-15T17:17:25.665Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:8",
+            "operationId": null,
+            "stage": "read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:17:53.931Z",
+            "endedAt": "2026-11-15T17:17:54.854Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:9",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "selection-frames",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:17:54.856Z",
+            "endedAt": "2026-11-15T17:18:09.644Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:10",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:09.651Z",
+            "endedAt": "2026-11-15T17:18:09.663Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:11",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "selection-image",
+            "tool": "read_image",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:09.664Z",
+            "endedAt": "2026-11-15T17:18:09.696Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:12",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:09.697Z",
+            "endedAt": "2026-11-15T17:18:09.699Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:13",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:10.119Z",
+            "endedAt": "2026-11-15T17:18:10.122Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:14",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "selection-image",
+            "tool": "read_image",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:10.123Z",
+            "endedAt": "2026-11-15T17:18:10.163Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:15",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:10.164Z",
+            "endedAt": "2026-11-15T17:18:10.170Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:16",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:10.772Z",
+            "endedAt": "2026-11-15T17:18:10.778Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:17",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "selection-image",
+            "tool": "read_image",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:10.779Z",
+            "endedAt": "2026-11-15T17:18:10.826Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:18",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:10.827Z",
+            "endedAt": "2026-11-15T17:18:10.832Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:19",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:11.429Z",
+            "endedAt": "2026-11-15T17:18:11.434Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:20",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "selection-image",
+            "tool": "read_image",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:11.434Z",
+            "endedAt": "2026-11-15T17:18:11.478Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:21",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:11.480Z",
+            "endedAt": "2026-11-15T17:18:11.483Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:22",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:12.057Z",
+            "endedAt": "2026-11-15T17:18:12.060Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:23",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "selection-image",
+            "tool": "read_image",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:12.061Z",
+            "endedAt": "2026-11-15T17:18:12.089Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_aNd3jFeTgwfhBPTLmlNQ7326:host:24",
+            "operationId": null,
+            "stage": "selection-frame-pin",
+            "tool": "baishang_local_exec",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:12.090Z",
+            "endedAt": "2026-11-15T17:18:12.092Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:25",
+            "operationId": null,
+            "stage": "read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:38.976Z",
+            "endedAt": "2026-11-15T17:18:39.798Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:26",
+            "operationId": null,
+            "stage": "settings-check",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:18:39.799Z",
+            "endedAt": "2026-11-15T17:18:40.486Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:27",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "render",
+            "tool": "video_settings_render",
+            "state": "STARTED",
+            "startedAt": "2026-11-15T17:18:41.554Z",
+            "endedAt": "2026-11-15T17:23:08.890Z",
+            "reasonCode": "RENDER_COMMIT_UNKNOWN"
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_oL74NQkHxInOE00FvcGR0442:host:28",
+            "operationId": null,
+            "stage": "read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:24:20.219Z",
+            "endedAt": "2026-11-15T17:24:20.916Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_oL74NQkHxInOE00FvcGR0442:host:29",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "recovery-read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:24:20.918Z",
+            "endedAt": "2026-11-15T17:24:21.009Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_T677RSQKZ2PPl89jrSLs6094:host:30",
+            "operationId": null,
+            "stage": "read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:25:33.969Z",
+            "endedAt": "2026-11-15T17:25:34.151Z",
+            "reasonCode": null
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_T677RSQKZ2PPl89jrSLs6094:host:31",
+            "operationId": "produce-13cf6f3c082a",
+            "stage": "recovery-read",
+            "tool": "video_settings",
+            "state": "DONE",
+            "startedAt": "2026-11-15T17:25:34.153Z",
+            "endedAt": "2026-11-15T17:25:34.181Z",
+            "reasonCode": null
+          }
+        ],
+        "result": {
+          "status": "RUNNING",
+          "items": [
+            {
+              "id": "produce:20d4e177c1e9",
+              "kind": "edit",
+              "dependsOn": [],
+              "state": "UNKNOWN",
+              "reasonCode": "RENDER_COMMIT_UNKNOWN",
+              "workId": null,
+              "version": null,
+              "sourceRef": null,
+              "originalRequestId": null,
+              "platform": null,
+              "url": null,
+              "cost": {
+                "amountUnits": null,
+                "currency": "CNY",
+                "amountScale": 1000000,
+                "evidence": "UNKNOWN"
+              },
+              "adaptations": []
+            }
+          ],
+          "stop": null
+        },
+        "time": {
+          "startedAt": "2026-11-15T17:15:16.244Z",
+          "updatedAt": "2026-11-15T17:26:30.353Z",
+          "finishedAt": null,
+          "elapsedMs": 674109
+        },
+        "cost": {
+          "amountUnits": null,
+          "currency": "CNY",
+          "amountScale": 1000000,
+          "evidence": "UNKNOWN"
+        },
+        "failureReasons": [
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": "call_00_h7Y4kmUbl3L8bYHC2vBX3196:host:27",
+            "code": "RENDER_COMMIT_UNKNOWN",
+            "message": null,
+            "at": "2026-11-15T17:23:08.890Z"
+          },
+          {
+            "pipelineId": "produce:20d4e177c1e9",
+            "callId": null,
+            "code": "RENDER_COMMIT_UNKNOWN",
+            "message": "成品保存状态尚未确认，请查询原作品，勿重复制作。",
+            "at": "2026-11-15T17:23:08.892Z"
+          }
+        ],
+        "report": {
+          "schema_version": "huizuo-run-report.v1",
+          "runId": "6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5",
+          "parentRunId": null,
+          "revision": 7,
+          "state": "FAILED",
+          "startedAt": "2026-11-15T17:15:16.244Z",
+          "updatedAt": "2026-11-15T17:25:34.181Z",
+          "finishedAt": "2026-11-15T17:25:34.181Z",
+          "request": {
+            "sentence": "用 /Users/andy/Documents/视频素材/20261116 这条视频剪辑成片、加字幕、制作六张封面，做完发抖音视频号快手。",
+            "plan": [
+              {
+                "stepId": "produce:20d4e177c1e9",
+                "kind": "edit",
+                "title": "剪辑视频"
+              }
+            ]
+          },
+          "steps": [
+            {
+              "stepId": "produce:20d4e177c1e9",
+              "kind": "edit",
+              "title": "剪辑视频",
+              "state": "UNKNOWN",
+              "startedAt": "2026-11-15T17:15:16.244Z",
+              "finishedAt": "2026-11-15T17:25:34.181Z",
+              "autoRetries": 0,
+              "paidJobIds": [],
+              "results": [],
+              "reason": {
+                "reasonId": "RESULT_UNCERTAIN",
+                "text": "这一步的结果暂时无法确认，已保留原请求编号，不会重复提交或重复扣费。",
+                "nextAction": "稍后说「查看结果」，会按原编号核对。",
+                "nextActionKind": "CONTINUE"
+              }
+            }
+          ],
+          "cost": {
+            "jobs": [],
+            "total": {
+              "jobs": 0,
+              "openJobs": 0
+            }
+          },
+          "filled": {
+            "defaults": [],
+            "adaptations": []
+          },
+          "actions": {
+            "stop": {
+              "available": false
+            },
+            "account": {
+              "available": false
+            }
+          }
+        },
+        "reportDigest": "{\"schema_version\":\"huizuo-run-report.v1\",\"runId\":\"6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5\",\"parentRunId\":null,\"startedAt\":\"2026-11-15T17:15:16.244Z\",\"request\":{\"sentence\":\"用 /Users/andy/Documents/视频素材/20261116 这条视频剪辑成片、加字幕、制作六张封面，做完发抖音视频号快手。\",\"plan\":[{\"stepId\":\"produce:20d4e177c1e9\",\"kind\":\"edit\",\"title\":\"剪辑视频\"}]},\"steps\":[{\"stepId\":\"produce:20d4e177c1e9\",\"kind\":\"edit\",\"title\":\"剪辑视频\",\"state\":\"UNKNOWN\",\"startedAt\":\"2026-11-15T17:15:16.244Z\",\"finishedAt\":\"2026-11-15T17:25:34.181Z\",\"autoRetries\":0,\"paidJobIds\":[],\"results\":[],\"reason\":{\"reasonId\":\"RESULT_UNCERTAIN\",\"text\":\"这一步的结果暂时无法确认，已保留原请求编号，不会重复提交或重复扣费。\",\"nextAction\":\"稍后说「查看结果」，会按原编号核对。\",\"nextActionKind\":\"CONTINUE\"}}],\"filled\":{\"defaults\":[],\"adaptations\":[]},\"costJobs\":[],\"stopRequested\":false,\"stopFinished\":false}"
+      }
+    },
+    "runReport": {
+      "schema_version": "huizuo-run-report.v1",
+      "runId": "6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5",
+      "parentRunId": null,
+      "revision": 7,
+      "state": "FAILED",
+      "startedAt": "2026-11-15T17:15:16.244Z",
+      "updatedAt": "2026-11-15T17:25:34.181Z",
+      "finishedAt": "2026-11-15T17:25:34.181Z",
+      "request": {
+        "sentence": "用 /Users/andy/Documents/视频素材/20261116 这条视频剪辑成片、加字幕、制作六张封面，做完发抖音视频号快手。",
+        "plan": [
+          {
+            "stepId": "produce:20d4e177c1e9",
+            "kind": "edit",
+            "title": "剪辑视频"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stepId": "produce:20d4e177c1e9",
+          "kind": "edit",
+          "title": "剪辑视频",
+          "state": "UNKNOWN",
+          "startedAt": "2026-11-15T17:15:16.244Z",
+          "finishedAt": "2026-11-15T17:25:34.181Z",
+          "autoRetries": 0,
+          "paidJobIds": [],
+          "results": [],
+          "reason": {
+            "reasonId": "RESULT_UNCERTAIN",
+            "text": "这一步的结果暂时无法确认，已保留原请求编号，不会重复提交或重复扣费。",
+            "nextAction": "稍后说「查看结果」，会按原编号核对。",
+            "nextActionKind": "CONTINUE"
+          }
+        }
+      ],
+      "cost": {
+        "jobs": [],
+        "total": {
+          "jobs": 0,
+          "openJobs": 0
+        }
+      },
+      "filled": {
+        "defaults": [],
+        "adaptations": []
+      },
+      "actions": {
+        "stop": {
+          "available": false
+        },
+        "account": {
+          "available": false
+        }
+      }
+    }
+  },
+  "header": {
+    "id": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+    "cwd": "/Users/andy/Documents/视频素材",
+    "accountOwner": {
+      "platformOrigin": "https://bot8.ssslemon.com",
+      "memberId": "ff931491-c19c-4658-81d0-cfbe64f098e1"
+    },
+    "delegationDepth": 0
+  },
+  "continuationText": "继续把这条视频做完，字幕和三平台封面沿用前面的要求",
+  "provenance": {
+    "recordPath": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/agent-host/task-records/a1468438eea70533.json",
+    "recordSha256": "a091f3d1114c40a73acef63bf6f5cf21e3a55d2a9c7d322eb4a527fc0d4676ed",
+    "headerSha256": "7409d3bae71b6ca95f2d8d5aeebbdfb6ecc9e0214b9bbe47e9b57b443b173559",
+    "boundary": "Existing1122 journal+sessionheader; continuation text is parent-planned next normal user utterance, not fabricated native event."
+  }
+}

@@ -4,7 +4,7 @@
   "sourceRevision": "sha256:39448875b1a50998d9751e4193e4ee19731762413fbe893a3a707ebde54065fc",
   "coreCommit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
   "githubRepository": "Andychenfromchina/huizuo",
-  "previousSourceCommit": "7ffb53a566ae64786fe24fa4f05ef46acc4ea741",
+  "previousSourceCommit": "B107",
   "releaseAsset": {
     "repository": "Andychenfromchina/huizuoai",
     "tag": "B109",

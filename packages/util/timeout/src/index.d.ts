@@ -9,17 +9,19 @@
  * Providers translate it through {@link timeoutOf} before returning to callers.
  */
 export declare class TimeoutReason extends Error {
-    readonly code: string;
-    readonly timeoutMs: number;
-    name: string;
-    /**
+  /** Capability-owned code reported when the deadline expires. */
+  readonly code: string
+  /** Deadline duration in milliseconds. */
+  readonly timeoutMs: number
+  name: string
+  /**
      * @param code Capability-owned timeout code (e.g. `BASH_TIMEOUT`).
      * @param timeoutMs The deadline that elapsed, in milliseconds.
      */
-    constructor(code: string, timeoutMs: number);
+  constructor(code: string, timeoutMs: number)
 }
 /** Largest delay Node schedules without clamping it to one millisecond. */
-export declare const MAX_TIMER_DELAY_MS = 2147483647;
+export declare const MAX_TIMER_DELAY_MS = 2147483647
 /**
  * Validate a caller's optional timeout hint, use the backend default, then cap
  * it. Supplied values must be positive and finite; zero is not a public
@@ -32,19 +34,19 @@ export declare const MAX_TIMER_DELAY_MS = 2147483647;
  *   bad).
  * @returns The effective timeout in milliseconds: `min(requested ?? def, max)`.
  */
-export declare function clampTimeout(requested: number | undefined, def: number, max: number, name?: string): number;
+export declare function clampTimeout(requested: number | undefined, def: number, max: number, name?: string): number
 /** A deadline signal plus the cleanup that clears its timer (dispose-once). */
 export interface Deadline {
-    /** Aborts on upstream cancellation OR on timeout (the timeout carries a {@link TimeoutReason}). */
-    readonly signal: AbortSignal;
-    /** Clear the timer. Safe to call once; `using` calls it at scope exit. */
-    [Symbol.dispose](): void;
+  /** Aborts on upstream cancellation OR on timeout (the timeout carries a {@link TimeoutReason}). */
+  readonly signal: AbortSignal
+  /** Clear the timer. Safe to call once; `using` calls it at scope exit. */
+  [Symbol.dispose](): void
 }
 /** Rearmable timeout around one outstanding async-iterator demand. */
 export interface IdleWatchdog {
-    /** Stable signal aborted by upstream cancellation or this watchdog's timeout. */
-    readonly signal: AbortSignal;
-    /**
+  /** Stable signal aborted by upstream cancellation or this watchdog's timeout. */
+  readonly signal: AbortSignal
+  /**
      * Await one iterator demand while the idle timer is armed. The deadline
      * settles the demand even when the awaited work ignores its abort signal.
      * @param iterator - iterator whose next value represents provider progress.
@@ -57,11 +59,11 @@ export interface IdleWatchdog {
      *   callers must not await it. Disposal clears the timer without settling an
      *   outstanding demand.
      */
-    next<T>(iterator: AsyncIterator<T>): Promise<IteratorResult<T>>;
-    /** Rearm an outstanding demand after transport activity that yields no iterator value; otherwise a no-op. */
-    pulse(): void;
-    /** Clear an armed timer; safe to call once at the owning stream's exit. */
-    [Symbol.dispose](): void;
+  next<T>(iterator: AsyncIterator<T>): Promise<IteratorResult<T>>
+  /** Rearm an outstanding demand after transport activity that yields no iterator value; otherwise a no-op. */
+  pulse(): void
+  /** Clear an armed timer; safe to call once at the owning stream's exit. */
+  [Symbol.dispose](): void
 }
 /**
  * Fuse upstream cancellation with an identifiable timeout. `timeoutMs <= 0` is
@@ -73,7 +75,7 @@ export interface IdleWatchdog {
  * @param code Capability-owned code stamped onto the timeout's {@link TimeoutReason}.
  * @returns The fused {@link Deadline} (signal + timer cleanup).
  */
-export declare function deadline(upstream: AbortSignal | undefined, timeoutMs: number, code: string): Deadline;
+export declare function deadline(upstream: AbortSignal | undefined, timeoutMs: number, code: string): Deadline
 /**
  * Create a rearmable idle watchdog for an async iterator. The timer exists only
  * while {@link IdleWatchdog.next} is outstanding, so consumer think time does
@@ -86,7 +88,7 @@ export declare function deadline(upstream: AbortSignal | undefined, timeoutMs: n
  * @param code - capability-owned code carried by the timeout reason.
  * @returns a stable signal, guarded next operation, and timer disposer.
  */
-export declare function idleWatchdog(upstream: AbortSignal | undefined, timeoutMs: number, code: string): IdleWatchdog;
+export declare function idleWatchdog(upstream: AbortSignal | undefined, timeoutMs: number, code: string): IdleWatchdog
 /**
  * Recover a timeout reason from a reason-bearing object. Supplying `code`
  * distinguishes this deadline from a nested upstream deadline; a foreign code
@@ -97,6 +99,6 @@ export declare function idleWatchdog(upstream: AbortSignal | undefined, timeoutM
  * @returns The matching {@link TimeoutReason}, else `undefined`.
  */
 export declare function timeoutOf(x: AbortSignal | {
-    reason?: unknown;
-}, code?: string): TimeoutReason | undefined;
+  reason?: unknown
+}, code?: string): TimeoutReason | undefined
 //# sourceMappingURL=index.d.ts.map

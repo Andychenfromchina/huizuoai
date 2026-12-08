@@ -9,7 +9,7 @@ const {mountReadiness}=await import('../../app/readiness.mjs');
 const {readMediaReadiness,verifyAutoEditorRuntime}=await import('../../app/input/packages/dsh-local-media-drawing/video-settings.mjs');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 
-function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:true,localCover:false},pause='preserve',fonts=true,text='生成大陈的5秒介绍视频',afterPrepare=()=>{}}={}){
+function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:true,localCover:false},pause='preserve',fonts=true,text='生成大陈的5秒介绍视频',afterPrepare=()=>{},roleBlockedAfterPrepare=false,pinCharacters=false}={}){
  const cwd=realpathSync(mkdtempSync(join(tmpdir(),'one-sentence-prd-t6-r1-readiness-'))),world=createWorld();
  const pin=(name,bytes,mode=0o644)=>{const path=join(cwd,name);mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes);chmodSync(path,mode);return {path,bytes:Buffer.byteLength(bytes),sha256:hash(bytes)};};
  const binary=pin('ffmpeg','inert executable fixture, never run',0o755),runtime={ffmpeg:binary,ffprobe:binary};
@@ -31,6 +31,7 @@ function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:
  host.services.set('membershipSession',{captureBusinessSession:captured});
  host.services.set('sessions',host.ctx.sessions);
  host.services.set('videoSettings',{call:async()=>({ok:true,styles:structuredClone(world.styles),fonts:structuredClone(world.fonts)})});
+ let roleState='ready';
  const original=host.services.get('videoSettingsBindings');
  const bindings={...original,captureGenerationOwner:captured,
   async mediaReadiness(_captured,options){
@@ -43,7 +44,7 @@ function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:
    observed.push({requirements:structuredClone(required),media:structuredClone(media)});return media;
   },
   async generationReadiness(_captured,{roles}){return {ffmpeg:{state:'ready'},provider:{state:'ready'},credential:{state:'ready'},policy:{state:'ready'},catalog:{state:'ready'},
-   roles:{selected:roles.map(subject=>({subject,state:'ready'}))}};},
+   roles:{selected:roles.map(subject=>roleState==='ready'?{subject,state:'ready'}:{subject,state:'blocked',code:'ROLE_ASSETS_INCOMPLETE'})}};},
  };
  host.services.set('videoSettingsBindings',bindings);mountReadiness(host.ctx,bindings,{root:join(cwd,'readiness')});
  assert.equal(host.ctx.get('baishangReadiness').requirementsVersion,1);
@@ -57,12 +58,13 @@ function fixture(t,{asr='ready',autoEditor='ready',presentation={localSubtitles:
    // file and pin a physical job so the real final pre-dispatch check reads it.
    const draft=world.written.find(x=>x.path.endsWith('/dialogue-draft.json'));
    const dialogue=pin('ark/dialogue.json',draft.text),frozen=world.prepareBound;
-   const job={presentation:structuredClone(frozen.generationPlan.presentation),settings:{ratio:'9:16',duration_seconds:5,generate_audio:true},
+   const job={...(pinCharacters?{schema_version:'ark-human-video-job.v7',characters:[{character_name:'大陈'}]}:{}),presentation:structuredClone(frozen.generationPlan.presentation),settings:{ratio:'9:16',duration_seconds:5,generate_audio:true},
     locked_dialogue:{path:'dialogue.json',sha256:dialogue.sha256}};
    const pinned=pin(result.value.job_path,JSON.stringify(job));
    result.value.job_sha256=pinned.sha256;result.value.job_digest=mod.settings.sha256(job);
    result.content=[{type:'text',text:JSON.stringify(result.value)}];
    await afterPrepare({asrRuntime});
+   if(roleBlockedAfterPrepare)roleState='blocked';
   }
   return response;
  };
@@ -111,4 +113,12 @@ test('PRD-T6-04 explicit subtitles and automatic editing still require their cap
  const result=await f.host.produce({source:'/materials/a.mp4',subtitles:true,editing:{pause:'moderate'},covers:[]});
  assert.ok(f.observed.some(x=>x.requirements?.asr===true&&x.requirements.autoEditor===true&&x.requirements.fontIds.includes('font-1')),JSON.stringify(result));
  assert.equal(f.world.lastRender,undefined);assert.equal(f.world.prepares??0,0);assert.equal(f.world.executed??0,0);
+});
+test('P0-2 the paid-step gate checks the frozen job roles, so a role blocked after preparation never reaches execute',async t=>{
+ // The pipeline-start gate runs once per settings capture and passed here; the role turns blocked after the offline
+ // preparation, so only the pre-dispatch gate can stop the paid step.
+ const f=fixture(t,{pinCharacters:true,roleBlockedAfterPrepare:true}),result=await f.generation();
+ assert.equal(f.world.prepares,1,JSON.stringify(result));
+ assert.equal(f.world.executed??0,0,JSON.stringify(result));
+ assert.equal(f.world.published??0,0);
 });

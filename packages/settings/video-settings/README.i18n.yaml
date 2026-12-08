@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/settings/video-settings/README.md
+/:
+  en: 69b1d157c0dd9c47
+  zh: 7a52c7f45f6dcd16
+/deepseek-ai-dsh-video-settings:
+  en: e600ca626066acc2
+  zh: f5704d54efd60820
+/deepseek-ai-dsh-video-settings/summary:
+  en: 0a0c6ce2f2a822e2
+  zh: 85a541f8f792da45
+/deepseek-ai-dsh-video-settings/table-of-contents:
+  en: 122f0d41696980b1
+  zh: f366d2759fbb78b1
+/deepseek-ai-dsh-video-settings/use-this-package:
+  en: c627a0b50c167d33
+  zh: 7f46767a3230f747
+/deepseek-ai-dsh-video-settings/understand-the-implementation:
+  en: ee73aac7cc9ad8d9
+  zh: 81ce65282065d466
+/deepseek-ai-dsh-video-settings/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-video-settings/model-experience/local-video-tools:
+  en: a51dad71701c1f3c
+  zh: e8060a1ca016b378
+/deepseek-ai-dsh-video-settings/model-experience/local-video-tools/what-the-model-sees:
+  en: e7218b365a98c155
+  zh: e162b83dc501e943
+/deepseek-ai-dsh-video-settings/model-experience/local-video-tools/token-effect:
+  en: bdef12cbccdc6f7d
+  zh: 0e8125f75c24bb1d
+/deepseek-ai-dsh-video-settings/model-experience/local-video-tools/kv-cache-effect:
+  en: dcd5a5c2728fb005
+  zh: 29c241ec963db05e
+/deepseek-ai-dsh-video-settings/known-limitations-and-deferred-work:
+  en: e3cc9d5e70cae0eb
+  zh: 359d511cf45310f4
+/deepseek-ai-dsh-video-settings/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

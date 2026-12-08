@@ -1208,6 +1208,17 @@ async function waitForUploadReady(session, page, { visiblePreview = false } = {}
     !/(?:上传中|转码中|处理中|取消上传|\b0%\b)/.test(stableBody);
 }
 
+async function dismissComposeGuide(page, inspectOnly=false) {
+  const tips=page.locator('[role="alertdialog"][aria-modal="true"]');
+  if (await tips.count()!==1) return;
+  const tip=tips.first();
+  if (!await tip.isVisible() || !/^1\s*\/\s*4\s*作品信息\s*便捷填写作品关键信息\s*下一步$/u.test((await tip.innerText()).trim())) return;
+  const skip=tip.locator('[role="button"][aria-label="Skip"][title="Skip"]');
+  if (await skip.count()!==1 || !await skip.first().isVisible()) return false;
+  if (!inspectOnly) await skip.first().click({timeout:3000});
+  return true;
+}
+
 async function visibleCoverDialog(page) {
   KS.note("cover_editor", "dialog", COVER_DIALOG_LOOKUP);
   const dialogs = page.locator(COVER_DIALOG_SELECTOR);
@@ -1853,7 +1864,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         const open=firstDialog?.dialog_count===1&&secondDialog?.dialog_count===1;
         const closed=firstDialog?.dialog_count===0&&secondDialog?.dialog_count===0&&firstCover?.regionCount===1&&secondCover?.regionCount===1&&
           firstCover.sources?.length===1&&secondCover.sources?.length===1&&coverPreviewDigest(firstCover)===coverPreviewDigest(secondCover);
-        return {bound_page_verified:true,cover_resume_state:{dialog_open:Number.isSafeInteger(secondDialog?.dialog_count)?secondDialog.dialog_count>0:null,
+        return {bound_page_verified:true,compose_guide:await dismissComposeGuide(resolved.page,true)===true,cover_resume_state:{dialog_open:Number.isSafeInteger(secondDialog?.dialog_count)?secondDialog.dialog_count>0:null,
           dialog_count:secondDialog?.dialog_count??null,applied_preview_count:secondCover?.regionCount===1?secondCover.sources?.length??0:0,
           applied_preview_sha256:closed?coverPreviewDigest(secondCover):null,
           stable:firstDialog?.access_blocked===false&&secondDialog?.access_blocked===false&&(open||closed)},publication_or_retry_permission:false};
@@ -1987,6 +1998,8 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
       const resuming=continuationKey===boundContinuationKey;
       if(resuming) refuseRestrictedResume(input);
       const coverOnly=resuming&&input.coverContinuationVerified===true;
+      const guided=resuming&&input.boundComposeGuide===true;
+      const fileBound=coverOnly||guided;
       const confirmUploaded=coverOnly&&input.confirmUploadedCover===true;
       const retainApplied=coverOnly&&input.retainAppliedKuaishouCover===true;
       let coverFileSelectionAttempted=false;
@@ -2005,9 +2018,9 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         const b=input.resumeOwnedBinding,o=b?.owner,s=b?.state;
         if(b?.schema_version!==COMPOSE_PAGE_RESUME_BINDING_SCHEMA||o?.platform!=='kuaishou'||o?.intent_id!==input.intentId||
           o?.package_id!==input.packageId||o?.source_video_sha256!==assets.video.sha256||o?.origin!==ORIGIN||o?.path!==PUBLISH_PATH||
-          o?.upload_idempotency_key!==input.idempotencyKey||!SAFE_TARGET_ID.test(o?.target_id??'')||s?.state!==(coverOnly?'FILE_BOUND':'OWNED')||
-          s?.revision!==(coverOnly?1:0)||s?.submit_attempt_count!==0||
-          (coverOnly?(visiblePreviewContinuation?!knownVideoBinding(assets.video,s?.video_file_binding_sha256):s?.video_file_binding_sha256!==blobBindingDigest(assets.video)):s?.video_file_binding_sha256!==null)||s?.resume_state_sha256!==null||
+          o?.upload_idempotency_key!==input.idempotencyKey||!SAFE_TARGET_ID.test(o?.target_id??'')||s?.state!==(fileBound?'FILE_BOUND':'OWNED')||
+          s?.revision!==(fileBound?1:0)||s?.submit_attempt_count!==0||
+          (fileBound?(visiblePreviewContinuation?!knownVideoBinding(assets.video,s?.video_file_binding_sha256):s?.video_file_binding_sha256!==blobBindingDigest(assets.video)):s?.video_file_binding_sha256!==null)||s?.resume_state_sha256!==null||
           !composePageLifecycle||typeof input.beforeBoundComposeMutation!=='function')
           fail('KUAISHOU_COMPOSE_BINDING_INVALID','原页继续要求同包同源未提交OWNED/rev0和单次写入门');
       }
@@ -2143,7 +2156,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         }
         let videoBindingScope=visiblePreviewContinuation?'VISIBLE_READY_PREVIEW':resuming?'SAME_ORIGIN_BLOB':'FILE_LIST';
         let videoBinding = await currentVideoBinding(page,assets.video,videoBindingScope,
-          coverOnly?input.resumeOwnedBinding.state.video_file_binding_sha256:null);
+          fileBound?input.resumeOwnedBinding.state.video_file_binding_sha256:null);
         if(!resuming&&!videoBinding.verified&&videoBinding.selectedInputCount===0&&videoBinding.selectedFileCount===0) {
           videoBindingScope='SAME_ORIGIN_BLOB';
           videoBinding=await currentVideoBinding(page,assets.video,videoBindingScope);
@@ -2151,21 +2164,26 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
         if (!videoBinding.verified) {
           fail("KUAISHOU_VIDEO_BINDING_UNVERIFIED", "快手上传后未能从唯一FileList精确绑定Host密封视频", "UNCERTAIN");
         }
+        const guideClosed=await dismissComposeGuide(page);
+        if (guided && !guideClosed) fail('KUAISHOU_COMPOSE_STATE_LOST','原页引导状态已变化，请重新核对原页');
         KS.note("compose", "description_editors", DESCRIPTION_EDITORS_LOOKUP); // Round 5 (B5): from the map
         const editors=page.locator(DESCRIPTION_EDITORS_LOOKUP.css);
+        let captionAlreadySet=false;
         if(resuming) {
           const observed=await page.evaluate(kuaishouComposeDiagnostics);
+          const existingCaption=await editors.count()===1?clean(await editors.first().innerText()):null;
+          captionAlreadySet=existingCaption===assets.copy.caption;
           if((!visiblePreviewContinuation&&(observed.selected_video_count!==0||(!coverOnly&&observed.video_element_count!==1)||
             observed.busy_text_present!==false||observed.failure_markers.length!==0||observed.old_draft_prompt!==false))||
-            observed.editor_count!==1||observed.editable_editor_count!==1||
-            await editors.count()!==1||clean(await editors.first().innerText())!==(coverOnly?assets.copy.caption:'')||Boolean(await visibleCoverDialog(page))!==(coverOnly&&!retainApplied))
+            (await editors.count())!==1||
+            (!captionAlreadySet&&(coverOnly||existingCaption!==''))||Boolean(await visibleCoverDialog(page))!==(coverOnly&&!retainApplied))
             fail('KUAISHOU_COMPOSE_EXISTING_EDITS_BLOCKED','原页已有编辑或未就绪，禁止覆盖');
           const freshTarget=await session.describeActionPage(page,{origin:ORIGIN,path:PUBLISH_PATH});
           if(freshTarget.target_id!==input.resumeOwnedBinding.owner.target_id)fail('KUAISHOU_COMPOSE_BINDING_INVALID','原页target漂移');
           if((await coverPreviewSnapshot(page)).regionCount!==1)fail('KUAISHOU_COVER_REGION_MISSING','原页继续前必须唯一定位封面预览区域');
           if(!confirmUploaded&&!retainApplied){await input.beforeBoundComposeMutation();uploadAttempts.add(attemptKey);}
         }
-        if (composePageLifecycle !== null) {
+        if (composePageLifecycle !== null && !guided) {
           await composePageLifecycle.recordFileBound({
             video_file_binding_sha256: videoBinding.digest
           });
@@ -2175,7 +2193,7 @@ export function createKuaishouDriver({ session, clock = () => Date.now(), postSu
 
         const editor = page.locator(DESCRIPTION_EDITORS_LOOKUP.css).first();
         if (await editor.count() !== 1) fail("KUAISHOU_COPY_EDITOR_MISSING", "快手作品描述输入框未出现");
-        if(!coverOnly)await session.typeText(page, editor, assets.copy.caption);
+        if(!coverOnly&&!captionAlreadySet)await session.typeText(page, editor, assets.copy.caption);
         const copyReadback = clean(await editor.innerText().catch(() => ""));
         if (copyReadback !== assets.copy.caption) fail("KUAISHOU_COPY_NOT_PERSISTED", "快手文案真实输入后回读不一致");
 

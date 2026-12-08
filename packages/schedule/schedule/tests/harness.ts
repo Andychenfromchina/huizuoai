@@ -4,6 +4,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
 import { unsupportedModel, unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import type { AccountOwner, CreateSessionOptions, SessionHeader } from '@deepseek-ai/dsh-session'
@@ -86,12 +87,12 @@ export function memberAdmission(initial: AccountOwner) {
   const issued = new WeakMap<SessionAdmission, number>()
   return {
     signIn(next: AccountOwner): void { owner = next; generation += 1 },
-    captureAdmission(): SessionAdmission {
+    captureAdmission: (): SessionAdmission => {
       const admission = Object.freeze({ accountOwner: owner }) as SessionAdmission
       issued.set(admission, generation)
       return admission
     },
-    assertAdmission(admission?: SessionAdmission, header?: SessionHeader): void {
+    assertAdmission: (admission?: SessionAdmission, header?: SessionHeader): void => {
       const captured = admission === undefined ? undefined : issued.get(admission)
       if (admission === undefined || captured === undefined) throw new SessionAdmissionRejectedError('CAPABILITY_INVALID')
       if (captured !== generation) throw new SessionAdmissionRejectedError('IDENTITY_CHANGED')
@@ -147,9 +148,25 @@ export async function harness(options: {
     ctx.provide('sessionController', { resolveAgent: resolve, create: createSession } as never)
   }
   const flush = vi.fn(async () => {})
-  ctx.on('session/flush', flush)
+  const persisted = new Map<SessionId, readonly SessionEvent[]>()
+  ctx.on('session/flush', async (session) => {
+    await flush()
+    persisted.set(session.id, session.snapshotEvents())
+  })
+  const readArchive = vi.fn((id: SessionId, offset: number = 0, length: number = Number.MAX_SAFE_INTEGER) => {
+    const events = persisted.get(id)
+    if (events === undefined) return Promise.reject(new Error('Fixture Session has not been flushed'))
+    return Promise.resolve({ eventState: 'shared-frozen' as const, events: events.slice(offset, offset + length) })
+  })
   ctx.provide('sessionPersistence', {
     stat,
+    open(id: SessionId, access: string) {
+      const session = ctx.sessions.get(id)
+      if (!session || access !== 'read') return Promise.reject(new Error('Fixture supports reading an active Session'))
+      return Promise.resolve({
+        header: session.header, read: (offset?: number, length?: number) => readArchive(id, offset, length), close: () => Promise.resolve(),
+      })
+    },
     captureAdmission: options.admission?.captureAdmission ?? (() => undefined),
     assertAdmission: options.admission?.assertAdmission ?? (() => {}),
   } as never)
@@ -169,7 +186,7 @@ export async function harness(options: {
     if ('error' in result) throw result.error
     return result.agent
   }
-  return { ctx, service: ctx.schedule, pool, resolve, resolveAgent, createSession, stat, flush, fiber }
+  return { ctx, service: ctx.schedule, pool, resolve, resolveAgent, createSession, stat, flush, readArchive, fiber }
 }
 
 /**

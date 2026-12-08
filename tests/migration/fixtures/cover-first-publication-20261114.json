@@ -1,0 +1,184 @@
+{
+  "sourceRecord": "70e510175a49cbaa.json",
+  "oldPublish": {
+    "schema": "huizuo-pipeline.v1",
+    "kind": "publish",
+    "id": "publish:1c6dc3890118",
+    "status": "NEEDS_ATTENTION",
+    "steps": [
+      {
+        "stage": "status",
+        "name": "platform_publish_status_read",
+        "callId": "call_00_2LUzBepi31IcwTJdch9K4619:host:74",
+        "state": "DONE",
+        "at": "2026-11-14T13:26:42.536Z",
+        "end": "2026-11-14T13:26:50.410Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "status",
+        "name": "platform_publish_status_read",
+        "callId": "call_00_2LUzBepi31IcwTJdch9K4619:host:75",
+        "state": "DONE",
+        "at": "2026-11-14T13:26:50.412Z",
+        "end": "2026-11-14T13:26:58.036Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "status",
+        "name": "platform_publish_status_read",
+        "callId": "call_00_2LUzBepi31IcwTJdch9K4619:host:76",
+        "state": "DONE",
+        "at": "2026-11-14T13:26:58.037Z",
+        "end": "2026-11-14T13:27:06.778Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "status",
+        "name": "platform_publish_status_read",
+        "callId": "call_00_rs53w9Sj2Ij7W3FMGZDX0687:host:77",
+        "state": "DONE",
+        "at": "2026-11-14T14:02:16.084Z",
+        "end": "2026-11-14T14:02:39.798Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "status",
+        "name": "platform_publish_status_read",
+        "callId": "call_00_rs53w9Sj2Ij7W3FMGZDX0687:host:78",
+        "state": "DONE",
+        "at": "2026-11-14T14:02:39.799Z",
+        "end": "2026-11-14T14:03:08.461Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "status",
+        "name": "platform_publish_status_read",
+        "callId": "call_00_rs53w9Sj2Ij7W3FMGZDX0687:host:79",
+        "state": "DONE",
+        "at": "2026-11-14T14:03:08.462Z",
+        "end": "2026-11-14T14:03:30.239Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "publish",
+        "name": "platform_publish_direct",
+        "callId": "call_00_rs53w9Sj2Ij7W3FMGZDX0687:host:80",
+        "state": "FAILED",
+        "at": "2026-11-14T14:03:30.240Z",
+        "platforms": [
+          "douyin",
+          "wechat_channels",
+          "kuaishou"
+        ],
+        "code": "PUBLISH_FAILED",
+        "end": "2026-11-14T14:03:35.635Z",
+        "toolOutcome": "RETURNED"
+      },
+      {
+        "stage": "publish",
+        "name": "platform_publish_direct",
+        "callId": "call_00_DqZ5CrgcjRB2Xl57yArg2234:host:81",
+        "state": "FAILED",
+        "at": "2026-11-14T14:04:23.642Z",
+        "platforms": [
+          "douyin",
+          "wechat_channels",
+          "kuaishou"
+        ],
+        "code": "PUBLISH_FAILED",
+        "end": "2026-11-14T14:04:30.752Z",
+        "toolOutcome": "RETURNED"
+      }
+    ],
+    "data": {
+      "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json",
+      "platforms": {
+        "douyin": {
+          "state": "FAILED",
+          "intentId": null,
+          "failures": {
+            "PUBLISH_FAILED": 2
+          },
+          "looked": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json",
+          "error": {
+            "code": "PUBLISH_FAILED",
+            "message": "DIRECT_PUBLISH_TASK_REQUIRED：需要当前用户的真实发布任务；记住的授权不会自行创建发布任务"
+          },
+          "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json"
+        },
+        "wechat_channels": {
+          "state": "FAILED",
+          "intentId": null,
+          "failures": {
+            "PUBLISH_FAILED": 2
+          },
+          "looked": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json",
+          "error": {
+            "code": "PUBLISH_FAILED",
+            "message": "DIRECT_PUBLISH_TASK_REQUIRED：需要当前用户的真实发布任务；记住的授权不会自行创建发布任务"
+          },
+          "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json"
+        },
+        "kuaishou": {
+          "state": "FAILED",
+          "intentId": null,
+          "failures": {
+            "PUBLISH_FAILED": 2
+          },
+          "looked": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json",
+          "error": {
+            "code": "PUBLISH_FAILED",
+            "message": "DIRECT_PUBLISH_TASK_REQUIRED：需要当前用户的真实发布任务；记住的授权不会自行创建发布任务"
+          },
+          "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json"
+        }
+      },
+      "manifestBinding": {
+        "owner": "6a2665e174e6fc29f8f06323a2d72e4d355861dd2b61cd8670c29ce9d5a445fe",
+        "manifests": {
+          "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json": "63f927e328226e31f983c437df11ab576bddc6d7ccde8290035e1073e93b1b68"
+        }
+      }
+    },
+    "createdAt": "2026-11-14T13:26:42.534Z",
+    "stage": "publish",
+    "updatedAt": "2026-11-14T14:04:30.754Z"
+  },
+  "platformProjection": {
+    "douyin": {
+      "state": "UNRESOLVED",
+      "manifestPath": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsMiwibWFuaWZlc3QuanNvbiIsIjYzZjkyN2UzMjgyMjZlMzFmOTgzYzQzN2RmMTFhYjU3NmJkZGM2ZDdjY2RlODI5MDAzNWUxMDczZTkzYjFiNjgiXQ.json",
+      "at": "2026-11-14T14:02:39.794Z"
+    },
+    "wechat_channels": {
+      "state": "READ_UNCERTAIN",
+      "manifestPath": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsMiwibWFuaWZlc3QuanNvbiIsIjYzZjkyN2UzMjgyMjZlMzFmOTgzYzQzN2RmMTFhYjU3NmJkZGM2ZDdjY2RlODI5MDAzNWUxMDczZTkzYjFiNjgiXQ.json",
+      "at": "2026-11-14T14:03:08.458Z"
+    },
+    "kuaishou": {
+      "state": "READ_UNCERTAIN",
+      "manifestPath": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsMiwibWFuaWZlc3QuanNvbiIsIjYzZjkyN2UzMjgyMjZlMzFmOTgzYzQzN2RmMTFhYjU3NmJkZGM2ZDdjY2RlODI5MDAzNWUxMDczZTkzYjFiNjgiXQ.json",
+      "at": "2026-11-14T14:03:30.235Z"
+    }
+  },
+  "publishWrites": [],
+  "nativeResultSeq": 953,
+  "nativeResult": {
+    "douyin": {
+      "state": "FAILED_NO_WRITE",
+      "publication": "NOT_SUBMITTED",
+      "may_have_submitted": false
+    },
+    "wechat_channels": {
+      "state": "FAILED_NO_WRITE",
+      "publication": "NOT_SUBMITTED",
+      "may_have_submitted": false
+    },
+    "kuaishou": {
+      "state": "FAILED_NO_WRITE",
+      "publication": "NOT_SUBMITTED",
+      "may_have_submitted": false
+    }
+  }
+}

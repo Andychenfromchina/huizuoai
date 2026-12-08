@@ -386,7 +386,7 @@ class JsonlSessionPersistence extends SessionPersistence {
       // before its first log bytes publish (ensureLease); an unmaterialized
       // session leaves no filesystem footprint at all.
       this.tracker.registerCreated(snapshot, inheritedEventCount)
-      return this.tracker.adopt(new JsonlSessionHandle(this, snapshot.id, snapshot, 'write', { cursor: 0, materialized: false, inheritedEventCount }, undefined, admission))
+      return await this.tracker.adopt(new JsonlSessionHandle(this, snapshot.id, snapshot, 'write', { cursor: 0, materialized: false, inheritedEventCount }, undefined, admission))
     } catch (failure) {
       this.assertAdmission(admission, undefined, failure)
       throw failure
@@ -412,7 +412,7 @@ class JsonlSessionPersistence extends SessionPersistence {
       if (access === 'read') {
         if (pending !== undefined) {
           this.assertAdmission(admission, pending.header)
-          return this.tracker.adopt(new JsonlSessionHandle(this, id, pending.header, 'read', { cursor: 0, materialized: false, inheritedEventCount: pending.inheritedEventCount }, undefined, admission))
+          return await this.tracker.adopt(new JsonlSessionHandle(this, id, pending.header, 'read', { cursor: 0, materialized: false, inheritedEventCount: pending.inheritedEventCount }, undefined, admission))
         }
         let stored: StoredLog
         try {
@@ -438,11 +438,12 @@ class JsonlSessionPersistence extends SessionPersistence {
           }
         }
         this.assertAdmission(admission, stored.meta)
-        return this.tracker.adopt(new JsonlSessionHandle(this, id, stored.meta, 'read', state, undefined, admission))
+        return await this.tracker.adopt(new JsonlSessionHandle(this, id, stored.meta, 'read', state, undefined, admission))
       }
       // A pending entry always belongs to an ACTIVE creator handle (close erases
       // it), so the claim below rejects that case as already owned.
       this.tracker.claimWrite(id)
+      let handle: JsonlSessionHandle
       let lease: SessionWriteLease | undefined
       try {
         const resolved = await this.findLog(id, options?.signal)
@@ -461,14 +462,14 @@ class JsonlSessionPersistence extends SessionPersistence {
         this.assertAdmission(admission)
         options?.signal?.throwIfAborted()
         this.assertAdmission(admission, stored.meta)
-        return this.tracker.adopt(new JsonlSessionHandle(this, id, stored.meta, 'write', {
+        handle = new JsonlSessionHandle(this, id, stored.meta, 'write', {
           cursor: stored.events.length,
           materialized: true,
           tornTruncateTo: stored.tornTruncateTo,
           recoveredTail: stored.recoveredTail,
           inheritedEventCount: stored.inheritedEventCount,
           primed: stored,
-        }, lease, admission))
+        }, lease, admission)
       } catch (error) {
         // Free the in-process claim no matter how the kernel-lock release
         // fares, and keep the original diagnostic: a release failure joins it
@@ -488,6 +489,8 @@ class JsonlSessionPersistence extends SessionPersistence {
         }
         throw failure
       }
+      // Adoption owns the constructed handle and closes it if writer binding fails.
+      return await this.tracker.adopt(handle)
     } catch (failure) {
       this.assertAdmission(admission, undefined, failure)
       throw failure
@@ -682,13 +685,13 @@ class JsonlSessionPersistence extends SessionPersistence {
   ): Promise<StablePhysicalFile> {
     this.assertAdmission(admission)
     if (!this.requiresAdmission) return readStableJsonlFile(selected.sourcePath, signal)
-    return readAdmittedJsonlFile(selected.sourcePath, this.compression, async line => {
+    return readAdmittedJsonlFile(selected.sourcePath, this.compression, async (line) => {
       const metadata = await this.parseGenerationHeader(line.toString('utf8'), selected, id, signal)
       if (metadata === undefined) {
         throw new SessionPersistenceCorruptionError(`session "${id}": stored log has a malformed header`, { cause: new Error('malformed Session header') })
       }
       this.assertAdmission(admission, metadata.header)
-    }, () => this.assertAdmission(admission), signal)
+    }, () => { this.assertAdmission(admission) }, signal)
   }
 
   /** Probe the memo and otherwise decode one historical generation under backend cancellation. */
@@ -746,7 +749,7 @@ class JsonlSessionPersistence extends SessionPersistence {
     let validateRelatedSources: () => Promise<void>
     try {
       const admitted = this.requiresAdmission
-      const assertCurrent = (): void => { this.assertAdmission(admission); signal?.throwIfAborted() }
+      const assertCurrent = (): void => { this.assertAdmission(admission); signal.throwIfAborted() }
       assertCurrent()
       // Only V3→V4 needs child catalog facts. Admitted V4 must not scan other bodies.
       const children = async () => admitted ? [] : (await this.listArtifacts(signal))
@@ -786,7 +789,10 @@ class JsonlSessionPersistence extends SessionPersistence {
         validateRelatedSources,
         ...(sourceSnapshot === undefined ? {} : { sourceSnapshot, assertCurrent }),
         verifyCurrentFile: admitted
-          ? (...args) => verifyCurrentGenerationInWorker(...args, admission!.accountOwner, assertCurrent)
+          ? (...args) => {
+            if (admission === undefined) throw new SessionAdmissionRejectedError('CAPABILITY_INVALID')
+            return verifyCurrentGenerationInWorker(...args, admission.accountOwner, assertCurrent)
+          }
           : verifyCurrentGenerationInWorker,
         validateHistoricalHeader: headerValue => this.validateSourceIdentity(
           selected,
@@ -1370,11 +1376,12 @@ class JsonlSessionPersistence extends SessionPersistence {
     if (header.version !== SESSION_FORMAT_VERSION) {
       throw new Error(`format catalog returned non-current logical header v${header.version}`)
     }
+    const accountOwner = snapshotAccountOwner(header.accountOwner)
     return {
       version: SESSION_FORMAT_VERSION,
       id: makeSessionId(header.id),
       createdAt: header.createdAt,
-      ...header.accountOwner === undefined ? {} : { accountOwner: snapshotAccountOwner(header.accountOwner)! },
+      ...accountOwner === undefined ? {} : { accountOwner },
       ...(header.cwd === undefined ? {} : { cwd: header.cwd }),
       ...(header.parentSession === undefined
         ? {}
@@ -1962,6 +1969,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       },
     })
     yield service.dispose
+    yield () => { tracker.prepareProviderUnload() }
   }, 'session-persistence-jsonl resources')
   await service.await()
 }

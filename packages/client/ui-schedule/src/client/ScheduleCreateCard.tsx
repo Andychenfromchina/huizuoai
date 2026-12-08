@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import { Button, IconClockOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { ScheduleId, ScheduleRecord } from '@deepseek-ai/dsh-schedule/client'
-import { formatScheduleFrequency, taskName } from './schedule-format.ts'
+import type { ScheduleCatalogEntry, ScheduleId } from '@deepseek-ai/dsh-schedule/client'
+import { formatOccurrenceZones, formatScheduleFrequency, formatScheduleNextRun, recordTimeZone, taskName } from './schedule-format.ts'
 import { scheduleCreateCardModel } from './schedule-create-card.ts'
+import type { DeliveryHistoryInjected } from './DeliveryHistory.tsx'
 import css from './ScheduleCreateCard.module.css'
 
 /** Task navigation the card receives from its Turn-tail registration. */
@@ -19,7 +21,8 @@ export interface ScheduleCreateCardInjected {
 export type ScheduleCreateCardProps = ToolCallViewProps
   & PropsLocale<'schedule.manager'>
   & InjectFace<ScheduleCreateCardInjected>
-  & { readonly currentTask?: ScheduleRecord | null }
+  & Partial<DeliveryHistoryInjected>
+  & { readonly currentTask?: ScheduleCatalogEntry | null }
 
 /**
  * Fields one card reads.
@@ -30,7 +33,7 @@ export type ScheduleCreateCardProps = ToolCallViewProps
  * owner field fails to compile here.
  */
 export type ScheduleCreateCardInput = Pick<ScheduleCreateCardProps,
-  'callId' | 'toolName' | 'block' | 'openTaskDetail' | 't' | 'currentTask'>
+  'callId' | 'toolName' | 'block' | 'openTaskDetail' | 't' | 'currentTask' | 'loadHistory'>
 
 /**
  * Render one `schedule_create` call as the created task's card.
@@ -43,12 +46,34 @@ export type ScheduleCreateCardInput = Pick<ScheduleCreateCardProps,
  * @param props - the settled card payload, injected task navigation, and copy.
  * @returns the created task's transcript card.
  */
-export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, currentTask }: ScheduleCreateCardInput) {
+export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, currentTask, loadHistory }: ScheduleCreateCardInput) {
   const model = scheduleCreateCardModel(block, toolName)
   const task = currentTask ?? model.task
   const deleted = currentTask === null
   const title = currentTask === undefined || currentTask === null ? model.title : taskName(currentTask)
   const openable = task !== undefined && !deleted
+  const saved = currentTask?.lastDelivery
+  const messageId = saved?.messageId
+  const scheduleId = currentTask?.id
+  const [latest, setLatest] = useState<{ task: ScheduleId; message: string; readAt?: string }>()
+  useEffect(() => {
+    if (!scheduleId || !messageId || !loadHistory) return
+    let subscribed = true
+    void loadHistory({ id: scheduleId, limit: 1, includeOutcomes: true }).then((result) => {
+      if (!subscribed || !result.ok || !('records' in result.value) || result.value.id !== scheduleId) return
+      // History can advance before the catalog. Keep a single snapshot on the card.
+      if (result.value.records[0]?.messageId !== messageId) { setLatest(undefined); return }
+      const readAt = result.value.latestSuccessfulReadAt
+      if (!result.value.readOnlyLookup && readAt === undefined) { setLatest(undefined); return }
+      setLatest({ task: scheduleId, message: messageId, ...(readAt === undefined ? {} : { readAt }) })
+    }, () => { /* A failed projection leaves the authoritative times visible. */ })
+    return () => { subscribed = false }
+  }, [scheduleId, messageId, loadHistory, currentTask?.executionActive])
+  const confirmed = latest?.task === scheduleId && latest?.message === messageId ? latest : undefined
+  const zone = task && recordTimeZone(task)
+  const time = (instant: string, precise = false) => <time dateTime={instant} title={formatOccurrenceZones(instant, t('time.locale'), zone, precise)}>
+    {formatScheduleNextRun(instant, t('time.locale'), zone, precise)} {zone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+  </time>
   return (
     <div className={css.card} data-tool="schedule_create">
       {openable
@@ -68,6 +93,16 @@ export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, current
           {task !== undefined
             ? <span className={css.frequency}>{deleted ? t('card.deleted') : formatScheduleFrequency(task, t)}</span>
             : null}
+          {saved && <>
+            <span className={css.status}>{t('delivery.scheduled')} {time(saved.scheduledAt)}</span>
+            <span className={css.status}>{t('delivery.deliveredAt')} {time(saved.deliveredAt, true)}</span>
+            {confirmed && <span className={css.status}>{t('delivery.latestRead')} {confirmed.readAt
+              ? time(confirmed.readAt, true) : t('delivery.noRead')}</span>}
+          </>}
+          {currentTask && currentTask.status !== 'active' && <span className={css.status}>{t(`status.${currentTask.status}`)}</span>}
+          {currentTask?.status === 'active' && <span className={css.status}>
+            {t('detail.nextRun')} {time(currentTask.scheduledAt)}
+          </span>}
         </span>
         {openable
           ? (

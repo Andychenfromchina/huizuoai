@@ -80,7 +80,9 @@ test('explicit cover revision uses final clock while title-only needs the bound 
 test('a delivered generation receives only a cover render with frozen task style and the same video',async()=>{
  const start=text.indexOf('  private async repairGeneratedCover('),end=text.indexOf('  private async readWork(',start);
  let byteChecks=0,authorityChecks=0;
- const C=vm.runInNewContext(stripTypeScriptTypes('class C {'+text.slice(start,end)+'};C'),{...globals,validateTarget:()=>{},
+ const copyStart=text.indexOf('function copyJson('),copyEnd=text.indexOf('function boundedJson(',copyStart);
+ assert.ok(copyStart>=0&&copyEnd>copyStart);
+ const C=vm.runInNewContext(stripTypeScriptTypes(text.slice(copyStart,copyEnd)+'class C {'+text.slice(start,end)+'};C'),{...globals,validateTarget:()=>{},
   pinnedFile:async(...args)=>{byteChecks++;return globals.pinnedFile(...args)}});
  const instance=new C(),original={task,cwd:dirname(dir),snapshot:{topic:'原片主题',cover:{subtitle:'保留副标题',frameSeconds:0}},
   reservation:{status:'COMPLETED'},artifacts:[{path,sha256:sha(bytes),kind:'video'}]},before=structuredClone(original);

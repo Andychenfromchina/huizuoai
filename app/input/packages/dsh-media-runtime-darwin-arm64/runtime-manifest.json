@@ -31,7 +31,7 @@
     "patch_sha256": "5dbd727cbcecb78212fe6e836d08519519fab7fb66f9c73f1c8cf46c6aea157d",
     "compiled_source_sha256": "b8d274bc735cf97a9f86a4148abf3b714462378d7c078c88962a979c31948469",
     "upstream_commit": "ecc7eb519ec8a6625eaec5bb6ba0607980d43c82",
-    "signature_basis": "All 9893 source leaves rechecked against fixed provenance before and after this build; source unchanged; no new download or GPG verification.",
+    "signature_basis": "All 9893 source leaves rechecked against the recorded source identities before and after this build; source unchanged; no new download or GPG verification.",
     "compiled_source_archive": {
       "path": "historical-builds/T5-official-electron-desktop-r1/next-build-lgpl-runtime-skills-rollback-20261012-r1/sources/ffmpeg-8.0.3-huizuo-modified-source.tar.gz",
       "bytes": 17477558,

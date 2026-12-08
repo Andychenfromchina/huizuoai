@@ -109,7 +109,7 @@ interface AdapterAudit {
   readonly profileTemplates: Readonly<Record<string, { readonly bytes: number; readonly sha256: string; readonly mode: number }>>
   readonly files: Readonly<Record<string, { readonly bytes: number; readonly sha256: string }>>
   readonly sourceInputs: Readonly<Record<string, string>>
-  readonly buildArtifacts?: { readonly path: string, readonly sha256: string, readonly sourceRoot: string }
+  readonly buildArtifacts?: { readonly path: string; readonly sha256: string; readonly sourceRoot: string }
 }
 
 function hash(path: string): string {
@@ -147,7 +147,13 @@ function configFile(path: string): string {
 
 /** Read and validate the exact product config selected by the caller. */
 export function readHuizuoProductConfig(path: string): ProductConfig {
-  const config = JSON.parse(readFileSync(absolute(path, 'product config'), 'utf8')) as ProductConfig
+  const raw: unknown = JSON.parse(readFileSync(absolute(path, 'product config'), 'utf8'))
+  const config = raw as ProductConfig
+  if (!record(raw) || !record(raw.icons) || !record(raw.nativeHelper)
+    || raw.icons.png !== 'resources/BaishangAI.png' || raw.icons.icns !== 'resources/BaishangAI.icns'
+    || raw.nativeHelper.signingStatus !== 'COMPILED_NOT_DEVELOPER_ID_SIGNED') {
+    throw new Error('huizuo adapter: product config is invalid')
+  }
   if (config.schema !== 'huizuo-product-packaging.v1' || config.adapterVersion !== 1
     || config.appId !== 'ai.baishang.desktop' || config.productName !== '汇作AI'
     || config.windowsProductName.length === 0 || config.artifactStem !== 'huizuo'
@@ -158,29 +164,29 @@ export function readHuizuoProductConfig(path: string): ProductConfig {
     || !/^15\.0$/u.test(config.minimumMacOS) || config.rulesRevision.length === 0
     || !Array.isArray(config.patchIds) || config.patchIds.length === 0
     || Object.keys(config.toolInterfaceVersions).length === 0
-    || config.icons.png !== 'resources/BaishangAI.png' || config.icons.icns !== 'resources/BaishangAI.icns'
     || config.icons.pngSha256 !== '7d3ef406eadb0ab6ff2ff543c89764a61d5f824950b2194f4e73694686347ceb'
     || config.icons.icnsSha256 !== 'd27fc563febfd53ee5bfa6de3b72cc3e48092fa4083d1b19a6256c8a9f1f5ef1'
     || config.nativeHelper.bundleId !== 'ai.baishang.desktop.membership-store'
-    || config.nativeHelper.teamId !== '2U769JZG33' || config.nativeHelper.signingStatus !== 'COMPILED_NOT_DEVELOPER_ID_SIGNED'
+    || config.nativeHelper.teamId !== '2U769JZG33'
     || !SHA256.test(config.nativeHelper.executableSha256) || !SHA256.test(config.nativeHelper.infoPlistSha256)
     || !SHA256.test(config.nativeHelper.compilerReceiptSha256) || !SHA256.test(config.nativeHelper.provisioningProfileSha256)
     || Object.keys(config.nativeHelper.compilerInputs).length !== 4
     || Object.values(config.nativeHelper.compilerInputs).some(sha256 => !SHA256.test(sha256))) {
     throw new Error('huizuo adapter: product config is invalid')
   }
-  for (const path of [config.icons.png, config.icons.icns, config.nativeHelper.infoPlistSourceFile, config.nativeHelper.compilerReceipt, config.nativeHelper.entitlementsFile,
+  for (const path of [config.icons.png, config.icons.icns, config.nativeHelper.infoPlistSourceFile,
+    config.nativeHelper.compilerReceipt, config.nativeHelper.entitlementsFile,
     config.nativeHelper.provisioningProfileFile, ...Object.keys(config.nativeHelper.compilerInputs)]) configFile(path)
-  const membership = config.membership
-  if (membership === undefined || !['direct_key', 'platform_proxy'].includes(membership.mode)
+  const membership = raw.membership
+  if (!record(membership) || (membership.mode !== 'direct_key' && membership.mode !== 'platform_proxy')
     || Object.keys(membership).sort().join(',') !== 'messagesAttributionContractVersion,mode,platformBaseUrl'
     || membership.platformBaseUrl !== 'https://bot8.ssslemon.com'
     || membership.messagesAttributionContractVersion !== 'bot8-5341641a-member-prefix-v1') {
     throw new Error('huizuo adapter: public membership config is invalid')
   }
-  const updates = config.updates
-  if (updates !== undefined && (typeof updates !== 'object' || updates === null || Array.isArray(updates)
-    || Object.keys(updates).length !== 1 || !['environment', 'unconfigured'].includes(updates.mode))) {
+  const updates = raw.updates
+  if (updates !== undefined && (!record(updates)
+    || Object.keys(updates).length !== 1 || (updates.mode !== 'environment' && updates.mode !== 'unconfigured'))) {
     throw new Error('huizuo adapter: product updates.mode must be exactly "environment" or "unconfigured"')
   }
   return config
@@ -250,7 +256,7 @@ const GENERATED_SOURCE_DIRECTORIES = new Set(['lib', 'dist', 'out', 'build'])
 
 function copyDirectory(
   source: string, destination: string, outputRoot: string, sourceInput = true,
-  coverage?: { readonly root: string, readonly paths: ReadonlySet<string> }, generatedArtifact = false,
+  coverage?: { readonly root: string; readonly paths: ReadonlySet<string> }, generatedArtifact = false,
 ): void {
   sourceDirectory(source, 'input directory')
   const copy = (input: string, output: string): void => {
@@ -299,7 +305,8 @@ function resetOutput(outputRoot: string): string {
   if (existsSync(outputRoot)) {
     if (lstatSync(outputRoot).isSymbolicLink()) throw new Error('huizuo adapter: output must not be a link')
     const audit = join(outputRoot, ADAPTER_AUDIT_FILE)
-    if (!existsSync(audit) || JSON.parse(readFileSync(audit, 'utf8')).schema !== 'huizuo-product-adapter-audit.v1') {
+    const saved: unknown = existsSync(audit) ? JSON.parse(readFileSync(audit, 'utf8')) : undefined
+    if (!record(saved) || saved.schema !== 'huizuo-product-adapter-audit.v1') {
       throw new Error('huizuo adapter: refusing to replace an output not owned by this adapter')
     }
     rmSync(outputRoot, { recursive: true, force: true })
@@ -325,7 +332,7 @@ export function sealProfileTemplates(root: string): AdapterAudit['profileTemplat
   if (JSON.stringify(names) !== JSON.stringify(PROFILE_TEMPLATE_FILES)) {
     throw new Error(`huizuo adapter: profile template set changed: ${names.join(',')}`)
   }
-  return Object.fromEntries(names.map(name => {
+  return Object.fromEntries(names.map((name) => {
     const path = join(root, name)
     const stat = lstatSync(path)
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`huizuo adapter: profile template is not a regular file: ${name}`)
@@ -342,21 +349,21 @@ function plistString(path: string, key: string): string {
 
 function validateNativeInputs(config: ProductConfig): Readonly<Record<string, string>> {
   const native = config.nativeHelper
-  const paths: Record<string, string> = {
+  const paths = {
     compilerReceipt: configFile(native.compilerReceipt),
     entitlements: configFile(native.entitlementsFile),
     helperPlistSource: configFile(native.infoPlistSourceFile),
     nativeHelperProvisioningProfileSource: configFile(native.provisioningProfileFile),
   }
-  if (evidence(paths.compilerReceipt!).sha256 !== native.compilerReceiptSha256
-    || evidence(paths.helperPlistSource!).sha256 !== native.infoPlistSha256
-    || evidence(paths.nativeHelperProvisioningProfileSource!).sha256 !== native.provisioningProfileSha256) {
+  if (evidence(paths.compilerReceipt).sha256 !== native.compilerReceiptSha256
+    || evidence(paths.helperPlistSource).sha256 !== native.infoPlistSha256
+    || evidence(paths.nativeHelperProvisioningProfileSource).sha256 !== native.provisioningProfileSha256) {
     throw new Error('huizuo adapter: native receipt, Info.plist, or profile source differs from its pin')
   }
-  readHuizuoHelperProfile(paths.nativeHelperProvisioningProfileSource!, {
-    bundleId: native.bundleId, teamId: native.teamId, entitlementsPath: paths.entitlements!,
+  readHuizuoHelperProfile(paths.nativeHelperProvisioningProfileSource, {
+    bundleId: native.bundleId, teamId: native.teamId, entitlementsPath: paths.entitlements,
   })
-  const receipt: unknown = JSON.parse(readFileSync(paths.compilerReceipt!, 'utf8'))
+  const receipt: unknown = JSON.parse(readFileSync(paths.compilerReceipt, 'utf8'))
   if (!record(receipt) || receipt.schemaVersion !== 1 || receipt.status !== native.signingStatus
     || receipt.desktopMacOS !== config.minimumMacOS || !record(receipt.productionHelper)
     || receipt.productionHelper.sha256 !== native.executableSha256 || !Array.isArray(receipt.inputs)
@@ -372,22 +379,23 @@ function validateNativeInputs(config: ProductConfig): Readonly<Record<string, st
     receiptSources.add(pinned[0])
   }
   if (receiptSources.size !== Object.keys(native.compilerInputs).length) throw new Error('huizuo adapter: compiler receipt sources are incomplete')
+  const inputs: Record<string, string> = { ...paths }
   for (const [name, sha256] of Object.entries(native.compilerInputs)) {
     const path = configFile(name)
     if (evidence(path).sha256 !== sha256) throw new Error(`huizuo adapter: native source differs from its pin: ${name}`)
-    paths[name] = path
+    inputs[name] = path
   }
-  if (plistString(paths.helperPlistSource!, 'CFBundleIdentifier') !== native.bundleId
-    || plistString(paths.helperPlistSource!, 'CFBundleExecutable') !== 'BaishangMembershipStore') {
+  if (plistString(paths.helperPlistSource, 'CFBundleIdentifier') !== native.bundleId
+    || plistString(paths.helperPlistSource, 'CFBundleExecutable') !== 'BaishangMembershipStore') {
     throw new Error('huizuo adapter: native helper bundle identity is invalid')
   }
-  return paths
+  return inputs
 }
 
 /** The shipped publishing plugin has a production dependency outside the core package set. */
 export function readHuizuoRuntimeDependencies(appRoot: string): Readonly<Record<string, string>> {
-  const publisher = JSON.parse(readFileSync(join(appRoot, 'input/packages/dsh-platform-publish/package.json'), 'utf8'))
-  const version = publisher.dependencies?.['playwright-core']
+  const publisher: unknown = JSON.parse(readFileSync(join(appRoot, 'input/packages/dsh-platform-publish/package.json'), 'utf8'))
+  const version = record(publisher) && record(publisher.dependencies) ? publisher.dependencies['playwright-core'] : undefined
   if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/u.test(version)) {
     throw new Error('huizuo adapter: publishing dependency must have an exact release version')
   }
@@ -413,8 +421,10 @@ export function prepareHuizuoProductInputs(options: HuizuoProductAdapterOptions)
   for (const [name, version] of Object.entries(readHuizuoRuntimeDependencies(options.appRoot ?? join(sourceRoot, 'app')))) {
     const dependency = join(options.runtimeRoot, 'node_modules', name), manifest = join(dependency, 'package.json')
     if (!existsSync(manifest)) throw new Error(`huizuo adapter: publishing dependency is missing: ${name}`)
-    const actual = JSON.parse(readFileSync(manifest, 'utf8'))
-    if (actual.name !== name || actual.version !== version) throw new Error(`huizuo adapter: publishing dependency version differs: ${name}`)
+    const actual: unknown = JSON.parse(readFileSync(manifest, 'utf8'))
+    if (!record(actual) || actual.name !== name || actual.version !== version) {
+      throw new Error(`huizuo adapter: publishing dependency version differs: ${name}`)
+    }
     let entry: string
     try { entry = createRequire(join(options.runtimeRoot, 'package.json')).resolve(name) }
     catch { throw new Error(`huizuo adapter: publishing dependency entry is missing: ${name}`) }
@@ -565,15 +575,19 @@ export function prepareHuizuoProductInputs(options: HuizuoProductAdapterOptions)
 /** Validate sealed product input without reading credentials or contacting a service. */
 export function readHuizuoProductInput(inputRoot: string): AdapterAudit {
   absolute(inputRoot, 'product input root')
-  const audit = JSON.parse(readFileSync(join(inputRoot, ADAPTER_AUDIT_FILE), 'utf8')) as AdapterAudit
-  if (audit.schema !== 'huizuo-product-adapter-audit.v1') throw new Error('huizuo adapter: invalid input audit')
+  const raw: unknown = JSON.parse(readFileSync(join(inputRoot, ADAPTER_AUDIT_FILE), 'utf8'))
+  const audit = raw as AdapterAudit
+  if (!record(raw) || raw.schema !== 'huizuo-product-adapter-audit.v1') throw new Error('huizuo adapter: invalid input audit')
+  if (!record(raw.environment) || raw.environment.parentIdentifier !== 'ai.baishang.desktop'
+    || raw.environment.nativeSigning !== 'PENDING_CODEX') {
+    throw new Error('huizuo adapter: input paths or native signing state changed after assembly')
+  }
   const environment = audit.environment
   if (environment.inputRoot !== inputRoot || environment.entryRoot !== join(inputRoot, 'resources', 'baishang-entry')
     || environment.releaseInfo !== join(inputRoot, 'resources', 'release-info.json')
     || environment.iconPng !== join(inputRoot, 'resources', 'icon.png') || environment.iconIcns !== join(inputRoot, 'resources', 'icon.icns')
     || environment.helperApp !== join(inputRoot, 'helpers', 'BaishangMembershipStore.app')
     || environment.helperEntitlements.length === 0 || environment.helperTeamId !== '2U769JZG33'
-    || environment.parentIdentifier !== 'ai.baishang.desktop' || environment.nativeSigning !== 'PENDING_CODEX'
     || !['environment', 'unconfigured'].includes(environment.updateMode)
     || environment.minimumMacOS !== '15.0' || environment.appId !== 'ai.baishang.desktop') {
     throw new Error('huizuo adapter: input paths or native signing state changed after assembly')
@@ -587,12 +601,12 @@ export function readHuizuoProductInput(inputRoot: string): AdapterAudit {
   for (const [name, expected] of Object.entries(audit.files)) {
     const path = audit.sourceInputs[name] ?? (name === 'adapterEnvironment' ? join(inputRoot, ADAPTER_ENVIRONMENT_FILE)
       : name === 'releaseInfo' ? environment.releaseInfo
-      : name === 'productIconPng' ? environment.iconPng
-      : name === 'productIconIcns' ? environment.iconIcns
-      : name === 'desktopRuntime' ? join(environment.entryRoot, 'desktop-runtime.json')
-      : name === 'nativeHelper' ? join(environment.helperApp, 'Contents', 'MacOS', 'BaishangMembershipStore')
-      : name === 'nativeHelperPlist' ? join(environment.helperApp, 'Contents', 'Info.plist')
-      : name === 'nativeHelperProvisioningProfile' ? join(environment.helperApp, 'Contents', 'embedded.provisionprofile') : undefined)
+        : name === 'productIconPng' ? environment.iconPng
+          : name === 'productIconIcns' ? environment.iconIcns
+            : name === 'desktopRuntime' ? join(environment.entryRoot, 'desktop-runtime.json')
+              : name === 'nativeHelper' ? join(environment.helperApp, 'Contents', 'MacOS', 'BaishangMembershipStore')
+                : name === 'nativeHelperPlist' ? join(environment.helperApp, 'Contents', 'Info.plist')
+                  : name === 'nativeHelperProvisioningProfile' ? join(environment.helperApp, 'Contents', 'embedded.provisionprofile') : undefined)
     if (path === undefined) throw new Error(`huizuo adapter: unknown evidence input ${name}`)
     const current = evidence(path)
     if (current.bytes !== expected.bytes || current.sha256 !== expected.sha256) throw new Error(`huizuo adapter: ${name} changed after assembly`)
@@ -619,7 +633,7 @@ export function readHuizuoProductInput(inputRoot: string): AdapterAudit {
 
 /** Verify all assembled runtime bytes, executable modes and links, not only the descriptor format. */
 export async function verifyHuizuoProductInput(
-  inputRoot: string, target?: { platform: NodeJS.Platform, arch: string },
+  inputRoot: string, target?: { platform: NodeJS.Platform; arch: string },
 ): Promise<AdapterAudit> {
   const audit = readHuizuoProductInput(inputRoot)
   const runtime = readDesktopRuntime(audit.environment.entryRoot, true)

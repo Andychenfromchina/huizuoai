@@ -394,6 +394,34 @@ export async function verifyValidatorConfig(config) {
   return { validatorReal, pythonReal };
 }
 
+// These rows come from the checked version authority, after the immutable report and files passed the pinned validator.
+export function reportPublicationObservations(input, payload, facts) {
+  const result=[];
+  for (const item of input.platforms??[]) {
+    if (!item.submission?.intent_id) continue;
+    const platform=payload.platforms.find(row=>row.name===PLATFORM_LABELS[item.platform]);
+    if (!platform) continue;
+    const row=facts.find(f=>f.taskId===input.task_id && input.version==='V'+f.version && f.platform===item.platform &&
+      f.account===item.account && f.intentId===item.submission.intent_id &&
+      (platform.submitted_video_sha256 ? platform.submitted_video_sha256===f.videoSha256 : payload.files.some(file=>file.kind==='video'&&file.sha256===f.videoSha256)));
+    if (!row) continue;
+    const parts=['提交状态 '+row.submissionState,'当前公开验证 '+row.publicVerification];
+    const last=row.lastPublicEvidence;
+    if (last?.status==='PUBLISHED_VERIFIED' && last.intentId===row.intentId && last.at && last.evidenceId)
+      parts.push('最近核实公开 '+last.at+' ('+last.evidenceId+')');
+    for(const report of row.archivedReports??[]){
+      const label=report.kind==='FOLLOWUP_STARTED'?'自动跟进开始':'历史查阅';
+      const status=report.status==='PUBLISHED_VERIFIED'?'原回执报告公开，账号身份未独立核实':report.status==='NO_MATCH'?'完整列表为空，未匹配到作品':'该次未核实';
+      parts.push(label+' '+report.at+' '+status+' ('+report.evidenceId+')');
+    }
+    if (row.lastObservedAt) parts.push('最近观察 '+row.lastObservedAt);
+    if (row.verificationBlockedReason) parts.push('本次核验受阻 '+row.verificationBlockedReason);
+    parts.push('原发布意图 '+row.rootIntentId,'平台发布意图 '+row.intentId);
+    result.push({platform:row.platform,text:parts.join(' · ')});
+  }
+  return result;
+}
+
 function spawnValidator({ pythonReal, validatorReal, inputReal, cwdReal, timeoutMs, maxOutputBytes, publishReceiptRoot, pathPolicy, reportSource, signal }) {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -579,6 +607,10 @@ export function createValidatorRunner(config = {}, options = {}) {
       sourceSha256,
       sourceInput
     });
+    if (reportAuthority?.publicationFactsForReport) {
+      const observations=reportPublicationObservations(sourceInput,payload,await reportAuthority.publicationFactsForReport());
+      if (observations.length) payload.publication_observations=observations;
+    }
     if(reportAuthority?.filterDeliveryFiles)payload.files=reportAuthority.filterDeliveryFiles(payload.files);
     reportAuthority?.assertFiles?.(payload.files);
     const resolved = await resolveDeliveryFiles(input.cwdReal, payload.files);

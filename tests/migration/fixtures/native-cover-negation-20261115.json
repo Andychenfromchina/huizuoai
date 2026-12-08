@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "humanSeq": 1038,
+  "callSeq": 1043,
+  "resultSeq": 1044,
+  "humanText": "请基于原作品202611140003第2版制作同作品新V3的三平台横竖封面。此次produce_video必须含source、newVersion、redoOfVersion，按以下参数原样调用：\n{\"source\":\"/Users/andy/Documents/视频素材/media-output/run-LONNXe/editing/edited-final.mp4\",\"newVersion\":true,\"redoOfVersion\":2,\"coverOnly\":true,\"title\":\"深夜办公室\",\"coverSubtitle\":\"22 点 41 分，白衬衫还没脱下来\",\"coverFrameSeconds\":18,\"covers\":[{\"platform\":\"douyin\",\"orientation\":\"horizontal\"},{\"platform\":\"douyin\",\"orientation\":\"vertical\"},{\"platform\":\"wechat_channels\",\"orientation\":\"horizontal\"},{\"platform\":\"wechat_channels\",\"orientation\":\"vertical\"},{\"platform\":\"kuaishou\",\"orientation\":\"horizontal\"},{\"platform\":\"kuaishou\",\"orientation\":\"vertical\"}]}\n本轮只做这六张封面，必须沿用各平台各方向保存的排版规则。保留原视频和所有旧版本，不剪辑、不生成新视频、不发布。完成后返回新manifest、六张图片及继承原视频，等实际图片核验后再进行发布。",
+  "arguments": {
+    "coverFrameSeconds": 18,
+    "coverOnly": true,
+    "coverSubtitle": "22 点 41 分，白衬衫还没脱下来",
+    "covers": [
+      {
+        "orientation": "horizontal",
+        "platform": "douyin"
+      },
+      {
+        "orientation": "vertical",
+        "platform": "douyin"
+      },
+      {
+        "orientation": "horizontal",
+        "platform": "wechat_channels"
+      },
+      {
+        "orientation": "vertical",
+        "platform": "wechat_channels"
+      },
+      {
+        "orientation": "horizontal",
+        "platform": "kuaishou"
+      },
+      {
+        "orientation": "vertical",
+        "platform": "kuaishou"
+      }
+    ],
+    "newVersion": true,
+    "redoOfVersion": 2,
+    "source": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/editing/edited-final.mp4",
+    "title": "深夜办公室"
+  },
+  "originalError": {
+    "code": "PIPELINE_SOURCE_MISMATCH",
+    "message": "当前指令不能授权本次封面修订；保留原任务，可用task_status只读核对。",
+    "field": "coverOnly",
+    "expected": "当前指令不能授权本次封面修订；保留原任务，可用task_status只读核对。",
+    "hint": "只修正指出的输入字段；不重试已提交任务。",
+    "execution": {
+      "state": "NOT_STARTED"
+    },
+    "retryable": true
+  },
+  "boundary": "Original native human and tool input; test execution uses existing controlled Host ports, never normal profile."
+}

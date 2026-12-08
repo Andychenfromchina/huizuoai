@@ -160,29 +160,68 @@ export function geometryFilter(p) {
   const g=p.sourceGeometry,s=geometryDimensions(g),rotation={0:'',90:',transpose=cclock',180:',hflip,vflip',270:',transpose=clock'}[g.rotationDegrees];
   return 'scale='+s.scaledWidth+':'+s.scaledHeight+':reset_sar=1'+rotation;
 }
+/** Resolve measured geometry; recoverable aspect metadata uses the ordinary working-copy path. */
 export function measuredGeometry(v) {
   const side=v.side_data_list,matrices=Array.isArray(side)?side.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)&&x.side_data_type==='Display Matrix'):[];
   const check=(ok,reason)=>{if(!ok)throw Object.assign(new Error('EDIT_INGEST_CLOCK_INVALID'),{
     code:'EDIT_INGEST_CLOCK_INVALID',field:'video.geometry',expected:'Valid dimensions, positive SAR or matching DAR, and one consistent orthogonal geometry matrix.',
     diagnostics:sanitizeIngestDiagnostics({failureField:'video.geometry',geometryFacts:{width:v.width,height:v.height,sar:v.sample_aspect_ratio??null,dar:v.display_aspect_ratio??null,matrixCount:matrices.length,rotation:matrices[0]?.rotation,reason}})});};
   check(Number.isSafeInteger(v.width)&&v.width>0&&v.width<=2147483647&&Number.isSafeInteger(v.height)&&v.height>0&&v.height<=2147483647,'dimensions');
-  let sar=rational(1);const raw=v.sample_aspect_ratio;
-  if(typeof raw==='string'&&/^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(raw)){const [n,d]=raw.split(':');sar=fraction(rational(n,d));}
-  else {check([undefined,'N/A','0:1'].includes(raw),'sample_aspect_ratio');const dar=v.display_aspect_ratio;if(![undefined,'N/A','0:1'].includes(dar)){check(typeof dar==='string'&&/^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(dar),'display_aspect_ratio');const [n,d]=dar.split(':').map(BigInt);check(n*BigInt(v.height)===d*BigInt(v.width),'display_aspect_ratio');}}
+  const raw=v.sample_aspect_ratio, dar=v.display_aspect_ratio;
+  const positiveRatio=value=>typeof value==='string'&&/^[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(value);
+  const hasDar=![undefined,'N/A','0:1'].includes(dar);
+  check(!hasDar||positiveRatio(dar),'display_aspect_ratio');
+  const displayRatio=hasDar?dar.split(':').map(BigInt):null;
+  const canonicalizeUnknown=raw===null||raw==='0:0';
+  let sar=rational(1);
+  if(positiveRatio(raw)){
+    const [n,d]=raw.split(':').map(BigInt);
+    check(!displayRatio||n*BigInt(v.width)*displayRatio[1]===d*BigInt(v.height)*displayRatio[0],'display_aspect_ratio');
+    sar=rational(n,d);
+  }else{
+    check([undefined,'N/A','0:1'].includes(raw)||canonicalizeUnknown&&hasDar,'sample_aspect_ratio');
+    if(displayRatio){
+      try {sar=fraction(rational(displayRatio[0]*BigInt(v.height),displayRatio[1]*BigInt(v.width)));} catch {check(false,'display_aspect_ratio');}
+    }
+  }
   check((side===undefined||Array.isArray(side)&&side.every(x=>x&&typeof x==='object'&&!Array.isArray(x)))&&matrices.length<=1,'matrix_count');let rotationDegrees=0;
   if(matrices.length){const m=matrices[0];check(typeof m.displaymatrix==='string'&&m.displaymatrix.length<=512,'matrix_format');const rows=m.displaymatrix.trim().split('\n').map(row=>row.match(/^[0-9a-fA-F]{8}:\s+(-?\d{1,10})\s+(-?\d{1,10})\s+(-?\d{1,10})\s*$/));check(rows.length===3&&rows.every(Boolean),'matrix_format');const values=rows.flatMap(row=>row.slice(1).map(Number));
     const turns=[[65536,0,0,0,65536,0,0,0,1073741824],[0,-65536,0,65536,0,0,0,0,1073741824],[-65536,0,0,0,-65536,0,0,0,1073741824],[0,65536,0,-65536,0,0,0,0,1073741824]];
-    const index=turns.findIndex(t=>equal(t,values));check(index>=0&&Number.isSafeInteger(m.rotation)&&Math.abs(m.rotation)<=2147483647&&((m.rotation%360)+360)%360===index*90,'matrix_rotation');rotationDegrees=index*90;
+    // MOV may translate the rotated pixel canvas back into the positive quadrant.
+    // Accept only that exact whole-canvas translation (or the original zero form),
+    // never arbitrary offsets, perspective, scale, reflection or a conflicting angle.
+    const index=turns.findIndex(t=>{
+      if(![0,1,2,3,4,5,8].every(i=>t[i]===values[i]))return false;
+      const xs=[0,t[0]*v.width,t[3]*v.height,t[0]*v.width+t[3]*v.height];
+      const ys=[0,t[1]*v.width,t[4]*v.height,t[1]*v.width+t[4]*v.height];
+      return values[6]===0&&values[7]===0
+        ||values[6]===-Math.min(...xs)&&values[7]===-Math.min(...ys);
+    });check(index>=0&&Number.isSafeInteger(m.rotation)&&Math.abs(m.rotation)<=2147483647&&((m.rotation%360)+360)%360===index*90,'matrix_rotation');rotationDegrees=index*90;
   }
-  if(!matrices.length&&sar.numerator===sar.denominator&&Math.max(v.width,v.height)<=4096)return {width:v.width,height:v.height};
+  if(!matrices.length&&!canonicalizeUnknown&&sar.numerator===sar.denominator
+    &&v.width%2===0&&v.height%2===0&&Math.max(v.width,v.height)<=4096)return {width:v.width,height:v.height};
   const sourceGeometry={width:v.width,height:v.height,sampleAspectRatio:sar,rotationDegrees};let size;
   try {size=geometryDimensions(sourceGeometry);} catch {check(false,'dimensions');}
   return {width:size.width,height:size.height,sourceGeometry};
 }
 
+/** Validate the separate original-AAC recovery evidence; output tolerance is unchanged. */
+export function validate_audio_clock_repair_clm(c,p,mode) {
+  exact(c,['policy','frameCount','firstPts','lastPts','timeBase','sampleFrames','minOffsetSeconds','maxOffsetSeconds','maxStepSeconds','timestampsSha256']);
+  requireValue(mode==='timeline-cfr'&&p.audioCodec==='aac'&&c.policy==='BOUNDED_AAC_CLOCK_TO_NATIVE_PCM_V1');
+  integer(c.frameCount,1);integer(c.firstPts,-Number.MAX_SAFE_INTEGER);integer(c.lastPts,c.firstPts);
+  requireValue(c.frameCount===1?c.lastPts===c.firstPts:c.lastPts>c.firstPts);fraction(c.timeBase);integer(c.sampleFrames,c.frameCount);hash(c.timestampsSha256);
+  const lo=clockFraction(c.minOffsetSeconds),hi=clockFraction(c.maxOffsetSeconds),step=clockFraction(c.maxStepSeconds);
+  requireValue(rationalText(lo)===c.minOffsetSeconds&&rationalText(hi)===c.maxOffsetSeconds&&rationalText(step)===c.maxStepSeconds
+    &&lo.numerator<=0&&hi.numerator>=0&&step.numerator>=0&&within(step,rational(0),1,1000));
+  for(const offset of [lo,hi])requireValue(within(offset,rational(0),1,100)
+    &&within(offset,rational(0),p.targetFrameRate.denominator,2*p.targetFrameRate.numerator));
+  const b=c.timeBase,limitNum=Math.max(b.numerator*p.nativeAudioRate,b.denominator),limitDen=b.denominator*p.nativeAudioRate;
+  requireValue(!within(lo,rational(0),limitNum,limitDen)||!within(hi,rational(0),limitNum,limitDen));
+}
 export function validateParameters(p,mode) {
   requireValue(['none','vfr-cfr','hdr-sdr-cfr','timeline-cfr'].includes(mode));
-  exact(p,['schemaVersion','videoStreamIndex','audioStreamIndex','targetFrameRate','width','height','sampleAspectRatio','appliedRotationDegrees','colorTags','videoEncoder','videoBitrate','pixelFormat','container','audioPolicy','audioCodec','nativeAudioRate','nativeAudioChannels','originPolicy',...(mode==='hdr-sdr-cfr'||mode==='timeline-cfr'&&p.hdrConversion!==undefined?['hdrConversion','sourceColorTags']:[]),...(mode==='timeline-cfr'?['timeline']:[]),...(p.sourceGeometry?['sourceGeometry']:[]),...(p.nativePcmCodec!==undefined?['nativePcmCodec']:[])]);
+  exact(p,['schemaVersion','videoStreamIndex','audioStreamIndex','targetFrameRate','width','height','sampleAspectRatio','appliedRotationDegrees','colorTags','videoEncoder','videoBitrate','pixelFormat','container','audioPolicy','audioCodec','nativeAudioRate','nativeAudioChannels','originPolicy',...(mode==='hdr-sdr-cfr'||mode==='timeline-cfr'&&p.hdrConversion!==undefined?['hdrConversion','sourceColorTags']:[]),...(mode==='timeline-cfr'?['timeline']:[]),...(p.sourceGeometry?['sourceGeometry']:[]),...(p.audioClockRepair!==undefined?['audioClockRepair']:[]),...(p.nativePcmCodec!==undefined?['nativePcmCodec']:[])]);
   requireValue(p.schemaVersion===1);integer(p.videoStreamIndex,0,1023);if(p.audioStreamIndex!==null)integer(p.audioStreamIndex,0,1023);else requireValue(mode==='timeline-cfr'&&p.audioPolicy==='synthesized-silence'&&p.nativeAudioRate===48000&&p.nativeAudioChannels===1&&p.audioCodec===null);requireValue(p.videoStreamIndex!==p.audioStreamIndex);fraction(p.targetFrameRate);requireValue(p.targetFrameRate.numerator>=p.targetFrameRate.denominator&&p.targetFrameRate.numerator<=120*p.targetFrameRate.denominator);
   integer(p.width,1,4096);integer(p.height,1,4096);requireValue(equal(p.sampleAspectRatio,{numerator:1,denominator:1})&&p.appliedRotationDegrees===(p.sourceGeometry?.rotationDegrees??0)&&!Object.is(p.appliedRotationDegrees,-0));
   if(p.sourceGeometry){const size=geometryDimensions(p.sourceGeometry);requireValue(mode==='timeline-cfr'&&size.width===p.width&&size.height===p.height);}
@@ -190,17 +229,22 @@ export function validateParameters(p,mode) {
   else requireValue(!sourceIsHdr(p.colorTags),'EDIT_HDR_SOURCE_UNSUPPORTED');
   requireValue((p.audioStreamIndex===null&&p.audioCodec===null||typeof p.audioCodec==='string'&&/^[a-zA-Z0-9_]+$/.test(p.audioCodec))&&typeof p.pixelFormat==='string'&&/^[a-zA-Z0-9_]+$/.test(p.pixelFormat));integer(p.nativeAudioRate,8000,192000);integer(p.nativeAudioChannels,1,8);
   if(p.nativePcmCodec!==undefined)requireValue(['pcm_s24le','pcm_s32le','pcm_f32le'].includes(p.nativePcmCodec)&&p.audioStreamIndex!==null);
+  if(p.audioClockRepair!==undefined)validate_audio_clock_repair_clm(p.audioClockRepair,p,mode);
   if(pcmWidth(p.audioCodec))requireValue((p.nativePcmCodec??'pcm_s16le')===p.audioCodec);
   requireValue(p.audioPolicy===(p.audioStreamIndex===null?'synthesized-silence':mode==='timeline-cfr'?(p.nativePcmCodec?'pcm-source-common-timeline':'pcm16-common-timeline'):'copy')&&p.originPolicy===POLICY.originPolicy);
   requireValue(mode==='none'?p.videoEncoder==='copy'&&p.videoBitrate===null&&p.container==='mov':mode==='timeline-cfr'?p.videoEncoder==='libopenh264'&&p.videoBitrate===16000000&&p.pixelFormat==='yuv420p'&&p.container==='mov':(mode==='vfr-cfr'||mode==='hdr-sdr-cfr')&&p.videoEncoder==='libopenh264'&&p.videoBitrate===16000000&&p.pixelFormat==='yuv420p'&&p.container==='mp4');
 }
-export function commandTemplate(p,mode) {
+export function commandTemplate(p,mode,legacyTimeline=false) {
   if(mode==='none')return [];
   const colorBitstream=p.colorTags.range==='tv'&&['primaries','transfer','matrix'].every(key=>p.colorTags[key]===null)?['-bsf:v','h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2:video_full_range_flag=0']:[];
   if(mode==='timeline-cfr'){
     const t=p.timeline,f=p.targetFrameRate,rateText=f.numerator+'/'+f.denominator;
-    let graph='[0:'+p.videoStreamIndex+']'+[p.hdrConversion,geometryFilter(p)].filter(Boolean).map(x=>x+',').join('')+'setpts=PTS-STARTPTS+'+t.videoPrefixFrames+'*'+f.denominator+'/'+f.numerator+'/TB,fps='+rateText+':start_time=0[v];[1:v:0]trim=end_frame='+Math.max(1,t.workingFrames-t.videoBaseFrames)+',setpts=PTS-STARTPTS[tail];[v][tail]concat=n=2:v=1:a=0,trim=end_frame='+t.workingFrames+'[out]';
-    if(!t.videoSuffixFrames)graph=graph.split('[v];')[0]+',trim=end_frame='+t.workingFrames+'[out]';
+    let graph='[0:'+p.videoStreamIndex+']'+[p.hdrConversion,geometryFilter(p)].filter(Boolean).map(x=>x+',').join('')+'setpts=PTS-STARTPTS+'+t.videoPrefixFrames+'*'+f.denominator+'/'+f.numerator+'/TB,fps='+rateText+':start_time=0';
+    if(t.videoSuffixFrames){
+      graph+='[v];[1:v:0]trim=end_frame='+Math.max(1,t.workingFrames-t.videoBaseFrames)+',setpts=PTS-STARTPTS[tail];[v][tail]concat=n=2:v=1:a=0';
+      if(!legacyTimeline)graph+=',setpts=N*'+f.denominator+'/('+f.numerator+'*TB),fps='+rateText+':start_time=0:eof_action=pass';
+    }
+    graph+=',trim=end_frame='+t.workingFrames+'[out]';
     const tailInputs=t.videoSuffixFrames?['-loop','1','-framerate',rateText,'-i','$LAST_FRAME']:[];
     return ['<ffmpeg>','-hide_banner','-nostdin','-v','error','-n','-noautorotate',...(p.sourceGeometry?['-display_rotation:'+p.videoStreamIndex,'0']:[]),...INPUT_OPTIONS,'-i','$ORIGINAL',...tailInputs,'-i','$ALIGNED_AUDIO','-filter_complex',graph,'-map','[out]','-map',tailInputs.length?'2:a:0':'1:a:0','-c:v','libopenh264','-b:v','16000000','-pix_fmt','yuv420p','-c:a','copy','-map_metadata','-1','-map_chapters','-1',...Object.entries({primaries:'-color_primaries',transfer:'-color_trc',matrix:'-colorspace',range:'-color_range'}).flatMap(([tag,flag])=>p.colorTags[tag]===null?[]:[flag,p.colorTags[tag]]),...colorBitstream,'-movflags','+faststart','-f','mov','$WORKING'];
   }
@@ -220,14 +264,34 @@ function validateTimeline(p,r,a) {
   else integer(o.audioStartPts,-Number.MAX_SAFE_INTEGER);
   requireValue(Array.isArray(o.priming)&&o.priming.length<=8);for(const d of o.priming){exact(d,['pts','skipSamples','discardPadding']);integer(d.pts,-Number.MAX_SAFE_INTEGER);integer(d.skipSamples);integer(d.discardPadding);}
   integer(a.sourceSampleFrames,p.audioStreamIndex===null?0:1);if(p.audioStreamIndex===null)requireValue(a.sourceAbsent===true&&a.sourceSampleFrames===0);hash(a.expectedPaddedPcmSha256);requireValue(a.paddingVerified===true&&a.sourceSampleFrames===t.sourceSampleFrames&&a.sampleFrames===t.workingSampleFrames&&r.workingClockEvidence.frameCount===t.workingFrames);
+  if(p.audioClockRepair!==undefined)requireValue(p.audioClockRepair.sampleFrames===a.sourceSampleFrames);
   requireValue(typeof t.sourceCfr==='boolean');requireValue(equal(t,timelinePlan({origins:o,cfr:t.sourceCfr,duration:r.sourceClockEvidence.duration,sampleRate:p.nativeAudioRate,channels:p.nativeAudioChannels,samples:a.sourceSampleFrames,sampleWidth:pcmWidth(p.nativePcmCodec??"pcm_s16le")},p.targetFrameRate,true)),'EDIT_INGEST_CLOCK_INVALID');
 }
+// These two reviewed R18 producer tables differ in signed binary pins.
+const originalR18Ingest = new Set([
+  '88fc809884c6aee62a881aa38e45448636329959d321b55b3b67d01ebbd47940',
+  '12e01187b076db0e6d6884ef2ab82949b328c52e4395da1b7fbfec7b84a2e2d7',
+]);
+export const isOriginalR18Ingest = sha256 => originalR18Ingest.has(sha256);
+export const ORIGINAL_DESKTOP_INGEST='e4204cd9fbc209fc9fc00836b83896db44abdc4438411f57c11148bc3da24612';
+
+// The signed desktop producer is fixed here. A report check never selects executable files.
+export function validateOriginalDesktopReport(ingest,cacheRoot) {
+  sourcePin(ingest.originalSource);
+  const original={sha256:ORIGINAL_DESKTOP_INGEST};
+  return validateIngestEvidence(ingest,{originalSource:ingest.originalSource,cacheRoot,implementation:original},undefined,original);
+}
+
 export function validateIngest(ingest,request,identities) {
+  return validateIngestEvidence(ingest,request,identities);
+}
+
+function validateIngestEvidence(ingest,request,identities,recordedImplementation) {
   let failureField='ingest';
   try {
   exact(ingest,['schemaVersion','originalSource','workingSource','clock','normalization']);failureField='ingest.originalSource';requireValue(ingest.schemaVersion===1&&equal(ingest.originalSource,request.originalSource));failureField='ingest.workingSource';sourcePin(ingest.workingSource);
   failureField='ingest.normalization';const n=ingest.normalization;exact(n,['mode','parameters','implementationSha256','cacheKey','receipt']);failureField='ingest.normalization.parameters';validateParameters(n.parameters,n.mode);const p=n.parameters,r=n.receipt;
-  failureField='ingest.normalization.implementationSha256';const impl=implementationIdentity(request.implementation.files);requireValue(n.implementationSha256===impl.sha256&&request.implementation.sha256===impl.sha256);
+  failureField='ingest.normalization.implementationSha256';const impl=recordedImplementation??implementationIdentity(request.implementation.files);requireValue(n.implementationSha256===impl.sha256&&request.implementation.sha256===impl.sha256);
   const cache=n.mode==='none'?null:identity({sourceSha256:request.originalSource.sha256,parameters:p,implementationSha256:impl.sha256});failureField='ingest.normalization.cacheKey';requireValue(n.cacheKey===(cache?.sha256??null));
   failureField='ingest.workingSource';requireValue(n.mode==='none'?equal(ingest.workingSource,request.originalSource):ingest.workingSource.path===join(request.cacheRoot,'entries',cache.sha256,n.mode==='timeline-cfr'?'working.mov':'working.mp4'));
   failureField='ingest.normalization.receipt';exact(r,['schemaVersion','mode','sourceSha256','sourceBytes','workingSha256','workingBytes','parameters','implementationSha256','cacheKey','clockId','workingClock','sourceClockEvidence','workingClockEvidence','audioEvidence','commandTemplate','result']);
@@ -237,7 +301,7 @@ export function validateIngest(ingest,request,identities) {
   requireValue(within(e.duration,rational(BigInt(e.frameCount)*BigInt(w.frameRate.denominator),BigInt(w.frameRate.numerator)),1,1000),'EDIT_INGEST_CLOCK_INVALID');
   requireValue(within(rational(BigInt(e.lastPts)*BigInt(e.timeBase.numerator),BigInt(e.timeBase.denominator)),rational(BigInt(e.frameCount-1)*BigInt(w.frameRate.denominator),BigInt(w.frameRate.numerator)),1,1000),'EDIT_INGEST_CLOCK_INVALID');
   failureField='ingest.normalization.receipt.audioEvidence';const a=r.audioEvidence;exact(a,['sourcePcmSha256','workingPcmSha256','sampleFrames','nativeAudioRate','nativeAudioChannels','decodedBytes','copyVerified',...(p.nativePcmCodec!==undefined?['pcmCodec']:[]),...(p.audioStreamIndex===null?['sourceAbsent']:[]),...(n.mode==='timeline-cfr'?['sourceSampleFrames','expectedPaddedPcmSha256','paddingVerified','originalSamplesPreserved']:[])]);requireValue(a.pcmCodec===p.nativePcmCodec);if(p.audioStreamIndex===null)requireValue(a.sourcePcmSha256===null&&a.sourceAbsent===true);else hash(a.sourcePcmSha256);hash(a.workingPcmSha256);if(n.mode==='timeline-cfr')validateTimeline(p,r,a);requireValue((n.mode==='timeline-cfr'?a.paddingVerified===true&&a.originalSamplesPreserved===true&&a.expectedPaddedPcmSha256===a.workingPcmSha256:a.workingPcmSha256===a.sourcePcmSha256)&&a.nativeAudioRate===p.nativeAudioRate&&a.nativeAudioChannels===p.nativeAudioChannels&&a.copyVerified===(n.mode!=='timeline-cfr'));integer(a.sampleFrames,1);integer(a.decodedBytes,1,PCM_LIMIT);requireValue(BigInt(a.sampleFrames)*BigInt(a.nativeAudioChannels)*BigInt(pcmWidth(p.nativePcmCodec??"pcm_s16le"))===BigInt(a.decodedBytes));requireValue(within(e.duration,rational(a.sampleFrames,a.nativeAudioRate),201,10000),'EDIT_INGEST_AUDIO_COPY_UNSUPPORTED');
-  failureField='ingest.normalization.receipt.commandTemplate';requireValue(equal(r.commandTemplate,commandTemplate(p,n.mode))&&equal(r.result,{status:'VERIFIED',ingestEncodeCount:n.mode==='none'?0:1}));
+  failureField='ingest.normalization.receipt.commandTemplate';requireValue(equal(r.commandTemplate,commandTemplate(p,n.mode,isOriginalR18Ingest(impl.sha256)||impl.sha256===ORIGINAL_DESKTOP_INGEST))&&equal(r.result,{status:'VERIFIED',ingestEncodeCount:n.mode==='none'?0:1}));
   if(n.mode==='none')requireValue(r.sourceBytes===r.workingBytes&&equal(r.sourceClockEvidence,e)&&p.videoStreamIndex===w.videoStreamIndex&&p.audioStreamIndex===w.audioStreamIndex);
   failureField='ingest.normalization.receipt.clockId';const clock=identity({workingSourceSha256:r.workingSha256,...w});requireValue(r.clockId===clock.sha256);
   failureField='ingest.clock';const stableClock={id:clock.sha256,...w,frameCount:e.frameCount,durationSeconds:Number(e.duration.numerator)/Number(e.duration.denominator)};requireValue(equal(ingest.clock,stableClock));

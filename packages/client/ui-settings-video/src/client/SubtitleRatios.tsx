@@ -1,6 +1,7 @@
 /** Controlled ratio UI. Host capability is explicit; never fall back to the legacy single default. */
 import { useId } from 'react'
-import type { SubtitleStyle } from '@deepseek-ai/dsh-video-settings/types'
+import { previewFontWeight } from './font-labels.ts'
+import type { FontInfo, SubtitleStyle } from '@deepseek-ai/dsh-video-settings/types'
 import type { VideoSettingsProps } from './VideoSettings.tsx'
 import css from './VideoSettings.module.css'
 
@@ -10,7 +11,7 @@ export interface SubtitleRatioWorkspace {
   selected: SubtitleRatio
   drafts: Record<SubtitleRatio, { style: SubtitleStyle; dirty: boolean }>
   portraitSrc: string
-  fontFamily: (fontId: string) => string
+  fonts: readonly FontInfo[]
   select: (ratio: SubtitleRatio) => void
   preview: () => void
   previewAvailable?: boolean
@@ -18,15 +19,26 @@ export interface SubtitleRatioWorkspace {
   saveDefault?: (ratio: SubtitleRatio) => Promise<void>
 }
 
+function ratioDimensions(ratio: SubtitleRatio): readonly [number, number] {
+  const [width, height] = ratio.split(':')
+  return [Number(width), Number(height)]
+}
+
 /** Browser-only approximation: same width-based units, not the Pillow/ffmpeg output. */
-function DraftCanvas({ ratio, style, text, image, font, label }: {
-  ratio: SubtitleRatio; style: SubtitleStyle; text: string; image: string; font: string; label?: string
+function DraftCanvas({ ratio, style, text, image, fonts, label }: {
+  ratio: SubtitleRatio
+  style: SubtitleStyle
+  text: string
+  image: string
+  fonts: readonly FontInfo[]
+  label?: string
 }) {
   const clipId = useId()
-  const [rw, rh] = ratio.split(':').map(Number)
+  const font = fonts.find(face => face.fontId === style.fontId && face.available)
+  const [rw, rh] = ratioDimensions(ratio)
   const width = style.referenceCanvas.width
-  const height = width * rh! / rw!
-  const lines = text.split('\n').flatMap(line => {
+  const height = width * rh / rw
+  const lines = text.split('\n').flatMap((line) => {
     const chars = Array.from(line)
     const length = Math.max(1, style.maxCharsPerLine)
     return Array.from({ length: Math.max(1, Math.ceil(chars.length / length)) }, (_, i) => chars.slice(i * length, (i + 1) * length).join(''))
@@ -44,21 +56,25 @@ function DraftCanvas({ ratio, style, text, image, font, label }: {
       {style.enabled && visibleLines.map((line, index) => <text key={index} x={style.x * width}
         y={style.y * height + (index - (visibleLines.length - 1) / 2) * spacing}
         textAnchor={style.align === 'left' ? 'start' : style.align === 'right' ? 'end' : 'middle'} dominantBaseline="central"
-        fill={style.color} fontSize={style.fontSizePx} fontFamily={font}
-        stroke={style.stroke.enabled ? style.stroke.color : 'none'} strokeWidth={style.stroke.enabled ? style.stroke.widthPx : 0}
+        fill={style.color} fontSize={style.fontSizePx} fontFamily={font?.family} fontWeight={previewFontWeight(font?.style)}
+        fontStyle={/italic|oblique/i.test(font?.style ?? '') ? 'italic' : 'normal'}
+        stroke={style.stroke.enabled ? style.stroke.color : 'none'} strokeWidth={style.stroke.enabled ? style.stroke.widthPx * 2 : 0}
         paintOrder="stroke" strokeLinejoin="round">{line}</text>)}
     </g>
   </svg>
 }
 
 export function SubtitleRatios({ workspace, text, disabled, onSelect, t }: {
-  workspace: SubtitleRatioWorkspace; text: string; disabled: boolean
-  onSelect: (ratio: SubtitleRatio) => void; t: VideoSettingsProps['t']
+  workspace: SubtitleRatioWorkspace
+  text: string
+  disabled: boolean
+  onSelect: (ratio: SubtitleRatio) => void
+  t: VideoSettingsProps['t']
 }) {
   const current = workspace.drafts[workspace.selected]
   const lineCount = text.split('\n').reduce((count, line) => count + Math.max(1, Math.ceil(Array.from(line).length / Math.max(1, current.style.maxCharsPerLine))), 0)
-  const [w, h] = workspace.selected.split(':').map(Number)
-  const height = current.style.referenceCanvas.width * h! / w!
+  const [w, h] = ratioDimensions(workspace.selected)
+  const height = current.style.referenceCanvas.width * h / w
   const longest = Math.min(current.style.maxCharsPerLine, Math.max(...text.split('\n').map(line => Array.from(line).length)))
   const textWidth = longest * current.style.fontSizePx + current.style.stroke.widthPx * 2
   const x = current.style.x * current.style.referenceCanvas.width
@@ -68,19 +84,19 @@ export function SubtitleRatios({ workspace, text, disabled, onSelect, t }: {
     || left + textWidth > (1 - current.style.safeRight) * current.style.referenceCanvas.width
     || current.style.y * height + current.style.fontSizePx / 2 > height)
   return <div className={css.ratioPreview}>
-    <div className={css.header}><h3>{t('preview')}</h3><span className={css.muted}>{workspace.selected} · {t('ratioDraft')}</span></div>
+    <div className={css.header}><h3>{t('subtitlePreviewTitle')}</h3><span className={css.muted}>{workspace.selected} · {t('ratioDraft')}</span></div>
     <div className={css.ratioStage}>
-      <div style={{ width: `min(100%, ${360 * w! / h!}px)` }}>
+      <div style={{ width: `min(100%, ${360 * w / h}px)` }}>
         <DraftCanvas ratio={workspace.selected} style={current.style} text={text} image={workspace.portraitSrc}
-          font={workspace.fontFamily(current.style.fontId)} label={`${workspace.selected} ${t('ratioDraft')}`} />
+          fonts={workspace.fonts} label={`${workspace.selected} ${t('ratioDraft')}`} />
       </div>
     </div>
     <div className={css.ratioStrip} role="group" aria-label={t('ratioSelect')}>
       {SUBTITLE_RATIOS.map(ratio => <button key={ratio} type="button" aria-pressed={ratio === workspace.selected}
         aria-label={`${ratio}${workspace.drafts[ratio].dirty ? ` · ${t('dirty')}` : ''}`}
-        disabled={disabled} className={css.ratioButton} onClick={() => onSelect(ratio)}>
+        disabled={disabled} className={css.ratioButton} onClick={() => { onSelect(ratio) }}>
         <span className={css.ratioMini}><DraftCanvas ratio={ratio} style={workspace.drafts[ratio].style} text={text}
-          image={workspace.portraitSrc} font={workspace.fontFamily(workspace.drafts[ratio].style.fontId)} /></span>
+          image={workspace.portraitSrc} fonts={workspace.fonts} /></span>
         <span>{ratio}{workspace.drafts[ratio].dirty && <span aria-hidden="true" className={css.dirtyDot}> ●</span>}</span>
       </button>)}
     </div>

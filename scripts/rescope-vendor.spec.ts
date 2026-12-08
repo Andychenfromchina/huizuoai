@@ -200,6 +200,19 @@ describe('product identifiers', () => {
     expect(rescopeText(text, file, true)).toEqual({ text, lines: 0 })
   })
 
+  it('preserves product keys, event names and test-double ids alongside actual module references', () => {
+    const file = 'scripts/fixture-product-boundaries.ts'
+    const stable = [
+      "const MANIFEST_KEYS = new Set(['cordis'])",
+      "const hostEvents = new Set(['cordis/changed'])",
+      "const key = Symbol.for('schemastery')",
+      "if (event.startsWith('cordis/')) dispatch(event)",
+    ].join('\n')
+    const from = "alias('cordis', double('cordis'))\nimport 'cordis'\n"
+    const to = "alias('@deepseek-ai/cordis', double('cordis'))\nimport '@deepseek-ai/cordis'\n"
+    expectRoundTrip(file, stable + '\n' + from, stable + '\n' + to, 2)
+  })
+
   it('keeps schema runtime identifiers while rewriting their same-file import', () => {
     const file = 'vendor/loader/src/config/diff.ts'
     const text = "const key = Symbol.for('schemastery')\nconst metadata = { vendor: 'schemastery' }\nimport Schema from 'schemastery'\n"

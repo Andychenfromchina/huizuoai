@@ -42,12 +42,13 @@ export async function readColdSessionLog(
   captured?: SessionReadAccess,
 ): Promise<ColdSessionLog> {
   const options = signal === undefined ? undefined : { signal }
-  const admission = captured === undefined ? persistence.captureAdmission?.() : captured.admission
+  const admissionChecks: Partial<Pick<SessionPersistence, 'captureAdmission' | 'assertAdmission'>> = persistence
+  const admission = captured === undefined ? admissionChecks.captureAdmission?.() : captured.admission
   const access = captured ?? {
     admission,
     assertCurrent(header?: SessionHeader, failure?: unknown) {
       signal?.throwIfAborted()
-      persistence.assertAdmission?.(admission, header, failure)
+      admissionChecks.assertAdmission?.(admission, header, failure)
     },
   }
   access.assertCurrent()

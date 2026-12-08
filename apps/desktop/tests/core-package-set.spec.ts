@@ -62,9 +62,9 @@ describe('desktop core package set', () => {
     const { root } = packageSetProject()
     createRuntimeProjectMetadata(root, { schemaVersion: 1, version: '1.2.3', hostProtocolVersion: 4,
       nodeVersion: '24.19.0', pnpmVersion: '11.7.0' }, { 'playwright-core': '1.61.1' })
-    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-    expect(manifest.dependencies['playwright-core']).toBe('1.61.1')
-    expect(manifest.dependencies['@deepseek-ai/dsh']).toBe('file:./desktop-packages/dsh.tgz')
+    const manifest: unknown = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+    expect(manifest).toHaveProperty(['dependencies', 'playwright-core'], '1.61.1')
+    expect(manifest).toHaveProperty(['dependencies', '@deepseek-ai/dsh'], 'file:./desktop-packages/dsh.tgz')
   })
 
   it('pins the direct dsh dependency and every internal package to local tarballs', () => {

@@ -188,6 +188,9 @@ test('authenticated owner reads original proxy Messages and web-search associati
       auxiliaryCompaction: { compactionId: randomUUID(), startSeq: 20, ownerTurn },
     },
   }
+  // A recovered status is evidence for this request only. Missing historic fields stay absent.
+  state.proxyTransport = { stage: 'acknowledged', receivedTextStage: 'PARTIAL_TEXT', firstTextAt: 1002, sendingAt: 1000 }
+  state.proxyResult = { requestId, attemptId: randomUUID(), adapterRequestId: randomUUID(), status: 'unknown' }
   owner.bindMembershipRequests(async () => [state, compactionState])
   const result = await owner.turnRequests({ sessionId: 'session-search', turnStartSeq: 8 }, memberId, display.revision)
   assert.equal(result.attempts.length, 2)
@@ -195,6 +198,15 @@ test('authenticated owner reads original proxy Messages and web-search associati
   const compaction = result.attempts.find(attempt => attempt.callKind === 'compaction')
   assert.equal(search.requestId, requestId)
   assert.equal(search.turn, 3)
+  assert.deepEqual(search.proxyEvidence, {
+    attemptId: state.proxyResult.attemptId, adapterRequestId: state.proxyResult.adapterRequestId, status: 'unknown',
+    sendStage: 'acknowledged', textStage: 'PARTIAL_TEXT', firstTextAt: 1002,
+  })
+  assert.equal(compaction.proxyEvidence, undefined)
+  state.proxyResult.requestId = compactionState.requestId
+  const mismatched = await owner.turnRequests({sessionId: 'session-search', turnStartSeq: 8}, memberId, display.revision)
+  assert.equal(mismatched.attempts.find(attempt=>attempt.callKind==='web_search').proxyEvidence.attemptId, undefined)
+
   assert.equal(compaction.requestId, compactionState.requestId)
   assert.equal(compaction.compaction.compactionId, compactionState.nativeContext.auxiliaryCompaction.compactionId)
   assert.equal(compaction.compaction.startSeq, 20)

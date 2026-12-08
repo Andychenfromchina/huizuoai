@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline developer validator for a redacted historical (v2) Ark Seedance human-video job.
+"""Offline developer validator for current V7 and redacted historical V2 Ark Seedance jobs.
 
 R69 (UR-12, UR-16, contract §3.6): never called on the paid path, and it carries no approval, cost-cap or rights
 gate. A historical job's cost estimate and placeholders are informational; its rights file is not a consent check.
@@ -14,6 +14,7 @@ import math
 import os
 import re
 import sys
+import subprocess
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -409,11 +410,47 @@ def validate_locked_dialogue(binding: Any, job: dict[str, Any], base: Path, work
     return dialogue
 
 
+def validate_prepared_job(job: dict, job_path: Path, workspace: Path, output_root: Path) -> dict:
+    """Use the shipped V7 preparation contract; no provider calls or credential resolution."""
+    errors = []
+    module = Path(__file__).resolve().parents[4] / "packages/dsh-ark-generation/lib/seedance-contract-v6.js"
+    data = canonical_bytes(job)
+    if not job_path.is_relative_to(workspace):
+        record(errors, "UNTRUSTED_JOB_PATH", "$", "job must be inside the chosen workspace")
+    output = job.get("output_dir")
+    if not isinstance(output, str) or not (job_path.parent / output).resolve().is_relative_to(output_root):
+        record(errors, "UNTRUSTED_OUTPUT_PATH", "$.output_dir", "output must stay inside the trusted output root")
+    if not errors:
+        program = """import {readFileSync} from 'node:fs';
+try {
+  const {validateJobV6} = await import(process.argv[1]);
+  validateJobV6(JSON.parse(readFileSync(0,'utf8')), {forDispatch:true});
+} catch (error) {
+  process.stdout.write(JSON.stringify({code:error.code || 'INVALID_JOB',field:error.field || '$'}));
+  process.exitCode=1;
+}"""
+        try:
+            result = subprocess.run(["node", "--input-type=module", "-e", program, module.as_uri()],
+                                    input=data, capture_output=True, timeout=10, check=False)
+            if result.returncode:
+                failure = json.loads(result.stdout or b"{}")
+                record(errors, failure.get("code", "PREFLIGHT_UNAVAILABLE"), failure.get("field", "$"),
+                       "current V7 contract did not validate")
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            record(errors, "PREFLIGHT_UNAVAILABLE", "$", "current installed V7 validation module unavailable")
+    return {"schema_version": "ark-human-video-preflight.v1", "scope": "PREPARED_V7_CONTRACT",
+            "job_id": job.get("job_id"), "job_digest": sha256_bytes(data), "valid": not errors,
+            "status": "READY" if not errors else "PREFLIGHT_BLOCKED", "errors": errors,
+            "performs_network_calls": False, "submits_paid_job": False}
+
+
 def validate(job: Any, job_path: Path, workspace_root: Path, output_root: Path) -> dict[str, Any]:
     errors: list[dict[str, str]] = []
     job_path = job_path.resolve()
     workspace_root = workspace_root.resolve()
     output_root = output_root.resolve()
+    if isinstance(job, dict) and job.get("schema_version") == "ark-human-video-job.v7":
+        return validate_prepared_job(job, job_path, workspace_root, output_root)
     base = job_path.parent
     now = datetime.now(timezone.utc)
 

@@ -220,12 +220,13 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       const generation = `${this.directoryProviderGeneration}:${view?.generation ?? 'detached'}`
       const allowed = view?.allowed ?? this.directoryProviderGeneration === 0
       const ownerKey = view?.ownerKey ?? null
-      if (this.directorySnapshot.generation !== generation || this.directorySnapshot.allowed !== allowed || this.directorySnapshot.ownerKey !== ownerKey) {
+      if (this.directorySnapshot.generation !== generation || this.directorySnapshot.allowed !== allowed
+        || this.directorySnapshot.ownerKey !== ownerKey) {
         this.directorySnapshot = { allowed, ownerKey, generation }
       }
       return this.directorySnapshot
     },
-    subscribe: listener => {
+    subscribe: (listener) => {
       this.directoryListeners.add(listener)
       return () => { this.directoryListeners.delete(listener) }
     },
@@ -406,7 +407,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   openSession(target: SessionTarget, navigation?: AbortSignal, draft?: DraftInitializationOptions): void {
     const signal = navigation === undefined ? this.lifetime.signal : AbortSignal.any([navigation, this.lifetime.signal])
     let draftBinding: SessionBinding | undefined
-    this.replaceMain(target, signal, 'reveal', draft === undefined ? undefined : sessionId => {
+    this.replaceMain(target, signal, 'reveal', draft === undefined ? undefined : (sessionId) => {
       const binding = this.sessions.binding(sessionId)
       if (binding === undefined) this.draftPreparationFailed()
       this.prepareDraft(binding, draft)

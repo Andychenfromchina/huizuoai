@@ -55,7 +55,8 @@ export function classicEditing() {
             loudness: { enabled: true, integratedLufs: -16, truePeakDbtp: -1.5, lra: 11 } } };
 }
 export function validateEditing(value) {
-    const v = object(value, ['pace', 'pause', 'targetDuration', 'color', 'audio', ...(Object.hasOwn(value ?? {}, 'outputSize') ? ['outputSize'] : []), ...(Object.hasOwn(value ?? {}, 'crop') ? ['crop'] : []), ...(Object.hasOwn(value ?? {}, 'selection') ? ['selection'] : []), ...(Object.hasOwn(value ?? {}, 'outputEncoding') ? ['outputEncoding'] : []), ...(Object.hasOwn(value ?? {}, 'speed') ? ['speed'] : [])], 'editing');
+    const v = object(value, ['pace', 'pause', 'targetDuration', 'color', 'audio', ...['outputSize','outputAspectRatio','crop','selection','outputEncoding','speed'].filter(key => Object.hasOwn(value ?? {}, key))], 'editing');
+    if (Object.hasOwn(v, 'outputAspectRatio')) choice(v.outputAspectRatio, ['4:3', '9:16'], 'outputAspectRatio');
     if(v.speed!==undefined)numeric(v.speed,.25,4,'speed');
     if(v.outputEncoding!==undefined){
         const e=object(v.outputEncoding,['codec',...(Object.hasOwn(v.outputEncoding??{},'bitDepth')?['bitDepth']:[]),...(Object.hasOwn(v.outputEncoding??{},'videoBitrateBps')?['videoBitrateBps']:[]),...(Object.hasOwn(v.outputEncoding??{},'maxFileBytes')?['maxFileBytes']:[]),...(Object.hasOwn(v.outputEncoding??{},'audioCodec')?['audioCodec']:[])],'outputEncoding');
@@ -67,7 +68,14 @@ export function validateEditing(value) {
         if(e.videoBitrateBps!==undefined){numeric(e.videoBitrateBps,100000,200000000,'outputEncoding.videoBitrateBps');if(!Number.isInteger(e.videoBitrateBps))fail('outputEncoding.videoBitrateBps');}
     }
     if(v.selection!==undefined){
-        const selected=object(v.selection,['mode','ranges'],'selection');choice(selected.mode,['keep','remove','keep-words'],'selection.mode');
+        const selected=object(v.selection,['mode','ranges',...(Object.hasOwn(v.selection??{},'frameRanges')?['frameRanges']:[])],'selection');choice(selected.mode,['keep','remove','keep-words'],'selection.mode');
+        if(selected.frameRanges!==undefined){
+            if(!Array.isArray(selected.frameRanges)||!selected.frameRanges.length||selected.frameRanges.length>10000)fail('selection.frameRanges');
+            let last=-1;for(const pair of selected.frameRanges){
+                if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isSafeInteger)||pair[0]<0||pair[1]<=pair[0]||pair[0]<=last)fail('selection.frameRanges');
+                last=pair[1];
+            }
+        }
         if(!Array.isArray(selected.ranges)||!selected.ranges.length||selected.ranges.length>10000)fail('selection.ranges');
         let end=0;for(const entry of selected.ranges){const r=object(entry,['startSeconds','endSeconds'],'selection.range');numeric(r.startSeconds,end,Number.MAX_SAFE_INTEGER,'selection.startSeconds');numeric(r.endSeconds,r.startSeconds,Number.MAX_SAFE_INTEGER,'selection.endSeconds');if(r.endSeconds<=r.startSeconds)fail('selection.range');end=r.endSeconds;}
     }
@@ -144,7 +152,10 @@ export function validateGeneration(value) {
         numeric(duration.seconds, Number.MIN_VALUE, Number.MAX_SAFE_INTEGER, 'duration.seconds');
     bool(v.generateAudio, 'generateAudio');
     for (const key of ['watermark','returnLastFrame']) if (v[key] !== undefined) bool(v[key], key);
-    if (v.count !== 1 || !['mp4', 'mov'].includes(v.format))
+    const maxCount = v.provider?.model === 'doubao-seedance-2-5-flash-261115' ? 8 : 1;
+    if (!Number.isInteger(v.count) || v.count < 1 || v.count > maxCount)
+        fail('count', maxCount === 1 ? '所选模型仅支持 1 条' : '1 至 8 的整数');
+    if (!['mp4', 'mov'].includes(v.format))
         fail('generation.output');
     const roleIds = new Set(), sourceIds = new Set(), shotIds = new Set();
     for (const [index, item] of list(v.roles, 'roles').entries()) {
@@ -209,6 +220,8 @@ export function patchPreferences(before, patch, validate) {
         return next;
     };
     const merged = merge(before, patch);
+    if (validate === validateEditing && merged.outputAspectRatio === null)
+        delete merged.outputAspectRatio;
     // An explicit empty presentation clears only these generation preferences.
     if (validate === validateGeneration && Object.hasOwn(patch, 'presentation')
         && patch.presentation && typeof patch.presentation === 'object'

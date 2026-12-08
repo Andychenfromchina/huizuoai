@@ -119,10 +119,10 @@ it('delivers an existing Cron rule normally with Vixie day-of-month/day-of-week 
   const agent = agentFor(test.ctx, 'original')
   test.resolve.mockResolvedValue({ agent })
   await vi.advanceTimersByTimeAsync(Date.parse('2026-10-01T09:00:00Z') - NOW)
-  expect(agent.followup).toHaveBeenCalledTimes(1)
   await vi.waitFor(async () => {
     expect(await test.service.view({ id })).toMatchObject({ kind: 'cron', expression: cron.expression, timeZone: 'UTC', scheduledAt: '2026-10-05T09:00:00.000Z' })
   })
+  expect(agent.followup).toHaveBeenCalledTimes(1)
   const document = storedUnit(await readFile(saved.file, 'utf8'))
   expect(document.unit).toEqual({ name: 'schedule', version: 2 })
   expect(document.tables.tasks[id]).not.toHaveProperty('sessionId')

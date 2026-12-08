@@ -344,6 +344,25 @@ describe('CommandRuntime', () => {
     ])
   })
 
+  it('records only the selected display input while the handler receives the original', async () => {
+    const ctx = await mount()
+    const { agent } = await mintAgentScope(ctx, 'a')
+    const seen = vi.fn(() => ({ kind: 'success' as const }))
+    ctx.commands.register({
+      name: 'projection', description: 'Project display input',
+      recordInput: raw => raw.startsWith(' anchor ') ? 'anchor' : undefined, handler: seen,
+    })
+
+    for (const suffix of ['anchor private-words', 'private-words']) {
+      await ctx.commands.execute(agent, '/projection ' + suffix, [], new AbortController().signal)
+    }
+    const starts = lifecycleOf(agent).filter(event => event.type === 'command/run')
+    expect(starts[0]?.data).toMatchObject({ args: 'anchor' })
+    expect(starts[1]?.data).not.toHaveProperty('args')
+    expect(JSON.stringify(starts)).not.toContain('private-words')
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ rawInput: ' anchor private-words' }))
+  })
+
   it('omits raw input from command/run when an authoritative domain event owns it', async () => {
     const ctx = await mount()
     const { agent } = await mintAgentScope(ctx, 'a')

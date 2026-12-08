@@ -130,6 +130,18 @@ test('reference normal path guards retain traversal, symlink, hash and protected
   await assert.rejects(protectedPrepare({ media_path: 'a.mp4', media_sha256: f.sha }), { code: 'MEDIA_PATH_INVALID' });
 });
 
+test('T12 a rejected dependency does not block an independent valid input', async t => {
+  const f = fixture(t), service = materialsService(t, { defaultRoot: f.configured });
+  writeFileSync(join(f.cwd, 'b.mp4'), f.bytes);
+  const prepare = referenceTool(t, f, service, {
+    workspaceRoot: f.cwd, readProtectedPaths: [join(f.cwd, 'a.mp4')]
+  });
+  await assert.rejects(prepare({ media_path: 'a.mp4', media_sha256: f.sha }), { code: 'MEDIA_PATH_INVALID' });
+  const independent = await prepare({ media_path: 'b.mp4', media_sha256: f.sha });
+  assert.equal(independent.status, 'LOCAL_INPUTS_BOUND');
+  assert.equal(independent.media_sha256, f.sha);
+});
+
 test('registered Host folder input uses actual configured root, while ordinary source remains cwd-relative', async t => {
   const service = materialsService(t, { defaultRoot: '/configured' });
   const { h } = folderHost(t, service, { '/configured/20260804': ['A.mp4'] }, '把 20260804 文件夹的素材剪成竖屏视频，加字幕，发抖音');

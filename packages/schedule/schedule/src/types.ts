@@ -409,14 +409,53 @@ export interface ScheduleDeliveryReceipt {
   readonly runId?: string
 }
 
+/** Outcome observed in the receiving Session, anchored to its native message and occurrence. */
+export interface ScheduleDeliveryOutcome {
+  readonly status: 'delivered' | 'not_started' | 'started' | 'failed' | 'read' | 'login_required' | 'unknown'
+  readonly turn?: number
+  readonly firstStage?: 'admission' | 'tool' | 'turn'
+  readonly reason?: string
+  readonly version?: string
+  readonly evidenceSeq?: number
+  readonly readAt?: string
+  readonly receiptId?: string
+  /** Saved status of a particular work version queried by this delivery. */
+  readonly publication?: {
+    readonly workId: string
+    readonly version: number
+    readonly platforms: ReadonlyArray<{
+      readonly platform: 'douyin' | 'wechat_channels' | 'kuaishou'
+      readonly intentId: string
+      readonly rootIntentId?: string
+      readonly submissionState: string
+      readonly publicVerification: string
+      readonly lastObservedAt?: string
+      readonly lastPublicEvidence?: { readonly at: string; readonly evidenceId: string }
+      readonly reason?: string
+    }>
+  }
+}
+
 /** Saved inbox delivery with its immutable sent prompt when recorded by this Host. */
 export interface ScheduleDeliveryRecord extends ScheduleDeliveryReceipt {
+  /** Definition after a create-once target becomes its reserved Session. */
+  readonly targetVersion?: string
+  /** Number of schedules in a shared native message. Every member receipt is required for inbox attribution. */
+  readonly batchSize?: number
+  /** Digest of the definition at delivery. Older receipts do not carry one. */
+  readonly version?: string
+  /** Computed only for callers requesting archived outcomes. */
+  readonly outcome?: ScheduleDeliveryOutcome
+  /** This occurrence's saved instruction requested a Channels status read. */
+  readonly readOnlyLookup?: true
   /** Prompt sent for this occurrence; unavailable for legacy receipts. */
   readonly prompt?: string
 }
 
 /** Bounded newest-first query over the saved deliveries of one task. */
 export interface ScheduleDeliveryHistoryRequest {
+  /** Include read-only evidence from the receiving Session; never activates its Agent. */
+  readonly includeOutcomes?: boolean
   /** Task whose saved deliveries are read. */
   readonly id: ScheduleId
   /** Required safe-integer page size from 1 through 100. */
@@ -427,6 +466,10 @@ export interface ScheduleDeliveryHistoryRequest {
 
 /** One newest-first page of saved deliveries. */
 export interface ScheduleDeliveryHistoryPage {
+  /** The current task explicitly requests the read-only Channels lookup; used for display text. */
+  readonly readOnlyLookup?: boolean
+  /** Most recent evidenced management read among retained deliveries of this task. */
+  readonly latestSuccessfulReadAt?: string
   /** Task whose saved deliveries this page lists. */
   readonly id: ScheduleId
   /** Saved deliveries, newest first. */
@@ -643,3 +686,21 @@ declare module '@deepseek-ai/cordis' {
     'schedule/changed'(): void
   }
 }
+
+/** Actions on the original task card for the member's read-only Channels account. */
+export type ScheduleChannelsAccountRequest = { readonly id: ScheduleId; readonly sessionId: SessionId } & (
+  | { readonly action: 'view' }
+  | { readonly action: 'candidates'; readonly expectedVersion: string }
+  | { readonly action: 'confirm'; readonly expectedVersion: string; readonly expectedBindingRevision: string | null; readonly accountId: string }
+)
+
+/** Public account identity confirmed by the platform readback service. */
+export interface ScheduleChannelsAccount {
+  readonly accountId: string
+  readonly displayName: string
+}
+
+/** Result for one member and definition, without platform receipts or member credentials. */
+export type ScheduleChannelsAccountResult =
+  | { readonly status: 'ready'; readonly version: string; readonly bindingRevision: string | null; readonly boundAccount: ScheduleChannelsAccount | null; readonly candidates?: readonly ScheduleChannelsAccount[] }
+  | { readonly status: 'not_applicable' | 'conflict' | 'unavailable'; readonly code?: string }

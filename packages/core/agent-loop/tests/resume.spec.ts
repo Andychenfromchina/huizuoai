@@ -1402,7 +1402,7 @@ describe('operation-owned persistence provider lifetime', () => {
     const root = await persistSession(sessionId)
     const adapter = new MockAdapter([])
     let provider!: Fiber
-    const ctx = await mountPersistentHarness(root, adapter, undefined, fiber => { provider = fiber })
+    const ctx = await mountPersistentHarness(root, adapter, undefined, (fiber) => { provider = fiber })
     const lateOpen = Promise.withResolvers<SessionHandle>()
     const openStarted = Promise.withResolvers<undefined>()
     const abandoned = abandonedHandleStub()
@@ -1424,7 +1424,7 @@ describe('operation-owned persistence provider lifetime', () => {
       expect(addedFibers).toHaveLength(1)
       const operationDependency = addedFibers[0]!
       await promptly(provider.dispose())
-      expect(await promptly(outcome)).toMatchObject({ message: expect.stringContaining('persistence unavailable') })
+      expect(await promptly(outcome)).toHaveProperty('message', expect.stringContaining('persistence unavailable'))
       expect(ctx.agents.get(sessionId)).toBeUndefined()
       expect(ctx.sessions.get(sessionId)).toBeUndefined()
       expect(published).toEqual([])
@@ -1435,7 +1435,7 @@ describe('operation-owned persistence provider lifetime', () => {
       lateOpen.resolve(abandoned.handle)
       await expect.poll(() => abandoned.close.mock.calls.length).toBe(1)
       await ctx.plugin(JsonlSessionPersistence, { root })
-      await new Promise<void>(resolve => { setImmediate(resolve) })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(open).toHaveBeenCalledTimes(1)
       expect(published).toEqual([])
       expect(ctx.agents.get(sessionId)).toBeUndefined()
@@ -1457,7 +1457,7 @@ describe('operation-owned persistence provider lifetime', () => {
     const root = await persistSession(sessionId)
     const adapter = new MockAdapter([])
     let provider!: Fiber
-    const ctx = await mountPersistentHarness(root, adapter, undefined, fiber => { provider = fiber })
+    const ctx = await mountPersistentHarness(root, adapter, undefined, (fiber) => { provider = fiber })
     const setupStarted = Promise.withResolvers<undefined>()
     const setupGate = Promise.withResolvers<undefined>()
     const setupFinished = Promise.withResolvers<undefined>()
@@ -1475,7 +1475,7 @@ describe('operation-owned persistence provider lifetime', () => {
     try {
       await setupStarted.promise
       await promptly(provider.dispose())
-      expect(await promptly(outcome)).toMatchObject({ message: expect.stringContaining('persistence unavailable') })
+      expect(await promptly(outcome)).toHaveProperty('message', expect.stringContaining('persistence unavailable'))
       expect(ctx.agents.get(sessionId)).toBeUndefined()
       expect(ctx.sessions.get(sessionId)).toBeUndefined()
       expect(published).toEqual(['session/created', 'session/disposed'])
@@ -1483,7 +1483,7 @@ describe('operation-owned persistence provider lifetime', () => {
       await setupFinished.promise
 
       await ctx.plugin(JsonlSessionPersistence, { root })
-      await new Promise<void>(resolve => { setImmediate(resolve) })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(setup).toHaveBeenCalledTimes(1)
       expect(published).toEqual(['session/created', 'session/disposed'])
       expect(ctx.agents.get(sessionId)).toBeUndefined()
@@ -1502,7 +1502,7 @@ describe('operation-owned persistence provider lifetime', () => {
     const root = await persistSession(sessionId)
     const adapter = new MockAdapter(['hang-slow'])
     let provider!: Fiber
-    const ctx = await mountPersistentHarness(root, adapter, undefined, fiber => { provider = fiber })
+    const ctx = await mountPersistentHarness(root, adapter, undefined, (fiber) => { provider = fiber })
     const published: string[] = []
     ctx.on('agent/created', () => void published.push('created'))
     ctx.on('agent/disposed', () => void published.push('disposed'))
@@ -1519,7 +1519,7 @@ describe('operation-owned persistence provider lifetime', () => {
       expect(closedTail.at(-1)).toMatchObject({ type: 'turn/end', data: { turn: 2, reason: { kind: 'aborted', reason: { kind: 'disposed' } } } })
 
       await ctx.plugin(JsonlSessionPersistence, { root })
-      await new Promise<void>(resolve => { setImmediate(resolve) })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(published).toEqual(['created', 'disposed'])
       expect(adapter.requests).toHaveLength(1)
       expect(ctx.agents.get(sessionId)).toBeUndefined()
@@ -1544,7 +1544,7 @@ describe('operation-owned persistence provider lifetime', () => {
   it('provider unload cancels create before its real handle is returned and closes the late handle without recreating', async () => {
     const adapter = new MockAdapter([])
     let provider!: Fiber
-    const { ctx, root } = await persistentHarness(adapter, fiber => { provider = fiber })
+    const { ctx, root } = await persistentHarness(adapter, (fiber) => { provider = fiber })
     const sessionId = SessionId('create-provider-late-handle')
     const created = Promise.withResolvers<SessionHandle>()
     const returnGate = Promise.withResolvers<undefined>()
@@ -1564,7 +1564,7 @@ describe('operation-owned persistence provider lifetime', () => {
     try {
       const handle = await created.promise
       await promptly(provider.dispose())
-      expect(await promptly(outcome)).toMatchObject({ message: expect.stringContaining('persistence unavailable') })
+      expect(await promptly(outcome)).toHaveProperty('message', expect.stringContaining('persistence unavailable'))
       const closesBeforeReturn = lateClose!.mock.calls.length
       returnGate.resolve(undefined)
       await expect.poll(() => lateClose!.mock.calls.length).toBeGreaterThan(closesBeforeReturn)
@@ -1574,7 +1574,7 @@ describe('operation-owned persistence provider lifetime', () => {
       expect(ctx.sessions.get(sessionId)).toBeUndefined()
 
       await ctx.plugin(JsonlSessionPersistence, { root })
-      await new Promise<void>(resolve => { setImmediate(resolve) })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(create).toHaveBeenCalledTimes(1)
       expect(published).toEqual([])
       expect(adapter.requests).toEqual([])
@@ -1594,7 +1594,7 @@ describe('operation-owned persistence provider lifetime', () => {
     const root = await persistSession(sessionId)
     const adapter = new MockAdapter([])
     let provider!: Fiber
-    const ctx = await mountPersistentHarness(root, adapter, undefined, fiber => { provider = fiber })
+    const ctx = await mountPersistentHarness(root, adapter, undefined, (fiber) => { provider = fiber })
     const entered = Promise.withResolvers<undefined>()
     const setupGate = Promise.withResolvers<undefined>()
     const published: string[] = []
@@ -1611,13 +1611,15 @@ describe('operation-owned persistence provider lifetime', () => {
     try {
       await entered.promise
       await promptly(Promise.all([owner.dispose(), provider.dispose()]))
-      expect(await promptly(outcome)).toMatchObject({ message: expect.stringMatching(/owner disposed during setup|persistence unavailable/) })
+      expect(await promptly(outcome)).toHaveProperty(
+        'message', expect.stringMatching(/owner disposed during setup|persistence unavailable/),
+      )
       expect(ctx.agents.get(sessionId)).toBeUndefined()
       expect(ctx.sessions.get(sessionId)).toBeUndefined()
       expect(published).toEqual(['session/created', 'session/disposed'])
       setupGate.resolve(undefined)
       await ctx.plugin(JsonlSessionPersistence, { root })
-      await new Promise<void>(resolve => { setImmediate(resolve) })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
       expect(published).toEqual(['session/created', 'session/disposed'])
       expect(adapter.requests).toEqual([])
     } finally {

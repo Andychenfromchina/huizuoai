@@ -206,13 +206,16 @@ export class SessionManager {
     this.setReadAccess(false)
   }
 
-  /** Withdraw identity-bound reads and metadata; retained account drafts stay resident without a history subscription. */
+  /**
+   * Withdraw identity-bound reads and metadata; retained account drafts stay resident without a history subscription.
+   * @param allowed - Whether the current membership context permits reads.
+   */
   setReadAccess(allowed: boolean): void {
     if (this.disposed) return
     this.readAllowed = allowed
     this.readGeneration++
     if (!allowed) {
-      for (const session of this.sessions.values()) this.trackSessionDisposal(session.suspendHistory())
+      for (const session of this.sessions.values()) void this.trackSessionDisposal(session.suspendHistory())
     }
     this.listMutations = null
     this.listInflight = null
@@ -234,6 +237,7 @@ export class SessionManager {
     return this.readGeneration
   }
 
+  /** Revoke session read access and release the manager's active subscriptions. */
   async dispose(): Promise<void> {
     this.setReadAccess(false)
     this.disposed = true
@@ -728,7 +732,7 @@ export class SessionManager {
     if (this.disposed || !this.readAllowed) return
     this.mergeSummary(summary)
     this.sessions.get(summary.sessionId)?.handleAvailable()
-    if (!this.disposed && summary.running) this.engagedSessions.add(summary.sessionId)
+    this.engageIfRunning(summary.sessionId, summary.running)
     this.sessions.get(summary.sessionId)?.handleBlank(this.effectiveBlank(summary))
     if (summary.projections !== undefined) this.applyListBlock(summary.sessionId, summary.projections)
   }
@@ -785,6 +789,10 @@ export class SessionManager {
     }
   }
 
+  private engageIfRunning(sessionId: SessionId, running: boolean): void {
+    if (!this.disposed && running) this.engagedSessions.add(sessionId)
+  }
+
   /**
    * Apply one live Agent running-state change.
    * @param sessionId - Session whose Agent state changed.
@@ -792,7 +800,7 @@ export class SessionManager {
    */
   handleSessionStatus(sessionId: SessionId, running: boolean): void {
     if (this.disposed || !this.readAllowed) return
-    if (!this.disposed && running) this.engagedSessions.add(sessionId)
+    this.engageIfRunning(sessionId, running)
     this.recordMutation({ kind: 'status', sessionId, running, agentAvailable: true })
     this.updateParentAvailability()
     this.sessions.get(sessionId)?.handleRunning(running)

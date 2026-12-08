@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { authenticateWebHost, forwardWebRequest, serveWebDocument } from '../src/web-document.ts'
 
 const roots: string[] = []
@@ -55,6 +57,48 @@ it('forwards upload bytes and cancellation with Host credentials while keeping t
   expect(response.headers.get('set-cookie')).toBeNull()
   expect(response.headers.get('content-encoding')).toBeNull()
   expect(await response.text()).toBe('stream')
+})
+
+it('waits for a long-running Host command and still disconnects the original call on explicit cancellation', async () => {
+  // Compress the desktop fetch header deadline; the Host controls its actual completion.
+  const nativeFetch = globalThis.fetch
+  vi.stubGlobal('fetch', (url: URL, init: RequestInit) => nativeFetch(url, {
+    ...init, signal: AbortSignal.any([init.signal!, AbortSignal.timeout(40)]),
+  }))
+  const cancelled = Promise.withResolvers<undefined>(), entered = Promise.withResolvers<undefined>()
+  const commands: string[] = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk: Buffer) => { body += chunk.toString() })
+    req.once('end', () => {
+      commands.push(body)
+      if (body === 'cancel') {
+        res.once('close', () => { cancelled.resolve(undefined) })
+        entered.resolve(undefined)
+      } else {
+        setTimeout(() => res.end(JSON.stringify({ command: body, cookie: req.headers.cookie })), 100)
+      }
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  try {
+    await once(server, 'listening')
+    const { port } = server.address() as { port: number }
+    const run = (body: string, signal?: AbortSignal) => forwardWebRequest(
+      new Request('dsh-app://app/api/commands/execute', { method: 'POST', body, signal: signal ?? null }),
+      `http://127.0.0.1:${port}`, 'session=owned')
+    expect(await (await run('proofread')).json()).toEqual({ command: 'proofread', cookie: 'session=owned' })
+    const controller = new AbortController()
+    const outstanding = run('cancel', controller.signal)
+    await entered.promise
+    controller.abort()
+    await expect(outstanding).rejects.toMatchObject({ name: 'AbortError' })
+    await cancelled.promise
+    expect(commands).toEqual(['proofread', 'cancel'])
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>(done => server.close(() =>{  done() }))
+  }
 })
 
 it('preserves the byte length of an unencoded media range so Chromium can seek', async () => {

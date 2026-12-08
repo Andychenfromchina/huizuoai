@@ -11,7 +11,7 @@ const accessToken = 'privacy-fixture-token'
 const userId = 'hzm_' + 'a'.repeat(64)
 
 for (const kind of ['chat', 'messages'] as const) for (const verified of [false, true]) {
-  test(`${kind} local HTTP removes ${verified ? 'even locally consented' : 'unverified'} Session-log fields before authorization`, async t => {
+  test(`${kind} local HTTP removes ${verified ? 'even locally consented' : 'unverified'} Session-log fields before authorization`, async (t) => {
     const states = new Map<string, MembershipRequestState>()
     const requestStore = {
       load: async (id: string) => structuredClone(states.get(id) ?? null),
@@ -62,7 +62,7 @@ for (const kind of ['chat', 'messages'] as const) for (const verified of [false,
     await once(server, 'listening')
     t.after(() => new Promise<void>((resolve, reject) => {
       server.closeAllConnections()
-      server.close(error => { if (error) reject(error); else resolve() })
+      server.close((error) => { if (error) reject(error); else resolve() })
     }))
     const { port } = server.address() as AddressInfo
     const origin = `http://127.0.0.1:${String(port)}`
@@ -156,7 +156,12 @@ async function limitOneGateway(t: test.TestContext) {
     })
   })
   server.listen(0, '127.0.0.1'); await once(server, 'listening')
-  t.after(() => new Promise<void>((resolve, reject) => { server.closeAllConnections(); server.close(error => error ? reject(error) : resolve()) }))
+  t.after(
+    () => new Promise<void>((resolve, reject) => {
+      server.closeAllConnections()
+      server.close(error => error ? reject(error) : resolve())
+    }),
+  )
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const create = (member = randomUUID(), token = randomUUID()) => {
     const states = new Map<string, MembershipRequestState>()
@@ -168,21 +173,24 @@ async function limitOneGateway(t: test.TestContext) {
     const client = new MembershipClient({ platformBaseUrl: origin, callMode: 'platform_proxy', directKeyProtocol: 'messages',
       getSession: () => session, getSessionGeneration: () => generation, getAccessToken: () => session.accessToken, requestStore: store })
     const proxy = new MembershipProxyClient(client, store)
-    return { states, member, proxy, switchTo(next: string) { session = { memberId: next, accessToken: randomUUID() }; generation++; tokens.set(session.accessToken, next) },
-      send(kind: 'chat' | 'stream' | 'json', signal?: AbortSignal, context?: () => any, progress?: ProxyMessagesProgress) {
-        const fetch = kind === 'chat' ? proxy.createFetch(undefined, context) : kind === 'stream' ? proxy.createMessagesFetch(context, progress) : proxy.createMessagesRequest(context, progress)
-        const url = kind === 'chat' ? `${origin}/v1/harness/proxy/chat/completions` : 'https://api.deepseek.com/anthropic/v1/messages'
-        const init = { method: 'POST', signal, body: JSON.stringify({ model: 'deepseek-v4-flash', max_tokens: 4096,
-          stream: kind !== 'json', ...(kind === 'chat' ? { stream_options: { include_usage: true } } : {}), messages: [{ role: 'user', content: 'synthetic test' }] }) }
-        return { promise: fetch(url, init), again: () => fetch(url, init) }
-      } }
+    return { states, member, proxy, switchTo(next: string) { session = {
+      memberId: next,
+      accessToken: randomUUID(),
+    }; generation++; tokens.set(session.accessToken, next) },
+    send(kind: 'chat' | 'stream' | 'json', signal?: AbortSignal, context?: () => any, progress?: ProxyMessagesProgress) {
+      const fetch = kind === 'chat' ? proxy.createFetch(undefined, context) : kind === 'stream' ? proxy.createMessagesFetch(context, progress) : proxy.createMessagesRequest(context, progress)
+      const url = kind === 'chat' ? `${origin}/v1/harness/proxy/chat/completions` : 'https://api.deepseek.com/anthropic/v1/messages'
+      const init = { method: 'POST', signal, body: JSON.stringify({ model: 'deepseek-v4-flash', max_tokens: 4096,
+        stream: kind !== 'json', ...(kind === 'chat' ? { stream_options: { include_usage: true } } : {}), messages: [{ role: 'user', content: 'synthetic test' }] }) }
+      return { promise: fetch(url, init), again: () => fetch(url, init) }
+    } }
   }
   return { create, authorizations, responses, get rejected() { return rejected }, get authorizationCalls() { return authorizationCalls },
     rejectNextAuthorization() { rejectAuthorization = true },
     finish(index: number) { (responses[index] as typeof responses[number] & { finishFixture(): void }).finishFixture() } }
 }
 
-test('proxy admission serializes main/title and Chat/nonstream across one member without retries', { timeout: 5_000 }, async t => {
+test('proxy admission serializes main/title and Chat/nonstream across one member without retries', { timeout: 5_000 }, async (t) => {
   const gateway = await limitOneGateway(t), first = gateway.create()
   const title = first.send('stream', undefined, () => ({ sessionId: 'same-session', purpose: 'session-title' }))
   const response = await title.promise
@@ -213,7 +221,7 @@ test('proxy admission serializes main/title and Chat/nonstream across one member
   assert.equal(gateway.authorizations.length, 4)
 })
 
-test('proxy admission removes an aborted waiter without releasing its live predecessor', { timeout: 5_000 }, async t => {
+test('proxy admission removes an aborted waiter without releasing its live predecessor', { timeout: 5_000 }, async (t) => {
   const gateway = await limitOneGateway(t), client = gateway.create(), first = await client.send('stream').promise
   const abort = new AbortController(), waiting = client.send('json', abort.signal)
   const stopped = assert.rejects(waiting.promise, { message: 'queued request cancelled' })
@@ -228,7 +236,7 @@ test('proxy admission removes an aborted waiter without releasing its live prede
 })
 
 for (const ending of ['body-cancel', 'signal-abort', 'read-error'] as const) {
-  test(`proxy admission releases after ${ending} without replaying the original`, { timeout: 5_000 }, async t => {
+  test(`proxy admission releases after ${ending} without replaying the original`, { timeout: 5_000 }, async (t) => {
     const gateway = await limitOneGateway(t), client = gateway.create(), abort = new AbortController()
     const first = await client.send('stream', abort.signal).promise
     const responseClosed = once(gateway.responses[0]!, 'close')
@@ -248,7 +256,7 @@ for (const ending of ['body-cancel', 'signal-abort', 'read-error'] as const) {
   })
 }
 
-test('proxy admission keeps queued session identity and lets a different member proceed', { timeout: 5_000 }, async t => {
+test('proxy admission keeps queued session identity and lets a different member proceed', { timeout: 5_000 }, async (t) => {
   const gateway = await limitOneGateway(t), client = gateway.create(), first = await client.send('stream').promise
   const old = client.send('json'), rejected = assert.rejects(old.promise, { message: 'MEMBERSHIP_ACCOUNT_MISMATCH' })
   client.switchTo(randomUUID())
@@ -260,7 +268,7 @@ test('proxy admission keeps queued session identity and lets a different member 
   assert.equal(gateway.authorizationCalls, 2, 'the queued old session must not authorize using the new account')
 })
 
-test('proxy admission releases authorize failure without retrying or changing the original state', { timeout: 5_000 }, async t => {
+test('proxy admission releases authorize failure without retrying or changing the original state', { timeout: 5_000 }, async (t) => {
   const gateway = await limitOneGateway(t), client = gateway.create()
   gateway.rejectNextAuthorization()
   await assert.rejects(client.send('stream').promise, { message: 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED' })
@@ -273,10 +281,10 @@ test('proxy admission releases authorize failure without retrying or changing th
   assert.deepEqual(client.states.get(failed.requestId), failed)
 })
 
-test('proxy admission cancels an obtained response when the session changes before handoff', { timeout: 5_000 }, async t => {
+test('proxy admission cancels an obtained response when the session changes before handoff', { timeout: 5_000 }, async (t) => {
   const gateway = await limitOneGateway(t), client = gateway.create()
   let closed: Promise<unknown> | undefined
-  const first = client.send('stream', undefined, undefined, event => {
+  const first = client.send('stream', undefined, undefined, (event) => {
     if (event.stage === 'dispatched' && event.status === 200) {
       closed = once(gateway.responses[0]!, 'close')
       client.switchTo(client.member)

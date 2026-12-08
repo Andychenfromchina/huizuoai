@@ -1,0 +1,45 @@
+{
+  "events": [
+    {
+      "type": "turn/start",
+      "seq": 1333,
+      "time": 1794695904337,
+      "data": {
+        "turn": 31
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 1336,
+      "time": 1794695904555,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "继续原作品202611140003第4版的三平台公开立即发布。先查询本会话原发布操作 publish:8fa7917830b1 的当前状态，再沿它返回的当前绑定继续，使用 run-qJ7KST/manifest.json 中第4版的原视频、三平台横竖封面和文案，不重做视频或封面。若预检要求登录，请通过工具正常打开对应平台登录页并明确显示需要登录的平台；等待真实登录完成后再继续。登录通过后展示这次发布的确认摘要。"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "a331372f-88f4-4375-b521-c7681c7bec4d",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "74cda1a3-fc8c-43c2-8ae0-1efdc377093f"
+      },
+      "surfaceOp": "append"
+    }
+  ],
+  "arguments": {
+    "platforms": [
+      "douyin",
+      "wechat_channels",
+      "kuaishou"
+    ]
+  },
+  "provenance": {
+    "nativeEventsSha256": "b4f6405508715aa32d92acb3d18b45d5e898c750463c2af00820e0d810369a4c",
+    "source": "normal schedule session turn 31, native seq 1333 and 1336",
+    "scope": "Original native envelopes. Media/browser ports use the existing inert publish fixture; no live publication."
+  }
+}

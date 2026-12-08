@@ -8,7 +8,9 @@
 // This module is pure: no I/O except the content-free repair journal at the end.
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { taskClauses, isTaskPublishClause, TASK_PUBLISH_NEGATION } from '../../input/packages/dsh-delivery-results/lib/task-language.js';
+import { taskClauses, isTaskPublishClause, TASK_PUBLISH_NEGATION, TASK_INSTRUCTION, classifyTaskInstruction } from '../../input/packages/dsh-delivery-results/lib/task-language.js';
+// One reading of a later human instruction for the Host, generation and publication entry points.
+export { TASK_INSTRUCTION, classifyTaskInstruction };
 
 export const SAME_TASK_SCHEMA = 'huizuo-same-task.v1';
 /** Scopes in which any identity difference is refused, never repaired. */
@@ -67,7 +69,8 @@ export function continuationIntent(text, { operationId = null, operationIds = []
   if (CONTINUE_EN.test(trimmed)) return true;
   const clauses=taskClauses(trimmed,{splitDataLabels:false});
   // A later member turn may name the work explicitly or put the continuation after a completed step.
-  if(!CONTINUE_HEAD.test(trimmed)&&!(boundStoppedSource!==undefined&&clauses.some(clause=>
+  const { type }=classifyTaskInstruction(trimmed);
+  if(![TASK_INSTRUCTION.RESUME,TASK_INSTRUCTION.RESUME_LOCAL].includes(type)&&!CONTINUE_HEAD.test(trimmed)&&!(boundStoppedSource!==undefined&&clauses.some(clause=>
     CONTINUE_HEAD.test(clause.split('后').at(-1).trim())||boundStoppedSource&&EDIT_ACTION.test(clause))))return false;
   const operations = [operationId, ...operationIds].filter(Boolean);
   for (const [, kind, id] of trimmed.matchAll(NAMED)) {
@@ -137,12 +140,12 @@ export function newTaskIntent(text, {tool='produce_video',readGenerationIntent,q
     }
     clauses.push(clause);
   }
-  // A bounded revision authorizes only its named component. Provenance, questions
+  // A bounded revision authorizes only its named component. Message origin, questions
   // and whole-task holds below still apply; explanatory prose is not another command.
   let target=revision==='cover'?'封面':revision==='subtitle'?'字幕':revision==='copy'?'(?:平台文案|发布文案|(?:抖音|快手|(?:微信)?视频号)(?:发布)?(?:短标题|标题|正文|描述|文案))':null;
   if(revision!==undefined&&!target)return false;
   if(target){
-    const action='(?:重新(?:生成|制作|渲染)|修复|重做|修改|修正|'+(revision==='copy'?'修订|':'')+'调整|校对|重出|生成|制作|渲染|改|做|修)';
+    const action='(?:重新(?:生成|制作|渲染)|修复|重做|修改|修正|'+(revision==='copy'?'修订|':revision==='cover'?'补齐|补全|完成|':'')+'调整|校对|重出|生成|制作|渲染|改|做|修)';
     const negative='(?:先|暂时)?(?:不要|不用|不需要|无需|不必|别|不|禁止|不能|不许|暂不|先不|请勿|勿)(?:再|重新|继续)?';
     const object='(?:原|当前|本次|这次|这个|这些|本轮|新)?'+target;
     const denied=new RegExp(negative+action+'[^，。；;\\n]{0,16}?'+object+'(?:和(?:字幕|封面))?(?:了|吧)?$|'+object+negative+action+'(?:了|吧)?$|'+negative+'(?:把|将)'+object+action+'(?:了|吧)?$','u');
@@ -217,6 +220,9 @@ export function postprocessIntent(text) {
     ||LOCAL_COMPONENT_HOLD.test(command)
     ||work.some(c=>/^(?:请|本轮|本次|现在)?(?:禁止|不能|不许)(?:再|继续|重新)?(?:开始|执行|运行|渲染|制作|处理)[！!\s]*$/u.test(c))
     ||/(?:暂停|暂缓|停止|取消)(?:本次|这次|当前|原)?(?:本地)?(?:后期|制作|处理|执行|任务|操作)|(?:先别|先不要|暂时别|先不)(?:开始|执行|渲染|制作|处理)/u.test(command))return false;
+  // Every continuation or repetition wording that names captions or covers is the same local instruction.
+  if(classifyTaskInstruction(command).actions.some(action=>[TASK_INSTRUCTION.RESUME_LOCAL,TASK_INSTRUCTION.REDO_LOCAL].includes(action.type)
+    &&(action.components.includes('subtitle')||action.components.includes('cover'))))return true;
   // The existing local action and its components may occupy different sentences.
   return /(?:字幕|封面|本地后期)/u.test(command)&&work.some(c=>/^(?:继续|完成|重新制作|制作|重做|做|添加|加上?|处理|(?:给|为|把)(?:原|刚才(?:生成的)?|这(?:个|条)?|本(?:次|条)(?:生成的)?|已生成的)(?:视频|任务|片)(?:的)?(?:制作|添加|加上?|处理|完成))/u.test(c));
 }

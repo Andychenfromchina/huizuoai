@@ -1,7 +1,7 @@
 /** Unknown producer attribution survives the native codec and detached Session reader. */
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
-import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { adoptReleasedV4 } from './released-v4-catalog.ts'
 import { SessionFormatEventCollector } from '@deepseek-ai/dsh-session-format'
 import type { SessionFormatEvent } from '@deepseek-ai/dsh-session-format'
 import { releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../src/index.ts'
@@ -31,10 +31,8 @@ describe('uninstalled producer attribution', () => {
     const restored = restoreReleasedV4Artifact(artifact, new Set(input.map(event => event.type)))
     expect(restored.events).toEqual(input)
     // The format reader validates stored JSON; adoption validates the current Session fields.
-    const session = Session.fromRestore(
-      SessionId(header.id), restored.events as readonly SessionEvent[], restored.header as unknown as SessionHeader,
-      SessionLogOffset(restored.inheritedEventCount), 'detached',
-    )
+    const session = adoptReleasedV4(restored)
+    expect(session.header.version).toBe(SESSION_FORMAT_VERSION)
     expect(session.deriveMessages()).toEqual([message])
     expect(restored.events.map(event => JSON.stringify(codec.encodeEvent(event)))).toEqual(physical)
   })

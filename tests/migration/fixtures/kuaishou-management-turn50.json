@@ -1,0 +1,58 @@
+{
+  "schema": "kuaishou-management-turn50-fixture.v1",
+  "sourceReceipt": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/platform-publish/status-read-receipts/2026-11-15T09-59-34-311Z-dc4a41c9-8d6a-4b93-98d3-4ed12b9b0bcb.json",
+  "sourceReceiptSha256": "fa295b592ef6da727dea74781ef3bf42e49515377a6f4db8fb2521fec416af4a",
+  "query": "还在公司",
+  "needle": "22:41 还在公司，白衬衫就是今天的样子。\n#",
+  "lastSample": {
+    "readinessKnown": true,
+    "listRootVerified": true,
+    "rowsScopedToList": true,
+    "emptyScopedToList": false,
+    "rowDomMounted": true,
+    "emptyStateVisible": false,
+    "loginBlocked": false,
+    "loadingOrErrorVisible": false,
+    "loadingVisible": false,
+    "errorVisible": false,
+    "operatorBlocked": false,
+    "listReady": true,
+    "resultSetComplete": false,
+    "filterQueryBound": true,
+    "rowsTruncated": false,
+    "rawVisibleRowCount": 2,
+    "totalResultCount": 2,
+    "rowCount": 2,
+    "sampleCount": 21,
+    "stableNegativeSamples": 0,
+    "stableSpanMs": 0
+  },
+  "rows": [
+    {
+      "text": "00:16 聪明老板的店，早搬进手机了。台风红霞过境，广州地铁都停了一段，街上空空荡荡——可客户没有消失，他们只是从街上挪到了手机里。会做生意的老板，早把生意搬进了手机；你还在等天晴开门，人家已经在线上做完了三单。雨停不停，客户都在。你的生意搬上网了吗？评论区聊聊，我挑10位老板私发《20人公司在用的AI工具清单》。 #中小企业老板 #台风红霞 #AI获客 #老板思维 已发布 2026-07-26 12:24 64 0 0",
+      "classes": "video-item video-item--published",
+      "thumbnailPresent": true
+    },
+    {
+      "text": "00:16 说个老板不爱听的实话:我们70人的公司,获客基本不投广告了。很多老板还在烧钱投信息流、请团队拍片,钱花了效果还差。其实用AI,一个人一天就能做几十条短视频铺满全网,让客户主动搜到你。你获客靠投广告①还是靠内容②?扣1或2,扣2我私发你《AI做新媒体获客工具清单》。 #中小企业老板 #AI获客 #GEO优化 #AI新媒体 已发布 2026-07-01 19:44 2 0 0",
+      "classes": "video-item video-item--published",
+      "thumbnailPresent": true
+    }
+  ],
+  "otherChildren": [
+    {
+      "tag": "DIV",
+      "classes": "",
+      "child_count": 0,
+      "text_length": 15,
+      "text": "展示最近365天发布的所有作品",
+      "attribute_names": [
+        "data-v-43a652e2",
+        "data-v-d9755c9c",
+        "style"
+      ],
+      "child_tags": []
+    }
+  ],
+  "boundary": "Actual recorded text and DOM class/count shape; DOM reconstruction is controlled, not a saved full HTML or live business acceptance."
+}

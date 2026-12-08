@@ -114,4 +114,12 @@ export interface SessionHandle extends AsyncDisposable {
    * asynchronous, and deliberately not cancellable.
    */
   close(): Promise<void>
+
+  /**
+   * During provider teardown, take responsibility for closing this exact writer
+   * and leaving its published Session after all persistence consumers settle.
+   * Ordinary caller disposal closes the handle directly when this hook is absent.
+   * @param detachSession - the original store entry's single-use disposer.
+   */
+  readonly deferOwnerClose?: ((detachSession: () => void) => void) | undefined
 }

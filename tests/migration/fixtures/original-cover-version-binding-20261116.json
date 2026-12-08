@@ -1,0 +1,210 @@
+{
+  "work": {
+    "workId": "112be5a1-d986-441f-bd33-19439fdd1d80",
+    "cwd": "/Users/andy/Documents/视频素材",
+    "task": {
+      "sessionId": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+      "taskId": "local-c8ea76a4b865940e37ecf23c"
+    },
+    "versions": [
+      {
+        "version": 1,
+        "kind": "make",
+        "status": "COMPLETED",
+        "operationId": "produce-13cf6f3c082a",
+        "record": {
+          "files": [],
+          "headline": "本次处理失败，已有成果仍保留。",
+          "platforms": [],
+          "production": {
+            "call_id": "call_00_bjDwypojqRNgO2qjJUlb7127",
+            "checks": [
+              {
+                "evidence": null,
+                "name": "内容质检",
+                "status": "NOT_RUN"
+              },
+              {
+                "evidence": null,
+                "name": "字幕",
+                "status": "NOT_VERIFIED"
+              },
+              {
+                "evidence": null,
+                "name": "字幕同步",
+                "status": "NOT_VERIFIED"
+              },
+              {
+                "evidence": null,
+                "name": "人工听辨",
+                "status": "NOT_RUN"
+              }
+            ],
+            "error_code": "MEDIA_OPERATION_FAILED",
+            "event_digest": "014e2bb723a07705cdb4bb59df2424019de636b85937166174692d2ffc151b82",
+            "observed_at": "2026-11-15T17:24:08.264Z",
+            "specs": null,
+            "tool": "video_settings_render",
+            "video_sha256": null
+          },
+          "schema_version": "baishang-delivery-tool-payload.v2",
+          "source_input_path": null,
+          "source_input_sha256": "86c5c630364e31af946d2fdbd2189d8a2e9112dff234f18f56a63c30d95586e4",
+          "status": "PRODUCTION_FAILED",
+          "summary": "失败不改变原文件或既有发布结果；按分项状态继续原任务。",
+          "task_id": "local-c8ea76a4b865940e37ecf23c",
+          "work_ref": {
+            "displayId": "202611160001",
+            "operationId": "produce-13cf6f3c082a",
+            "version": 1,
+            "workId": "112be5a1-d986-441f-bd33-19439fdd1d80"
+          }
+        },
+        "receipt": {
+          "schema_version": "baishang-video-settings-render.v1",
+          "operation_id": "produce-13cf6f3c082a",
+          "version": 1,
+          "work_id": "112be5a1-d986-441f-bd33-19439fdd1d80",
+          "task_id": "local-c8ea76a4b865940e37ecf23c",
+          "session_id": "session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472",
+          "artifacts": [
+            {
+              "kind": "video",
+              "sha256": "af7c536520ab8def0f88ce4eaec4704006e2e4fb6273ea3283a1937af92878b3"
+            }
+          ]
+        },
+        "snapshot": {
+          "content": {
+            "platformCopy": {
+              "douyin": {
+                "description": "这是我们最后的机会了。\n三年前就没有退路，屏幕上的倒计时还在跳。\n#悬疑 #剧情 #倒计时",
+                "title": "倒计时归零前，他得按下那个键"
+              },
+              "kuaishou": {
+                "description": "这是我们最后的机会了，三年前就没退路了。\n#悬疑 #剧情",
+                "title": "这一下按下去，没有回头路"
+              },
+              "wechat_channels": {
+                "description": "这是我们最后的机会了。\n三年前就没有退路了，倒计时还在跳。",
+                "title": "倒计时归零前他必须按下"
+              }
+            },
+            "subtitle": "三年前就没有退路了",
+            "title": "最后机会",
+            "transcripts": [
+              {
+                "path": "/Users/andy/Documents/视频素材/media-output/asr-preparations/ee38c98d778f4774a8697cfe45a0dae7/c95fac50-ab53-46cf-9e4b-54661471d920/transcript.json",
+                "sha256": "831ee69520bc5a389de15d4d8dcc33193945a0d2b91acb70e05d85417e993c14"
+              }
+            ],
+            "wav": {
+              "path": "/Users/andy/Documents/视频素材/media-output/run-h4mcWw/source-analysis.wav",
+              "sha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3"
+            }
+          }
+        },
+        "artifacts": [
+          {
+            "identity": {
+              "ctimeNs": "1794763216128353811",
+              "dev": "16777234",
+              "ino": "231055209",
+              "mode": "33188",
+              "mtimeNs": "1794763216128353811",
+              "nlink": "1",
+              "size": "6789431",
+              "uid": "501"
+            },
+            "kind": "video",
+            "label": "video",
+            "mime": "video/mp4",
+            "path": "media-output/run-HIGi6f/editing/edited-final.mp4",
+            "sha256": "af7c536520ab8def0f88ce4eaec4704006e2e4fb6273ea3283a1937af92878b3",
+            "size": 6789431
+          }
+        ]
+      }
+    ]
+  },
+  "pending": {
+    "version": 2,
+    "kind": "repair",
+    "status": "RESERVED",
+    "baseVersion": 1,
+    "operationId": "cover-91b9930b1e68",
+    "artifacts": [],
+    "identities": {
+      "workActionRequest": {
+        "action": "repair",
+        "workId": "112be5a1-d986-441f-bd33-19439fdd1d80",
+        "version": 1,
+        "operationId": "cover-91b9930b1e68",
+        "coverRevision": {
+          "title": "最后机会",
+          "subtitle": "三年前就没有退路了"
+        }
+      }
+    },
+    "snapshot": {
+      "source": {
+        "path": "/Users/andy/Documents/视频素材/media-output/run-HIGi6f/editing/edited-final.mp4",
+        "sha256": "af7c536520ab8def0f88ce4eaec4704006e2e4fb6273ea3283a1937af92878b3",
+        "kind": "video",
+        "frameSeconds": 6.5
+      },
+      "content": {
+        "title": "最后机会",
+        "subtitle": "三年前就没有退路了",
+        "platformCopy": {
+          "douyin": {
+            "description": "这是我们最后的机会了。\n三年前就没有退路，屏幕上的倒计时还在跳。\n#悬疑 #剧情 #倒计时",
+            "title": "倒计时归零前，他得按下那个键"
+          },
+          "kuaishou": {
+            "description": "这是我们最后的机会了，三年前就没退路了。\n#悬疑 #剧情",
+            "title": "这一下按下去，没有回头路"
+          },
+          "wechat_channels": {
+            "description": "这是我们最后的机会了。\n三年前就没有退路了，倒计时还在跳。",
+            "title": "倒计时归零前他必须按下"
+          }
+        }
+      },
+      "targets": [
+        {
+          "kind": "cover",
+          "platform": "douyin",
+          "orientation": "vertical"
+        },
+        {
+          "kind": "cover",
+          "platform": "douyin",
+          "orientation": "horizontal"
+        },
+        {
+          "kind": "cover",
+          "platform": "wechat_channels",
+          "orientation": "vertical"
+        },
+        {
+          "kind": "cover",
+          "platform": "wechat_channels",
+          "orientation": "horizontal"
+        },
+        {
+          "kind": "cover",
+          "platform": "kuaishou",
+          "orientation": "vertical"
+        },
+        {
+          "kind": "cover",
+          "platform": "kuaishou",
+          "orientation": "horizontal"
+        }
+      ],
+      "editing": null,
+      "subtitleRevision": null
+    }
+  }
+}

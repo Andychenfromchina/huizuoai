@@ -21,10 +21,10 @@
   en: 7b757dc3c3b27335
   zh: a097d90a2561475d
 /deepseek-ai-dsh-atomic-write/use-this-package/coordinating-writers:
-  en: 77c865c1f78d2a0c
-  zh: 5a91874c352c6f18
+  en: ccc798568f7785e7
+  zh: 6045e737af24bff0
 /deepseek-ai-dsh-atomic-write/use-this-package/failures-to-plan-for:
-  en: a8292aa69d7f909c
+  en: f6f5ea686cfaf70e
   zh: 60d8403fa6e04d17
 /deepseek-ai-dsh-atomic-write/understand-the-implementation:
   en: 93b537308f7c88c7
@@ -33,8 +33,8 @@
   en: aee5320dc8746377
   zh: f35dbbf350f7b5cf
 /deepseek-ai-dsh-atomic-write/understand-the-implementation/write-path:
-  en: 9b84481fd4a97a49
-  zh: 09e25c77eb5e53fb
+  en: 113feda833819600
+  zh: 065c4229736d69c8
 /deepseek-ai-dsh-atomic-write/understand-the-implementation/why-the-swap-stays-safe:
   en: 784e985c1fb3a25e
   zh: 4afda1b9bf5f29cc

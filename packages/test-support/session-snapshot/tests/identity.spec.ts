@@ -10,6 +10,19 @@ const otherId = '66666666-6666-4666-8666-666666666666'
 const proseUuid = '77777777-7777-4777-8777-777777777777'
 
 describe('session snapshot identity redaction', () => {
+  it('keeps a native attempt ordinal attached to its known Session across wire projections', () => {
+    const attempt = parentId + ':23'
+    const rows = [
+      { type: 'session', id: parentId },
+      { type: 'assistant/attempt', data: { requestTrace: { sessionId: parentId, attemptId: attempt } } },
+      { type: 'request/images', data: { sessionId: parentId, attemptId: attempt } },
+    ]
+    const [projected] = redactSessionSnapshotIds([rows.map(row => JSON.stringify(row)).join('\n')])
+    expect(projected).toContain('"attemptId":"{{session:1}}:23"')
+    expect(projected?.match(/\{\{session:1\}\}:23/gu)).toHaveLength(2)
+    expect(redactSessionSnapshotIds([projected!])).toEqual([projected])
+  })
+
   it('preserves feedback versions and target relationships without redacting unrelated prose', () => {
     const source = [
       { type: 'session', id: parentId },

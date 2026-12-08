@@ -77,7 +77,7 @@ it('refuses a model on a direct adapter stream', () => {
   expect(() => adapter.stream(request({ provider: 'fixture-route', model: 'blocked' }))).toThrow(/blocked by fixture/)
 })
 
-it.each(['direct_key', 'platform_proxy'] as const)('registers the real %s membership Messages decorator and preserves its no-retry policy', async mode => {
+it.each(['direct_key', 'platform_proxy'] as const)('registers the real %s membership Messages decorator and preserves its no-retry policy', async (mode) => {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(LlmRuntime)
@@ -92,8 +92,8 @@ it.each(['direct_key', 'platform_proxy'] as const)('registers the real %s member
     directKeyProtocol: 'messages',
     getSession: () => owner,
     getAccessToken: () => owner.accessToken,
-    fetch: async input => {
-      const url = new URL(String(input))
+    fetch: async (input) => {
+      const url = new URL(input instanceof Request ? input.url : input)
       expect(url.origin).toBe('https://membership.invalid')
       platformPaths.push(url.pathname)
       // A terminal account refusal must reach the caller through the real SDK;
@@ -110,12 +110,12 @@ it.each(['direct_key', 'platform_proxy'] as const)('registers the real %s member
           nativeAuthReads++
           throw new Error('MEMBERSHIP_PROVIDER_AUTH_BYPASS')
         },
-      }, native => {
+      }, (native) => {
         factoryCalls++
         return createMembershipDeepSeekAdapter(native, {
           client,
           requirePlatformProxy: mode === 'platform_proxy',
-          onAttemptFacts: facts => { attemptFacts.push(facts) },
+          onAttemptFacts: (facts) => { attemptFacts.push(facts) },
           getMainTurn: () => ({ sessionId: 'registration-session', turn: 1, turnStartSeq: 1, stepStartSeq: 2 }),
         })
       })
@@ -124,8 +124,9 @@ it.each(['direct_key', 'platform_proxy'] as const)('registers the real %s member
   expect(factoryCalls).toBe(1)
   const prepared = await ctx.llm.prepareCall({ provider: 'deepseek-official', model: 'deepseek-v4-flash' })
   expect(prepared.retryPolicy).toMatchObject({ mode: 'normal', maxRetries: 0 })
+  const expectedMessage: unknown = expect.stringContaining('MEMBERSHIP_LOGIN_REQUIRED')
   await expect(chunks(prepared.stream(request(prepared.config)))).resolves.toMatchObject([
-    { type: 'finish', reason: { kind: 'error', failure: { message: expect.stringContaining('MEMBERSHIP_LOGIN_REQUIRED'), code: 'MEMBERSHIP_LOGIN_REQUIRED' } } },
+    { type: 'finish', reason: { kind: 'error', failure: { message: expectedMessage, code: 'MEMBERSHIP_LOGIN_REQUIRED' } } },
   ])
   expect(attemptFacts).toMatchObject([{ code: 'MEMBERSHIP_LOGIN_REQUIRED', sendingMarked: false, providerContacted: false }])
   expect(platformPaths).toEqual(['/v1/harness/account-state'])
@@ -159,7 +160,7 @@ it('keeps native provider registration and retry policy when no decorator is sup
 
 // HTTP replies use the existing Messages billing/proxy contracts. Only the external
 // fetch boundary is substituted; registration, serializer, SDK and store are real.
-it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s Messages request with usage and the original settlement', async mode => {
+it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s Messages request with usage and the original settlement', async (mode) => {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(LlmRuntime)
@@ -200,7 +201,7 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
       usage: { prompt_tokens: 9, completion_tokens: 3, total_tokens: 12, prompt_cache_hit_tokens: 2, prompt_cache_miss_tokens: 7 } },
   ].map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n'
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    const url = new URL(String(input))
+    const url = new URL(input instanceof Request ? input.url : input)
     expect(url.origin).toBe('https://membership.invalid')
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {}
     calls.push({ path: url.pathname, body })
@@ -288,12 +289,12 @@ it.each(['direct_key', 'platform_proxy'] as const)('completes one registered %s 
         options: () => resolveAdapterOptions({}),
         resolveAuth: async () => { nativeAuthReads++; throw new Error('NATIVE_AUTH_MUST_NOT_RUN') },
       }, native => createMembershipDeepSeekAdapter(native, {
-        client, proxyClient, requirePlatformProxy: mode === 'platform_proxy', onAttemptFacts: value => { facts.push(value) },
+        client, proxyClient, requirePlatformProxy: mode === 'platform_proxy', onAttemptFacts: (value) => { facts.push(value) },
         getMainTurn: () => ({ sessionId: 'registration-session', turn: 1, turnStartSeq: 1, stepStartSeq: 2 }),
         providerFetch: async (input, init) => {
           providerPosts++
           expect(mode).toBe('direct_key')
-          expect(String(input)).toBe(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT)
+          expect(input instanceof Request ? input.url : input.toString()).toBe(MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT)
           expect(new Headers(init?.headers).get('x-api-key')).toBe('fixture-server-owned-key')
           return new Response(sse(responseEvents), { headers: { 'content-type': 'text/event-stream' } })
         },

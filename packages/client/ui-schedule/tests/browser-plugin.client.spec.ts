@@ -107,7 +107,8 @@ async function baseContext(
   await ctx.plugin({ apply(provider: Context) {
     provider.provide('remote.schedule', (remote.schedule ?? {}) as never)
   } }).await()
-  ctx.provide('uiWorkspace', { openSession: vi.fn(), startSession: vi.fn() } as never)
+  ctx.provide('uiWorkspace', { openSession: vi.fn(), startSession: vi.fn(),
+    directoryAccess: createSnapshotStore({ allowed: true, ownerKey: 'current-member', generation: '1' }) } as never)
   ctx.provide('sidebarRightTabs', { register: sidebar.register } as never)
   ctx.provide('sidebarRight', { openTab: sidebar.openTab, tabsIn: sidebar.tabsIn } as never)
   const id = 'cold-original' as SessionId
@@ -187,6 +188,18 @@ async function hostPage(schedule: object): Promise<HostPage> {
 }
 
 describe('ui-schedule browser half', () => {
+  it('dispatches account selection through the original detail Remote with the displayed plan and Session', async () => {
+    const channelsAccount = vi.fn().mockResolvedValue({ ok: true, value: { status: 'not_applicable' } })
+    const { face, close } = await hostPage({ channelsAccount, catalog: async () => ({ ok: true, value: [hostTask] }) })
+    try {
+      expect(channelsAccount).not.toHaveBeenCalled()
+      expect(face.hooks.channelMember.getSnapshot().ownerKey).toBe('current-member')
+      const request = { action: 'view' as const, id: hostTask.id, sessionId: COLD_SESSION }
+      await expect(face.loadChannelsAccount?.(request)).resolves.toEqual({ ok: true, value: { status: 'not_applicable' } })
+      expect(channelsAccount).toHaveBeenCalledExactlyOnceWith(request)
+    } finally { await close() }
+  })
+
   it('reads the configured delivery interval and contains Remote and transport failures', async () => {
     const deliveryLimits = vi.fn()
       .mockResolvedValueOnce({ ok: true, value: { newSessionIntervalSeconds: 7200 } })
@@ -794,14 +807,19 @@ describe('Host task Remote injection', () => {
     const catalog = vi.fn().mockResolvedValue({ ok: true, value: [hostTask] })
     const run = vi.fn<(request: ScheduleRunRequest) => Promise<RemoteResult<ScheduleRunResult>>>().mockResolvedValue(reply)
     const { face, close } = await hostPage({ catalog, run })
+    const lanCrypto = { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) }
+    vi.stubGlobal('crypto', lanCrypto)
     try {
       catalog.mockClear()
       catalog.mockResolvedValueOnce({ ok: true, value: [refreshed] })
       expect(await face.hostActions.run(hostTask.id)).toEqual(outcome)
-      expect(run).toHaveBeenCalledExactlyOnceWith({ id: hostTask.id, runId: expect.stringMatching(RUN_ID) })
+      const request = run.mock.calls[0]?.[0]
+      expect(request?.runId).toMatch(RUN_ID)
+      expect(run).toHaveBeenCalledExactlyOnceWith({ id: hostTask.id, runId: request?.runId })
       expect(catalog).toHaveBeenCalledOnce()
       expect(face.hooks.catalog.getSnapshot().records).toEqual([refreshed])
     } finally {
+      vi.unstubAllGlobals()
       await close()
     }
   })
@@ -833,7 +851,8 @@ describe('Host task Remote injection', () => {
   it('answers a rejected call or a failed run with its retry and reads nothing', async () => {
     const catalog = vi.fn().mockResolvedValue({ ok: true, value: [hostTask] })
     const rejected = vi.fn().mockRejectedValue(new Error('Disconnected'))
-    const run = vi.fn().mockRejectedValueOnce(new Error('Disconnected')).mockResolvedValueOnce({ ok: false, error })
+    const run = vi.fn<(request: ScheduleRunRequest) => Promise<RemoteResult<ScheduleRunResult>>>()
+      .mockRejectedValueOnce(new Error('Disconnected')).mockResolvedValueOnce({ ok: false, error })
     const { face, close } = await hostPage({ catalog, edit: rejected, create: rejected, run })
     try {
       catalog.mockClear()
@@ -844,7 +863,9 @@ describe('Host task Remote injection', () => {
       expect(rejected).toHaveBeenCalledTimes(2)
       expect(run).toHaveBeenCalledTimes(2)
       // The first call returned no answer, so the retry repeats the same action; the Host's refusal then ends it.
-      expect(run.mock.calls[0]![0]).toEqual({ id: hostTask.id, runId: expect.stringMatching(RUN_ID) })
+      const request = run.mock.calls[0]![0]
+      expect(request.runId).toMatch(RUN_ID)
+      expect(request).toEqual({ id: hostTask.id, runId: request.runId })
       expect(run.mock.calls[1]![0]).toEqual(run.mock.calls[0]![0])
       expect(catalog).not.toHaveBeenCalled()
     } finally {

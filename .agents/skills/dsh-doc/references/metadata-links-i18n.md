@@ -31,7 +31,7 @@ kind: "package-reference"
 
 `kind` selects the document template directly; every kind maps to exactly one template that exists in this skill, and no template exists without a kind. Files named `docs/persistence-changes/YYYY-MM-DD-slug.md` use `persistence-change`; files named `docs/persistence-changes/releases/dsh-v*.md` use `persistence-release`. Files named `docs/persistence-changes/historical-formats/vN.md` use `persistence-format`. Their Chinese siblings use the same kind. Files named `docs/upgrade-guide/v<version>/<item>/guide.md` and their `guide.zh.md` siblings use `upgrade-guide`. Folder READMEs are indexes, not records. Derive package README kinds mechanically, in this order:
 
-1. The README is `packages/README.md` or `packages/<group>/README.md` → `package-group`.
+1. The overview at `packages/README.md` and directories that group packages (`packages/<group>/README.md`) use `package-group`. The two private HuiZuo membership libraries live at explicitly named pnpm workspace roots for desktop assembly. Their path and private package identity must match the desktop build. Classify those members by the same entry checks as nested packages.
 2. The package manifest declares `dsh.bundle.patch` → `package-bundle`.
 3. The package is in the audited library registry of `scripts/doc-standard.spec.ts` → `package-library`.
 4. Everything else — a service default export or an `apply` plugin — is `package-reference`.

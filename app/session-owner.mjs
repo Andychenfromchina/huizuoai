@@ -1033,6 +1033,25 @@ export function createSessionOwner(options) {
       receipt: receipt === undefined ? null : Object.freeze({ settlementStatus: 'finalized',
         eventId: receipt.eventId, chargedCny: receipt.chargedCny }) });
   }
+  // Keep the SDK's local transport observation separate from the last verified upstream receipt.
+  function proxyEvidence(state) {
+    const transport = state.proxyTransport;
+    const result = state.proxyResult?.requestId === state.requestId && uuid(state.proxyResult.attemptId)
+      && (!state.attemptId || state.proxyResult.attemptId === state.attemptId) ? state.proxyResult : undefined;
+    const evidence = {};
+    if (result) {
+      evidence.attemptId = result.attemptId;
+      if (uuid(result.adapterRequestId)) evidence.adapterRequestId = result.adapterRequestId;
+      if (['authorized','sending','unknown','usage_received','settled','expired','cancelled','failed'].includes(result.status)) evidence.status = result.status;
+    }
+    if (['sending','server_authorized','response_headers','acknowledged'].includes(transport?.stage)) evidence.sendStage = transport.stage;
+    if (transport?.receivedTextStage === 'NO_TEXT' && transport.firstTextAt === undefined) evidence.textStage = 'NO_TEXT';
+    if (transport?.receivedTextStage === 'PARTIAL_TEXT' && Number.isSafeInteger(transport.firstTextAt) && transport.firstTextAt > 0) {
+      evidence.textStage = 'PARTIAL_TEXT';
+      evidence.firstTextAt = transport.firstTextAt;
+    }
+    return Object.keys(evidence).length ? Object.freeze(evidence) : undefined;
+  }
   async function linkedRequests(query, memberId, signal, unchanged) {
     if (!listProxyRequests && !listDirectRequests && !listMembershipRequests) throw failure('MEMBERSHIP_READ_FAILED');
     const source = client.resolveDirectSession();
@@ -1105,9 +1124,11 @@ export function createSessionOwner(options) {
         || !uuid(state.requestId)
         || ids.has(state.requestId.toLowerCase())) throw failure('MEMBERSHIP_READ_CONTRACT_INVALID');
       ids.add(state.requestId.toLowerCase());
+      const proxyFacts = proxy ? proxyEvidence(state) : undefined;
       result.push(Object.freeze({ requestId: state.requestId.toLowerCase(), turn: turn.turn,
         stepStartSeq: turn.stepStartSeq ?? null, callKind,
         ...(direct ? { directUsage: directUsage(state) } : {}),
+        ...(proxyFacts ? { proxyEvidence: proxyFacts } : {}),
         compaction: compactionMatches ? Object.freeze({ compactionId: compaction.compactionId, startSeq: compaction.startSeq }) : null }));
     }
     return Object.freeze(result.sort((a, b) => a.requestId.localeCompare(b.requestId)));

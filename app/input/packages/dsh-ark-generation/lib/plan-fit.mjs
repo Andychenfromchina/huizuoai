@@ -8,6 +8,7 @@
 // E's fitImage / fitRequest at freeze. The plan passes references through and never refuses or resizes for size (F9).
 // Every change is one adaptation record in chat E's receipt shape { subject, kind, reasons, from, to }, in order.
 // A stop ends the generation branch with a report and no paid step: { code, field, reason }.
+import { SEEDANCE_FLASH_MODEL } from './seedance-catalog.js';
 import { fitDurationSeconds } from './media-fit.mjs';
 import { containsPositiveSubtitleIntent, FORBIDDEN_POSITIVE_SUBTITLE_PHRASES } from './executor.js';
 
@@ -88,6 +89,9 @@ export function fitGenerationPlan(request = {}, { settingsCapabilities, defaults
   // F1–F3: whole seconds inside the model's range, through E's fitter; the setup default when the sentence has none.
   const fromDefaults = req.durationSeconds === undefined || req.durationSeconds === null;
   const requested = fromDefaults ? defaults?.durationSeconds : req.durationSeconds;
+  const flash=model===SEEDANCE_FLASH_MODEL;
+  if(flash&&requested!==-1&&(!Number.isInteger(requested)||requested<caps.duration.fixedMin||requested>caps.duration.fixedMax))
+    return stop('API_PARAMETER_UNSUPPORTED','settings.duration_seconds','Flash 时长须为 4–30 整秒，或使用智能时长。');
   let durationFit;
   try {
     if (typeof requested !== 'number') throw Object.assign(new Error('duration'), { code: 'GENERATION_DURATION_INVALID' });
@@ -102,6 +106,8 @@ export function fitGenerationPlan(request = {}, { settingsCapabilities, defaults
   const resolutions = Array.isArray(caps.resolutions) && caps.resolutions.length ? caps.resolutions : ['720p'];
   const ratios = Array.isArray(caps.ratios) && caps.ratios.length ? caps.ratios : ['adaptive'];
   const formats = Array.isArray(caps.formats) && caps.formats.length ? caps.formats : ['mp4'];
+  if(flash&&[ [req.resolution,resolutions], [req.ratio,ratios], [req.format,formats] ].some(([value,allowed])=>value!==undefined&&!allowed.includes(value)))
+    return stop('API_PARAMETER_UNSUPPORTED','settings','所请求的输出规格不适用于 Flash。');
   const settings = {
     model,
     duration_seconds: durationFit.seconds,
@@ -110,7 +116,7 @@ export function fitGenerationPlan(request = {}, { settingsCapabilities, defaults
     generate_audio: typeof req.generateAudio === 'boolean' ? req.generateAudio : typeof defaults?.generateAudio === 'boolean' ? defaults.generateAudio : true,
     return_last_frame: false,
     watermark: false,
-    output_format: pick('mp4', formats, 'mp4'),
+    output_format: flash ? pick(req.format,formats,pick(defaults?.format,formats,'mp4')) : pick('mp4', formats, 'mp4'),
   };
 
   // F6: every named role is one role of the library, by name or alias; never invented.
@@ -199,7 +205,10 @@ export function fitGenerationPlan(request = {}, { settingsCapabilities, defaults
   const references = [];
   for (const reference of userReferences) {
     const kind = ['image', 'video', 'audio'].includes(reference?.kind) ? reference.kind : null;
-    if (used.total >= limits.total || (kind && used[kind] >= cap[kind])) continue;
+    if (used.total >= limits.total || (kind && used[kind] >= cap[kind])) {
+      if(flash)return stop('API_REFERENCE_LIMIT','references','所选角色和参考素材合计超过 Flash 支持的数量。');
+      continue;
+    }
     used.total++;
     if (kind) used[kind]++;
     references.push(reference);

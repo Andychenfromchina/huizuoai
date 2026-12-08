@@ -919,3 +919,62 @@ it('offers only current member history in the sidebar and in search', async () =
     await ctx.fiber.dispose()
   }
 })
+
+it('rejects old-owner list and search responses settling after a membership switch', async () => {
+  const ctx = await baseContext()
+  const ownerA = { platformOrigin: 'https://membership.example', memberId: 'member-a' }
+  const ownerB = { ...ownerA, memberId: 'member-b' }
+  let owner = ownerA
+  ctx.provide('membershipSession', {
+    captureBusinessSession() {
+      const accountOwner = owner
+      return {
+        accountOwner,
+        assertCurrent() {
+          if (accountOwner !== owner) throw new Error('member changed')
+        },
+      }
+    },
+  } as never)
+  const rows = [{ ...header('a-history'), accountOwner: ownerA }, { ...header('b-history'), accountOwner: ownerB }]
+  const listStarted = Promise.withResolvers<undefined>()
+  const searchStarted = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  let holdList = false
+  ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
+    async list() {
+      if (holdList) {
+        listStarted.resolve(undefined)
+        await release.promise
+      }
+      return rows
+    },
+  }) as never)
+  installSearchQuery(ctx, async () => {
+    searchStarted.resolve(undefined)
+    await release.promise
+    return { items: rows.map(row => hit(row.id)) }
+  })
+  ctx.provide('attachments', { imageLimits: TEST_IMAGE_LIMITS } as never)
+  const list = new ApiSessionList(ctx, 8)
+  await list.initialize()
+  try {
+    const signal = new AbortController().signal
+    const searching = list.search('match', signal)
+    await searchStarted.promise
+    holdList = true
+    const listing = list.list(signal)
+    await listStarted.promise
+    owner = ownerB
+    release.resolve(undefined)
+    await Promise.all([
+      expect(listing).rejects.toThrow('ADMISSION_ASSERT_FAILED'),
+      expect(searching).rejects.toThrow('ADMISSION_ASSERT_FAILED'),
+    ])
+    expect((await list.list(signal)).map(row => row.sessionId)).toEqual([rows[1]!.id])
+    expect((await list.search('match', signal)).items.map(row => row.sessionId)).toEqual([rows[1]!.id])
+  } finally {
+    release.resolve(undefined)
+    await ctx.fiber.dispose()
+  }
+})

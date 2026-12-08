@@ -43,18 +43,18 @@ export const DEFAULT_SNAPSHOT_MAX_CHARS = 32_000
 export const MIN_SNAPSHOT_MAX_CHARS = 500
 
 /** Versioned capability and payload contract for same-page target proof. */
-export const BROWSER_PROVENANCE_CAPABILITY = 'v1' as const
+export const BROWSER_TAB_CLAIM_CAPABILITY = 'v1' as const
 
-/** Stable schema tag carried by every provenance envelope. */
-export const BROWSER_PROVENANCE_SCHEMA = 'dsh.browser-provenance.v1' as const
+/** Stable schema tag carried by each page capture. */
+export const BROWSER_TAB_CLAIM_SCHEMA = 'dsh.browser-provenance.v1' as const
 
 /**
  * A browser target identity captured by the extension at the same time as
  * page text.  `sessionId` is Agent/session ownership only; the tab, frame,
  * document, CDP target, and claim fields are all required independently.
  */
-export interface BrowserProvenance {
-  schema: typeof BROWSER_PROVENANCE_SCHEMA
+export interface BrowserTabClaim {
+  schema: typeof BROWSER_TAB_CLAIM_SCHEMA
   /** Monotonic capture revision for this claim/target. */
   version: number
   sessionId: string
@@ -72,8 +72,8 @@ export interface BrowserProvenance {
   claimId: string
 }
 
-/** Provenance identity sent with a later action; capture time is not replayed. */
-export type BrowserProvenanceRef = Omit<BrowserProvenance, 'capturedAt'>
+/** Session, tab and claim identity sent with a later action; capture time is not replayed. */
+export type BrowserTabClaimRef = Omit<BrowserTabClaim, 'capturedAt'>
 
 /** Each actual document contribution is bound to its final text slice, after clipping. */
 export interface BrowserPageContribution {
@@ -89,10 +89,13 @@ export interface BrowserPageContribution {
 /** Successful page result contract for snapshot/follow/bound actions. */
 export interface BrowserToolResultEnvelope {
   text: string
-  provenance: BrowserProvenance | null
+  provenance: BrowserTabClaim | null
   documents?: BrowserPageContribution[]
   [key: string]: unknown
 }
+
+/** Stable v1 rejection when a browser action lacks its required tab claim. */
+export const BROWSER_TAB_CLAIM_MISSING = 'provenance-missing' as const
 
 /** Error codes are open-ended facts, never retry permission. Approval and cancellation remain distinct from transport/page failures. */
 export type ToolErrorCode =
@@ -106,7 +109,7 @@ export type ToolErrorCode =
   | 'action-failed'
   | 'timeout'
   | 'bridge-closed'
-  | 'provenance-missing'
+  | typeof BROWSER_TAB_CLAIM_MISSING
   | 'stale-target'
   | 'claim-conflict'
   | 'bad-args'
@@ -131,8 +134,33 @@ export interface BridgeCaps {
   snapshotMaxChars: number
   /** Upper bound on interactive inventory items per snapshot (plugin config). */
   maxInteractiveItems: number
-  /** Strict same-page provenance contract supported by the extension. */
-  provenance?: typeof BROWSER_PROVENANCE_CAPABILITY
+  /** Same-page claim and revision checks supported by the extension. */
+  provenance?: typeof BROWSER_TAB_CLAIM_CAPABILITY
+}
+
+export function createBridgeCaps(snapshotMaxChars: number, maxInteractiveItems: number): BridgeCaps {
+  return { textOnly: true, snapshotMaxChars, maxInteractiveItems, provenance: BROWSER_TAB_CLAIM_CAPABILITY }
+}
+
+export function supportsBrowserTabClaims(caps: BridgeCaps): boolean {
+  return caps.provenance === BROWSER_TAB_CLAIM_CAPABILITY
+}
+
+/** The target identity carried by a v1 action and its lifecycle records. */
+export interface BrowserActionTarget {
+  provenance?: BrowserTabClaimRef
+}
+
+export function encodeTabClaimRef(tabClaim: BrowserTabClaimRef | undefined): BrowserActionTarget {
+  return tabClaim === undefined ? {} : { provenance: tabClaim }
+}
+
+/** Decode the exact v1 request carried by the verification RPC. */
+export function readTabVerificationRequest(value: Record<string, unknown>): { callId: string, tabClaim: BrowserTabClaimRef } | undefined {
+  const tabClaim = parseBrowserTabClaimRef(value.provenance)
+  if (typeof value.callId !== 'string' || value.callId.length === 0 || tabClaim === undefined
+    || Object.keys(value).some(key => key !== 'callId' && key !== 'provenance')) return undefined
+  return { callId: value.callId, tabClaim }
 }
 
 /** Frames sent by the extension to the bridge plugin. */
@@ -162,16 +190,14 @@ export type ServerFrame =
   /** One bridge-owned event envelope projected from Remote streams and waterfalls. */
   | { t: 'event'; frame: { rpcId: string; method: string; payload: unknown } }
   /** A model-requested browser action to execute in the user-controlled tab. */
-  | {
+  | (BrowserActionTarget & {
       t: 'tool.call'
       id: string
       name: string
       args: Record<string, unknown>
       expiresAt: number
       sessionId?: string
-      /** The exact target identity consumed by this action, when bound. */
-      provenance?: BrowserProvenanceRef
-    }
+    })
   /** Withdraw a tool call that timed out or whose caller was cancelled. */
   | { t: 'tool.cancel'; id: string }
   /** Liveness probe. */
@@ -276,10 +302,11 @@ export function parseBridgeFrame(text: string): BridgeFrame | undefined {
     case 'tool.call':
       if (frame.sessionId !== undefined
         && (typeof frame.sessionId !== 'string' || frame.sessionId.trim() === '')) return undefined
-      const provenance = frame.provenance === undefined ? undefined : parseBrowserProvenanceRef(frame.provenance)
-      if (frame.provenance !== undefined && provenance === undefined) return undefined
-      if (provenance !== undefined
-        && (typeof frame.sessionId !== 'string' || provenance.sessionId !== frame.sessionId)) return undefined
+      const rawClaim = frame.provenance
+      const tabClaim = parseBrowserTabClaimRef(rawClaim)
+      if (rawClaim !== undefined && tabClaim === undefined) return undefined
+      if (tabClaim !== undefined
+        && (typeof frame.sessionId !== 'string' || tabClaim.sessionId !== frame.sessionId)) return undefined
       return typeof frame.id === 'string' && typeof frame.name === 'string'
         && typeof frame.args === 'object' && frame.args !== null && !Array.isArray(frame.args)
         && typeof frame.expiresAt === 'number' && Number.isFinite(frame.expiresAt) && frame.expiresAt > 0
@@ -290,7 +317,7 @@ export function parseBridgeFrame(text: string): BridgeFrame | undefined {
             args: frame.args as Record<string, unknown>,
             expiresAt: frame.expiresAt,
             ...(typeof frame.sessionId === 'string' ? { sessionId: frame.sessionId } : {}),
-            ...(provenance === undefined ? {} : { provenance }),
+            ...encodeTabClaimRef(tabClaim),
           }
         : undefined
     case 'tool.cancel':
@@ -314,29 +341,26 @@ function isCaps(value: unknown): value is BridgeCaps {
     && Number.isInteger(caps.snapshotMaxChars)
     && caps.snapshotMaxChars >= MIN_SNAPSHOT_MAX_CHARS
     && typeof caps.maxInteractiveItems === 'number' && caps.maxInteractiveItems > 0
-    && (caps.provenance === undefined || caps.provenance === BROWSER_PROVENANCE_CAPABILITY)
+    && (caps.provenance === undefined || caps.provenance === BROWSER_TAB_CLAIM_CAPABILITY)
 }
 
-/** Parse and normalize one complete provenance envelope. */
-export function parseBrowserProvenance(value: unknown): BrowserProvenance | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const item = value as Record<string, unknown>
-  if (item.schema !== BROWSER_PROVENANCE_SCHEMA
-    || !isNonEmptyString(item.sessionId)
-    || !isNonEmptyString(item.documentId)
-    || !isNonEmptyString(item.cdpTargetId)
-    || !isNonEmptyString(item.claimId)
-    || !isPositiveSafeInteger(item.version)
-    || !isNonNegativeSafeInteger(item.tabId)
-    || !isNonNegativeSafeInteger(item.windowId)
-    || !isNonNegativeSafeInteger(item.frameId)
-    || typeof item.topLevel !== 'boolean'
-    || (item.frameId === 0) !== item.topLevel
-    || typeof item.capturedAt !== 'number'
-    || !Number.isFinite(item.capturedAt)
-    || item.capturedAt <= 0) return undefined
+function hasTabIdentity(item: Record<string, unknown>): item is Record<string, unknown> & BrowserTabClaimRef {
+  return item.schema === BROWSER_TAB_CLAIM_SCHEMA
+    && isNonEmptyString(item.sessionId)
+    && isNonEmptyString(item.documentId)
+    && isNonEmptyString(item.cdpTargetId)
+    && isNonEmptyString(item.claimId)
+    && isPositiveSafeInteger(item.version)
+    && isNonNegativeSafeInteger(item.tabId)
+    && isNonNegativeSafeInteger(item.windowId)
+    && isNonNegativeSafeInteger(item.frameId)
+    && typeof item.topLevel === 'boolean'
+    && (item.frameId === 0) === item.topLevel
+}
+
+function tabTargetFields(item: BrowserTabClaimRef) {
   return {
-    schema: BROWSER_PROVENANCE_SCHEMA,
+    schema: BROWSER_TAB_CLAIM_SCHEMA,
     version: item.version,
     sessionId: item.sessionId,
     tabId: item.tabId,
@@ -345,53 +369,59 @@ export function parseBrowserProvenance(value: unknown): BrowserProvenance | unde
     topLevel: item.topLevel,
     documentId: item.documentId,
     cdpTargetId: item.cdpTargetId,
+  }
+}
+
+/** Parse and normalize one complete page capture and its claim. */
+export function parseBrowserTabClaim(value: unknown): BrowserTabClaim | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const item = value as Record<string, unknown>
+  if (!hasTabIdentity(item)
+    || typeof item.capturedAt !== 'number'
+    || !Number.isFinite(item.capturedAt)
+    || item.capturedAt <= 0) return undefined
+  return {
+    ...tabTargetFields(item),
     capturedAt: item.capturedAt,
     claimId: item.claimId,
   }
 }
 
 /** Parse the replay reference attached to a later tool call. */
-export function parseBrowserProvenanceRef(value: unknown): BrowserProvenanceRef | undefined {
+export function parseBrowserTabClaimRef(value: unknown): BrowserTabClaimRef | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   const item = value as Record<string, unknown>
-  if (Object.hasOwn(item, 'capturedAt')
-    || item.schema !== BROWSER_PROVENANCE_SCHEMA
-    || !isNonEmptyString(item.sessionId)
-    || !isNonEmptyString(item.documentId)
-    || !isNonEmptyString(item.cdpTargetId)
-    || !isNonEmptyString(item.claimId)
-    || !isPositiveSafeInteger(item.version)
-    || !isNonNegativeSafeInteger(item.tabId)
-    || !isNonNegativeSafeInteger(item.windowId)
-    || !isNonNegativeSafeInteger(item.frameId)
-    || typeof item.topLevel !== 'boolean'
-    || (item.frameId === 0) !== item.topLevel) return undefined
+  if (Object.hasOwn(item, 'capturedAt') || !hasTabIdentity(item)) return undefined
   return {
-    schema: BROWSER_PROVENANCE_SCHEMA,
-    version: item.version,
-    sessionId: item.sessionId,
-    tabId: item.tabId,
-    windowId: item.windowId,
-    frameId: item.frameId,
-    topLevel: item.topLevel,
-    documentId: item.documentId,
-    cdpTargetId: item.cdpTargetId,
+    ...tabTargetFields(item),
     claimId: item.claimId,
   }
 }
 
-/** Parse the text plus provenance envelope returned by the extension. */
-export function parseBrowserToolResult(value: unknown): BrowserToolResultEnvelope | undefined {
+/** A malformed result that claims to carry a browser identity must fail closed. */
+export function hasBrowserResultIdentity(value: unknown): boolean {
+  return typeof value === 'object' && value !== null
+    && (Object.hasOwn(value, 'provenance') || Object.hasOwn(value, 'documents'))
+}
+
+/** Decode a v1 result into the target identity and document slices used by the Host. */
+export function readBrowserTabResult(value: unknown): { text: string, tabClaim: BrowserTabClaim | null, documents?: BrowserPageContribution[] } | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   const item = value as Record<string, unknown>
   if (typeof item.text !== 'string' || !Object.hasOwn(item, 'provenance')) return undefined
   const documents = item.documents === undefined ? undefined : parseBrowserPageContributions(item.documents, item.text)
   if (item.documents !== undefined && documents === undefined) return undefined
-  const rawProvenance = item.provenance
-  if (rawProvenance === null) return { ...item, text: item.text, provenance: null }
-  const provenance = parseBrowserProvenance(rawProvenance)
-  if (provenance === undefined) return undefined
-  return { ...item, text: item.text, provenance }
+  const rawClaim = item.provenance
+  const tabClaim = rawClaim === null ? null : parseBrowserTabClaim(rawClaim)
+  if (tabClaim === undefined) return undefined
+  return { text: item.text, tabClaim, ...(documents === undefined ? {} : { documents }) }
+}
+
+/** Public v1 parser keeps extension-supplied result fields and document metadata. */
+export function parseBrowserToolResult(value: unknown): BrowserToolResultEnvelope | undefined {
+  const result = readBrowserTabResult(value)
+  if (result === undefined) return undefined
+  return { ...value as BrowserToolResultEnvelope, text: result.text, provenance: result.tabClaim }
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -449,4 +479,18 @@ export function parseBrowserPageContributions(value: unknown, text: string): Bro
     previousEnd = end
   }
   return result
+}
+
+// The v1 SDK reports parser names in diagnostics. Both exports refer to the same function.
+Object.defineProperty(parseBrowserTabClaim, 'name', { value: 'parseBrowserProvenance' })
+Object.defineProperty(parseBrowserTabClaimRef, 'name', { value: 'parseBrowserProvenanceRef' })
+
+/** Compatibility exports for existing v1 consumers. */
+export {
+  BROWSER_TAB_CLAIM_CAPABILITY as BROWSER_PROVENANCE_CAPABILITY,
+  BROWSER_TAB_CLAIM_SCHEMA as BROWSER_PROVENANCE_SCHEMA,
+  parseBrowserTabClaim as parseBrowserProvenance,
+  parseBrowserTabClaimRef as parseBrowserProvenanceRef,
+  type BrowserTabClaim as BrowserProvenance,
+  type BrowserTabClaimRef as BrowserProvenanceRef,
 }

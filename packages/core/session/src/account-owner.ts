@@ -14,7 +14,7 @@ export function snapshotAccountOwner(value: unknown): AccountOwner | undefined {
   if (owner === null || typeof owner !== 'object' || Array.isArray(owner)
     || Object.keys(owner).length !== 2
     || typeof owner.platformOrigin !== 'string' || typeof owner.memberId !== 'string'
-    || !owner.memberId || /[\s\u0000-\u001f\u007f]/u.test(owner.memberId)) {
+    || !owner.memberId || /\s|[\u0000-\u001f\u007f]/u.test(owner.memberId)) {
     throw new TypeError('accountOwner must contain only platformOrigin and a non-empty memberId')
   }
   const url = URL.parse(owner.platformOrigin)
@@ -23,4 +23,14 @@ export function snapshotAccountOwner(value: unknown): AccountOwner | undefined {
     throw new TypeError('accountOwner platformOrigin must be a canonical HTTPS or loopback HTTP origin')
   }
   return Object.freeze({ platformOrigin: owner.platformOrigin, memberId: owner.memberId })
+}
+
+/** A persistence operation lacks a current capability for its stored account. */
+export class SessionAdmissionRejectedError extends Error {
+  override readonly name = 'SessionAdmissionRejectedError'
+
+  /** @param reason - Refusal category without identity or credential values. @param options - Optional original failure. */
+  constructor(readonly reason: 'POLICY_UNAVAILABLE' | 'CAPABILITY_INVALID' | 'IDENTITY_CHANGED' | 'OWNER_MISMATCH', options?: ErrorOptions) {
+    super(`session persistence admission rejected: ${reason}`, options)
+  }
 }

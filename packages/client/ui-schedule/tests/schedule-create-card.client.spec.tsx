@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -204,6 +204,67 @@ describe('scheduleCreateCardModel', () => {
 })
 
 describe('ScheduleCreateCard', () => {
+  it('dates the latest delivery and next run from the live task and shows its latest confirmed read', async () => {
+    const scheduledAt = '2026-11-30T22:00:00.000Z'
+    const deliveredAt = '2026-11-30T22:00:01.281Z'
+    const readAt = '2026-11-30T10:00:22.514Z'
+    const currentTask: ScheduleCatalogEntry = { ...changedTask, scheduledAt: '2026-12-01T04:00:00.000Z',
+      lastDelivery: { scheduledAt, deliveredAt, messageId: 'message6' as NonNullable<ScheduleCatalogEntry['lastDelivery']>['messageId'],
+        targetSessionId: 'session-alpha' as SessionId } }
+    const loadHistory = vi.fn().mockResolvedValue({ ok: true, value: { id: currentTask.id, records: [currentTask.lastDelivery!],
+      latestSuccessfulReadAt: readAt, earlierRecordsUnavailable: false, earlierRecordsPruned: false, retention: { days: 30,
+        records: 200 } } })
+    const view = render(<ScheduleCreateCard {...props(settled(dailyTask), vi.fn(), makeTranslate(zh))}
+      currentTask={currentTask} loadHistory={loadHistory} />)
+    await screen.findByText(/最近一次成功查阅/)
+    for (const instant of [scheduledAt, deliveredAt, readAt, currentTask.scheduledAt]) {
+      expect(view.container.querySelector(`time[datetime="${instant}"]`)).not.toBeNull()
+    }
+    expect(loadHistory).toHaveBeenCalledExactlyOnceWith({ id: currentTask.id, limit: 1, includeOutcomes: true })
+  })
+
+  it('refreshes the same delivery summary when the target agent reaches idle', async () => {
+    const current: ScheduleCatalogEntry = { ...changedTask, lastDelivery: { scheduledAt: changedTask.scheduledAt,
+      deliveredAt: changedTask.scheduledAt, messageId: 'message' as NonNullable<ScheduleCatalogEntry['lastDelivery']>['messageId'],
+      targetSessionId: 'session-alpha' as SessionId } }
+    const page = { id: current.id, readOnlyLookup: true, records: [current.lastDelivery!], earlierRecordsUnavailable: false,
+      earlierRecordsPruned: false, retention: { days: 30, records: 200 } }
+    const readAt = '2026-10-05T01:00:30.123Z'
+    const loadHistory = vi.fn().mockResolvedValueOnce({ ok: true, value: page })
+      .mockResolvedValueOnce({ ok: true, value: { ...page, latestSuccessfulReadAt: readAt } })
+    const base = props(settled(dailyTask), vi.fn(), makeTranslate(zh))
+    const view = render(<ScheduleCreateCard {...base} currentTask={{ ...current, executionActive: true }} loadHistory={loadHistory} />)
+    await screen.findByText(/保留记录中暂无成功回执/)
+    view.rerender(<ScheduleCreateCard {...base} currentTask={current} loadHistory={loadHistory} />)
+    await screen.findByText((_, element) => element?.tagName === 'TIME' && element.getAttribute('datetime') === readAt)
+    expect(loadHistory).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not attach a newer history snapshot to an older catalog delivery of the same task', async () => {
+    type Delivery = NonNullable<ScheduleCatalogEntry['lastDelivery']>
+    const a: Delivery = { scheduledAt: '2026-11-30T16:00:00.000Z', deliveredAt: '2026-11-30T16:00:00.825Z',
+      messageId: '2c0ef173-42f2-402b-9a88-b0ffa52d95e6' as Delivery['messageId'], targetSessionId: 'session-alpha' as SessionId }
+    const b: Delivery = { ...a, scheduledAt: '2026-11-30T22:00:00.000Z', deliveredAt: '2026-11-30T22:00:01.281Z',
+      messageId: '0d15b284-f816-4ddb-9feb-dea8255b25a5' as Delivery['messageId'] }
+    // The newest delivery has no read. The plan's latest success predates both original deliveries.
+    const earlierRead = '2026-11-30T10:00:22.514Z'
+    const latestPage = { ok: true, value: { id: changedTask.id, readOnlyLookup: true, latestSuccessfulReadAt: earlierRead,
+      records: [{ ...b, outcome: { status: 'not_started' } }], earlierRecordsUnavailable: false,
+      earlierRecordsPruned: false, retention: { days: 30, records: 200 } } }
+    const pending = Promise.withResolvers<typeof latestPage>()
+    const loadHistory = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(latestPage)
+    const base = props(settled(dailyTask), vi.fn(), makeTranslate(zh))
+    const view = render(<ScheduleCreateCard {...base} currentTask={{ ...changedTask, lastDelivery: a }} loadHistory={loadHistory} />)
+    await act(async () => { pending.resolve(latestPage); await pending.promise })
+    expect(view.container.querySelector(`time[datetime="${a.deliveredAt}"]`)).not.toBeNull()
+    expect(screen.queryByText(/最近一次成功查阅/)).toBeNull()
+    view.rerender(<ScheduleCreateCard {...base} currentTask={{ ...changedTask, lastDelivery: b }} loadHistory={loadHistory} />)
+    await screen.findByText(/最近一次成功查阅/)
+    expect(view.container.querySelector(`time[datetime="${earlierRead}"]`)).not.toBeNull()
+    expect(view.container.querySelector(`time[datetime="${b.deliveredAt}"]`)).not.toBeNull()
+    expect(loadHistory).toHaveBeenCalledTimes(2)
+  })
+
   it('shows the task title, its frequency, and an open action carrying the exact task id', () => {
     const openTaskDetail = vi.fn()
     render(<ScheduleCreateCard {...props(settled(dailyTask), openTaskDetail)} />)

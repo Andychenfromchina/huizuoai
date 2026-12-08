@@ -27,7 +27,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createFixtureInstall, installAnchorOf } from '../../helpers/fixture-install.mjs'
 
 import {
   loadProfile, loadOptionalPatches, readProfileManifest, readProfileCompatibility,
@@ -52,9 +52,6 @@ export const PROFILE_NAME = 'desktop'
 /** The R71 product desktop profile's real bundle tuple (r71-implementation/source/profile-templates). */
 export const PRODUCT_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
 
-/** The candidate CLI's own package.json: the real installation anchor profile reads compute against. */
-export const INSTALL_ANCHOR = fileURLToPath(new URL('../../../../apps/cli/package.json', import.meta.url))
-
 /** The candidate's real runtime version, pinned: fixtures and recovery abort on drift. */
 export const RUNTIME_VERSION = getDshRuntimeVersion()
 
@@ -63,6 +60,7 @@ export function makeSandbox(prefix = 'golden-plugin-state-') {
   const sandboxRoot = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   const home = join(sandboxRoot, R71_HOME_RELATIVE_ROOT)
   mkdirSync(home, { recursive: true, mode: 0o700 })
+  createFixtureInstall(home)
   return { sandboxRoot, home, cleanup: () => rmSync(sandboxRoot, { recursive: true, force: true }) }
 }
 
@@ -144,7 +142,7 @@ export function makeContext(home, fixture, startedBundles) {
     name: fixture.profileName,
     dir: profileDir,
     patchPath: join(profileDir, 'cordis.patch.yml'),
-    installAnchor: INSTALL_ANCHOR,
+    installAnchor: installAnchorOf(home),
     cwd: home,
     home,
     startedBundles,
@@ -193,7 +191,7 @@ export async function recoverAndCheck(fixture) {
       const before = snapshotAll(profileDir)
       let thrown
       try {
-        loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home)
+        loadProfile('dsh', fixture.profileName, installAnchorOf(home), home)
       } catch (error) {
         thrown = error
       }
@@ -219,7 +217,7 @@ export async function recoverAndCheck(fixture) {
     }
 
     const before = snapshotAll(profileDir)
-    const profile = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home)
+    const profile = loadProfile('dsh', fixture.profileName, installAnchorOf(home), home)
     assert.deepEqual(
       profile.layers.map(layer => layer.packageName), expect.layers,
       `${fixture.class}: loaded bundle layer set`,
@@ -265,7 +263,7 @@ export async function recoverAndCheck(fixture) {
     }
     if (expect.bundleManifestThrows !== undefined) {
       assert.throws(
-        () => bundleManifest(expect.bundleManifestThrows.name, profileDir, INSTALL_ANCHOR),
+        () => bundleManifest(expect.bundleManifestThrows.name, profileDir, installAnchorOf(home)),
         new RegExp(expect.bundleManifestThrows.includes),
         `${fixture.class}: the management read of an uninstalled declaration fails with the resolution diagnostic`,
       )
@@ -299,7 +297,7 @@ export async function recoverAndCheck(fixture) {
         readProfileFile(profileDir, 'compatibility.json'), gate.revokeLeaves,
         `${fixture.class}: revoking the granted exemption leaves exactly the empty document`,
       )
-      const revoked = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home)
+      const revoked = loadProfile('dsh', fixture.profileName, installAnchorOf(home), home)
       assert.deepEqual(revoked.layers, [], `${fixture.class}: without the exemption no layer loads`)
       const denied = revoked.skippedBundles.find(skipped => skipped.packageName === gate.deniedBundle)
       assert.ok(denied !== undefined, `${fixture.class}: the unexempted bundle is skipped, never silently loaded`)
@@ -311,7 +309,7 @@ export async function recoverAndCheck(fixture) {
         readProfileFile(profileDir, 'compatibility.json'), fixture.files['compatibility.json'],
         `${fixture.class}: re-granting restores the recorded exemption bytes exactly`,
       )
-      const reloaded = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home)
+      const reloaded = loadProfile('dsh', fixture.profileName, installAnchorOf(home), home)
       assert.deepEqual(
         reloaded.layers.map(layer => layer.packageName), expect.layers,
         `${fixture.class}: the re-granted exemption restores the layer`,

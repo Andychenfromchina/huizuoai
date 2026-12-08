@@ -16,6 +16,10 @@ interface Row {
   config?: unknown
 }
 
+function isLocalMaterialsRow(value: unknown): value is Row {
+  return typeof value === 'object' && value !== null && 'id' in value && value.id === ID
+}
+
 function same(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }
@@ -51,10 +55,10 @@ export async function migrateLegacyLocalMaterialsUserPatch(profileDir: string, e
   if (parsed === undefined || parsed === null) return
   if (!Array.isArray(parsed)) throw new Error('desktop product: user patch must be an array')
   const current = pathToFileURL(join(entryRoot, 'app/input/packages/dsh-local-materials-settings/lib/index.js')).href
-  const rows = parsed as Row[]
-  const currentRows = rows.filter(row => row?.id === ID && sameCurrentModule(row.name, current))
+  const rows = parsed.filter(isLocalMaterialsRow)
+  const currentRows = rows.filter(row => sameCurrentModule(row.name, current))
   const aliasRows = currentRows.filter(row => row.name !== current)
-  const legacyRows = rows.filter(row => row?.id === ID && row.name === LEGACY)
+  const legacyRows = rows.filter(row => row.name === LEGACY)
   if (legacyRows.length === 0 && aliasRows.length === 0) return
   if (currentRows.length > 1 || currentRows.length === 0 && legacyRows.length !== 1
     || legacyRows.some(row => currentRows.length > 0
@@ -65,12 +69,12 @@ export async function migrateLegacyLocalMaterialsUserPatch(profileDir: string, e
   const lines = original.split(/(?<=\n)/u)
   const starts = lines.flatMap((line, index) => ROW.test(line.replace(/\r?\n$/u, '')) ? [index] : [])
   const next = [...starts.slice(1), lines.length]
-  const legacyIndexes = starts.filter(index => {
+  const legacyIndexes = starts.filter((index) => {
     const value: unknown = load(lines.slice(index, next[starts.indexOf(index)]).join(''))
     return Array.isArray(value) && value.length === 1
-      && (value[0] as Row)?.id === ID && (value[0] as Row).name === LEGACY
+      && isLocalMaterialsRow(value[0]) && value[0].name === LEGACY
   })
-  const aliasIndexes = starts.filter(index => {
+  const aliasIndexes = starts.filter((index) => {
     const value: unknown = load(lines.slice(index, next[starts.indexOf(index)]).join(''))
     return Array.isArray(value) && value.length === 1 && aliasRows.some(row => same(row, value[0]))
   })
@@ -88,7 +92,7 @@ export async function migrateLegacyLocalMaterialsUserPatch(profileDir: string, e
   if (migrated === original) throw new Error('desktop product: unsupported local-materials patch layout')
   const migratedRows: unknown = load(migrated)
   if (!Array.isArray(migratedRows)) throw new Error('desktop product: migrated user patch is invalid')
-  const resulting = (migratedRows as Row[]).filter(row => row?.id === ID)
+  const resulting = migratedRows.filter(isLocalMaterialsRow)
   if (resulting.some(row => row.name !== current)
     || resulting.length !== (currentRows.length > 0 ? currentRows.length : 1)) {
     throw new Error('desktop product: migrated local-materials entries differ')

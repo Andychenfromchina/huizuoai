@@ -1,3 +1,4 @@
+import { wechatShortTitleIssue, wechatShortTitleLengthIssue, wechatShortTitleLengths } from './wechat-short-title.js';
 import { PlatformBridgeError, bytesDigest } from './contracts.js';
 import { getPlatformRegistration } from './platform-registry.js';
 
@@ -9,7 +10,7 @@ export function wechatRenderCopySource(manifest,platform) {
   return {path:"render-request.json", sha256:manifest.facts.requestFileSha256, [wechatRenderSource]:manifest};
 }
 
-export function copyAssetText(asset, bytes) {
+export function copyAssetText(asset, bytes, { validatePublication = false } = {}) {
   const manifest = asset[wechatRenderSource];
   const text = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
   if (!manifest) return text;
@@ -25,10 +26,23 @@ export function copyAssetText(asset, bytes) {
   if (typeof content?.title !== "string" || !content.title.trim() || typeof content.subtitle !== "string" || !content.subtitle.trim())
     throw new PlatformBridgeError("DIRECT_PUBLISH_ASSET_MISSING", "这版作品缺少可用于视频号文案的标题或正文",409);
   const title = content.title.replace(/[\p{P}\s]+/gu, " ").trim();
-  const limit = getPlatformRegistration("wechat_channels").copyLimits.short_title.max;
-  const shortTitle = [...new Intl.Segmenter("zh", {granularity:"grapheme"}).segment(title)]
-    .slice(0,limit).map(part => part.segment).join("").trim();
-  return JSON.stringify({short_title:shortTitle, description:content.subtitle.trim()});
+  const limit = getPlatformRegistration("wechat_channels").copyLimits.short_title;
+  let shortTitle = "";
+  for (const { segment } of graphemes.segment(title)) {
+    if (measure(shortTitle + segment, limit) > limit.max) break;
+    shortTitle += segment;
+  }
+  if (validatePublication) {
+    // Preserve the native diagnostic for invalid historical titles.
+    assertPublishCopyFields({ title: shortTitle.trim(), description: content.subtitle }, 'wechat_channels');
+    throw new PlatformBridgeError('DIRECT_PUBLISH_ASSET_MISSING', '该版本缺少独立的视频号短标题，请在原作品修订文案。', 409);
+  }
+  return JSON.stringify({short_title:shortTitle.trim(), description:content.subtitle.trim()});
+}
+
+function wechatLengthIssue(platform, issue) {
+  return { platform, field: 'short_title', length: issue.length, limit: issue.limit,
+    ...(issue.kind === 'min' ? { bound: 'min' } : { unit: 'wechat_title' }) };
 }
 
 function invalid(message, platform, field) {
@@ -62,11 +76,15 @@ export function assertPublishCopyFields({ title, description, lead }, platform) 
     invalid('标题和首句必须是单行字段；多行内容请放入正文', platform, /[\r\n]/u.test(title) ? 'title' : 'lead');
   }
   if (platform === 'wechat_channels') {
-    if (/\p{P}/u.test(title)) {
+    const issue = wechatShortTitleIssue(title);
+    if (issue?.kind === 'punctuation') {
       invalid('视频号短标题按本产品规则不得含标点，请改为不含标点的短标题，使用空格分隔。', platform, 'title');
     }
     const issues = checkCopyLimits(platform, { short_title: title.trim() });
     if (issues.length) throw copyLimitError(issues);
+    if (issue?.kind === 'characters') {
+      invalid('视频号短标题包含平台不支持的特殊字符，请替换这些字符。', platform, 'title');
+    }
   }
 }
 
@@ -110,6 +128,8 @@ const WIDE = /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
 const doubleWidth = value => [...graphemes.segment(String(value ?? ''))].reduce((sum, { segment }) => sum + (WIDE.test(segment) ? 2 : 1), 0);
 const measure = (value, limit) => {
+  // The Channels form uses half a Han-character slot per ASCII code unit, one per other UTF-16 unit.
+  if (limit?.unit === 'wechat_title') return wechatShortTitleLengths(value).form;
   if (limit?.unit === 'cjk_double') return doubleWidth(value);
   if (limit?.unit === 'grapheme') return [...graphemes.segment(value)].length;
   return codePoints(value);
@@ -148,9 +168,19 @@ export function checkCopyLimits(platform, fields, limits = getPlatformRegistrati
     const length = measured[field];
     if (length === undefined) continue;
     if (limit.enforced === false) continue;
+    if (platform === 'wechat_channels' && field === 'short_title') {
+      const issue = wechatShortTitleLengthIssue(fields[field]);
+      if (issue) {
+        issues.push(wechatLengthIssue(platform, issue));
+        continue;
+      }
+    }
     const measured_as = limit.measures === 'lead_and_description' && fields.lead ? { measured: 'lead_and_description' } : {};
     if (Number.isSafeInteger(limit.max) && length > limit.max) issues.push({ platform, field, length, limit: limit.max, ...unitOf(limit), ...measured_as, ...warnOnly(limit) });
-    else if (Number.isSafeInteger(limit.min) && length < limit.min) issues.push({ platform, field, length, limit: limit.min, bound: 'min', ...unitOf(limit), ...warnOnly(limit) });
+    else if (Number.isSafeInteger(limit.min)) {
+      const visibleLength = limit.unit === 'wechat_title' ? wechatShortTitleLengths(fields[field]).visible : length;
+      if (visibleLength < limit.min) issues.push({ platform, field, length: visibleLength, limit: limit.min, bound: 'min', ...(limit.unit === 'wechat_title' ? {} : unitOf(limit)), ...warnOnly(limit) });
+    }
   }
   return issues;
 }
@@ -169,7 +199,7 @@ export function effectiveCopyLimits(platform, overrides = undefined) {
     if (limit !== null && (typeof limit?.source !== 'string' || !limit.source ||
         (limit.max !== undefined && !Number.isSafeInteger(limit.max)) || (limit.min !== undefined && !Number.isSafeInteger(limit.min)) ||
         (limit.severity !== undefined && !['block', 'warn'].includes(limit.severity)) ||
-        (limit.unit !== undefined && !['cjk_double', 'grapheme'].includes(limit.unit))))
+        (limit.unit !== undefined && !['cjk_double', 'grapheme', 'wechat_title'].includes(limit.unit))))
       throw new TypeError(`copyLimits.${platform}.${field} needs integer min/max, a source and severity block|warn`);
     merged[field] = limit;
   }
@@ -178,7 +208,7 @@ export function effectiveCopyLimits(platform, overrides = undefined) {
 
 export function copyLimitError(issues) {
   const error = new PlatformBridgeError('PUBLISH_COPY_LIMIT_EXCEEDED',
-    issues.map(i => `${i.platform}.${i.field}${i.measured === 'lead_and_description' ? '（首句+描述）' : ''} 长度${i.length}${i.unit === 'cjk_double' ? '（中文按2计）' : ''}，${i.bound === 'min' ? '最少' : '上限'}${i.limit}`).join('；') + '；请修改文案后再发布，系统不会截断', 400);
+    issues.map(i => `${i.platform}.${i.field}${i.measured === 'lead_and_description' ? '（首句+描述）' : ''} 长度${i.length}${i.unit === 'cjk_double' ? '（中文按2计）' : i.unit === 'wechat_title' ? '（折合汉字）' : ''}，${i.bound === 'min' ? '最少' : '上限'}${i.limit}`).join('；') + '；请修改文案后再发布，系统不会截断', 400);
   error.outcome = 'DEFINITIVE_NOT_APPLIED';
   error.external_writes_performed = false;
   error.copy_limit_issues = issues;

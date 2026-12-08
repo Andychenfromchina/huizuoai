@@ -253,13 +253,13 @@ export class TypertGatewayService extends Service implements TypertGateway {
   private remoteEventGuardRequired = false
   private readonly remoteEventAdmissions = new WeakMap<object, CapturedRemoteEvent>()
 
-    /**
+  /**
   * Install a policy independently from the long-lived forwarded event source.
 Manage Remote admission and lifecycle evidence.
   * @param guard - Remote event admission guard
-  * @returns - () => void
+  * @returns the disposer that settles after the guard is withdrawn.
   */
-  registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => void {
+  registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => Promise<void> {
     return this.ctx.effect(() => {
       if (this.remoteEventGuard !== undefined) throw new Error('typert gateway: event guard already registered')
       const registration = { guard }
@@ -274,7 +274,7 @@ Manage Remote admission and lifecycle evidence.
     }, 'typert-gateway: event admission')
   }
 
-    /**
+  /**
   * Capture before the source queues; an existing operation ticket is never recaptured.
 Manage Remote admission and lifecycle evidence.
   * @param event - Remote event name
@@ -283,11 +283,13 @@ Manage Remote admission and lifecycle evidence.
   * @returns - object
   */
   captureRemoteEvent(event: string, source?: object, options?: { readonly reuse: true }): object {
-    const existing = source === undefined ? undefined : this.remoteEventAdmissions.get(source)
-    if (existing !== undefined) {
-      if (existing.event !== event) throw new Error('typert gateway: event ticket belongs to another event')
-      existing.assertCurrent()
-      return source!
+    if (source !== undefined) {
+      const existing = this.remoteEventAdmissions.get(source)
+      if (existing !== undefined) {
+        if (existing.event !== event) throw new Error('typert gateway: event ticket belongs to another event')
+        existing.assertCurrent()
+        return source
+      }
     }
     if (options?.reuse === true && this.remoteEventGuardRequired) {
       throw new Error('typert gateway: original operation event ticket is required')
@@ -318,11 +320,9 @@ Manage Remote admission and lifecycle evidence.
   }
 
   private eventAdmission(dispatch: TypertRemoteEventDispatch): CapturedRemoteEvent {
-    const ticket = dispatch.admission
     // Unmodified generic sources retain their existing contract only without application policy.
-    if (ticket === undefined && !this.remoteEventGuardRequired) {
-      return this.remoteEventAdmissions.get(this.captureRemoteEvent(dispatch.event))!
-    }
+    let ticket = dispatch.admission
+    if (ticket === undefined && !this.remoteEventGuardRequired) ticket = this.captureRemoteEvent(dispatch.event)
     const admission = ticket === undefined ? undefined : this.remoteEventAdmissions.get(ticket)
     if (admission === undefined || admission.event !== dispatch.event) {
       throw new Error('typert gateway: event requires its original source admission')
@@ -331,13 +331,13 @@ Manage Remote admission and lifecycle evidence.
     return admission
   }
 
-    /**
+  /**
   * Install one application policy in the caller's Cordis lifetime.
 Manage Remote admission and lifecycle evidence.
   * @param capture - capture returning the current admission assertion
-  * @returns - () => void
+  * @returns the disposer that settles after the guard is withdrawn.
   */
-  registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void {
+  registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => Promise<void> {
     return this.ctx.effect(() => {
       if (this.invocationGuard !== undefined) throw new Error('typert gateway: invocation guard already registered')
       const registration = { capture }
@@ -1391,16 +1391,15 @@ class RemoteEventQueue {
     const abort = (): void => { this.end() }
     signal.addEventListener('abort', abort, { once: true })
     try {
-      while (true) {
-        if (this.closed || signal.aborted) return
-        while (this.frames.size > 0) {
-          if (this.closed || signal.aborted) return
-          const item = this.frames.popFront()!
+      while (!this.closed && !signal.aborted) {
+        const item = this.frames.popFront()
+        if (item !== undefined) {
           item.check()
           yield item.frame
+        } else {
+          await new Promise<void>((resolve) => { this.waiter = resolve })
+          this.waiter = undefined
         }
-        await new Promise<void>((resolve) => { this.waiter = resolve })
-        this.waiter = undefined
       }
     } finally {
       signal.removeEventListener('abort', abort)
@@ -1514,21 +1513,23 @@ function cancellableStream(
     // Closing the uplink first releases a method waiting on uplink.next().
     try { await invocation.close() } finally { await iterator.return?.() }
   })()
-  async function *read(): AsyncGenerator<unknown> {
+  async function *read(): AsyncGenerator {
     let rejectAbort: ((error: unknown) => void) | undefined
     const onAbort = (): void => { rejectAbort?.(streamAbortFailure(endpoint, signal.reason)) }
+    const check = (): void => {
+      assertCurrent()
+      if (signal.aborted) throw streamAbortFailure(endpoint, signal.reason)
+    }
     signal.addEventListener('abort', onAbort, { once: true })
     try {
       while (true) {
-        assertCurrent()
-        if (signal.aborted) throw streamAbortFailure(endpoint, signal.reason)
+        check()
         const aborted = new Promise<never>((_resolve, reject) => { rejectAbort = reject })
         // next() can abort and throw synchronously before the race subscribes.
         void aborted.catch(() => undefined)
         const next = await Promise.race([Promise.resolve(iterator.next()), aborted])
         rejectAbort = undefined
-        assertCurrent()
-        if (signal.aborted) throw streamAbortFailure(endpoint, signal.reason)
+        check()
         if (next.done === true) return
         yield next.value
       }

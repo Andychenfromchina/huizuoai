@@ -173,6 +173,7 @@ export async function originalHost(t,mode='valid'){
   return baseExecute(input);
  };
  const produced=await h.produce({source:'/materials/a.mp4',title:'fixture'});assert.equal(produced.status,'DONE',JSON.stringify(produced));
+ h.human('发布到快手');
  const first=await h.call('publish',{version:1,platforms:['kuaishou']});assert.equal(first.platforms?.kuaishou.state,'FAILED_NO_WRITE',JSON.stringify(first));
  const rec=h.records.get(SID),p=Object.values(rec.pipelines).find(x=>x.kind==='publish'),state=p.data.platforms.kuaishou;
  if(mode==='prior-read-misprojection')Object.assign(state,{state:'UNKNOWN_AFTER_SUBMIT',toolNext:'STATUS_READ_ONLY'});
@@ -189,6 +190,7 @@ for(const mode of ['valid','prior-read-misprojection'])test('original no-write e
  assert.equal(f.state.clicked,undefined);assert.deepEqual(await readFile(f.f.statePath),before);
  const n=f.counts().directs,second=await f.h.call('publish',{manifestPath:f.first.manifestPath,platforms:['kuaishou'],expectedPublishBinding:firstBinding(f)});
  assert.equal(second.platforms?.kuaishou.state,'FAILED_NO_WRITE',JSON.stringify(second));assert.equal(second.platforms.kuaishou.next,'STATUS_READ_ONLY');
+ assert.equal(second.platforms.kuaishou.error?.code,r.platform_reads.kuaishou.error.code);
  assert.equal(second.platforms.kuaishou.may_have_submitted,false);assert.equal(second.platforms.kuaishou.error.retryable,false);
  assert.equal(f.counts().directs,n);assert.deepEqual(f.f.counts(),{management:2,bound:0,writes:0});
 });
@@ -237,11 +239,11 @@ test('management census: incompatible complete record does not become read or pu
 });
 
 
-async function successorBeforeFile(f) {
- const old=JSON.parse(await readFile(f.receiptPath)),root=old.task_child.root_id,platform='kuaishou',attempt=2;
+async function successorBeforeFile(f, attempt=2) {
+ const old=JSON.parse(await readFile(f.receiptPath)),root=old.task_child.root_id,platform='kuaishou';
  const intent=canonicalDigest({schema:'baishang-publish-task-child.v1',root_id:root,platform,attempt});
  const next=structuredClone(old);next.intent_id=intent;Object.assign(next.task_child,{intent_id:intent,attempt});
- const host=join(f.cwd,'host'),path=join(host,'direct-human-receipts',intent+'.json'),childPath=join(host,'publish-task-children',root,'kuaishou-2.json');
+ const host=join(f.cwd,'host'),path=join(host,'direct-human-receipts',intent+'.json'),childPath=join(host,'publish-task-children',root,`kuaishou-${attempt}.json`);
  await writeFile(path,JSON.stringify(next));await writeFile(childPath,JSON.stringify(next.task_child));
  await writeFile(join(host,'direct-human-claims',intent+'.json'),JSON.stringify({schema_version:'baishang-direct-human-publish-claim.v1',intent_id:intent,task_root_id:root,task_child_attempt:attempt}));
  const row=JSON.parse(await readFile(f.statePath));row.intent_id=intent;row.attempt=attempt;await writeFile(f.statePath,JSON.stringify(row));
@@ -254,11 +256,69 @@ test('r36 stale original KH intent reads same-work current zero-effect attempt t
  if(process.env.KH36_EVIDENCE)await writeFile(process.env.KH36_EVIDENCE,JSON.stringify({result,counts:f.counts(),oldIntent:f.args.intentId,currentIntent:next.intent},null,2));
  assert.equal(result.platform_reads?.kuaishou.state,'FAILED_NO_WRITE',JSON.stringify(result));
  assert.equal(result.platform_reads.kuaishou.read_status,'READ_UNCERTAIN');
+ assert.match(result.platform_reads.kuaishou.error.message,/原尝试未写入/);
+ assert.match(result.platform_reads.kuaishou.error.message,/管理页.*未完成/);
  assert.equal(result.platform_reads.kuaishou.error.code,'KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN');
+ assert.equal(result.platform_reads.kuaishou.next,'STATUS_READ_ONLY');
+ assert.equal(result.platform_reads.kuaishou.error.retryable,false);
  assert.deepEqual(f.counts(),{management:1,bound:0,writes:0});assert.equal(h.state.intentId,f.args.intentId);
  assert.deepEqual(await Promise.all(paths.map(p=>readFile(p))),bytes);
 });
 
+test('r36 stale KH completed management read grants no new card to the old attempt',async t=>{
+ const h=await originalHost(t),f=h.f,next=await successorBeforeFile(f);
+ const paths=[f.receiptPath,next.path,next.childPath,f.statePath],before=await Promise.all(paths.map(p=>readFile(p)));
+ f.completeManagementRead();
+ const read=await h.h.call('task_status',h.args);
+ assert.equal(read.platform_reads?.kuaishou.state,'FAILED_NO_WRITE');
+ assert.equal(read.platform_reads.kuaishou.read_status,'MANAGEMENT_INSPECTED');
+ assert.match(read.platform_reads.kuaishou.error.message,/原尝试未写入/);
+ assert.match(read.platform_reads.kuaishou.error.message,/已读取管理页/);
+ assert.equal(h.state.toolNext,'STATUS_READ_ONLY');
+ const publish=await h.h.call('publish',{manifestPath:h.first.manifestPath,platforms:['kuaishou'],expectedPublishBinding:firstBinding(h)});
+ const platform=publish.platforms.kuaishou;
+ assert.equal(platform.state,'FAILED_NO_WRITE');
+ assert.equal(platform.next,'STATUS_READ_ONLY');
+ assert.notEqual(platform.error?.retryable,true);
+ assert.equal(h.state.intentId,f.args.intentId);
+ assert.equal(h.counts().directs,1);
+ assert.equal(f.counts().writes,0);
+ assert.deepEqual(await Promise.all(paths.map(p=>readFile(p))),before);
+});
+
+test('r36 stale KH tool rejects an active row changed after the native read returns',async t=>{
+ const h=await originalHost(t),f=h.f,next=await successorBeforeFile(f);
+ const receipts=[f.receiptPath,next.path,next.childPath];
+ const before=await Promise.all(receipts.map(path=>readFile(path)));
+ const publisher=f.publisher;
+ let changedRow;
+ f.publisher={...publisher,async readStatus(args){
+  const read=await publisher.readStatus(args);
+  const row=JSON.parse(await readFile(f.statePath));
+  row.revision++;
+  changedRow=JSON.stringify(row);
+  await writeFile(f.statePath,changedRow);
+  return read;
+ }};
+ const result=await h.h.call('task_status',h.args);
+ assert.equal(result.platform_reads.kuaishou.error,'DIRECT_PUBLISH_RESUME_BINDING_INVALID');
+ assert.equal(result.card,undefined);
+ assert.equal(h.counts().directs,1);
+ assert.deepEqual(f.counts(),{management:1,bound:0,writes:0});
+ assert.equal(await readFile(f.statePath,'utf8'),changedRow);
+ assert.deepEqual(await Promise.all(receipts.map(path=>readFile(path))),before);
+});
+
+test('r36 stale KH read refuses a valid but nonadjacent attempt',async t=>{
+ const h=await originalHost(t),f=h.f,next=await successorBeforeFile(f,3);
+ const paths=[f.receiptPath,next.path,next.childPath,f.statePath],before=await Promise.all(paths.map(p=>readFile(p)));
+ const read=await h.h.call('task_status',h.args);
+ assert.ok(read.platform_reads?.kuaishou.error);
+ assert.notEqual(read.platform_reads.kuaishou.state,'FAILED_NO_WRITE');
+ assert.notEqual(read.platform_reads.kuaishou.next,'NEW_CARD');
+ assert.deepEqual(f.counts(),{management:0,bound:0,writes:0});
+ assert.deepEqual(await Promise.all(paths.map(p=>readFile(p))),before);
+});
 
 for(const mutation of ['unknown','submitted','latest-effect','latest-no-proof','content','input','root','attempt','latest-owner','old-proof','late-receipt','late-child','late-row'])test('r36 stale KH read refuses '+mutation+' without business effects',async t=>{
  const h=await originalHost(t),f=h.f,next=await successorBeforeFile(f);
@@ -285,6 +345,7 @@ for(const mutation of ['unknown','submitted','latest-effect','latest-no-proof','
  }
  const result=await h.h.call('task_status',h.args);
  assert.notEqual(result.platform_reads?.kuaishou.read_status,'READ_UNCERTAIN',JSON.stringify(result));
+ assert.doesNotMatch(JSON.stringify(result.platform_reads.kuaishou),/原尝试未写入/);
  assert.notEqual(result.platform_reads?.kuaishou.next,'NEW_CARD');assert.ok(result.platform_reads?.kuaishou.error);
  assert.deepEqual(f.counts(),{management:mutation.startsWith('late-')?1:0,bound:0,writes:0});assert.equal(h.state.intentId,f.args.intentId);
 });

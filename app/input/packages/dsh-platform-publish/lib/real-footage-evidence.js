@@ -46,7 +46,7 @@ function contradictsRealFootage(manifest, platform, plan, qcText) {
 }
 
 // This only derives a metadata correction from existing, manifest-bound local
-// provenance. It never creates source evidence, a sidecar, or publishing authority.
+// video and QC hashes. It never creates source evidence, a sidecar, or publishing authority.
 export async function inferRealFootageEvidence(loaded, platform, videoSha256) {
   const manifest = loaded?.manifest;
   if (!record(manifest) || typeof loaded.baseDir !== 'string' || !SHA.test(loaded.digest ?? '') ||

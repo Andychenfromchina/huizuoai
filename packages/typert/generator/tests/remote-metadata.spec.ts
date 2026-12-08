@@ -153,7 +153,10 @@ declare module '@fixture/remote/types' {
   constructor() {`))
     const [artifact] = new WorkspaceTypertGenerator(root).generate()
     if (artifact?.remote === undefined) throw new Error('missing Remote artifact')
-    for (const generated of [await executable(artifact.remote.js), await executableRemoteModule<{ TYPERT: { invocations: RuntimeDescriptor[] } }>(artifact.js)]) {
+    for (const generated of [
+      await executable(artifact.remote.js),
+      await executableRemoteModule<{ TYPERT: { invocations: RuntimeDescriptor[] } }>(artifact.js),
+    ]) {
       const descriptors = 'TYPERT_REMOTE' in generated ? generated.TYPERT_REMOTE.descriptors : generated.TYPERT.invocations
       const projected = descriptors.find(candidate => candidate.id.endsWith('/projected'))!
       const ordinary = descriptors.find(candidate => candidate.id.endsWith('/create'))!

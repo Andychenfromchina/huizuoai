@@ -1,6 +1,6 @@
 {
   "schema_version": "ark-official-doc-index.v2",
-  "captured_at": "2026-10-15T02:46:22.525Z",
+  "captured_at": "2026-11-30T13:08:31.000Z",
   "authority": "SIGNED_BUNDLE_ONLY",
   "workspace_copy": "INFORMATIONAL",
   "sources": [
@@ -77,6 +77,24 @@
       "facts": [
         "Official documentation gives Beijing data-plane URL. Regional support is not claimed without provider verification; selected HTTPS Ark configuration is retained."
       ]
+    },
+    {
+      "url": "https://console.volcengine.com/ark/region:cn-beijing/docs/create-video-generation-task-api",
+      "purpose": "Seedance 2.5 Flash request and material constraints",
+      "observed": "2026-11-30",
+      "facts": [
+        "doubao-seedance-2-5-flash-261115 supports 480p/720p; ordinary references allow up to 10 images, 5 videos and 5 audio clips; draft mode is unsupported."
+      ],
+      "verification": "PUBLIC_DOCUMENT_ONLY"
+    },
+    {
+      "url": "https://docs.volcengine.com/docs/ark/model-pricing?__ssrDirect=true&lang=zh",
+      "purpose": "Seedance 2.5 Flash online token price",
+      "observed": "2026-11-30",
+      "facts": [
+        "Both output resolutions use CNY 46 per million completion tokens without input video and CNY 28 with input video. The video-input minimum is not encoded in the estimate."
+      ],
+      "verification": "PUBLIC_DOCUMENT_ONLY"
     }
   ],
   "provider_reconciliation": {

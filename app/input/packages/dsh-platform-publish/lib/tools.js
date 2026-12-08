@@ -1,17 +1,18 @@
-import { platformsNamedByUser, publishConsentDecision } from './publish-consent.js';
+import { isHumanPublishTask, platformsNamedByUser, publishConsentDecision, intentionalRepublishPlatforms, isExplicitPublishContinuation, matchesContinuationPlatform, requestsPublishPreview } from './publish-consent.js';
 export { platformsNamedByUser };
 import { readScheduledTaskSource } from '../../dsh-delivery-results/lib/schedule-task-source.js';
 import { publishTaskRootId } from './publish-task-dialogue-authority.js';
 import { isDirectHumanSource } from './publish-task-dialogue-authority.js';
 import { isAbsolute, resolve } from "node:path";
 import { PLATFORMS, getPlatformRegistration } from './platform-registry.js';
+import { hasAuthorityRepublish } from './deleted-draft-facts.js';
 import { resolvePublishTaskDialogue, resolveGoalPublishAuthority, resolvePublishCleanupIntent, publishEventText } from './publish-task-dialogue-authority.js';
 import { publishSessionEvents, assertBranchHasLocalPublishTask, isPublishBranchSession } from './publish-session-authority.js';
 import { bindContinuationScope } from './publish-dialogue.js';
 import { PUBLISH_CONFIRMATION_REQUIRED, collectTaskIds } from './publish-intent.js';
 import { brandVerifiedAuthority, verifiedApprovalOf } from './intent-brand.js';
 import { chatCancellationAfterClick, chatCancellationScope } from './chat-cancellation.js';
-import { PREFLIGHT_STATUSES, preflightMessage } from './publish-preflight.js';
+import { EXTENSION_DISCONNECTED_CODE, PREFLIGHT_STATUSES, preflightMessage } from './publish-preflight.js';
 import { absorbPlatformResult, publishTaskResult, listReadObservation } from './publish-task-state.js';
 import { codedError } from './contracts.js';
 const PREFLIGHT_RESULT_SCHEMA = 'publish-preflight-result.v1';
@@ -47,7 +48,7 @@ export const PUBLISH_COMMIT_CAPABILITY = "platform.publish.commit";
 const pathProperty = { type: "string", minLength: 1 };
 const intentResolutionProperty = {
   type:'object',additionalProperties:false,required:['cleanupFacts','repostDeletedPlatforms'],
-  description:'Semantic interpretation of actual user statements only. Cleanup facts do not authorize reposting; select repostDeletedPlatforms only when the user requested it. Host binds provenance from session events. Omit when no cleanup facts are relevant; never invent facts or use page text.',
+  description:'Semantic interpretation of actual user statements only. Cleanup facts do not authorize reposting; select repostDeletedPlatforms only when the user requested it. Host binds each fact to its originating session event. Omit when no cleanup facts are relevant; never invent facts or use page text.',
   properties:{cleanupFacts:{type:'array',items:{type:'object',additionalProperties:false,required:['platform','kind'],
     properties:{platform:{type:'string',enum:PLATFORMS},kind:{type:'string',enum:['DRAFT_ABSENT','PUBLISHED_WORK_DELETED']},
       source:{description:'Omit for the current actual human message. A question answer requires its native callId and questionId; never provide timestamps or hashes.',oneOf:[
@@ -132,10 +133,24 @@ function canonicalIsoFromEpochMs(value) {
 /**
  * Bind a publisher call to its real session source: the human message that
  * started the task (or, for a confirmed card, the message the card was created
- * from) or an admitted Host plan. This binds provenance only. It never reads,
+ * from) or an admitted Host plan. This identifies the originating message or plan. It never reads,
  * classifies or requires the wording: permission comes from the confirm-card
  * publish-intent.v2 (see gatePublishIntent).
  */
+function currentPublishHuman(exec, sessionAuthority) {
+  const events=publishSessionEvents(exec,sessionAuthority,isDirectHumanSource);
+  if(!Array.isArray(events))return null;
+  return events.slice(events.findLastIndex(e=>e?.type==='turn/start')+1)
+    .findLast(e=>e?.type==='user/message'&&e.data?.role==='user'&&isDirectHumanSource(e.data.source));
+}
+// The explicit user continuation of the current open turn, when it is another message than the one that authorized the
+// task. It names a new attempt at an unfinished stage for the publisher's replay claim and grants nothing.
+function explicitContinuationMessageId(exec,sessionAuthority,authorizingMessageId) {
+  const human=currentPublishHuman(exec,sessionAuthority);
+  const text=publishEventText(human);
+  return typeof human?.data?.id==='string'&&human.data.id&&human.data.id!==authorizingMessageId&&isExplicitPublishContinuation(text)?human.data.id:null;
+}
+
 export function currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority,request={}) {
   const events=publishSessionEvents(exec,sessionAuthority,isDirectHumanSource);
   if(!Array.isArray(events))throw new PlatformBridgeError('DIRECT_PUBLISH_AUTH_SESSION_REQUIRED','Host会话事件不可读取',409);
@@ -145,8 +160,21 @@ export function currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority
   const scope=request.platforms??null;
   if(scope!==null&&(!Array.isArray(scope)||!scope.length||new Set(scope).size!==scope.length||scope.some(p=>!getPlatformRegistration(p))))
     throw new PlatformBridgeError('DIRECT_PUBLISH_INPUT_INVALID','平台集合必须非空、无重复且适配器已登记',400);
+  const targets = request.scheduleReply?.platforms ?? (request.resumePlatform ? [request.resumePlatform] : null);
+  const matches = text => targets.every(platform => matchesContinuationPlatform(text, platform));
+  if (targets) {
+    const human = events.slice(start + 1).findLast(e => e.type === 'user/message' &&
+      e.data?.role === 'user' && isDirectHumanSource(e.data.source));
+    if (request.scheduleReply && human?.data.id !== request.scheduleReply.messageId)
+      throw new PlatformBridgeError('PUBLISH_INTENT_PLAN_MISMATCH','原计划续办消息已变化',409);
+    if (human && !matches(publishEventText(human)))
+      throw new PlatformBridgeError('PUBLISH_INTENT_PLATFORM_SCOPE','本轮指定的平台与续接的原稿不一致，未执行发布',409);
+  }
   const scheduled=readScheduledTaskSource(exec,sessionAuthority,isDirectHumanSource,
-    text=>['APPROVE','APPROVE_AND_REMEMBER'].includes(publishConsentDecision(text)));
+    text=>['APPROVE','APPROVE_AND_REMEMBER'].includes(publishConsentDecision(text)) ||
+      (targets && isExplicitPublishContinuation(text) && matches(text)));
+  if (request.scheduleReply && scheduled?.planContext.execution_id !== request.scheduleReply.executionId)
+    throw new PlatformBridgeError('PUBLISH_INTENT_PLAN_MISMATCH','请在确认的原计划和原次投递中继续',409);
   const plan=scheduled?null:resolveGoalPublishAuthority(exec,events,start,sessionAuthority,isDirectHumanSource);
   const withResolvedIntent=(authority,human)=>{
     const resolvedIntent=resolvePublishCleanupIntent(events,isDirectHumanSource,human,request);
@@ -199,9 +227,12 @@ export function currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority
   const authorizationText=dialogue?.authorizationText??normalizeHumanCommandText(humanText);
   if(typeof human.data.id!=='string'||!human.data.id)throw new PlatformBridgeError('DIRECT_PUBLISH_AUTH_MESSAGE_ID_REQUIRED','真实来源缺少消息ID',409);
   if(typeof authorizationText!=='string'||!authorizationText)throw new PlatformBridgeError('DIRECT_PUBLISH_AUTH_MESSAGE_ID_REQUIRED','真实来源消息为空',409);
+  // An outright republication instruction in the task's own human message is carried as a structured selection.
+  const republish=intentionalRepublishPlatforms(authorizationText,scope??PLATFORMS);
   return withResolvedIntent({humanMessageId:human.data.id,turn:humanTurn,authorizationText,authorizationTextDigest:bytesDigest(Buffer.from(authorizationText,'utf8')),
     capturedAt:capturedAtFromDirectHumanEvent(human,'DIRECT_PUBLISH_AUTH_EVENT_TIME_REQUIRED','任务来源'),
     requestedPlatforms:scope??[],useDefaultPlatforms:scope===null,
+    ...(republish.length?{intentionalRepublish:{schema_version:'publish-intentional-republish.v1',human_message_id:human.data.id,platforms:republish}}:{}),
     ...(dialogue?.dialogueContext?{dialogueContext:dialogue.dialogueContext}:{})},human);
 }
 
@@ -341,28 +372,30 @@ function chatCancelGuard({ exec, sessionAuthority, intentAuthority, intent }) {
 // the session when the login is detected so the same call simply runs again.
 // `request` fingerprints the blocked call: only the same call may continue
 // after the login under the blocked call's origin. A plan run cannot be resumed
-// by a wake-up (it needs its goal-triggered turn), so it waits for its next run.
-async function preflightGate({ preflight, loginWatcher, exec, platforms, resumeHint, origin = null, request = null, autoResume = true, annotateOnly = false, allowPartial = false }) {
+// by a wake-up. A person may still continue the same active scheduled occurrence.
+export async function preflightGate({ preflight, loginWatcher, exec, platforms, resumeHint, origin = null, request = null, autoResume = true, annotateOnly = false, allowPartial = false, restoreManaged = false, resumeOriginal = restoreManaged }) {
   exec.signal?.throwIfAborted();
   if (!preflight) return null;
-  const result = await preflight.run(platforms, { signal: exec.signal });
+  const result = await preflight.run(platforms, { signal: exec.signal, keepLoginPage:!annotateOnly, restoreManaged });
   exec.signal?.throwIfAborted();
   if (result.ready) return { passed: result };
   if (annotateOnly && result.chrome.reachable) return { passed: result };
   const need = result.blocked.filter(p => result.platforms[p].status === PREFLIGHT_STATUSES.LOGIN_REQUIRED);
   const opened = result.chrome.reachable && need.length ? await preflight.openLogin(need, { signal: exec.signal }) : {};
   exec.signal?.throwIfAborted();
-  const loginId = autoResume ? loginWatcher?.watch({ sessionId: sessionIdOf(exec), platforms: result.chrome.reachable ? result.blocked : platforms,
+  const extensionDisconnected = result.blocked.some(p => result.platforms[p]?.error_code === EXTENSION_DISCONNECTED_CODE);
+  const loginId = autoResume && !extensionDisconnected ? loginWatcher?.watch({ sessionId: sessionIdOf(exec), platforms: result.chrome.reachable ? result.blocked : platforms,
     resume: resumeHint, origin, request }) ?? null : null;
+  const browserCode = result.browser_unresponsive?.code ?? result.chrome.error_code;
   const blocked = {
     schema_version: PREFLIGHT_RESULT_SCHEMA,
     // R12A A12-1: a tab that does not answer is a browser problem (CHROME_REQUIRED with its own code), never a login.
-    status: result.chrome.reachable && !result.browser_unresponsive ? 'LOGIN_REQUIRED' : 'CHROME_REQUIRED',
-    ...(result.browser_unresponsive ? { code: result.browser_unresponsive.code } : {}),
-    message: preflightMessage(result, { autoResume: loginId !== null }),
+    status: extensionDisconnected ? 'EXTENSION_REQUIRED' : result.chrome.reachable && !result.browser_unresponsive ? 'LOGIN_REQUIRED' : 'CHROME_REQUIRED',
+    ...(extensionDisconnected ? { code: EXTENSION_DISCONNECTED_CODE } : browserCode ? { code: browserCode } : {}),
+    message: preflightMessage(result, { autoResume: loginId !== null, manual: resumeOriginal }),
     preflight: { checked_at: result.checked_at, chrome_reachable: result.chrome.reachable, platforms: result.platforms },
     login: { login_id: loginId, opened_login_pages: opened, resumes_automatically: loginId !== null },
-    next_action: loginId !== null ? 'WAIT_FOR_HOST_LOGIN_DETECTED_MESSAGE_THEN_CALL_AGAIN_WITH_SAME_ARGUMENTS' : 'TELL_USER_TO_LOG_IN_BEFORE_THE_NEXT_RUN',
+    next_action: extensionDisconnected ? 'RECONNECT_EXTENSION_THEN_RETRY' : loginId !== null ? 'WAIT_FOR_HOST_LOGIN_DETECTED_MESSAGE_THEN_CALL_AGAIN_WITH_SAME_ARGUMENTS' : resumeOriginal ? 'RESUME_ORIGINAL_TASK_AFTER_BROWSER_READY' : !result.chrome.reachable ? 'TELL_USER_TO_CHECK_PUBLISH_BROWSER_BEFORE_THE_NEXT_RUN' : 'TELL_USER_TO_LOG_IN_BEFORE_THE_NEXT_RUN',
     external_writes_performed: false, upload_attempted: false, submit_attempted: false,
   };
   const ready = platforms.filter(platform => {
@@ -465,7 +498,8 @@ function planApprovedResult(intent, already) {
 // PB-09 (round 6, A2 test 4): a platform where this exact work version (package and
 // video) may already have been submitted, in any earlier task, gets no new card and
 // no new file selection: its stored state is returned with next STATUS_READ_ONLY.
-// A repost after a deleted published work (its own fact on the card) is the exception.
+// A repost after a deleted published work (its own fact on the card) and an outright republication instruction in the
+// task's own human message are the exceptions.
 async function workSubmissions({ taskStates, publisher, manifestPath, platforms, authority, exceptTask = null, ownTask = null }) {
   if (!taskStates || typeof publisher.readManifestBinding !== 'function') return null;
   const list = platforms ?? (await publisher.readManifestBinding(manifestPath, 'manifest')).platforms;
@@ -482,6 +516,7 @@ async function workSubmissions({ taskStates, publisher, manifestPath, platforms,
   }
   const work = { package_id: binding.package_id, video_sha256: binding.content?.video_sha256 ?? null };
   const repost = new Set(cleanupForCard(authority)?.repost_deleted_platforms ?? []);
+  const republish = new Set(list.filter(platform => hasAuthorityRepublish(authority, platform)));
   const blocked = [];
   const MAY = ['SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT'];
   // A continuation's own task, by its id (its record may name an earlier work version, or none).
@@ -489,10 +524,13 @@ async function workSubmissions({ taskStates, publisher, manifestPath, platforms,
   const own = ownTask && typeof taskStates.list === 'function' ? await taskStates.list(ownTask).catch(() => []) : [];
   for (const platform of list) {
     // A possible submit, or a stop after the same error twice (owner, 14 Oct 08:24). A repost
-    // after the user's deleted-published-work fact passes a possible submit, never a stop.
-    const candidates = [...own.filter(r => r.platform === platform),
+    // after the user's deleted-published-work fact passes a possible submit, never a stop. An outright republication
+    // instruction passes the possible submit of an earlier task, never a stop and never its own task's submission.
+    const ownRows = own.filter(r => r.platform === platform);
+    const candidates = [...ownRows,
       ...(await (taskStates.blockedForWork ?? taskStates.maySubmittedForWork)(work, platform)).filter(r => r.task_id !== exceptTask)];
-    const record = candidates.find(r => r.needs_support || (MAY.includes(r.state) && !repost.has(platform)));
+    const record = candidates.find(r => r.needs_support || (MAY.includes(r.state) && !repost.has(platform)
+      && !(republish.has(platform) && !ownRows.includes(r) && r.task_id !== ownTask)));
     if (record) blocked.push(record);
   }
   const remaining = list.filter(p => !blocked.some(r => r.platform === p));
@@ -507,11 +545,14 @@ async function workSubmissions({ taskStates, publisher, manifestPath, platforms,
     runPlatforms: remaining.filter(p => p !== copyRepair?.platform), ...(copyRepair ? { copyRepair } : {}) } : null;
 }
 
-async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuthority, args, platforms, taskRef, kind, preflight = null, loginWatcher = null, consent = null, taskStates = null, modeChange = null }) {
+async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuthority, args, platforms, taskRef, kind, preflight = null, loginWatcher = null, consent = null, taskStates = null, modeChange = null, scheduleReply = null }) {
   if (!intentAuthority) throw new PlatformBridgeError('PUBLISH_INTENT_AUTHORITY_UNAVAILABLE', 'Host发布确认服务不可用，未执行任何平台操作', 503);
   if (consent) return gateConversationPublishIntent({ intentAuthority, publisher, exec, sessionAuthority, args, platforms, taskRef, kind, preflight, loginWatcher, consent, taskStates, modeChange });
+  if (requestsPublishPreview(publishEventText(currentPublishHuman(exec, sessionAuthority))))
+    throw new PlatformBridgeError(PUBLISH_CONFIRMATION_REQUIRED,'请先在原对话展示并确认新的发布卡',409);
   const sessionId = sessionIdOf(exec);
-  const request = { platforms, ...(Object.hasOwn(args, 'intentResolution') ? { intentResolution: args.intentResolution } : {}),
+  const request = { platforms, scheduleReply, ...(kind === 'resume' && taskRef ? { resumePlatform: platforms[0] } : {}),
+    ...(Object.hasOwn(args, 'intentResolution') ? { intentResolution: args.intentResolution } : {}),
     ...(taskRef && kind === 'direct' ? { taskIntentId: taskRef } : {}) };
   // A branch session may continue only a task it started itself: copied
   // ancestor history (and the task ids visible in it) never names a task the
@@ -534,7 +575,7 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
         own ? `该任务的平台是 ${own.join('、')}；${outside.join('、') || '（未指定平台）'} 不在其中，不能用续接卡继续。要发布到其他平台，请走新的发布确认卡`
           : '找不到这个任务的记录，不能显示续接卡；请确认 intentId，或走新的发布确认卡', 409);
     }
-    // First call: bind provenance to the task source, freeze facts, show the card.
+    // First call: bind the task to its originating message or plan, freeze facts, show the card.
     // A continuation card is bound to the task's own origin message, so it can be
     // shown in a turn with no new human message (e.g. after the window lapsed).
     const origin = taskRef && typeof publisher.taskOrigin === 'function' ? await publisher.taskOrigin(taskRef) : null;
@@ -613,7 +654,7 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
       if (intent && !(taskRef === null && binding.prior_same_work === true)) {
         const guard = chatCancelGuard({ exec, sessionAuthority, intentAuthority, intent });
         await guard();
-        const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: runPlatforms, resumeHint: '本对话已允许的后续发布',
+        const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: runPlatforms, resumeHint: '本对话已允许的后续发布', restoreManaged: !plan,
           origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey });
         if (checked?.blocked) return withPrior(checked);
         await assertCardAccounts(intent, checked, runPlatforms, intentAuthority);
@@ -625,7 +666,7 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
     }
     // PB-08: check Chrome and logins first, so the card shows the logged-in accounts.
     const cardPlatforms = platforms ?? (preflight ? (await publisher.readManifestBinding(args.manifestPath, 'manifest')).platforms : null);
-    const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: cardPlatforms ?? [], resumeHint: '重新生成确认卡',
+    const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: cardPlatforms ?? [], resumeHint: '重新生成确认卡', restoreManaged: !plan,
       origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey, annotateOnly: vague });
     if (checked?.blocked) return withPrior(checked);
     const written = await modeChange?.();
@@ -664,7 +705,7 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
   if (outside.length) throw new PlatformBridgeError('PUBLISH_INTENT_PLATFORM_SCOPE',
     `用户在确认卡上确认的平台是 ${intent.platforms.join('、')}；${outside.join('、')} 不在其中，未执行。要发布到其他平台，请重新生成确认卡`, 409);
   // PB-08 on every path: checked before the click is spent on this task.
-  const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: platforms ?? intent.platforms, resumeHint: `confirmationId=${args.confirmationId}` });
+  const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: platforms ?? intent.platforms, resumeHint: `confirmationId=${args.confirmationId}`, restoreManaged: intent.scope.kind !== 'PLAN' });
   if (checked?.blocked) return checked;
   const authority = currentTurnDirectHumanPublishAuthorization(exec, sessionAuthority, {
     ...request, originHumanMessageId: intent.origin.human_message_id, originTurn: intent.origin.turn });
@@ -681,6 +722,17 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
     visibility: selectedVisibility(binding, runPlatforms.filter(p => intent.platforms.includes(p))),
     resolvedIntentSha256: repostApproval(cleanup) ? canonicalDigest(repostApproval(cleanup)) : null,
     platforms: runPlatforms, taskRef: planChild ? null : taskRef ?? null, plan: planOf(authority) });
+  if (intent.scope.resume && intent.scope.plan && (authority.planContext?.kind !== 'schedule' ||
+      intent.scope.task_ref !== taskRef || await publisher.taskRootOf(taskRef) !== taskRootId(authority)))
+    throw new PlatformBridgeError('PUBLISH_INTENT_TASK_MISMATCH', '续接卡与本次计划的原任务不一致', 409);
+  if (firstUse && intent.scope.resume && intent.scope.plan) {
+    const [platform] = runPlatforms;
+    // Bind this exact child before first use. Later calls keep the executor’s replay and support stops.
+    const original = await publisher.readReuploadBinding({ manifestPath: args.manifestPath, platform, intentId: taskRef }, { signal: exec.signal });
+    if (original.task_intent_id !== taskRootId(authority) || original.state !== 'OWNED' ||
+        !original.confirmed_account?.id || original.confirmed_account.id !== intentAuthority.boundAccounts(intent)?.[platform]?.id)
+      throw new PlatformBridgeError('PUBLISH_INTENT_ACCOUNT_UNVERIFIED', '原稿未提交或同一账号的证据不足，保留原状态', 409);
+  }
   if (branchResume && firstUse) branchTaskRequired();
   // PB-09: a platform of this work that another task may already have submitted
   // (since this card was made) is read only. Checked after verify (only a valid
@@ -704,7 +756,9 @@ async function gatePublishIntent({ intentAuthority, publisher, exec, sessionAuth
 
 export function dialogueConfirmation(card, remembered) {
   return { status: 'CONFIRMATION_REQUIRED', confirmationId: card.card_id,
-    message: (card.scope.kind==='PLAN' ? '请确认这项计划及下列平台账号。确认后，本次及后续未变更的计划运行会在相同平台、账号和可见范围内发布；可以撤销发布授权或暂停计划。' : '请确认下列作品、平台账号及可见范围。此处需要核对实际变更，或遵循你设置的每次确认；可以用自己的话答复。') +
+    message: (card.scope.resume && card.scope.plan ? '请核对原稿、账号和可见范围，确认按现有预览继续这一次未提交的发布。仅适用于本稿。' : card.scope.kind==='PLAN' ? '请确认这项计划及下列平台账号。确认后，本次及后续未变更的计划运行会在相同平台、账号和可见范围内发布；可以撤销发布授权或暂停计划。' : card.cleanup?.facts?.length && card.cleanup.facts.every(f => f.kind === 'DRAFT_ABSENT') && !card.cleanup.repost_deleted_platforms?.length
+      ? '已记录你对旧草稿的说明。请核对下列账号、作品和可见范围，确认的是这次发布，无需再次说明删除。'
+      : '请确认下列作品、平台账号及可见范围。此处需要核对实际变更，或遵循你设置的每次确认；可以用自己的话答复。') +
       '说“撤销发布授权”或“以后每次确认”可撤销；“取消”只取消当前任务。',
     // Cover paths belong to the Host binding, never the dialogue preview.
     preview: { platforms: card.platforms, items: card.items.map(item => ({ ...item,
@@ -713,8 +767,45 @@ export function dialogueConfirmation(card, remembered) {
     external_writes_performed: false, upload_attempted: false, submit_attempted: false };
 }
 
+// A deleted unsubmitted draft can continue on the native instruction for this work.
+// Only the original publisher can attest the closed child, manifest, video and zero submits.
+async function canContinueClosedDraft(exec, sessionAuthority, publisher, taskRef, args, card) {
+  const selected = card.platforms;
+  if (!taskRef || !selected?.length || !publisher.taskStates || !publisher.readReuploadBinding ||
+      card.cleanup?.repost_deleted_platforms?.length || card.cleanup?.facts?.length !== selected.length ||
+      !selected.every(pf => card.cleanup.facts.some(f => f.platform === pf && f.kind === 'DRAFT_ABSENT')) ||
+      card.prior_attempts?.some(attempt => attempt.platforms?.some(pf => selected.includes(pf)))) return false;
+  const events = publishSessionEvents(exec, sessionAuthority, isDirectHumanSource);
+  const turn = events.findLastIndex(event => event.type === 'turn/start');
+  const user = events.slice(turn + 1).findLast(event => event.type === 'user/message' && isDirectHumanSource(event.data?.source));
+  if (!user) return false;
+  const text = publishEventText(user);
+  const destinations = platformsNamedByUser(text, PLATFORMS, {requireAction:true});
+  if (!isHumanPublishTask(text) || /(?:核对|核实|核验|查验|确认|检查)[^。；;]{0,45}(?:草稿箱|草稿.{0,4}删除|管理页)|(?:核实|确认|核对|核验)(?:后|才)|任一前提/u.test(text) ||
+      !selected.every(pf => destinations.includes(pf))) return false;
+  for (const pf of selected) {
+    const account = card.items.find(item => item.platform === pf)?.preflight;
+    if (account?.status !== 'READY' || !account.can_publish || !(account.account_name || account.account_id)) return false;
+    const row = await publisher.taskStates.get(taskRef, pf);
+    if (!row?.intent_id || row.publication !== 'NOT_SUBMITTED' || row.submit_actions !== 0) return false;
+    const binding = await publisher.readReuploadBinding({platform:pf, manifestPath:args.manifestPath, intentId:row.intent_id}, {signal:exec.signal});
+    const original = binding.confirmed_account;
+    if (!original || (original.id ? original.id !== account.account_id : original.name !== account.account_name)) return false;
+    if (binding.task_intent_id !== taskRef || binding.manifest_sha256 !== card.manifest_sha256 ||
+        binding.source_video_sha256 !== card.video?.sha256 || binding.state !== 'TERMINAL' || !binding.abandonment_proof?.persisted) return false;
+  }
+  return true;
+}
+
 async function gateConversationPublishIntent({ intentAuthority, publisher, exec, sessionAuthority, args, platforms, taskRef, kind, preflight, loginWatcher, consent, taskStates, modeChange }) {
   const { member, remembered: saved } = await consent.sync(exec);
+  const human = currentPublishHuman(exec, sessionAuthority);
+  const reviewRequested = requestsPublishPreview(publishEventText(human));
+  if (reviewRequested && !human.data.id)
+    throw new PlatformBridgeError('DIRECT_PUBLISH_AUTH_MESSAGE_ID_REQUIRED','确认预览请求缺少消息ID',409);
+  if (reviewRequested && platforms?.some(platform => !matchesContinuationPlatform(publishEventText(human), platform)))
+    throw new PlatformBridgeError('PUBLISH_INTENT_PLATFORM_SCOPE','预览平台与本轮请求不符',409);
+  const reviewMessageId = reviewRequested ? human.data.id : null;
   let remembered = saved, checkedAccounts = null;
   const sessionId = sessionIdOf(exec);
   const requestKey = canonicalDigest(['publish-login-resume.v1', kind, args.manifestPath ?? null, platforms ?? null,
@@ -724,7 +815,17 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
   catch (error) { if (error.code !== 'PUBLISH_CARD_NOT_FOUND') throw error; }
   if (args.confirmationId && pending === null) throw new PlatformBridgeError('PUBLISH_CARD_SESSION_MISMATCH', '发布确认不属于当前用户的待发布作品', 409);
   const originalTaskOrigin = !pending && taskRef && typeof publisher.taskOrigin === 'function' ? await publisher.taskOrigin(taskRef) : null;
-  const request = { platforms, ...(Object.hasOwn(args, 'intentResolution') ? { intentResolution: args.intentResolution } : {}),
+  // A scheduled login wait keeps its confirmed card. Carry the same native
+  // reply through both checks, including when preflight narrows the request.
+  // Only the later native confirmation may identify an attempt, never the preview request.
+  const reviewApproval = pending?.reviewMessageId && pending.confirmationMessageId === human?.data.id
+    ? pending.confirmationMessageId : null;
+  const messageId = kind === 'direct' && pending?.confirmed && pending.scheduleExecution &&
+    (explicitContinuationMessageId(exec, sessionAuthority, pending.card.origin.human_message_id) || reviewApproval);
+  const scheduleReply = messageId ? { messageId, executionId: pending.scheduleExecution,
+    platforms: platforms ?? pending.card.platforms } : null;
+  const request = { platforms, scheduleReply, ...(kind === 'resume' && taskRef ? { resumePlatform: platforms[0] } : {}),
+    ...(Object.hasOwn(args, 'intentResolution') ? { intentResolution: args.intentResolution } : {}),
     ...(taskRef && kind === 'direct' ? { taskIntentId: taskRef } : {}),
     ...(pending ? { originHumanMessageId: pending.card.origin.human_message_id, originTurn: pending.card.origin.turn }
       : originalTaskOrigin ? { originHumanMessageId: originalTaskOrigin.human_message_id, originTurn: originalTaskOrigin.turn } : {}) };
@@ -748,9 +849,16 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
   }
   consent.assertTaskActive(exec, authority.humanMessageId);
   // A new saved occurrence uses the existing scoped plan grant. The same
-  // occurrence (or an explicitly named card) still verifies the exact preview.
-  if (pending?.confirmed && !args.confirmationId && authority.planContext?.kind === 'schedule'
-    && pending.scheduleExecution && pending.scheduleExecution !== authority.planContext.execution_id) pending = null;
+  // occurrence still verifies the exact preview. A card ID cannot cross occurrences.
+  if (pending?.confirmed && authority.planContext?.kind === 'schedule'
+    && pending.scheduleExecution && pending.scheduleExecution !== authority.planContext.execution_id) {
+    if (args.confirmationId) {
+      if ((await publisher.readManifestBinding(args.manifestPath)).manifest_sha256 !== pending.card.manifest_sha256)
+        throw new PlatformBridgeError('PUBLISH_INTENT_CONTENT_CHANGED','确认后作品清单已变化，请重新生成确认卡',409);
+      throw new PlatformBridgeError('PUBLISH_INTENT_PLAN_MISMATCH','确认卡属于另一次定时投递',409);
+    }
+    pending = null;
+  }
   if (pending?.confirmed && !args.confirmationId) {
     const cleanup = repostApproval(cleanupForCard(authority));
     const changedCleanup = (pending.card.cleanup?.resolved_intent_sha256 ?? null) !== (cleanup ? canonicalDigest(cleanup) : null);
@@ -768,12 +876,19 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     platforms = prior.runPlatforms;
   }
   const withPrior = value => prior && value ? { ...prior, ...value } : value;
+  if (reviewMessageId) {
+    const binding = await publisher.readManifestBinding(args.manifestPath, 'manifest');
+    await consent.requestReview(member, { session_id: sessionId, manifest_sha256: binding.manifest_sha256,
+      platforms: platforms ?? pending?.card.platforms ?? binding.platforms }, reviewMessageId);
+  }
   if (pending && modeChange && args.confirmationId) throw new PlatformBridgeError('PUBLICATION_MODE_MISMATCH',
     '发布模式与已展示作品不符；请重新展示作品并由用户确认', 409);
   if (pending && modeChange) pending = null; // Changed choice gets a fresh native preview, never inherited approval.
   if (pending) {
     const checked = await preflightGate({ preflight, loginWatcher, exec, platforms: platforms ?? pending.card.platforms,
-      resumeHint: '继续已在对话中确认的发布', origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey, allowPartial:kind==='direct' });
+      resumeHint: '继续已在对话中确认的发布', restoreManaged: !authority.planContext,
+      autoResume: !authority.planContext, resumeOriginal: !authority.planContext || authority.planContext.kind === 'schedule',
+      origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey, allowPartial:kind==='direct' });
     if (checked?.blocked) return withPrior(checked);
     checkedAccounts = checked;
     member.assertCurrent();
@@ -784,6 +899,9 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
       pending = null;
     }
   }
+  if (!pending && scheduleReply)
+    throw new PlatformBridgeError('PUBLISH_INTENT_CONTENT_CHANGED','原确认内容已变化，请按新内容重新确认',409);
+  if (pending?.replacePreview || (reviewMessageId && pending?.reviewMessageId !== reviewMessageId)) pending = null;
   if (!pending) {
     const plan = authority.planContext ? { goal_id: authority.planContext.id, objective_sha256: authority.planContext.objective_sha256 } : null;
     const created = args.planApproval === true ? planCreatedThisTurn(exec, sessionAuthority, authority.turn) : null;
@@ -791,7 +909,7 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     const approvedPlan = plan && remembered?.plans?.find(p => p.session_id === sessionId && p.goal_id === plan.goal_id && p.objective_sha256 === plan.objective_sha256);
     if (approvedPlan && modeChange) throw new PlatformBridgeError('PUBLICATION_MODE_MISMATCH', '计划发布模式变更需重新确认计划', 409);
     const runPlatforms = platforms ?? (await publisher.readManifestBinding(args.manifestPath, 'manifest')).platforms;
-    const checked = checkedAccounts ?? await preflightGate({ preflight, loginWatcher, exec, platforms: runPlatforms, resumeHint: '继续当前对话发布任务',
+    const checked = checkedAccounts ?? await preflightGate({ preflight, loginWatcher, exec, platforms: runPlatforms, resumeHint: '继续当前对话发布任务', restoreManaged: !plan,
       origin: { humanMessageId: authority.humanMessageId, turn: authority.turn }, request: requestKey, autoResume: !plan, allowPartial:kind==='direct' });
     if (checked?.blocked) return withPrior(checked);
     checkedAccounts = checked;
@@ -807,18 +925,28 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     if (approvedPlan && (runPlatforms.some(p => !approvedPlan.platforms?.includes(p)) || facts.platforms.some(item =>
       canonicalDigest(item.publication_mode ?? null) !== canonicalDigest(approvedPlan.visibility?.[item.platform] ?? null))))
       throw new PlatformBridgeError('PUBLISH_PLAN_SCOPE_MISMATCH', '计划的平台或可见范围与用户确认内容不符', 409);
+    // An OWNED Douyin page still needs the user's acceptance of this preview.
+    // Keep the existing plan path for later stages and other platforms.
+    const preview = kind === 'resume' && authority.planContext?.kind === 'schedule' &&
+      runPlatforms[0] === 'douyin' && (await publisher.readReuploadBinding({
+        manifestPath: args.manifestPath, platform: 'douyin', intentId: taskRef
+      }, { signal: exec.signal })).state === 'OWNED';
     const card = await intentAuthority.createCard({ sessionId,
       origin: { humanMessageId: authority.humanMessageId, turn: authority.turn },
-      scope: plan || created ? { kind: 'PLAN', plan: plan ?? created.plan, planObjective: created?.objective ?? planObjectiveText(exec, sessionAuthority) }
+      scope: preview
+        ? { kind: 'TASK', taskRef, resume: true, acceptVisiblePreview: true, plan }
+        : plan || created ? { kind: 'PLAN', plan: plan ?? created.plan, planObjective: created?.objective ?? planObjectiveText(exec, sessionAuthority) }
         : { kind: 'TASK', taskRef: taskRef ?? null, acceptVisiblePreview: kind === 'resume' },
       request: { platforms: runPlatforms }, facts, resolvedIntent: cleanupForCard(authority) });
     member.assertCurrent();
-    pending = consent.rememberPending(exec, member, card,
-      authority.planContext?.kind === 'schedule' ? authority.planContext.execution_id : null);
+    pending = await consent.rememberPublishCard(exec, member, card,
+      authority.planContext?.kind === 'schedule' ? authority.planContext.execution_id : null, reviewMessageId);
     } catch (error) { await written?.restore?.().catch(() => {}); throw error; }
   }
   if (!pending.confirmed) {
-    if (pending.previewOnly || remembered?.ask_each_time || modeChange || cleanupForCard(authority) || args.planApproval === true)
+    pending.redisplay = false;
+    if (pending.previewOnly || (pending.card.scope.resume && pending.card.scope.plan) || remembered?.ask_each_time || modeChange || args.planApproval === true ||
+      cleanupForCard(authority) && !(kind === 'direct' && await canContinueClosedDraft(exec, sessionAuthority, publisher, taskRef, args, pending.card)))
       return withPrior({ card: dialogueConfirmation(pending.card, remembered) });
     // The resolved native human task is already the instruction to publish.
     // Keep the existing content/account binding without requiring a second reply.
@@ -835,7 +963,7 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
   const runPlatforms=checkedAccounts?.runPlatforms??platforms;
   const { planApproval, ...callArgs } = args;
   const result = await gatePublishIntent({ intentAuthority, publisher, exec, sessionAuthority,
-    args: { ...callArgs, confirmationId: pending.card.card_id }, platforms:runPlatforms, taskRef, kind, preflight: null, loginWatcher: null, taskStates });
+    args: { ...callArgs, confirmationId: pending.card.card_id }, platforms:runPlatforms, taskRef, kind, preflight: null, loginWatcher: null, taskStates, scheduleReply });
   return protect(result, intent);
 
   async function protect(result, intent) {
@@ -844,6 +972,8 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
     await memberGuard();
     if (!result.authority) return withPrior(result);
     await assertCardAccounts(intent, checkedAccounts, runPlatforms ?? intent.platforms, intentAuthority);
+    await consent.finishReview(member, pending, runPlatforms ?? intent.platforms, kind === 'resume' ? taskRef : null,
+      reviewApproval || explicitContinuationMessageId(exec, sessionAuthority, authority.humanMessageId));
     await memberGuard();
     const cancelGuard = chatCancelGuard({ exec, sessionAuthority, intentAuthority, intent });
     const conversation = verifiedApprovalOf(result.authority)?.conversation === true;
@@ -855,7 +985,7 @@ async function gateConversationPublishIntent({ intentAuthority, publisher, exec,
         try { await memberGuard({platform}); await consent.sync(exec); await memberGuard({platform}); await cancelGuard({ inRun: true, platform }); }
         catch (error) { error.outcome = 'UNCERTAIN'; throw error; }
       } });
-    return withPrior({...result,runPlatforms,waiting:checkedAccounts?.waiting});
+    return withPrior({...result,runPlatforms,reviewApproval,waiting:checkedAccounts?.waiting});
   }
 }
 
@@ -893,6 +1023,84 @@ function loginView(blocked) {
     message: String(blocked.message ?? '').slice(0, 200), resumes_automatically: blocked.login?.resumes_automatically === true,
     ...(platforms.length ? { platform: platforms[0], platforms } : {}) };
 }
+function currentPublishUserEvent(exec, sessionAuthority) {
+  const events = publishSessionEvents(exec, sessionAuthority, isDirectHumanSource);
+  const start = events?.findLastIndex(event => event.type === 'turn/start') ?? -1;
+  if (start < 0 || events.slice(start + 1).some(event => event.type === 'turn/end')) return null;
+  const event = events.slice(start + 1).findLast(event => event.type === 'user/message');
+  if (event?.data?.role !== 'user' || !isDirectHumanSource(event.data.source)) return null;
+  return event;
+}
+
+function manualCompletionReport(exec, sessionAuthority, event = currentPublishUserEvent(exec, sessionAuthority)) {
+  if (!event) return null;
+  const text = publishEventText(event).trim();
+  if (!/补(?:充)?登记|补(?:录|记)/u.test(text)) return null;
+  for (const [platform, name] of Object.entries({douyin:'抖音',kuaishou:'快手',wechat_channels:'(?:微信)?视频号'})) {
+    const pattern = new RegExp('^(?:我(?:自己)?|本人)?(?:已(?:经)?)?(?:在'+name+'(?:上)?手动(?:发布|提交|发出)(?:完成|成功|了)?|手动(?:发布|提交)(?:到|至)'+name+'(?:了)?)[，,。；;\\s]*(?:请|帮我|麻烦)?(?:补(?:充)?登记|补(?:录|记)(?:回执)?)(?:一下)?[。！!\\s]*$', 'u');
+    if (pattern.test(text)) return {platform,id:event.data.id};
+  }
+  return null;
+}
+
+function originalReadContext(exec, sessionAuthority, intentAuthority, platform, manual = false) {
+  const member = sessionAuthority?.captureMember(exec);
+  const sessionId = sessionIdOf(exec);
+  const currentReport = () => {
+    const report = manualCompletionReport(exec,sessionAuthority);
+    return report?.platform === platform ? report.id : null;
+  };
+  const humanMessageId = manual ? currentReport() : null;
+  const assertCurrent = () => {
+    member?.assertCurrent();
+    if (manual && (!humanMessageId || currentReport() !== humanMessageId))
+      throw new PlatformBridgeError('MANUAL_COMPLETION_REPORT_REQUIRED','请在原会话确认已手动发布的平台并要求补登记',409);
+  };
+  assertCurrent();
+  return {sessionId,humanMessageId,assertCurrent,verifyAccount:(id, child) => member?.accountOwner?.memberId &&
+    intentAuthority?.readHistoricalAccount?.(id, child, sessionId, member.accountOwner.memberId, platform)};
+}
+
+// A request to resume the original draft can locate a task, but never authorizes a new one.
+async function locateKuaishouDraft(args, exec, publisher, sessionAuthority, intentAuthority) {
+  const platform = 'kuaishou';
+  const context = originalReadContext(exec, sessionAuthority, intentAuthority, platform);
+  const refuse = () => { throw new PlatformBridgeError('DIRECT_PUBLISH_TASK_SOURCE_UNBOUND',
+    '无法核对当前会话唯一的快手原稿，请从原任务页核对。', 409); };
+  if ((args.platforms != null && (args.platforms.length !== 1 || args.platforms[0] !== platform)) ||
+      !publisher.taskStates?.recordsForWork || !publisher.observeOriginalOperation) refuse();
+  const binding = await publisher.readManifestBinding(args.manifestPath, [platform], {workIdentityOnly:true});
+  const rows = await publisher.taskStates.recordsForWork({package_id:binding.package_id, video_sha256:binding.content.video_sha256}, platform);
+  if (rows.length !== 1 || !rows[0].intent_id) refuse();
+  const input = {manifestPath:args.manifestPath, platform, intentId:rows[0].intent_id};
+  const {record} = await publisher.observeOriginalOperation(input, {...context, localRecordOnly:true}, {signal:exec.signal});
+  if (!record || record.task_id !== rows[0].task_id) refuse();
+  const submitted = MAY_HAVE_SUBMITTED.includes(record.state);
+  if (!submitted) {
+    const page = await publisher.readReuploadBinding(input, {signal:exec.signal});
+    if (page.task_intent_id !== record.task_id || !['FILE_BOUND','PREPARED'].includes(page.state)) refuse();
+  }
+  context.assertCurrent();
+  const task = publishTaskResult({taskId:record.task_id, platforms:[platform], records:{[platform]:record}, manifestPath:args.manifestPath});
+  if (submitted) task.platforms[platform].next = 'STATUS_READ_ONLY';
+  return {status:submitted ? record.state : 'PUBLISH_INTENT_ACCOUNT_UNVERIFIED', intent_id:input.intentId,
+    message:submitted ? ALREADY_SUBMITTED_MESSAGE : '已找到这份快手原稿的任务记录。请回原任务页核对当前账号，再继续这份稿件。',
+    publish_task:task,
+    external_writes_performed:false, upload_attempted:false, submit_attempted:false};
+}
+
+async function readHeldOperation(publisher, row, manifestPath, exec, sessionAuthority, intentAuthority) {
+  if (!['UNKNOWN_AFTER_SUBMIT','SUBMIT_CLICKED'].includes(row.state)) return null;
+  const unavailable = {status:'UNKNOWN', reason_code:'ORIGINAL_TASK_BINDING_UNVERIFIED', read_attempts:0};
+  if (!row.intent_id || typeof publisher.observeOriginalOperation !== 'function') return unavailable;
+  try {
+    return await publisher.observeOriginalOperation({manifestPath, platform:row.platform, intentId:row.intent_id},
+      originalReadContext(exec, sessionAuthority, intentAuthority, row.platform), {signal:exec.signal});
+  } catch (error) {
+    return {...unavailable, reason_code:error?.code ?? 'MANAGEMENT_READ_UNCERTAIN'};
+  }
+}
+
 const ALREADY_SUBMITTED_MESSAGE = '这条作品在这些平台已经提交过（或可能已提交）；不会再次选择视频、上传或点击发布，只做只读核验';
 const NEEDS_SUPPORT_MESSAGE = '这条作品在这些平台同一错误已出现两次，已停止；不会再次选择视频、上传或点击发布，请联系技术支持';
 const MAY_HAVE_SUBMITTED = ['SUBMIT_CLICKED', 'SUBMITTED', 'VERIFIED', 'UNKNOWN_AFTER_SUBMIT'];
@@ -972,6 +1180,14 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
       const platforms = args.platforms ?? null;
       if (platforms !== null && (!Array.isArray(platforms) || !platforms.length || new Set(platforms).size !== platforms.length || platforms.some(p => !getPlatformRegistration(p))))
         throw new PlatformBridgeError('DIRECT_PUBLISH_INPUT_INVALID', '平台集合必须非空、无重复且适配器已登记', 400);
+      const userEvent = currentPublishUserEvent(exec, sessionAuthority);
+      if (!Object.hasOwn(args, 'taskIntentId') && userEvent &&
+          /^(?:继续把原作品(?:发|发布)到快手(?:[,，]文案和封面沿用之前已经确认的)?|继续发布原来的快手草稿)[。.!！]?$/u.test(publishEventText(userEvent).trim()))
+        return locateKuaishouDraft(args, exec, publisher, sessionAuthority, intentAuthority);
+      const manual = manualCompletionReport(exec, sessionAuthority, userEvent);
+      if (manual) return {status:'MANUAL_COMPLETION_ORIGINAL_REQUIRED',external_writes_performed:false,
+        message:'请打开该平台的原发布任务，按原操作核对管理页并补登记。',
+        next:{tool:DIRECT_HUMAN_RESUME_COMPOSE_TOOL,platform:manual.platform,registerManualCompletion:true}};
       // Owner decision (14 Oct 08:24; R7A B1.1): visibility and 定时 are the agent's choice. Before a card
       // they are validated and written into the manifest (the card shows them, the click binds them);
       // on the confirming call they must match the card. The rest of the call then reads the manifest.
@@ -996,7 +1212,9 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
       // A continuation card also shows its own task's stored states (a platform it may have submitted stays read only).
       const own = taskStates && args.taskIntentId ? Object.fromEntries((await taskStates.list(args.taskIntentId).catch(() => []))
         .map(record => [record.platform, record])) : {};
-      if (gate.card) return { ...gate.card, publish_task: publishTaskResult({ taskId: args.taskIntentId ?? null,
+      if (gate.card) return { ...gate.card,
+        ...(gate.copyRepair ? { message: [gate.card.message, gate.copyRepair.message].filter(Boolean).join('\n') } : {}),
+        publish_task: publishTaskResult({ taskId: args.taskIntentId ?? null,
         platforms: [...new Set([...((gate.card.card ?? gate.card.preview)?.platforms ?? []), ...Object.keys(prior), ...Object.keys(repairs)])],
         records: { ...own, ...prior }, results: repairs,
         card: gate.card.card ?? { ...gate.card.preview, card_id: gate.card.confirmationId }, manifestPath: args.manifestPath }) };
@@ -1006,7 +1224,15 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
         const view = publishTaskResult({ taskId: gate.alreadySubmitted.length === 1 ? gate.alreadySubmitted[0].task_id : null,
           platforms: [...Object.keys(prior), ...Object.keys(repairs)], records: prior, results: repairs, manifestPath: args.manifestPath });
         const status = gate.copyRepair ? { status: 'TASK_REQUIRES_REPAIR', message: gate.copyRepair.message, results: repairs } : blockedStatus(gate.alreadySubmitted);
-        return { ...status, external_writes_performed: false, upload_attempted: false,
+        const reads = {};
+        for (const row of gate.alreadySubmitted) {
+          const observed = await readHeldOperation(publisher,row,args.manifestPath,exec,sessionAuthority,intentAuthority);
+          if (observed) reads[row.platform] = observed;
+        }
+        const resumes = gate.alreadySubmitted.filter(row => reads[row.platform]?.status === 'ORIGINAL_NOT_SUBMITTED')
+          .map(row => ({tool:DIRECT_HUMAN_RESUME_COMPOSE_TOOL, manifestPath:args.manifestPath, platform:row.platform, intentId:row.intent_id}));
+        return { ...(resumes.length ? {status:'RESUME_ORIGINAL_OPERATION',message:'原页已证明未提交，可以在原页面继续剩余步骤。',resumes} : status),
+          ...(Object.keys(reads).length ? {original_status_reads:reads} : {}), external_writes_performed: false, upload_attempted: false,
           submit_attempted: false, prior_tasks: gate.alreadySubmitted.map(r => ({ platform: r.platform, task_id: r.task_id, state: r.state,
             ...(r.needs_support ? { needs_support: true, error_code: r.needs_support.code } : {}) })), publish_task: view };
       }
@@ -1058,7 +1284,7 @@ export function createDirectHumanPublishTool(publisher, workspaceRoot, sessionAu
   }
 }
 
-export function createDeletedDraftReconcileTool(publisher,workspaceRoot,sessionAuthority) {
+export function createDeletedDraftReconcileTool(publisher,workspaceRoot,sessionAuthority,preflight=null) {
   return {name:'platform_publish_reconcile_deleted_draft',
     description:'Resolve the actual human deletion/absence meaning with intentResolution, referencing a native human message or paired ask_user_question answer. No exact phrase or repeated publish command is needed. Host binds source/time, verifies the exact original unsubmitted record and absence of its original target before appending TERMINAL with a durable proof. This tool never deletes drafts, uploads, submits or rewrites historical UNKNOWN outcomes.',
     parameters:{type:'object',additionalProperties:false,properties:{manifestPath:pathProperty,platform:{type:'string',enum:PLATFORMS},intentResolution:intentResolutionProperty,
@@ -1068,6 +1294,11 @@ export function createDeletedDraftReconcileTool(publisher,workspaceRoot,sessionA
       const {intentResolution,...input}=args;exactArgs(input,['manifestPath','platform','intentId']);
       const authority=currentTurnDirectHumanPublishAuthorization(exec,sessionAuthority,
         {manifestPath:args.manifestPath,platforms:[args.platform],...(Object.hasOwn(args,'intentResolution')?{intentResolution}:{})});
+      if(preflight && !authority.planContext && args.platform==='kuaishou'){
+        const gate=await preflightGate({preflight,exec,platforms:[args.platform],resumeHint:'核对原快手草稿',
+          restoreManaged:true,autoResume:false});
+        if(gate?.blocked)return gate.blocked;
+      }
       return publisher.reconcileDeletedDraft(input,authority,{ signal: exec.signal });},
     presentCall:args=>({card:'generic',title:'核对人工确认的无草稿状态并收口旧绑定',kind:'execute',rawInput:args})};
 }
@@ -1076,7 +1307,7 @@ export function createDirectHumanResumeComposeTool(publisher, workspaceRoot, ses
   if (!publisher || typeof publisher.resumeCompose !== "function") {
     throw new TypeError("createDirectHumanResumeComposeTool requires a publisher resume method");
   }
-  const flagKeys = ['retireFailedUpload','coverAction','priorResumeId','rebindCover','repairCoverTab','confirmUploadedCover','finishCover','preservePortrait','confirmVisibleCovers','finalizeAppliedCover'];
+  const flagKeys = ['registerManualCompletion','retireFailedUpload','coverAction','priorResumeId','rebindCover','repairCoverTab','confirmUploadedCover','finishCover','preservePortrait','confirmVisibleCovers','finalizeAppliedCover'];
   return {
     name: DIRECT_HUMAN_RESUME_COMPOSE_TOOL,
     description: "Resume the exact original Host-owned page of an existing user publishing task without reuploading video. Authority comes from the original task: the binding gate checks the same occurrence, member, platform and scope, and when valid existing authority admits the task it continues directly; first use, a new session or a restart does not by itself require another confirmation. Ask only when the gate returns CONFIRMATION_REQUIRED (the user chose confirmation each time, a plan approval or consent decision is genuinely required, or the owner or scope changed): then show the returned preview, wait for a real human reply and repeat the same arguments. confirmationId is only a locator, never permission. Preserve original source/page identity and the single submit transaction; never replay submitted or uncertain writes. Existing cover and recovery flags keep their meanings.",
@@ -1088,6 +1319,7 @@ export function createDirectHumanResumeComposeTool(publisher, workspaceRoot, ses
         platform: { type: "string", enum: PLATFORMS },
         intentId: { type: "string", pattern: "^[0-9a-f]{64}$", description: "Original intent id returned by platform_publish_direct." },
         confirmationId: confirmationIdProperty,
+        registerManualCompletion:{type:'boolean',const:true,description:'Record an explicitly reported manual publication against this original operation and one current verified management row. Does not upload, submit or grant retry.'},
         retireFailedUpload:{type:'boolean',const:true,description:'Douyin only: close the exact original FILE_BOUND/rev1/submit0 failed-upload page after durable proof. No upload, retry or submit.'},
         coverAction:{type:'string',enum:['OPEN_UPLOAD_CHOOSER','SWITCH_LANDSCAPE_TAB'],description:'Douyin only, mutually exclusive with all flags: one click on the upload-cover tile or the top horizontal-cover tab. Selects no files and does not submit.'},
         confirmVisibleCovers:{type:'boolean',const:true,description:'Douyin only: click the unique 完成 once with both displayed covers accepted as previewed, then prepare and the sole submit. Zero file selection.'},
@@ -1112,13 +1344,34 @@ export function createDirectHumanResumeComposeTool(publisher, workspaceRoot, ses
           !getPlatformRegistration(rest.platform)) {
         throw new PlatformBridgeError("DIRECT_PUBLISH_RESUME_BINDING_INVALID", "platform_publish_resume_compose只允许manifestPath/platform/intentId及其文档化选项", 400);
       }
+      const manual = manualCompletionReport(exec,sessionAuthority);
+      if (manual && !Object.hasOwn(rest,'registerManualCompletion')) {
+        if (rest.platform !== manual.platform || Object.keys(rest).length !== 3 || confirmationId !== undefined)
+          throw new PlatformBridgeError('MANUAL_COMPLETION_REPORT_REQUIRED','请使用已手动发布的平台及原操作补登记',409);
+        rest.registerManualCompletion = true;
+      }
+      if (Object.hasOwn(rest,'registerManualCompletion')) {
+        if (rest.registerManualCompletion !== true || Object.keys(rest).length !== 4 || confirmationId !== undefined)
+          throw new PlatformBridgeError('DIRECT_PUBLISH_RESUME_BINDING_INVALID','人工补登记只接受原清单、平台和意图',400);
+        const ctx = originalReadContext(exec, sessionAuthority, intentAuthority, rest.platform, true);
+        const result = await publisher.observeOriginalOperation(rest, ctx, {signal:exec.signal});
+        ctx.assertCurrent();
+        const {record, ...read} = result;
+        return {...read, status:record ? result.status : 'MANUAL_COMPLETION_UNVERIFIED',
+          external_writes_performed:false, upload_attempted:false, submit_attempted:false,
+          ...(record ? {publish_task:publishTaskResult({taskId:record.task_id,platforms:[rest.platform],
+            records:{[rest.platform]:record},manifestPath:rest.manifestPath})} : {})};
+      }
       // PB-09 (owner, 14 Oct 08:24): a platform this task may have submitted, or one stopped
       // after the same error twice, is answered from its stored state, never with a resume card.
       // (A click already given goes on to the executor, which replays read only.)
-      const stored = confirmationId === undefined ? await storedStop(publisher, rest.intentId, rest.platform) : null;
-      if (stored) {
+      // The stored boundary is re-read on every call, including one that carries a click: a platform that may
+      // already have submitted is answered from its record, read only, and never receives a resume card.
+      const stored = await storedStop(publisher, rest.intentId, rest.platform);
+      const observed = stored ? await readHeldOperation(publisher,stored,rest.manifestPath,exec,sessionAuthority,intentAuthority) : null;
+      if (stored && observed?.status !== 'ORIGINAL_NOT_SUBMITTED') {
         const view = publishTaskResult({ taskId: stored.task_id, platforms: [rest.platform], records: { [rest.platform]: stored }, manifestPath: rest.manifestPath });
-        return { ...blockedStatus([stored]), external_writes_performed: false, upload_attempted: false, submit_attempted: false,
+        return { ...blockedStatus([stored]), ...(observed ? {original_status_read:observed} : {}), external_writes_performed: false, upload_attempted: false, submit_attempted: false,
           prior_tasks: [{ platform: rest.platform, task_id: stored.task_id, state: stored.state,
             ...(stored.needs_support ? { needs_support: true, error_code: stored.needs_support.code } : {}) }], publish_task: view };
       }
@@ -1145,7 +1398,9 @@ export function createDirectHumanResumeComposeTool(publisher, workspaceRoot, ses
       let authority = brandVerifiedAuthority(bindContinuationScope({ humanMessageId: full.humanMessageId, turn: full.turn,
         authorizationText: full.authorizationText, capturedAt: full.capturedAt,
         ...(full.planContext ? { planContext: full.planContext, assertActivePlan: full.assertActivePlan } : {}) },
-      { acceptVisiblePreview: gate.acceptVisiblePreview ?? gate.intent.scope?.accept_visible_preview === true }),
+      { acceptVisiblePreview: gate.acceptVisiblePreview ?? gate.intent.scope?.accept_visible_preview === true,
+        recoveryMessageId: !full.planContext || (gate.intent.scope?.resume && gate.intent.scope.plan)
+          ? explicitContinuationMessageId(exec, sessionAuthority, full.humanMessageId) ?? gate.reviewApproval ?? null : null }),
       // Resume continues the task's own sealed snapshot; its content was checked when the task started.
       { ...verifiedApprovalOf(full), content: null, resumeAccount });
       // A failed copy-revision TASK may already be FILE_SELECTED. Keep its
@@ -1194,7 +1449,7 @@ export function createPublishStatusReadTool(publisher, workspaceRoot,sessionAuth
   }
   return {
     name: PUBLISH_STATUS_READ_TOOL,
-    description: "Read-only publish-state inspection for one workspace manifest. Douyin checks upload and management state with bounded screenshot evidence. WeChat Channels and Kuaishou inspect management rows only; they do not open an empty compose page when no match is found. With intentId, inspect only the exact existing Host-bound compose page. Return sanitized failure stages/locations and input counts, not retry authorization. Never uploads, submits, retries, logs in, or solves verification challenges.",
+    description: "Read-only publish-state inspection for one workspace manifest. Douyin checks upload and management state with bounded screenshot evidence. WeChat Channels and Kuaishou inspect management rows only; they do not open an empty compose page when no match is found. With intentId, inspect only the exact existing Host-bound compose page. Return sanitized failure stages/locations and input counts, not retry authorization. Never uploads, submits, retries, logs in, or solves verification challenges. Inside a saved WeChat Channels read schedule only: call with platform alone (optionally scheduleId) and no manifestPath to read the management list of the account the member bound to that schedule; the Host takes the account from the schedule record.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -1210,16 +1465,45 @@ export function createPublishStatusReadTool(publisher, workspaceRoot,sessionAuth
           description: "The exact read-only platform surface to inspect.",
         },
         intentId: {type:"string",pattern:"^[0-9a-f]{64}$",description:"Inspect this exact Host-bound original compose page. Does not open/navigate/adopt a page or upload, type, submit, or grant retry permission."},
+        scheduleId:{type:'string',minLength:1,description:'WeChat Channels account-management read only, without manifestPath and without any other option: the saved schedule being delivered. Optional; when given it must be that schedule. The account is never an argument.'},
         inspectAccountManagement:{type:'boolean',const:true,description:'Douyin only, exclusive with every other option: verify the manifest account on an owned HOME inspection page and inspect filtered management rows on an owned management page in the same sequential call. Never opens or inspects upload/compose/draft pages; missing upload/draft observations remain unknown. No publication or retry permission.'},
         inspectVisibility:{type:'boolean',const:true,description:'WeChat management only, mutually exclusive with intentId: open the unique matched row visibility dialog once solely to read current settings, then close the owned inspection page. Never select a radio, change visibility, save, upload or publish. Does not certify final public availability.'},
         inspectExistingDraft:{type:'boolean',const:true,description:'Douyin only: reads whether the old-draft prompt is shown on the owned inspection page; never opens, edits or discards the draft.'},
         inspectCurrentPreview:{type:'boolean',const:true,description:'Douyin exact intentId only: if cache lacks the current video-cn.douyin.com Media resource, use its original browser page for one normal CORS range fetch, without cookies, redirects or bypassing browser security; source-size and 45s bounded SHA comparison. No upload, submit, navigation, disk media copy or retry permission.'},
       },
-      required: ["manifestPath", "platform"],
+      // manifestPath stays required by every work read; only the schedule account-management read omits it.
+      required: ["platform"],
     },
     output: genericOutput,
     async execute(args, exec) {
       owner(exec, workspaceRoot,sessionAuthority);
+      if (isRecord(args) && !Object.hasOwn(args, 'manifestPath') && args.platform === 'wechat_channels'
+          && Object.keys(args).every(key => key === 'platform' || key === 'scheduleId')) {
+        if (Object.hasOwn(args, 'scheduleId') && (typeof args.scheduleId !== 'string' || !args.scheduleId))
+          throw new PlatformBridgeError("PUBLISH_STATUS_READ_INPUT_INVALID", "scheduleId必须是当前投递的计划ID", 400);
+        // The plan, its definition version and its bound account come from the schedule service's delivery record.
+        const scheduled = readScheduledTaskSource(exec, sessionAuthority, isDirectHumanSource);
+        const scope = scheduled?.planContext.read_scope;
+        if (!scope || scope.tool !== PUBLISH_STATUS_READ_TOOL || scope.platform !== args.platform)
+          throw new PlatformBridgeError("PUBLISH_ACCOUNT_READ_SCHEDULE_REQUIRED", "账号管理页查阅只在已保存的视频号查阅计划投递中可用；核对某条作品请提供manifestPath", 409);
+        const bound = scheduled.readAccount;
+        // The Host gates refuse an unbound plan with SCHEDULE_PLATFORM_ACCOUNT_UNBOUND before this point; without them the read still needs the binding.
+        if (!bound) throw new PlatformBridgeError("PUBLISH_ACCOUNT_READ_BINDING_REQUIRED", "此查阅计划缺少已确认的视频号目标账号，本次未读取管理页。", 409);
+        if (Object.hasOwn(args, 'scheduleId') && args.scheduleId !== bound.scheduleId)
+          throw new PlatformBridgeError("SCHEDULE_TOOL_OUT_OF_SCOPE", "所给计划不是本次投递的计划，本次未读取管理页。", 409);
+        const binding = await sessionAuthority.scheduleChannelsAccount?.(exec.agent, bound.scheduleId);
+        scheduled.assertActivePlan();
+        if (!binding || binding.accountId !== bound.accountId || binding.version !== bound.definitionVersion)
+          throw new PlatformBridgeError("SCHEDULE_PLATFORM_ACCOUNT_CHANGED", "计划绑定的视频号账号或计划版本已变化，本次未读取管理页。", 409);
+        if (typeof publisher.readAccountManagement !== 'function')
+          throw new PlatformBridgeError("PUBLISH_STATUS_READ_CAPABILITY_UNAVAILABLE", "当前发布服务不含账号管理页只读查阅", 503);
+        const read = await publisher.readAccountManagement({ platform: args.platform,
+          account: { id: binding.accountId, displayName: binding.displayName ?? null },
+          schedule: { id: bound.scheduleId, definitionVersion: bound.definitionVersion, bindingRevision: binding.bindingRevision,
+            scheduledAt: bound.scheduledAt, ...(bound.runId === undefined ? {} : { runId: bound.runId }) } });
+        scheduled.assertActivePlan();
+        return read;
+      }
       if (!isRecord(args) || typeof args.manifestPath !== "string" || !getPlatformRegistration(args.platform) ||
           ![2,3,4].includes(Object.keys(args).length) || Object.keys(args).some((key) => !["manifestPath", "platform", "intentId", "inspectVisibility", "inspectExistingDraft", "inspectCurrentPreview", "inspectAccountManagement"].includes(key)) ||
           (Object.hasOwn(args,'inspectAccountManagement')&&(args.inspectAccountManagement!==true||args.platform!=='douyin'||Object.keys(args).length!==3)) ||
@@ -1239,47 +1523,79 @@ export function createPublishStatusReadTool(publisher, workspaceRoot,sessionAuth
         ...(args.inspectCurrentPreview===true?{inspectCurrentPreview:true}:{}),
         ...(args.inspectAccountManagement===true?{inspectAccountManagement:true}:{}),
         ...(args.inspectExistingDraft===true?{inspectExistingDraft:true}:{}) }, { signal: exec.signal });
+      const original = read?.original_execution;
+      const successor = original?.superseded_by;
+      if (successor) {
+        // This is a read of the old attempt. Never absorb it into the active row or its follow-ups.
+        const root = await publisher.taskRootOf(args.intentId);
+        const current = await publisher.taskStates.get(root, args.platform);
+        if (!current || args.platform !== 'kuaishou' || read.platform !== args.platform ||
+            read.intent_id !== args.intentId || original.intent_id !== args.intentId ||
+            root !== successor.task_id || current.intent_id !== successor.intent_id || current.attempt !== successor.attempt ||
+            current.state !== 'FAILED_NO_WRITE' || current.publication !== 'NOT_SUBMITTED' || current.submit_actions !== 0 ||
+            canonicalDigest(current) !== successor.row_sha256) {
+          throw new PlatformBridgeError('DIRECT_PUBLISH_RESUME_BINDING_INVALID', '读取期间原任务记录已变化，请重新核验。', 409);
+        }
+        const task = publishTaskResult({taskId: root, platforms: [args.platform],
+          records: {kuaishou: {state: original.state, publication: original.publication}}, manifestPath: args.manifestPath});
+        Object.assign(task.platforms.kuaishou, {intent_id: args.intentId, next: 'STATUS_READ_ONLY'});
+        return {...read, publish_task: task};
+      }
       // PB-09: a read can move a stored state forward (submitted, published); never back.
       // It never writes to the platform; in the Host store it only moves a record forward
       // and records list-read observations for the REMOVED rule (R8A B3).
-      let rows = [];
-      if (publisher.taskStates) {
-        const visible = read.inspection?.management_visible_evidence;
-        const result = { ...read, final_publication_verified: read.final_publication_verified === true || read.status === 'PUBLISHED_VERIFIED'
-          && read.inspection?.final_publication_verified === true,
-          management_status: visible?.management_status ?? read.management_status,
-          management_visible_evidence: visible ?? read.management_visible_evidence };
+      let row = null, ambiguous = false;
+      if (publisher.taskStates && read?.platform === args.platform) {
+        let candidates = [];
         if (Object.hasOwn(args, 'intentId') && typeof publisher.taskRootOf === 'function') {
-          const taskId = await publisher.taskRootOf(args.intentId);
-          await absorbPlatformResult(publisher.taskStates, taskId, args.platform, result).catch(() => null);
-          const row = await publisher.taskStates.get(taskId, args.platform).catch(() => null);
-          if (row) rows = [row];
-        } else if (typeof publisher.readManifestBinding === 'function' && typeof publisher.taskStates.recordsForWork === 'function') {
+          const rootId = await publisher.taskRootOf(args.intentId);
+          // Kuaishou can return the current child after proving a zero-effect retry of the requested one.
+          if (read.intent_id === args.intentId || (args.platform === 'kuaishou' && read.requested_intent_id === args.intentId && read.task_intent_id === rootId)) {
+            const current = await publisher.taskStates.get(rootId, args.platform).catch(() => null);
+            if (current && (current.intent_id ?? current.task_id) === read.intent_id) candidates = [current];
+          }
+        } else if (!Object.hasOwn(args, 'intentId') && typeof publisher.readManifestBinding === 'function' &&
+            typeof publisher.taskStates.recordsForWork === 'function') {
           const binding = await publisher.readManifestBinding(args.manifestPath, [args.platform], {
             workIdentityOnly: args.platform === 'wechat_channels',
           }).catch(() => null);
-          const work = binding ? { package_id: binding.package_id, video_sha256: binding.content?.video_sha256 ?? null } : null;
-          rows = work ? (await publisher.taskStates.recordsForWork(work, args.platform).catch(() => [])).filter(r => !r.unreadable) : [];
-          // Management reads carry the publisher's verified evidence inside inspection.
-          // Bind it to the same manifest/video before advancing any original work record.
-          if (binding && read?.platform === args.platform && read.package_id === binding.package_id
-            && read.manifest_sha256 === binding.manifest_sha256 && read.source_video_sha256 === work.video_sha256) {
-            rows = await Promise.all(rows.map(async row =>
-              await absorbPlatformResult(publisher.taskStates, row.task_id, args.platform, result).catch(() => null) ?? row));
+          if (binding && read.package_id === binding.package_id && read.manifest_sha256 === binding.manifest_sha256 &&
+              read.source_video_sha256 === binding.content?.video_sha256) {
+            candidates = await publisher.taskStates.recordsForWork({ package_id: binding.package_id,
+              video_sha256: read.source_video_sha256 }, args.platform).catch(() => []);
           }
         }
-        const observation = listReadObservation(read);
-        if (observation && typeof publisher.taskStates.observeListRead === 'function')
-          rows = await Promise.all(rows.map(row => publisher.taskStates.observeListRead(row.task_id, args.platform, observation).catch(() => row)));
+        // The work index groups revisions sharing the same video. Only one original submission may own a read.
+        for (const candidate of candidates) {
+          if (candidate.work && !candidate.unreadable && (candidate.work.package_id !== read.package_id ||
+              candidate.work.video_sha256 !== read.source_video_sha256)) continue;
+          const matches = candidate.unreadable ? null : await publisher.matchesOriginalSubmission?.(candidate.intent_id ?? candidate.task_id, read);
+          if (matches === false) continue;
+          if (matches !== true || row) { ambiguous = true; row = null; break; }
+          row = candidate;
+        }
+        if (row) {
+          const visible = read.inspection?.management_visible_evidence;
+          const result = { ...read, final_publication_verified: read.final_publication_verified === true || read.status === 'PUBLISHED_VERIFIED'
+            && read.inspection?.final_publication_verified === true,
+            management_status: visible?.management_status ?? read.management_status,
+            management_visible_evidence: visible ?? read.management_visible_evidence };
+          row = await absorbPlatformResult(publisher.taskStates, row.task_id, args.platform, result).catch(() => null) ?? row;
+          const observation = listReadObservation(read);
+          if (observation && typeof publisher.taskStates.observeListRead === 'function')
+            row = await publisher.taskStates.observeListRead(row.task_id, args.platform, observation).catch(() => row);
+        }
       }
-      // PB-07: a complete read that no longer finds a post an earlier follow-up saw
-      // is "removed" (a failed or partial read never is). The work card shows it.
-      const annotated = followups ? await followups.annotateRemoval(read, { manifestPath: args.manifestPath, platform: args.platform }) : read;
+      const annotated = followups && !ambiguous ? await followups.annotateRemoval(read, { manifestPath: args.manifestPath,
+        platform: args.platform, matchesOriginal: publisher.matchesOriginalSubmission }) : read;
       if (!publisher.taskStates || !annotated || typeof annotated !== 'object') return annotated;
-      // R8A B1.2: the stored PB-09 row, read only, beside today's fields (the most recent record for this work).
-      const row = rows[0] ?? null;
-      return { ...annotated, publish_task: publishTaskResult({ taskId: row?.task_id ?? null, platforms: [args.platform],
-        records: row ? { [args.platform]: row } : {}, results: row ? {} : { [args.platform]: read }, manifestPath: args.manifestPath }) };
+      const parent = !row && args.platform === 'wechat_channels' && typeof publisher.parentTaskForCopyRead === 'function'
+        ? await publisher.parentTaskForCopyRead(args.manifestPath, read) : null;
+      if (parent && args.intentId && read.schema_version === 'baishang-bound-compose-status-read.v1') row = parent;
+      const task = publishTaskResult({ taskId: row?.task_id ?? parent?.task_id ?? null, platforms: [args.platform],
+        records: row ? { [args.platform]: row } : {}, results: row ? {} : { [args.platform]: read }, manifestPath: args.manifestPath });
+      if (parent && read.status === 'READ_UNCERTAIN') task.platforms[args.platform].next = 'STATUS_READ_ONLY';
+      return { ...annotated, publish_task: task };
     },
     presentCall: (args) => ({ card: "generic", title: "只读核验平台发布状态", kind: "read", rawInput: args }),
   };

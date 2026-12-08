@@ -5,11 +5,11 @@
   "productName": "汇作AI",
   "windowsProductName": "百商AI",
   "artifactStem": "huizuo",
-  "employeeVersion": "0.2.2.1.109",
-  "buildNumber": "109",
+  "employeeVersion": "0.2.2.1.112",
+  "buildNumber": "112",
   "upstreamVersion": "0.2.2-rc.1",
   "upstreamCommit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
-  "sourceVersionPolicySha256": "df1819c59a4c4b001be8efeaf8f5c8e9d65cfb3e1540d3b199c5f0ea338ec97e",
+  "sourceVersionPolicySha256": "86f31640fd4ffad25c70bde07646fc5e79b11aefeb4b4d18cf7cc6ae61e8eb70",
   "namespacePolicy": "fresh-isolated",
   "dataNamespaceVersion": "baishang-electron-v1",
   "minimumMacOS": "15.0",
@@ -42,19 +42,25 @@
     "bundleId": "ai.baishang.desktop.membership-store",
     "teamId": "2U769JZG33",
     "signingStatus": "COMPILED_NOT_DEVELOPER_ID_SIGNED",
-    "executableSha256": "7f7af6e289714e05982e095ac88b2a4eda9b7ba96819345fa0bcf26640a50fde",
+    "executableSha256": "c524d5230a3d45efed92f08755c5bf56b5ee17785dcf837fea2368e712a7f133",
     "infoPlistSha256": "bb1805a58a9e295dc2d8fda7b1cb351bd1c493c11882a33a62c35dbdcad1f86a",
     "infoPlistSourceFile": "resources/membership-helper-Info.plist",
     "compilerReceipt": "resources/native-membership/BUILD.json",
-    "compilerReceiptSha256": "51a5824949a43ab7a7cba12fe06ecfd3c41bfd96d7c2b67996de1bcfd1c64e43",
+    "compilerReceiptSha256": "d637cf82b7e72a882566f348f405b588f6f9942833b422ee724884744da4e8c2",
     "entitlementsFile": "resources/membership-helper-entitlements.plist",
     "provisioningProfileFile": "resources/membership-helper-embedded.provisionprofile",
     "provisioningProfileSha256": "f70d6718c0ff85ab4fc71136193d58836d7a8c1716398e42d9d4adbfe662a9a3",
     "compilerInputs": {
-      "resources/native-membership/MembershipStore.swift": "2c2480a7b39b307ec419eab46e18a7cf796da5504f6887934f41f60f5e49e905",
+      "resources/native-membership/MembershipStore.swift": "a070a43d6934df5a999c9e9e8819f845f64e830f784349e52d3fff38383c2389",
       "resources/native-membership/CredentialStore.swift": "aed28f6559e1460897c33f2601e43d4c967b42a15693c1337a9c3a93c525197c",
-      "resources/native-membership/MembershipPipe.swift": "e3665fbe73b4d54f7b344079292f884763f41bc1065c8189bac0bdecd3a574ef",
+      "resources/native-membership/MembershipPipe.swift": "c03b23a63b89cf9db0ca6d145f481d3920e8b2369e391cabc0bfd7f330e0a75e",
       "resources/native-membership/main.swift": "b3ae83916b24d62cd2e027cc884b04c140035288d24006d78cf1b326071c2774"
     }
-  }
+  },
+  "nativeSigningRoles": [
+    {
+      "path": "app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9",
+      "entitlementsFile": "scripts/asr-jit-entitlements.plist"
+    }
+  ]
 }

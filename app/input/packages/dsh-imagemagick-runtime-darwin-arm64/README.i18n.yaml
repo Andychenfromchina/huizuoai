@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-imagemagick-runtime-darwin-arm64/README.md
+/huizuo-imagemagick-native-cover-runtime:
+  en: 610c8bf2acdd773b
+  zh: d2e89f099a17543b

@@ -64,7 +64,9 @@ export function classifyFailure(error, facts = {}) {
   const causes = [...causeCodes(error), ...(Array.isArray(facts.transportCauseCodes) ? facts.transportCauseCodes : [])]
     .filter(c => typeof c === 'string');
   // Where the attempt stopped, for the step's receipt: this is a model-request stage, never a tool or post-processing one.
-  const stage = facts.providerContacted === true ? (status === undefined ? 'model_request' : 'model_response')
+  // Platform Chat marks sending before fetch and confirms the proxy only after a valid acknowledgement.
+  const dispatchStarted = facts.providerContacted === true || (facts.usageAuthority === 'server_proxy' && facts.sendingMarked === true);
+  const stage = dispatchStarted ? (status === undefined ? 'model_request' : 'model_response')
     : facts.providerContacted === false ? 'before_model_request' : 'unknown';
   const base = { code, status, retryAfterMs, stage, causes: causes.filter(c => c !== raw && c !== code) };
   if (facts.aborted === true || code === 'ABORTED' || own(error, 'name') === 'AbortError') return { ...base, kind: 'aborted' };
@@ -77,7 +79,7 @@ export function classifyFailure(error, facts = {}) {
     return { ...base, kind: 'model_uncertain' };      // sent, and accepted or unanswered: never resend
   }
   if (NEVER_RETRY.test(code)) return { ...base, kind: 'never' };
-  const billingDown = diagnostic && diagnostic.stage !== 'after_provider' && (diagnostic.kind === 'transport'
+  const billingDown = diagnostic && diagnostic.operation !== 'proxy_dispatch' && diagnostic.stage !== 'after_provider' && (diagnostic.kind === 'transport'
     || diagnostic.kind === 'http' && (diagnostic.httpStatus === 429 || diagnostic.httpStatus >= 500));
   if (billingDown || BILLING_TRANSIENT_CODES.includes(code)) return { ...base, kind: 'billing' };
   if (facts.providerContacted === false && ['MEMBERSHIP_API_FAILED', 'MEMBERSHIP_DIRECT_STREAM_FAILED'].includes(code))
@@ -157,6 +159,19 @@ export function createAutoRetryStep(options) {
       firstFailureAt ??= now();
       const f = classifyFailure(error, facts);
       if (f.kind === 'aborted') return stop('STOPPED', f);
+      // The account-state read is the first call of an attempt and is read-only. When it could not connect, no route
+      // was chosen and nothing was authorized or sent, so the step waits and tries again inside the fixed budget. This
+      // is the local service not being reachable yet, not an answer about the member's account.
+      const proxyBeforeSend = facts.usageAuthority === 'server_proxy' && facts.proxyStage === 'before_send'
+        && facts.requestId === current.requestId && facts.usageObserved === false && facts.responseStatus === undefined;
+      if ((facts.usageAuthority === 'unknown' || proxyBeforeSend) && facts.sendingMarked === false && facts.providerContacted === false
+        && facts.billing?.operation === 'account_state' && facts.billing.kind === 'transport') {
+        if (attempts.length >= policy.maxAttempts) return keep(f, 'SERVICE_BUSY');
+        const delayMs = backoff(attempts.length);
+        if (delayMs > remaining()) return keep(f, 'SERVICE_BUSY');
+        try { await sleep(delayMs, signal); signal?.throwIfAborted?.(); } catch { return stop('STOPPED', f); }
+        return retry(delayMs, 'not_started');
+      }
       // Server-proxy IDs and billing are minted by the proxy client, not this direct-key retry step.
       // Unknown route failures also stay closed: never fall back to direct-key retry on a lookup error.
       if (facts.usageAuthority === 'server_proxy' || facts.usageAuthority === 'unknown') {

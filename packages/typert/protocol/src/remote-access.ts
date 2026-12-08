@@ -6,29 +6,23 @@
  * @module @deepseek-ai/dsh-typert-protocol/remote-access
  */
 
-/* oxlint-disable typescript/no-redundant-type-constituents --
- * `TypertResourceKind` is the declare-merge key pattern: the resource map is
- * empty in this compilation unit, so the rule sees `never`, while every
- * domain that declares a kind merges its key in. */
-import type {
-  TypertResourceId,
-  TypertResourceKind,
-  TypertResourceMap,
-} from './types.ts'
+import type { TypertResourceId, TypertResourceMap } from './types.ts'
+
+type AccessResourceFor<Resources> =
+  | { readonly kind: 'global' }
+  | {
+    [Kind in Extract<keyof Resources, string>]: { readonly kind: Kind; readonly id: TypertResourceId<Resources[Kind]> }
+  }[Extract<keyof Resources, string>]
 
 /** One resource kind: the built-in `global` kind or a declared kind. */
-export type RemoteAccessResourceKind = 'global' | TypertResourceKind
+export type RemoteAccessResourceKind = RemoteAccessResource['kind']
 
 /**
  * One resource a call or forwarded event touches: `global`, or one identity
  * of a declared kind. Identities are wire values, read before any lookup
  * resolves or validates them.
  */
-export type RemoteAccessResource =
-  | { readonly kind: 'global' }
-  | {
-    [Kind in TypertResourceKind]: { readonly kind: Kind; readonly id: TypertResourceId<TypertResourceMap[Kind]> }
-  }[TypertResourceKind]
+export type RemoteAccessResource = AccessResourceFor<TypertResourceMap>
 
 /**
  * The resource variant of one kind: `{ kind: 'global' }` for `global`, else

@@ -23,6 +23,8 @@ metadata:
 
 ### 最终可见文字的默认规则
 
+先将补充主标题的信息简写成最多10个字的封面副标题；保留的标点、空格和换行都计入上限。
+
 最终可见字幕、主标题和副标题默认不带标点；只有原用户明确要求使用或保留标点才按其指定范围覆盖。素材转录或模型自带标点不算指示。保留原换行和数字、缩写含义，3.5须等义写成三点五，不能变成35。 例如英文 can’t 可等义写为 cannot，U.S. 可写为 US；先确认语义，不能对任意数字、连字符或缩写机械删字符。原用户明确的文案含义优先，但原文含标点本身不是保留标点的授权；明确要求逐字原样使用且包含标点时，按该明确指示的范围保留。
 
 规则只作用于本次适用请求尚未冻结的最终可见字幕及主副标题，横竖封面均含。复用原用户请求与既有内容准备、派生、冻结入口；保留原文、原转录、词索引、原时间码和顺序，在派生副本中处理逐条可见文本。不整文件 strip，不改 SRT/ASS/VTT 时间码、结构、控制码、JSON 语法、路径或身份；字体、字重、时序和布局参数不随本规则更改。若等义文字无法在原布局内正确显示，保留具体未完成项，不擅自缩字、调时或换字体。
@@ -106,7 +108,7 @@ metadata:
 
 <!-- BEGIN RUNTIME CAPABILITIES -->
 运行清单声明（由构建输入生成；不是业务能力或验收结果）：
-- manifest SHA-256: 596dc3919e6ad3c96c500894d62e0f3f9019a54fe8c67ef488cb41fe85791622
+- manifest SHA-256: bc61738efcd07d16052d14264b9f07b1b9354edb2db39954324679c9093e5b34
 - version: 0.1.7-ffmpeg8.0.3.subtitle-silence.1; target: darwin-arm64; ffmpeg_version: 8.0.3-huizuo.11-subtitle-silence
 - minimum_macos: 15.0; acceptance_scope: NATIVE_BUILD_SIGNED_BINDING_AND_TWO_TOOL_RETESTS_ONLY_INSTALL_AND_BUSINESS_NOT_RUN
 - filters: abuffer, abuffersink, afade, aformat, alimiter, ametadata, amix, anull, aresample, asetpts, ashowinfo, ass, astats, atempo, atrim, avgblur, blackdetect, buffer, buffersink, colorchannelmixer, colorlevels, colorspace, concat, crop, curves, ebur128, fade, format, fps, gblur, hflip, hue, loudnorm, null, overlay, pad, rotate, scale, select, setpts, showinfo, silencedetect, subtitles, tonemap, transpose, trim, vflip, volume, zscale

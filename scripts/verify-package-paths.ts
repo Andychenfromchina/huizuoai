@@ -6,7 +6,7 @@
  */
 
 import { existsSync, globSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { historicalSchemaRegion } from './historical-schema-region.ts'
 import {
@@ -35,17 +35,16 @@ const isExcluded = (p: string): boolean =>
   isArchivedAgentNotePath(p) || p.includes('/lib/') || p.endsWith('.d.ts') || p.startsWith('vendor/')
 
 /**
- * Directory names of every real package, `packages/<group>/<pkg>`. A broken
+ * Directory names of direct and grouped packages with a package.json. A broken
  * reference is only flagged when one of its segments is in this set — that is
  * what scopes the gate to DRIFT (a moved real package) rather than typos or
  * not-yet-existing packages named in a proposal.
+ * @param repoRoot - Directory containing the repository packages.
+ * @returns Directory names of packages with their own manifest.
  */
-function realPackageNames(repoRoot: string): Set<string> {
-  const names = new Set<string>()
-  for (const pkg of globSync('packages/*/*', { cwd: repoRoot, withFileTypes: true })) {
-    if (pkg.isDirectory()) names.add(pkg.name)
-  }
-  return names
+export function realPackageNames(repoRoot: string): Set<string> {
+  const manifests = globSync('packages/{*,*/*}/package.json', { cwd: repoRoot })
+  return new Set(manifests.map(path => basename(dirname(path))))
 }
 
 /**

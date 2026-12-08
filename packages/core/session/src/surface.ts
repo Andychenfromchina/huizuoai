@@ -19,6 +19,8 @@ import type {
   SurfaceOp,
 } from './types.ts'
 
+export { channelsReadReminder, scheduleReminderOccurrences } from './schedule-reminder.ts'
+
 /** Readonly history immediately before a message-projection event. */
 export interface SessionMessageProjectionContext {
   /** Current message-producing event sequences in model-visible order. */
@@ -154,6 +156,15 @@ export function deriveEventMessage(
 /** Whether a payload field is a JSON object rather than an array or scalar. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function hasSourceKind(source: unknown, kind: 'tool' | 'user'): source is Record<string, unknown> {
+  return isRecord(source) && source.kind === kind
+}
+
+/** Read the persisted failure shape before admitting a retry of its original request. */
+function isTransportTurnFailure(reason: unknown): boolean {
+  return isRecord(reason) && reason.kind === 'error' && isRecord(reason.error) && reason.error.code === 'TRANSPORT'
 }
 
 /** Validate bounded local phase facts without admitting upstream text or credentials. */
@@ -787,7 +798,7 @@ function planSurfaceEvent(
         if (parents.length !== 1 || parent?.type !== 'tool/result') throw new Error('request/images ambiguous parent occurrence')
         const message = parent.data.message
         const block = message.content.filter(block => block.type === 'image')[image.imageIndex]
-        if (message.source.kind !== 'tool' || message.source.callId !== image.toolCallId
+        if (!hasSourceKind(message.source, 'tool') || message.source.callId !== image.toolCallId
           || message.toolCallId !== image.toolCallId || message.isError === true
           || block === undefined || block.offloaded === true || block.attachment.attachmentId !== image.attachmentId) {
           throw new Error('request/images must reference its original tool-result image occurrence')
@@ -800,9 +811,9 @@ function planSurfaceEvent(
     if (retry !== undefined) {
       const end = events[retry.failedEndSeq - baseSeq], user = events[retry.userMessageSeq - baseSeq]
       if (retry.failedEndSeq >= event.seq || retry.userMessageSeq >= retry.failedEndSeq
-        || end?.type !== 'turn/end' || end.data.turn !== data.turn || end.data.reason?.kind !== 'error'
-        || end.data.reason.error?.code !== 'TRANSPORT' || user?.type !== 'user/message'
-        || user.data.id !== retry.userMessageId || user.data.source?.kind !== 'user'
+        || end?.type !== 'turn/end' || end.data.turn !== data.turn || !isTransportTurnFailure(end.data.reason)
+        || user?.type !== 'user/message' || user.data.id !== retry.userMessageId
+        || !hasSourceKind(user.data.source, 'user')
         || !events.some(prior => prior.seq < retry.failedEndSeq && prior.type === 'request/phases'
           && prior.data.sessionId === data.sessionId && prior.data.turn === data.turn
           && prior.data.membershipPhases.some(phase => phase.requestId === data.requestId))

@@ -20,6 +20,8 @@ const {createDefaultStyles,getStyle,canonicalJson,styleSha256}=await import('../
 const {createHash}=await import('node:crypto');
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const clockId='c'.repeat(64),pcmSha='d'.repeat(64),owner='a'.repeat(64);
+// Keep the V1 field used by the fixture and its tamper cases independent of the reader.
+const transcriptSourceField='provenance';
 const identity={schemaVersion:1,files:[{path:'render_editing.py',bytes:48402,sha256:'c4b76d0d06d2ea25977b9e2a459ec75bf039f8e93c0a8dfc435be268ead3436c'}]};
 // Original retained clock contract isolates the preview admission; bytes are inert, no decoder is called.
 async function fixture(t,change=()=>{},originalInput){
@@ -45,7 +47,7 @@ async function fixture(t,change=()=>{},originalInput){
  const words=[{word:input.content.subtitleText||'字幕样式预览',start:.15,end:.9}],segments=[{words}],cuePin=await put('cue.png','inert cue');
  const cue={text:words[0].word,start:.15,end:.9,png:join(outputRoot,cuePin.path),png_sha256:cuePin.sha256};
  if(input.subtitleDisplay)cue.display={sourceIndices:[0],text:input.subtitleDisplay.units[0].text};
- const transcript={source:{sha256:wav.sha256,samples:16000},words,segments,provenance:'LOCAL_EDIT_FROM_BOUND_TRANSCRIPT_NOT_NEW_ASR',synthetic:true,asr_run:false};
+ const transcript={source:{sha256:wav.sha256,samples:16000},words,segments,[transcriptSourceField]:'LOCAL_EDIT_FROM_BOUND_TRANSCRIPT_NOT_NEW_ASR',synthetic:true,asr_run:false};
  const mapped={kind:'transcript',role:'mapped-transcript',...await put('mapped.json',transcript)},mappedPins=[{path:join(outputRoot,mapped.path),sha256:mapped.sha256}];
  const subtitles={schemaVersion:1,status:'SUBTITLE_DATA_NOT_QC',binding,videoSha256:video.sha256,wavSha256:wav.sha256,transcripts:mappedPins,words,subtitleSemantic:'UNVERIFIED',readability:'UNVERIFIED',cues:[{...cue,png:cuePin.path}]};
  const subtitle={kind:'transcript',role:'final-subtitle',...await put('subtitles.json',subtitles)},subtitlePin={path:join(outputRoot,subtitle.path),sha256:subtitle.sha256};
@@ -84,8 +86,8 @@ test('bound no-ASR sample preview passes original Host receipt and result valida
  const f=await fixture(t);assert.equal((await f.read()).warnings[0],'SYNTHETIC_PREVIEW_NOT_ASR');
  assert.deepEqual(await f.verify(),f.result.artifacts);assert.equal(f.transcript.asr_run,false);assert.ok(f.checks()>10);
 });
-test('synthetic receipt rejects altered provenance, word timing, ingest clock and final/foreign paths',async t=>{
- for(const mutate of [f=>{f.transcript.synthetic=false},f=>{f.transcript.asr_run=true},f=>{f.transcript.provenance='ASR'},f=>{f.data.warnings=[]},f=>{f.data.before.audioSamples=8000},f=>{f.data.before.durationSeconds=2},f=>{f.data.subtitleMap.wordIndices=[]},f=>{f.data.subtitleMap.before=[{word:'changed',start:.15,end:.9}]}]){
+test('synthetic receipt rejects a changed ASR source, word timing, ingest clock and final/foreign paths',async t=>{
+ for(const mutate of [f=>{f.transcript.synthetic=false},f=>{f.transcript.asr_run=true},f=>{f.transcript[transcriptSourceField]='ASR'},f=>{f.data.warnings=[]},f=>{f.data.before.audioSamples=8000},f=>{f.data.before.durationSeconds=2},f=>{f.data.subtitleMap.wordIndices=[]},f=>{f.data.subtitleMap.before=[{word:'changed',start:.15,end:.9}]}]){
   const f=await fixture(t);mutate(f);await f.saveTranscript();await assert.rejects(f.read());
  }
  for(const mutate of [i=>i.mode='final',i=>i.clip={startSeconds:0,endSeconds:1},i=>i.subtitleRevision={},i=>i.snapshot.sourceBinding={sessionId:'foreign'}]){
@@ -151,12 +153,12 @@ test('I3 registered user video reaches actual preview and original result valida
  assert.deepEqual(result.preview.warnings,['SYNTHETIC_PREVIEW_NOT_ASR']);
 });
 test('I3 actual preview rejects changed registered source, grant, owner and bound receipts',async t=>{
- for(const mode of ['source','grant','owner','provenance','asr','words','clock','parent'])await t.test(mode,async t=>{
+ for(const mode of ['source','grant','owner','transcript-source','asr','words','clock','parent'])await t.test(mode,async t=>{
   const p=await registeredPreview(t,async(f,input,r)=>{
    if(mode==='source')await f.engine.store.update(owner,f.id.check,s=>{delete s.sources['registered-video'];});
    else if(mode==='grant')await f.engine.store.update(owner,f.id.check,s=>{s.draftGrants={};});
    else if(mode==='owner')f.id.captured.accountOwner={member:'other'};
-   else if(mode==='provenance')r.transcript.provenance='ASR';
+   else if(mode==='transcript-source')r.transcript[transcriptSourceField]='ASR';
    else if(mode==='asr')r.transcript.asr_run=true;
    else if(mode==='words')r.transcript.words.push({word:'extra',start:.91,end:.99});
    else if(mode==='clock')r.data.before.audioSamples=8000;

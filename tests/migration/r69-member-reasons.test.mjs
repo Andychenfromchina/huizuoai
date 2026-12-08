@@ -4,7 +4,7 @@
 // Target files: app/agent-host/lib/member-reasons.mjs (new), member-reasons.generated.json (new),
 //               app/agent-host/lib/error-catalog.generated.json (regenerated).
 // R68 dependency: the regenerated catalog is taken from current code. Files R68 is changing that feed it
-//   (fixtures/catalog-v2-20261024.provenance.json): agent-host/lib/{artifacts,error-catalog,index,loop-guard,
+//   (recorded for the 2026-10-24 v2 catalog): agent-host/lib/{artifacts,error-catalog,index,loop-guard,
 //   pipelines,task-record,task-settings,tool-views}.mjs; dsh-local-media-drawing/{ingest-closure,media-disk,
 //   media-ingest,video-settings}.mjs; dsh-ark-generation/lib/{executor,index}.js; dsh-delivery-results/lib/
 //   {client,work-service}.js; dsh-platform-publish/lib/{direct-human-publisher,index,publish-task-state}.js;
@@ -12,7 +12,8 @@
 //   R69_SOURCE=<frozen tree> to regenerate from it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const SOURCE = fileURLToPath(new URL('../../', import.meta.url));
@@ -42,13 +43,18 @@ test('UR-24: about 20 reasons, each one plain Chinese sentence and one next acti
   const { REASONS } = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
   const ids = Object.keys(REASONS);
   // R71 (R71-REASONS-ADDENDUM.md): 17 reasons for R6 and the PRD v0.2 resume and delivery states join the 22 of R69.
-  assert.ok(ids.length >= 18 && ids.length <= 44, `${ids.length} reasons`);
+  // Build 110 adds one dedicated concurrency reason to the existing member report contract.
+  const priorIds = ids.filter(id => id !== 'MEMBER_IN_FLIGHT');
+  assert.ok(priorIds.length >= 18 && priorIds.length <= 44, `${priorIds.length} existing reasons`);
+  assert.ok(REASONS.MEMBER_IN_FLIGHT);
   for (const id of ['AUTO_RETRIED', 'SERVICE_BUSY', 'RESULT_UNCERTAIN', 'BALANCE_LOW', 'PLATFORM_LOGIN', 'REMOVED', 'GENERIC']) assert.ok(REASONS[id], id);
   const KINDS = ['NONE', 'AUTO', 'CONTINUE', 'REGENERATE', 'OPEN_SETTINGS', 'RECHARGE', 'LOGIN', 'CONTACT_SUPPORT'];   // D's R69-REPORT-CONTRACT §2 (v1.1)
   for (const [id, r] of Object.entries(REASONS)) {
     assert.match(id, /^[A-Z][A-Z0-9_]{2,63}$/u, `${id}: reasonId shape`);
     assert.ok(cjk(r.text) && /。$/u.test(r.text) && r.text.length <= 60, `${id}: one plain sentence`);
-    assert.ok(cjk(r.nextAction) && r.nextAction.length <= 40 && !/；|;|\n/u.test(r.nextAction), `${id}: one next action`);
+    // CONVERSATION_TOO_LONG has the wording the owner approved on 2026-12-02: one action, then one clause that forbids repeating effects.
+    const clauses = id === 'CONVERSATION_TOO_LONG' ? 2 : 1;
+    assert.ok(cjk(r.nextAction) && r.nextAction.length <= 40 && !/;|\n/u.test(r.nextAction) && r.nextAction.split('；').length <= clauses, `${id}: one next action`);
     assert.ok(KINDS.includes(r.nextActionKind), `${id}: nextActionKind is one of D's`);
     assert.ok(!CODE_TEXT.test(r.text + r.nextAction), `${id}: no internal code in member text`);
     assert.ok(!/确认付费|授权|同意|批准|审批|权利/u.test(r.nextAction), `${id}: next action asks for no consent or approval (UR-12, UR-16)`);
@@ -84,9 +90,11 @@ test('UR-24: paid-confirmation, approval, rights and budget codes map to "remove
     'INVALID_AUTHORIZATION_TEXT',
     // v1.1, C §6.1: the host budget controller's settlement and ledger codes, Ark governance, cost policy, quote gates.
     'BUDGET_SETTLEMENT_CONFLICT', 'BUDGET_LEDGER_RECOVERY_REQUIRED', 'GOVERNANCE_BLOCKED', 'COST_POLICY_INVALID', 'QUOTE_EXPIRED'];
-  const kept = ['AUTHORIZATION_EXPIRED', 'AUTHORIZATION_NOT_REUSABLE', 'AUTHORIZATION_SEND_BINDING_REQUIRED', 'ROLE_NOT_FOUND', 'TASK_STEP_BUDGET_EXHAUSTED',
+  const kept = ['AUTHORIZATION_EXPIRED', 'AUTHORIZATION_NOT_REUSABLE', 'AUTHORIZATION_SEND_BINDING_REQUIRED', 'ROLE_NOT_FOUND',
     'GENERATION_CONFIRMATION_CHANGED', 'APPROVAL_ALREADY_CONSUMED' /* C §6.1: the duplicate-enqueue guard stays */];
-  // These retired generation codes can occur in preserved historical rows even after their producer was removed.
+  // Historical task receipts still resolve to their shipped member reason.
+  const shipped = JSON.parse(readFileSync(targetPath('app', 'agent-host', 'lib', 'member-reasons.generated.json'), 'utf8'));
+  assert.equal(shipped.byCode.TASK_STEP_BUDGET_EXHAUSTED, 'APP_PROBLEM');
   for (const c of kept) assert.ok(familiesOf[c], `${c} remains in current code`);
   for (const c of removed) assert.equal(ruleReason(c, familiesOf[c] ?? ['ark']), 'REMOVED', c);
   for (const c of kept) assert.notEqual(ruleReason(c, familiesOf[c]), 'REMOVED', c);
@@ -189,4 +197,103 @@ test('v1.1 (E → A, C → A): every adaptation code has member text; MEDIA_UNDE
   assert.equal(m.adaptationWhy(['R69_SYNTHETIC_ADAPTATION'], { log: x => logs.push(x) }), m.ADAPTATION_FALLBACK);
   m.adaptationWhy(['R69_SYNTHETIC_ADAPTATION'], { log: x => logs.push(x) });
   assert.deepEqual(logs, [{ event: 'member_adaptation_unknown_code', code: 'R69_SYNTHETIC_ADAPTATION' }], 'logged once, code only');
+});
+
+test('a request refused for its size before sending has its own reason; the other context codes keep theirs', async () => {
+  const m = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
+  const logs = [], reason = m.reasonFor('REQUEST_INPUT_BUDGET_EXCEEDED', { log: x => logs.push(x) });
+  assert.deepEqual({ ...reason }, { reasonId: 'CONVERSATION_TOO_LONG', text: '这段对话的内容超出单次可发送的上限，本轮没有发出；原请求和已成功的部分已保留。',
+    nextAction: '先使用现有压缩机制整理当前对话，再按原任务继续；不要重复上传、提交或扣费。', nextActionKind: 'CONTINUE' });
+  assert.deepEqual(logs, []);
+  const shipped = JSON.parse(readFileSync(targetPath('app', 'agent-host', 'lib', 'member-reasons.generated.json'), 'utf8'));
+  assert.equal(shipped.byCode.REQUEST_INPUT_BUDGET_EXCEEDED, 'CONVERSATION_TOO_LONG');
+  assert.equal(shipped.counts.CONVERSATION_TOO_LONG, 1);
+  assert.equal(m.reasonFor('CONTEXT_WINDOW_EXCEEDED', { log() {} }).reasonId, 'APP_PROBLEM');
+  assert.equal(m.reasonFor('PROVIDER_CONTEXT_WINDOW_EXCEEDED', { log() {} }).reasonId, 'GENERIC');
+  assert.equal(m.reasonForOutcome({ recovered: false, code: 'REQUEST_INPUT_BUDGET_EXCEEDED', requestId: 'request-1' }, { log() {} }).requestRef, undefined);
+});
+
+test('the 31 codes of the build-109 table that the generator no longer reaches keep their reasons and never read as generic', async () => {
+  const m = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
+  // The reason each code had in the table shipped with build 109 (member-reasons.generated.json of the received baseline).
+  const BEFORE = {
+    APP_PROBLEM: 'LEDGER_LIMIT PUBLISH_BINDING_REQUIRED RECORDED_RESULT_MISMATCH TASK_NO_PROGRESS TASK_QUESTION_DISABLED',
+    GENERATION_NOT_DONE: 'GENERATION_COUNT_UNIMPLEMENTED',
+    OUT_OF_SCOPE: 'DELIVERY_TASK_ID_INVALID EMPLOYEE_H264_DIRECTORY_INVALID EMPLOYEE_H264_FAILED EMPLOYEE_H264_FILE_INVALID EMPLOYEE_H264_FRONT_MOOV_REQUIRED EMPLOYEE_H264_MP4_INVALID EMPLOYEE_H264_NONCANONICAL_PATH EMPLOYEE_H264_OUTPUT_BINDING_MISMATCH EMPLOYEE_H264_RECEIPT_INVALID EMPLOYEE_LOCAL_EDIT_INVALID_ARGUMENTS EMPLOYEE_LOCAL_EXEC_INVALID_ARGUMENTS EMPLOYEE_LOCAL_EXEC_UNAVAILABLE EMPLOYEE_SCOPED_RUNTIME_GUARD_REQUIRED MAINTENANCE_CALL_NOT_PERSISTED MAINTENANCE_MAIN_SESSION_REQUIRED MAINTENANCE_SOURCE_UNAVAILABLE MCP_TOOL_GRANTS_UNSUPPORTED',
+    PUBLISH_NOT_DONE: 'LOCAL_EDIT_FIXED_MEDIA_RUNTIME_UNAVAILABLE UNDER_REVIEW',
+    RESULT_UNCERTAIN: 'EMPLOYEE_LOCAL_EXEC_INVALID_TIMEOUT SUBTITLE_RESULT_UNCONFIRMED',
+    SERVICE_BUSY: 'SERVER',
+    SOURCE_CHANGED: 'EMPLOYEE_H264_FILE_DRIFT EMPLOYEE_H264_SOURCE_DRIFT',
+    STOPPED: 'EMPLOYEE_LOCAL_EXEC_ABORTED_BEFORE_START',
+  };
+  const shipped = JSON.parse(readFileSync(targetPath('app', 'agent-host', 'lib', 'member-reasons.generated.json'), 'utf8')).byCode;
+  const logs = [], codes = Object.entries(BEFORE).flatMap(([reason, list]) => list.split(' ').map(code => [code, reason]));
+  assert.equal(codes.length, 31);
+  for (const [code, reason] of codes) {
+    assert.equal(m.reasonFor(code, { log: x => logs.push(x) }).reasonId, reason, code);
+    assert.equal(shipped[code], reason, `${code}: shipped table`);
+  }
+  assert.deepEqual(logs, [], 'none is reported as an unknown code');
+  assert.equal(m.reasonFor('TASK_STEP_BUDGET_EXHAUSTED', { log() {} }).reasonId, 'APP_PROBLEM');
+});
+
+test('two codes whose reason a catalog regeneration alone had changed keep their build-109 reasons', async () => {
+  const m = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
+  const shipped = JSON.parse(readFileSync(targetPath('app', 'agent-host', 'lib', 'member-reasons.generated.json'), 'utf8')).byCode;
+  for (const [code, reason] of [['PUBLICATION_BINDING_UNAVAILABLE', 'APP_PROBLEM'], ['TASK_INTENT_UNCLEAR', 'GENERATION_NOT_DONE']]) {
+    assert.equal(m.reasonFor(code, { log() {} }).reasonId, reason, code);
+    assert.equal(shipped[code], reason, `${code}: shipped table`);
+  }
+});
+
+test('a refused member admission retains its validated request reference and leaves an unknown execution uncertain', async () => {
+  const { reasonFor } = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
+  const code = 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED';
+  const denied = reasonFor(code, { requestRef: 'original-request-1', execution: 'NOT_STARTED' });
+  assert.equal(denied.reasonId, 'MEMBER_IN_FLIGHT');
+  assert.equal(denied.requestRef, 'original-request-1');
+  assert.match(denied.nextAction, /请求结束/);
+  assert.equal(reasonFor(code, { execution: 'UNKNOWN' }).reasonId, 'RESULT_UNCERTAIN');
+  assert.equal('requestRef' in reasonFor(code), false);
+  assert.equal('requestRef' in reasonFor(code, { requestRef: 'invalid / id' }), false);
+  assert.equal(reasonFor('RATE_LIMITED').reasonId, 'SERVICE_BUSY');
+});
+
+test('retained publish and Host readiness outcomes keep their member-message lookup', async () => {
+  const { WECHAT_COVER_PIXELS_UNVERIFIED } = await importTarget('app', 'input', 'packages', 'dsh-platform-publish', 'lib', 'publish-task-state.js');
+  const { computeReasonTable } = await importTarget('app', 'agent-host', 'lib', 'member-reasons.mjs');
+  const table = computeReasonTable(catalog);
+  assert.ok(catalog.families.publish[WECHAT_COVER_PIXELS_UNVERIFIED]);
+  assert.equal(table[WECHAT_COVER_PIXELS_UNVERIFIED], 'PUBLISH_NOT_DONE');
+  for (const message of ['已应用封面缺少Host验证的不可变裁剪图','主封面未通过同任务裁剪图JPEG精确重放',
+    '上传封面与裁剪预览未形成完全相同像素证据','封面确认紧前当前裁剪预览像素未匹配']) {
+    assert.deepEqual(catalog.byMessage[message], ['publish', WECHAT_COVER_PIXELS_UNVERIFIED]);
+  }
+  assert.ok(catalog.families.agent.READINESS_UNAVAILABLE);
+  assert.equal(table.READINESS_UNAVAILABLE, 'APP_PROBLEM');
+  assert.deepEqual(catalog.byMessage['重新制作字幕封面只接受原 jobId 和 expectedAttempt。'], ['agent','SEEDANCE_POSTPROCESS_ARGUMENTS']);
+  assert.deepEqual(catalog.byMessage['原生成任务与源片回执不匹配'], ['agent','GENERATION_DELIVERY_BINDING_INVALID']);
+});
+
+test('the source catalog counts named exports only at a consuming error site in their own module', t => {
+  const root = mkdtempSync(join(tmpdir(), 'r69-imported-code-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'app/input/packages/dsh-platform-publish/lib');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'active.js'), "export const COVER_STATE = 'CONFIRMED_COVER_FAILURE';\nexport const DEFAULT_LABEL = 'ORDINARY_STATUS_LABEL';\n");
+  writeFileSync(join(dir, 'other.js'), "export const COVER_STATE = 'UNRELATED_COVER_STATE';\n");
+  writeFileSync(join(dir, 'failure.js'), [
+    "import { COVER_STATE as ACTIVE_CODE, DEFAULT_LABEL } from './active.js';",
+    "fail(ACTIVE_CODE, '封面不匹配');",
+    'const display = DEFAULT_LABEL;',
+  ].join('\n'));
+  writeFileSync(join(dir, 'display.js'), "import { COVER_STATE as ACTIVE_CODE } from './other.js';\nconst display = ACTIVE_CODE;\n");
+  writeFileSync(join(dir, 'cause.js'), [
+    "function display(slow) { const reasonCode = slow ? 'LABEL_ONE' : 'LABEL_TWO'; return reasonCode; }",
+    "function cause(slow) { const reasonCode = slow ? 'VALID_CAUSE_A' : 'VALID_CAUSE_B'; return r6Cause({cause:{code:reasonCode}}); }",
+  ].join('\n'));
+  const result = generate(root);
+  assert.deepEqual(result.codes, ['CONFIRMED_COVER_FAILURE', 'VALID_CAUSE_A', 'VALID_CAUSE_B']);
+  assert.deepEqual(result.byMessage['封面不匹配'], ['publish', 'CONFIRMED_COVER_FAILURE']);
+  assert.equal(result.families.publish.CONFIRMED_COVER_FAILURE.sites, 1);
 });

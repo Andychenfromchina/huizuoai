@@ -317,7 +317,7 @@ export class SshConnection extends Service {
     const wireHello = await rpc.request('hello', {
       protocol: SSH_PROTOCOL_VERSION, workspace: this.config.workspace, leaseMs: this.config.leaseMs,
       ...(bootstrapPath === undefined ? {} : { bootstrapPath }),
-    }, z.object({ protocol: z.number().int() }).passthrough(), AbortSignal.timeout(this.config.requestTimeoutMs))
+    }, z.looseObject({ protocol: z.number().int() }), AbortSignal.timeout(this.config.requestTimeoutMs))
     assertSshProtocolVersion(wireHello.protocol, 'helper')
     const hello = helloSchema.parse(wireHello)
     if (hello.hash !== this.config.helperHash) throw new Error('SSH helper digest differs from the configured artifact')

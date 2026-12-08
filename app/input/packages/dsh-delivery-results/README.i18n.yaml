@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-delivery-results/README.md
+/baishang-ai-delivery-results-plugin:
+  en: 157049e929e52423
+  zh: 2c352694d37d0595
+/baishang-ai-delivery-results-plugin/build-109-hotfix-for-the-extension-connection-prompt:
+  en: 4d0a45fc20028493
+  zh: ab83c7b3a8546272
+/baishang-ai-delivery-results-plugin/the-only-tool-input:
+  en: 5fc56538c0c33f66
+  zh: 547c7fdab612e44c
+/baishang-ai-delivery-results-plugin/compact-platform-results-in-0-2-7:
+  en: ad6c0634a9e2efba
+  zh: 5f4b94d85cb68bd2
+/baishang-ai-delivery-results-plugin/optional-video-id-in-0-2-6:
+  en: d90e94af433f33e2
+  zh: 8c60ad5b8b0c2d3a
+/baishang-ai-delivery-results-plugin/loading:
+  en: 1d3affec5e0671b2
+  zh: 5963f6168d8f4157
+/baishang-ai-delivery-results-plugin/loading/candidate-compatibility-fix-for-0-2-7-not-deployed:
+  en: d656ed38a0c5a35e
+  zh: 144d57832bc97e3f
+/baishang-ai-delivery-results-plugin/full-log-delivery-projection-in-0-2-3:
+  en: 490b8c5b50d0d021
+  zh: 9573cb5b31b2e45f
+/baishang-ai-delivery-results-plugin/local-file-action-boundaries:
+  en: d4892ac6fa03aab6
+  zh: a0f5c5a362575f35
+/baishang-ai-delivery-results-plugin/verification:
+  en: 9a73d47f617ccf11
+  zh: a90e17fd197f9035
+/baishang-ai-delivery-results-plugin/known-limits-in-rc-6:
+  en: c608062d66eafed2
+  zh: 2b68e7c074ba5c77
+/baishang-ai-delivery-results-plugin/local-incremental-candidate-0-2-8-rc-1:
+  en: 2c5453bbef93cddd
+  zh: 87d5498e83608b10
+/baishang-ai-delivery-results-plugin/video-card-delivery-page:
+  en: 29bacff2c03fd577
+  zh: f2bb55d3041df138
+/baishang-ai-delivery-results-plugin/right-hand-navigation-for-video-cards:
+  en: f9d69f79f34732d8
+  zh: 5f8de9f8cc1285b6
+/baishang-ai-delivery-results-plugin/reading-and-historical-recovery:
+  en: 641db57f9179ce9e
+  zh: 2186ac1d62b6a888

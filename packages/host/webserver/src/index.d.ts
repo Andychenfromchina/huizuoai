@@ -8,20 +8,20 @@
  * instead give a resource, which maps a Fetch `Request` to a `Response` and
  * also answers in-process reads.
  */
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Duplex } from 'node:stream';
-import { Context, Service } from '@deepseek-ai/cordis';
-import z from '@deepseek-ai/schemastery';
-import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol';
-import { type IndexInjection } from './injections.ts';
-export { renderIndexInjections } from './injections.ts';
-export type { IndexInjection, IndexInjectionPlacement } from './injections.ts';
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { Context, Service } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
+import { type IndexInjection } from './injections.ts'
+export { renderIndexInjections } from './injections.ts'
+export type { IndexInjection, IndexInjectionPlacement } from './injections.ts'
 declare module '@deepseek-ai/cordis' {
-    interface Context {
-        webServer: WebServer;
-    }
-    interface Events {
-        /**
+  interface Context {
+    webServer: WebServer
+  }
+  interface Events {
+    /**
          * Collect the structured index injection table for the page `peer` speaks
          * for. Emitted on every index render and every worker boot-payload
          * request; listeners push their current rows, so a row's data is read
@@ -30,39 +30,39 @@ declare module '@deepseek-ai/cordis' {
          * @param peer - The Peer the rendered page speaks for.
          * @mode emit
          */
-        'webserver/index-inject'(table: IndexInjection[], peer: PeerScope): void;
-    }
+    'webserver/index-inject'(table: IndexInjection[], peer: PeerScope): void
+  }
 }
 /** Route match kind: 'exact' matches the pathname verbatim; 'prefix' p matches p and p/<anything>. */
-export type WebRouteKind = 'exact' | 'prefix';
+export type WebRouteKind = 'exact' | 'prefix'
 /** One named route registration. */
 export interface WebRoute {
-    kind: WebRouteKind;
-    /** Absolute pathname, no trailing slash. */
-    path: string;
-    /** Owns the full response lifecycle (may hold the response open, e.g. SSE). */
-    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
+  kind: WebRouteKind
+  /** Absolute pathname, no trailing slash. */
+  path: string
+  /** Owns the full response lifecycle (may hold the response open, e.g. SSE). */
+  handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
 }
 /**
  * Answers one GET or HEAD request with a Fetch response. An HTTP request
  * arrives without a Peer and carries the client's headers; an in-process
  * {@link WebServer.readResource} read passes the Peer its caller admitted.
  */
-export type WebResource = (request: Request, peer?: PeerScope) => Promise<Response>;
+export type WebResource = (request: Request, peer?: PeerScope) => Promise<Response>
 /** One named route answered by a resource instead of a handler. */
 export interface WebResourceRoute {
-    kind: WebRouteKind;
-    /** Absolute pathname, no trailing slash. */
-    path: string;
-    /** Answers HTTP GET and HEAD requests and in-process reads. */
-    resource: WebResource;
+  kind: WebRouteKind
+  /** Absolute pathname, no trailing slash. */
+  path: string
+  /** Answers HTTP GET and HEAD requests and in-process reads. */
+  resource: WebResource
 }
 /** One exact-path HTTP upgrade registration. */
 export interface WebUpgradeRoute {
-    /** Absolute pathname, no trailing slash. */
-    path: string;
-    /** Owns protocol negotiation and the upgraded socket after dispatch. */
-    handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void>;
+  /** Absolute pathname, no trailing slash. */
+  path: string
+  /** Owns protocol negotiation and the upgraded socket after dispatch. */
+  handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void>
 }
 /**
  * TLS material for the HTTPS listener: one certificate chain file and the
@@ -70,14 +70,14 @@ export interface WebUpgradeRoute {
  * the process working directory.
  */
 export interface TlsConfig {
-    /** Certificate chain file, leaf certificate first, PEM, no passphrase. */
-    certFile: string;
-    /** Private key file for the chain's leaf certificate; unencrypted PEM. */
-    keyFile: string;
+  /** Certificate chain file, leaf certificate first, PEM, no passphrase. */
+  certFile: string
+  /** Private key file for the chain's leaf certificate; unencrypted PEM. */
+  keyFile: string
 }
 /** Web server listen, TLS, and response-compression config. */
 export interface Config {
-    /**
+  /**
      * Listen address: a concrete IPv4 or IPv6 literal of one local interface,
      * for example the container's own Pod address from `hostname -i`. A loopback
      * literal (any address in 127/8, `::1`, or a mapped form of either) keeps the
@@ -86,10 +86,10 @@ export interface Config {
      * IPv4 any, IPv6 any, and the IPv4-mapped forms of IPv4 any — is rejected at
      * load: it would expose the port on every interface at once.
      */
-    host: string;
-    /** Listen port; zero requests an OS-assigned port. */
-    port: number;
-    /**
+  host: string
+  /** Listen port; zero requests an OS-assigned port. */
+  port: number
+  /**
      * Serve HTTPS with this certificate and key instead of plain HTTP. Both files
      * are read once, before the listener binds: an unreadable or empty file,
      * invalid PEM, or a key that does not match the certificate rejects
@@ -97,26 +97,26 @@ export interface Config {
      * re-read, so replacing a certificate takes a reload. Omitted or null listens
      * over plain HTTP.
      */
-    tls?: TlsConfig;
-    /** Response compression for socket-backed HTTP requests. @default 'none' */
-    compression?: 'none' | 'gzip';
-    /** Gzip DEFLATE level from 0 through 9. @default 1 */
-    compressionLevel?: number;
-    /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
-    compressionThresholdBytes?: number;
+  tls?: TlsConfig
+  /** Response compression for socket-backed HTTP requests. @default 'none' */
+  compression?: 'none' | 'gzip'
+  /** Gzip DEFLATE level from 0 through 9. @default 1 */
+  compressionLevel?: number
+  /** Minimum known response length eligible for gzip; unknown-length streams are eligible. @default 1024 */
+  compressionThresholdBytes?: number
 }
 /**
  * Whether a bind address requests every interface at once.
  * @param host - bind address from configuration.
  * @returns true for IPv4 any, IPv6 any, and an IPv4-mapped form of IPv4 any.
  */
-export declare function isWildcardHost(host: string): boolean;
+export declare function isWildcardHost(host: string): boolean
 /**
  * Whether a bind address names the local loopback authority.
  * @param host - bind address from configuration.
  * @returns true for any address in 127/8, `::1`, and their IPv4-mapped forms.
  */
-export declare function isLoopbackHost(host: string): boolean;
+export declare function isLoopbackHost(host: string): boolean
 /**
  * Canonical text of the address a bind literal names: IPv4 and IPv4-mapped
  * literals read as dotted quad, every other literal as its compressed IPv6
@@ -126,7 +126,7 @@ export declare function isLoopbackHost(host: string): boolean;
  * @returns the address text, ready to be a URL host.
  * @throws when `host` is no concrete IPv4 or IPv6 address literal.
  */
-export declare function normalizeBindAddress(host: string): string;
+export declare function normalizeBindAddress(host: string): string
 /**
  * The URL host form of a bind address. Loopback addresses use their canonical
  * text, so browsers treat them as local, trustworthy origins: a mapped literal
@@ -136,7 +136,7 @@ export declare function normalizeBindAddress(host: string): string;
  * @param host - concrete IPv4 or IPv6 bind literal.
  * @returns the URL host, or `undefined` when a non-loopback interface zone id makes the address inexpressible in a URL.
  */
-export declare function bindUrlHost(host: string): string | undefined;
+export declare function bindUrlHost(host: string): string | undefined
 /**
  * The browser HTTP carrier service. Activation loads any configured TLS
  * material, then listens immediately; a material or listen failure rejects
@@ -146,59 +146,59 @@ export declare function bindUrlHost(host: string): string | undefined;
  * until the fallback owner registers.
  */
 export declare class WebServer extends Service {
-    private config;
-    static Config: z<Config>;
-    private readonly exact;
-    private readonly prefixes;
-    private readonly upgrades;
-    private readonly upgradedSockets;
-    /**
+  private config
+  static Config: z<Config>
+  private readonly exact
+  private readonly prefixes
+  private readonly upgrades
+  private readonly upgradedSockets
+  /**
      * Raw connections of a TLS listener, held until they close. A TLS connection
      * joins closeAllConnections()'s table only once its handshake completes, so a
      * socket still handshaking — or one whose peer never sends a ClientHello —
      * would otherwise keep `close()` waiting on the TLS handshake timeout. Empty
      * for the plain listener, whose connections closeAllConnections() reaches.
      */
-    private readonly tlsConnections;
-    private readonly indexTaps;
-    private fallback;
-    private server;
-    private listenedPort;
-    private readonly gzip;
-    private readonly tlsConfig;
-    constructor(ctx: Context, config: Config);
-    /** The listening port (the OS-assigned value when config.port is 0), or `undefined` before `listen` binds. */
-    get port(): number | undefined;
-    /** The configured bind address (one concrete local interface). */
-    get host(): Config['host'];
-    /**
+  private readonly tlsConnections
+  private readonly indexTaps
+  private fallback
+  private server
+  private listenedPort
+  private readonly gzip
+  private readonly tlsConfig
+  constructor(ctx: Context, config: Config)
+  /** The listening port (the OS-assigned value when config.port is 0), or `undefined` before `listen` binds. */
+  get port(): number | undefined
+  /** The configured bind address (one concrete local interface). */
+  get host(): Config['host']
+  /**
      * The protocol the listener speaks: `'https:'` when `tls` is configured. The
      * value follows configuration, never a socket or a request header, so a
      * consumer reads it before any request and no proxy can change it.
      */
-    get protocol(): 'http:' | 'https:';
-    /**
+  get protocol(): 'http:' | 'https:'
+  /**
      * The root URL local clients use to reach the bound listener: the protocol,
      * the {@link bindUrlHost} form of the bind address, and the listening port.
      * @returns the origin, for example `http://127.0.0.1:3080`.
      * @throws before `listen` binds a port, or when the bind address has no URL form.
      */
-    getOrigin(): string;
-    /**
+  getOrigin(): string
+  /**
      * Register a named route. Duplicate (kind, path) throws — route patterns are
      * a composition-level contract, so a collision is a misconfiguration.
      * @param route - kind, path, and the owning handler or resource.
      * @returns the disposer removing the route.
      */
-    register(route: WebRoute | WebResourceRoute): () => void;
-    /**
+  register(route: WebRoute | WebResourceRoute): () => void
+  /**
      * Register an exact-path HTTP upgrade route. Duplicate paths throw because
      * one socket can have only one protocol owner.
      * @param route - pathname and handler owning negotiation plus socket use.
      * @returns the disposer removing the route.
      */
-    registerUpgrade(route: WebUpgradeRoute): () => void;
-    /**
+  registerUpgrade(route: WebUpgradeRoute): () => void
+  /**
      * Claim the fallback seat: the handler or resource answering every request
      * no named route matches (the SPA dist server in the shipped Web
      * composition). One owner only — a second registration throws, because two
@@ -207,8 +207,8 @@ export declare class WebServer extends Service {
      * unmatched requests, or `{ resource }` answering them.
      * @returns the disposer releasing the seat.
      */
-    registerFallback(fallback: WebRoute['handler'] | Pick<WebResourceRoute, 'resource'>): () => void;
-    /**
+  registerFallback(fallback: WebRoute['handler'] | Pick<WebResourceRoute, 'resource'>): () => void
+  /**
      * Read the response an HTTP request for the same URL would receive, as the
      * resource computes it for `peer`, without an HTTP exchange. The request
      * path picks the responder by the HTTP match order — exact, longest prefix,
@@ -223,25 +223,25 @@ export declare class WebServer extends Service {
      * fallback seat while it is unclaimed or holds a handler. A resource that
      * throws rejects the read, where an HTTP request would receive 400.
      */
-    readResource(request: Request, peer: PeerScope): Promise<Response>;
-    /**
+  readResource(request: Request, peer: PeerScope): Promise<Response>
+  /**
      * Register a raw-HTML index transform, the escape hatch for markup no
      * {@link IndexInjection} row expresses: {@link renderIndex} applies taps in
      * registration order after rendering the structured rows.
      * @param transform - pure html-to-html function.
      * @returns the disposer removing the transform.
      */
-    tapIndex(transform: (html: string) => string): () => void;
-    /** Listen; resolves once the socket is bound (rejection = FAILED fiber). */
-    [Service.init](): Promise<void>;
-    /**
+  tapIndex(transform: (html: string) => string): () => void;
+  /** Listen; resolves once the socket is bound (rejection = FAILED fiber). */
+  [Service.init](): Promise<void>
+  /**
      * The responder for one request path, shared by HTTP requests and
      * {@link readResource}: the matched named route, otherwise the fallback.
      */
-    private responderFor;
-    /** Longest-prefix-wins over the prefix table after an exact-table miss. */
-    private match;
-    /**
+  private responderFor
+  /** Longest-prefix-wins over the prefix table after an exact-table miss. */
+  private match
+  /**
      * Answer one HTTP exchange from a resource. Only GET and HEAD reach it;
      * any other method receives 405 and its request body is never read. The
      * request becomes a Fetch `Request` without a Peer whose URL is the request
@@ -250,15 +250,15 @@ export declare class WebServer extends Service {
      * closing before this method ends the response aborts the request signal
      * and cancels the response body.
      */
-    private serveResource;
-    /**
+  private serveResource
+  /**
      * Run an index.html body through the registered taps in registration order
      * — called by the fallback owner on every index response it renders.
      * @param html - the raw index.html body.
      * @returns the transformed body.
      */
-    applyIndexTaps(html: string): string;
-    /**
+  applyIndexTaps(html: string): string
+  /**
      * Gather the structured injection table for one Peer: one
      * `webserver/index-inject` emit, every subscriber pushes its current rows.
      * Fresh per call, so subscribers read live state (module graph, theme
@@ -266,15 +266,15 @@ export declare class WebServer extends Service {
      * @param peer - the Peer the page speaks for.
      * @returns rows in subscriber activation order.
      */
-    collectIndexInjections(peer: PeerScope): IndexInjection[];
-    /**
+  collectIndexInjections(peer: PeerScope): IndexInjection[]
+  /**
      * Render one index.html body for one Peer: the structured injection table
      * first, then the raw `tapIndex` transforms over the result.
      * @param html - the raw index.html body.
      * @param peer - the Peer the page speaks for.
      * @returns the transformed body.
      */
-    renderIndex(html: string, peer: PeerScope): string;
+  renderIndex(html: string, peer: PeerScope): string
 }
-export default WebServer;
+export default WebServer
 //# sourceMappingURL=index.d.ts.map

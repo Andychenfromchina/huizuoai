@@ -1,4 +1,5 @@
 /** Identity-bound UI projection of the single Host video settings service. */
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Change, Clip, Content, CoverStyle, Draft, Preview, FontInfo, PlatformInfo, ResponseIdentity, SampleAvailability, SampleInfo, Source, Style, StylePatch, Styles, Target, TaskRef, VideoSettingsError, VideoSettingsRequest, VideoSettingsResponse } from '@deepseek-ai/dsh-video-settings/types'
 import type { SubtitleRatioWorkspace } from './SubtitleRatios.tsx'
@@ -49,6 +50,29 @@ export interface VideoSettingsView {
   inspecting?: boolean | undefined
 }
 
+/**
+ * Use only this member's catalogued still images for a global cover preview.
+ * @param source - Media source chosen for this preview.
+ * @param samples - Samples in the current member's catalog.
+ * @returns ID of the selected image sample or the default cover sample.
+ */
+export function coverSampleId(source: Source | undefined, samples: readonly SampleInfo[]): string {
+  return source && 'sampleId' in source && samples.some(sample => sample.kind === 'image' && sample.sampleId === source.sampleId)
+    ? source.sampleId : 'classic-cover-sample'
+}
+
+/** Maximum number of Unicode code points in the cover subtitle. */
+export const COVER_SUBTITLE_LIMIT = 10
+
+/**
+ * Count Unicode code points, including whitespace and punctuation, as the renderer does.
+ * @param content - Preview content containing the optional cover subtitle.
+ * @returns Number of Unicode code points in the cover subtitle.
+ */
+export function coverSubtitleLength(content: Content): number {
+  return Array.from(content.subtitle ?? '').length
+}
+
 /** Preview text is separate from saved styles and existing work content. */
 const defaultContent = (target?: Target): Content => {
   const content: Content = { title: '会说更会工作的智能员工', subtitleText: '会说更会工作的智能员工' }
@@ -60,11 +84,20 @@ const defaultContent = (target?: Target): Content => {
 }
 
 const initial = (): VideoSettingsView => ({ fontStatus:'unknown',resourceStatus:'unknown',fonts: [], platforms: [], samples: [], limits: {}, currentTask: null, busy: false, writeUncertain: false,
-  previewing: false, adjacentBusy: false, adjacentFailed: false, externalPreview: false, changes: [], content: defaultContent(), inputVersion: 0, resetVersion: 0 })
+  previewing: false, adjacentBusy: false, adjacentFailed: false, externalPreview: false,
+  changes: [], content: defaultContent(), inputVersion: 0, resetVersion: 0,
+})
 const targetKey = (target: Target): string => JSON.stringify(target, Object.keys(target).sort())
-/** Global pages may reuse unbound legacy preview drafts, never a task's draft. */
+/**
+ * Global pages may reuse unbound legacy preview drafts, never a task's draft.
+ * @param draft - Draft selected in the settings view.
+ * @returns Whether the selected draft edits global defaults.
+ */
 export const isGlobalDefaultDraft = (draft: Draft | undefined): draft is Draft => draft !== undefined
   && draft.target.kind !== 'generation' && draft.task === null && draft.scope !== 'task'
+function responseDraft(result: VideoSettingsResponse): Draft | undefined {
+  return 'draft' in result ? result.draft : undefined
+}
 const draftKey = (target: Target, defaults = false): string => defaults ? `defaults:${targetKey(target)}` : targetKey(target)
 
 /**
@@ -72,13 +105,14 @@ const draftKey = (target: Target, defaults = false): string => defaults ? `defau
  * No retry here can duplicate a save or render; callers explicitly retry after readback.
  */
 export class VideoSettingsController {
+  /** Observable settings view with the current draft, resources, and operation state. */
   readonly state = createSnapshotStore<VideoSettingsView>(initial())
   private generation = 0
   private readSequence = 0
   private readController: AbortController | undefined
   private refreshRead: { key: string; promise: Promise<void> } | undefined
   private metadataSelection = false
-  private readonly resourceReads = new Map<string,{controller:AbortController;promise:Promise<boolean>}>()
+  private readonly resourceReads = new Map<string,{ controller:AbortController;promise:Promise<boolean> }>()
   private previewSequence = 0
   private previewController: AbortController | undefined
   private inspectionSequence = 0
@@ -114,8 +148,8 @@ export class VideoSettingsController {
     this.readSequence++
     this.inspectionSequence++
     this.state.set({ ...this.state.getSnapshot(), inspecting: false, previewing: false, adjacentBusy: false,
-      ...(this.state.getSnapshot().fontStatus==='loading'?{fontStatus:'unknown' as const}:{}),
-      ...(this.state.getSnapshot().resourceStatus==='loading'?{resourceStatus:'unknown' as const}:{}) })
+      ...(this.state.getSnapshot().fontStatus==='loading'?{ fontStatus:'unknown' as const }:{}),
+      ...(this.state.getSnapshot().resourceStatus==='loading'?{ resourceStatus:'unknown' as const }:{}) })
   }
 
   private cancelPreview(): void {
@@ -134,12 +168,19 @@ export class VideoSettingsController {
   }
 
   /** Only metadata waits are bounded. Abort propagates even when a transport never settles. */
-  private async readMetadata(run: (signal: AbortSignal) => Promise<VideoSettingsResponse>, controller: AbortController, stage: string): Promise<VideoSettingsResponse> {
+  private async readMetadata(
+    run: (signal: AbortSignal) => Promise<VideoSettingsResponse>,
+    controller: AbortController,
+    stage: string,
+  ): Promise<VideoSettingsResponse> {
     this.state.set({ ...this.state.getSnapshot(), metadataRead: { state: 'loading', stage },
       ...(this.state.getSnapshot().error?.code === 'READ_FAILED' ? { error: undefined } : {}) })
     let stop!: () => void
     const cancelled = new Promise<never>((_, reject) => {
-      stop = () => reject(controller.signal.reason)
+      stop = () => {
+        const reason: unknown = controller.signal.reason
+        reject(reason instanceof Error ? reason : new Error(stage + '_ABORTED', { cause: reason }))
+      }
       if (controller.signal.aborted) stop()
       else controller.signal.addEventListener('abort', stop, { once: true })
     })
@@ -147,7 +188,9 @@ export class VideoSettingsController {
       if (this.readController === controller && !controller.signal.aborted)
         this.state.set({ ...this.state.getSnapshot(), metadataRead: { state: 'slow', stage } })
     }, 2000)
-    const deadline = setTimeout(() => controller.abort(new Error(stage + '_TIMEOUT')), 5000)
+    const deadline = setTimeout(() => {
+      controller.abort(new Error(stage + '_TIMEOUT'))
+    }, 5000)
     try { return await Promise.race([run(controller.signal), cancelled]) }
     finally {
       clearTimeout(slow); clearTimeout(deadline)
@@ -155,7 +198,12 @@ export class VideoSettingsController {
     }
   }
 
-  /** Same-key reads share one request. Closing the page cancels its pending metadata only. */
+  /**
+   * Same-key reads share one request. Closing the page cancels its pending metadata only.
+   * @param sessionId - Identity of the source conversation.
+   * @param followConversation - Whether to follow the active conversation's settings context.
+   * @param defaultsOnly - Whether to read member defaults independently of task settings.
+   */
   refresh(sessionId?: string, followConversation = false, defaultsOnly = false): Promise<void> {
     const selected = this.state.getSnapshot().draft
     const key = JSON.stringify([this.generation, sessionId, followConversation, defaultsOnly, selected?.draftId, selected?.version])
@@ -170,10 +218,10 @@ export class VideoSettingsController {
   private async refreshMetadata(sessionId?: string, followConversation = false, defaultsOnly = false): Promise<void> {
     const generation = this.generation, sequence = ++this.readSequence
     const readController = new AbortController(); this.readController = readController
-    const pageTraceId = crypto.randomUUID()
+    const pageTraceId = randomUUID()
     this.state.set({ ...this.state.getSnapshot(), pageTraceId })
     try {
-      const result = await this.readMetadata(async signal => {
+      const result = await this.readMetadata(async (signal) => {
         // End this read's wait after 5s without cancelling or retrying a pending write.
         if (this.mutation !== undefined) await this.waitForMutations()
         signal.throwIfAborted()
@@ -192,11 +240,24 @@ export class VideoSettingsController {
         || previous.identity?.ownerEpoch !== result.ownerEpoch)
       const previewChanged = previous.draft?.preview?.previewId !== result.draft?.preview?.previewId
       if (result.draft !== undefined) this.rememberDraft(result.draft)
-      this.state.set({ ...this.state.getSnapshot(), ...(replaced ? { content: defaultContent(result.draft?.target), source: undefined, clip: undefined } : {}),
-        ...(replaced || previewChanged ? { externalPreview: result.draft?.preview != null, previewInputVersion: undefined, adjacentPreview: undefined } : {}), identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision }, styles: result.styles,
-        platforms: result.platforms, currentTask: defaultsOnly ? null : result.currentTask,
-        ...(result.draft === undefined ? defaultsOnly && !isGlobalDefaultDraft(previous.draft) ? { draft: undefined } : {} : { draft: result.draft }), error: undefined,
-        writeUncertain: this.state.getSnapshot().writeUncertain && this.uncertainDraftId !== undefined && result.draft?.draftId !== this.uncertainDraftId })
+      this.state.set({ ...this.state.getSnapshot(), ...(replaced ? {
+        content: defaultContent(result.draft?.target),
+        source: undefined,
+        clip: undefined,
+      } : {}),
+      ...(replaced || previewChanged ? {
+        externalPreview: result.draft?.preview != null,
+        previewInputVersion: undefined,
+        adjacentPreview: undefined,
+      } : {}),
+      identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision },
+      styles: result.styles,
+      platforms: result.platforms, currentTask: defaultsOnly ? null : result.currentTask,
+      ...(result.draft === undefined
+        ? defaultsOnly && !isGlobalDefaultDraft(previous.draft) ? { draft: undefined } : {}
+        : { draft: result.draft }), error: undefined,
+      writeUncertain: this.state.getSnapshot().writeUncertain && this.uncertainDraftId !== undefined
+        && result.draft?.draftId !== this.uncertainDraftId })
       // A refresh is strictly read-only; explicit selection retains context binding below.
     } catch (_error: unknown) {
       if (generation === this.generation && sequence === this.readSequence)
@@ -211,34 +272,43 @@ export class VideoSettingsController {
     }
   }
 
-  /** Resource reads never replace the selected draft or its local edits. */
+  /**
+   * Resource reads never replace the selected draft or its local edits.
+   * @param projection - Resource group to load for the settings view.
+   * @returns Whether the requested resource projection was successfully loaded.
+   */
   loadResources(projection:'fonts'|'capabilities'='fonts'):Promise<boolean>{
     const pending=this.resourceReads.get(projection);if(pending)return pending.promise
     const identity=this.state.getSnapshot().identity
     if(!identity)return Promise.resolve(false)
     const generation=this.generation,controller=new AbortController(),field=projection==='fonts'?'fontStatus':'resourceStatus'
-    this.state.set({...this.state.getSnapshot(),[field]:'loading'})
+    this.state.set({ ...this.state.getSnapshot(),[field]:'loading' })
     const promise=(async()=>{
       try{
-        const result=await this.call({action:'read',projection},controller.signal)
+        const result=await this.call({ action:'read',projection },controller.signal)
         controller.signal.throwIfAborted()
         const current=this.state.getSnapshot()
         if(generation!==this.generation||current.identity?.ownerEpoch!==identity.ownerEpoch)return false
         if(!result.ok||result.action!=='read'||result.ownerKey!==identity.ownerKey||result.ownerEpoch!==identity.ownerEpoch)throw new Error('RESOURCE_READ_FAILED')
-        this.state.set({...current,fontStatus:'ready',fonts:result.fonts,limits:result.limits,
-          ...(projection==='capabilities'?{resourceStatus:'ready' as const,samples:result.samples,sampleAvailability:result.sampleAvailability}:{})})
+        this.state.set({ ...current,fontStatus:'ready',fonts:result.fonts,limits:result.limits,
+          ...(projection==='capabilities'?{ resourceStatus:'ready' as const,samples:result.samples,sampleAvailability:result.sampleAvailability }:{}) })
         return true
       }catch{
-        if(!controller.signal.aborted&&generation===this.generation)this.state.set({...this.state.getSnapshot(),[field]:'error'})
+        if(!controller.signal.aborted&&generation===this.generation)this.state.set({ ...this.state.getSnapshot(),[field]:'error' })
         return false
       }finally{
         if(this.resourceReads.get(projection)?.controller===controller)this.resourceReads.delete(projection)
       }
     })()
-    this.resourceReads.set(projection,{controller,promise});return promise
+    this.resourceReads.set(projection,{ controller,promise });return promise
   }
 
-  /** Select a retained draft in its global or task namespace, or create exactly one draft. */
+  /**
+   * Select a retained draft in its global or task namespace, or create exactly one draft.
+   * @param target - Settings target whose draft or style is requested.
+   * @param contextSessionId - Conversation to bind when selecting the target.
+   * @param defaultsOnly - Whether to read member defaults independently of task settings.
+   */
   select(target: Target, contextSessionId?: string, defaultsOnly = false): Promise<void> {
     return this.execute(() => {
       const current = this.state.getSnapshot()
@@ -246,7 +316,7 @@ export class VideoSettingsController {
       const known = this.drafts.get(draftKey(target, defaultsOnly || contextSessionId === undefined && target.kind !== 'generation'))
       const request: VideoSettingsRequest = known === undefined
         ? { action: 'openDraft', ownerEpoch: current.identity.ownerEpoch, target,
-            ...(defaultsOnly ? { scope: 'defaults' } : contextSessionId === undefined ? {} : { contextSessionId }) }
+          ...(defaultsOnly ? { scope: 'defaults' } : contextSessionId === undefined ? {} : { contextSessionId }) }
         : { action: 'read', projection:'metadata', draftId: known.draftId, ...(defaultsOnly || contextSessionId === undefined ? {} : { sessionId: contextSessionId }) }
       return request
     }, true, undefined, defaultsOnly, target)
@@ -256,7 +326,10 @@ export class VideoSettingsController {
     this.drafts.set(draftKey(draft.target, isGlobalDefaultDraft(draft)), draft)
   }
 
-  /** Project each ratio from its own retained Host draft or the matching saved default. */
+  /**
+   * Project each ratio from its own retained Host draft or the matching saved default.
+   * @returns The current draft styles indexed by ratio, when available.
+   */
   subtitleStyles(): SubtitleRatioWorkspace['drafts'] | undefined {
     const { styles } = this.state.getSnapshot()
     if (styles === undefined || styles.subtitleRatios === undefined) return
@@ -270,7 +343,11 @@ export class VideoSettingsController {
     return values
   }
 
-  /** Each cover schematic uses that target's retained draft, then its saved style. */
+  /**
+   * Each cover schematic uses that target's retained draft, then its saved style.
+   * @param target - Settings target whose draft or style is requested.
+   * @returns Cover style for the requested target, when available.
+   */
   coverStyle(target: Extract<Target, { kind: 'cover' }>): CoverStyle | undefined {
     const current = this.state.getSnapshot()
     const retained = this.drafts.get(draftKey(target, true))
@@ -279,22 +356,37 @@ export class VideoSettingsController {
     return style !== undefined && 'canvas' in style ? style : undefined
   }
 
-  /** Include queued writes before their busy state reaches React. */
+  /**
+   * Include queued writes before their busy state reaches React.
+   * @returns Whether a settings operation is still pending.
+   */
   hasPendingOperation(): boolean {
     const state = this.state.getSnapshot()
     return this.mutation !== undefined || state.busy || state.writeUncertain
   }
 
+  /**
+   * Check whether this controller has draft changes awaiting a save.
+   * @returns Whether a draft has unsaved changes.
+   */
   hasUnsavedDrafts(): boolean {
-    return this.state.getSnapshot().draft?.dirty === true || [...this.drafts.values()].some(draft => isGlobalDefaultDraft(draft) && draft.dirty)
+    return this.state.getSnapshot().draft?.dirty === true || [...this.drafts.values()].some(
+      draft => isGlobalDefaultDraft(draft) && draft.dirty,
+    )
   }
 
-  /** Open an existing affected plan by its Host-owned id without creating a draft. */
+  /**
+   * Open an existing affected plan by its Host-owned id without creating a draft.
+   * @param draftId - Saved generation draft to select.
+   */
   selectGenerationDraft(draftId: string): Promise<void> {
     return this.execute(() => this.state.getSnapshot().identity === undefined ? undefined : { action: 'read', projection: 'metadata', draftId }, true, 'generation')
   }
 
-  /** @param patch - one field or nested subset, merged by the Host. */
+  /**
+   * Apply the requested style changes to the current draft.
+   * @param patch - one field or nested subset, merged by the Host.
+   */
   patch(patch: StylePatch | ((style: Style) => StylePatch)): Promise<void> {
     return this.execute(() => {
       const { identity, draft } = this.state.getSnapshot()
@@ -312,7 +404,10 @@ export class VideoSettingsController {
     })
   }
 
-  /** @param targets - exact destinations chosen by the user, never inferred platforms. */
+  /**
+   * Copy settings from the selected style to the requested destination.
+   * @param targets - exact destinations chosen by the user, never inferred platforms.
+   */
   copy(targets: Target[]): Promise<void> {
     return this.execute(() => {
       const { identity, draft } = this.state.getSnapshot()
@@ -321,21 +416,36 @@ export class VideoSettingsController {
     })
   }
 
-  /** @param content - sample text only; never part of a defaults write. */
+  /**
+   * Update the content used for the current preview.
+   * @param content - sample text only; never part of a defaults write.
+   */
   setContent(content: Content): void {
     const current = this.state.getSnapshot()
     this.cancelPreview()
-    this.state.set({ ...current, content, externalPreview: false, inputVersion: current.inputVersion + 1, previewing: false, adjacentPreview: undefined, adjacentBusy: false, adjacentFailed: false })
+    this.state.set(
+      { ...current, content, externalPreview: false, inputVersion: current.inputVersion + 1,
+        previewing: false, adjacentPreview: undefined, adjacentBusy: false, adjacentFailed: false },
+    )
   }
 
-  /** @param source - Host-bound selected media or a catalogued sample. */
+  /**
+   * Select the media source to use in the preview.
+   * @param source - Host-bound selected media or a catalogued sample.
+   */
   setSource(source: Source): void {
     const current = this.state.getSnapshot()
     this.cancelPreview()
-    this.state.set({ ...current, source, externalPreview: false, inputVersion: current.inputVersion + 1, previewing: false, adjacentPreview: undefined, adjacentBusy: false, adjacentFailed: false })
+    this.state.set(
+      { ...current, source, externalPreview: false, inputVersion: current.inputVersion + 1,
+        previewing: false, adjacentPreview: undefined, adjacentBusy: false, adjacentFailed: false },
+    )
   }
 
-  /** A preview-only selection invalidates old media without changing defaults. */
+  /**
+   * A preview-only selection invalidates old media without changing defaults.
+   * @param clip - Start and end of the preview interval.
+   */
   setClip(clip: Clip | undefined): void {
     const current = this.state.getSnapshot()
     this.cancelPreview()
@@ -351,6 +461,7 @@ export class VideoSettingsController {
     const current = this.state.getSnapshot()
     if (current.identity === undefined || current.draft === undefined || current.busy || current.previewing
       || current.draft.draftId !== enteredDraftId) return
+    if (current.draft.target.kind === 'cover' && coverSubtitleLength(current.content) > COVER_SUBTITLE_LIMIT) return
     this.cancelPreview()
     const controller = new AbortController(); this.previewController = controller
     const generation = this.generation, sequence = this.previewSequence
@@ -368,8 +479,12 @@ export class VideoSettingsController {
         || latest.inputVersion !== current.inputVersion) return
       if (!result.ok) { this.fail(result.error); return }
       if (result.action !== 'preview' || result.ownerEpoch !== current.identity.ownerEpoch) throw new Error('Unexpected preview response')
-      this.state.set({ ...latest, identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision }, draft: result.draft, previewing: false,
-        previewInputVersion: current.inputVersion, externalPreview: false, error: undefined })
+      this.state.set({ ...latest, identity: {
+        ownerKey: result.ownerKey,
+        ownerEpoch: result.ownerEpoch,
+        defaultsRevision: result.defaultsRevision,
+      }, draft: result.draft, previewing: false,
+      previewInputVersion: current.inputVersion, externalPreview: false, error: undefined })
       if (this.contextSessionId !== undefined) await this.bindContext(this.contextSessionId, false, true)
       if (draft.target.kind === 'cover') await this.previewAdjacent(current, generation, sequence, controller.signal)
     } catch (_error: unknown) {
@@ -392,8 +507,8 @@ export class VideoSettingsController {
         ? { action: 'openDraft', ownerEpoch: identity.ownerEpoch, target: adjacent, ...(defaults ? { scope: 'defaults' } : {}) }
         : { action: 'read', projection:'metadata', draftId: known.draftId }, signal)
       if (!current()) return
-      if (!selected.ok || selected.ownerEpoch !== identity.ownerEpoch || !('draft' in selected) || selected.draft === undefined) throw new Error('ADJACENT_DRAFT_UNAVAILABLE')
-      const draft = selected.draft
+      const draft = selected.ok && selected.ownerEpoch === identity.ownerEpoch ? responseDraft(selected) : undefined
+      if (draft === undefined) throw new Error('ADJACENT_DRAFT_UNAVAILABLE')
       this.rememberDraft(draft)
       const rendered = await this.call({ action: 'preview', ownerEpoch: identity.ownerEpoch,
         ref: { draftId: draft.draftId, version: draft.version }, content: input.content,
@@ -430,7 +545,10 @@ export class VideoSettingsController {
     })
   }
 
-  /** Array edits use the latest accepted plan so queued shot changes cannot overwrite siblings. */
+  /**
+   * Array edits use the latest accepted plan so queued shot changes cannot overwrite siblings.
+   * @param change - Changes to apply to the selected generation plan.
+   */
   updatePlan(change: (plan: GenerationPlan) => Partial<GenerationPlan>): Promise<void> {
     return this.execute(() => {
       const { identity, draft } = this.state.getSnapshot()
@@ -465,7 +583,13 @@ export class VideoSettingsController {
     }
   }
 
-  /** Explicit open/close stay ordered; automatic sync must still own the binding at dequeue. */
+  /**
+   * Explicit open/close stay ordered; automatic sync must still own the binding at dequeue.
+   * @param sessionId - Identity of the source conversation.
+   * @param clear - Whether to clear the currently bound editing context.
+   * @param automatic - Whether the controller initiated this binding during a refresh.
+   * @returns Whether the requested conversation context was bound.
+   */
   async bindContext(sessionId: string, clear = false, automatic = false): Promise<boolean> {
     const generation = this.generation
     const result = this.contextQueue.then(() => generation === this.generation
@@ -548,26 +672,33 @@ export class VideoSettingsController {
       if (!result.ok) {
         if (result.error.code === 'WRITE_UNCERTAIN') this.uncertainDraftId = 'ref' in request && request.ref !== null ? request.ref.draftId : undefined
         this.fail(result.error)
-        if (generation === this.generation && result.current !== undefined) this.state.set({ ...this.state.getSnapshot(), conflict: result.current })
+        if (generation === this.generation && result.current !== undefined) this.state.set(
+          { ...this.state.getSnapshot(), conflict: result.current },
+        )
         return
       }
       if (result.action !== request.action || result.action==='readIdentity') throw new Error('Unexpected video settings response')
       if (defaultsOnly && (!('draft' in result) || !isGlobalDefaultDraft(result.draft))) throw new Error('DRAFT_SELECTION_MISMATCH')
-      if (expectedTarget !== undefined && (!('draft' in result) || result.draft === undefined
-        || targetKey(result.draft.target) !== targetKey(expectedTarget)
-        || request.action === 'read' && result.draft.draftId !== request.draftId)) throw new Error('DRAFT_SELECTION_MISMATCH')
-      if (expectedKind !== undefined && (!('draft' in result) || result.draft?.target.kind !== expectedKind
-        || request.action !== 'read' || result.draft.draftId !== request.draftId)) throw new Error('DRAFT_SELECTION_MISMATCH')
+      const draft = responseDraft(result)
+      if (expectedTarget !== undefined && (draft === undefined || targetKey(draft.target) !== targetKey(expectedTarget)
+        || request.action === 'read' && draft.draftId !== request.draftId)) throw new Error('DRAFT_SELECTION_MISMATCH')
+      if (expectedKind !== undefined && (draft?.target.kind !== expectedKind
+        || request.action !== 'read' || draft.draftId !== request.draftId)) throw new Error('DRAFT_SELECTION_MISMATCH')
       if (current.identity !== undefined && result.ownerEpoch !== current.identity.ownerEpoch) {
         this.fail({ code: 'MEMBER_CHANGED', message: '', retryable: false }); return
       }
-      const next = { ...this.state.getSnapshot(), identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision }, busy: false, error: undefined }
-      if ('draft' in result && result.draft !== undefined) {
-        next.draft = result.draft
-        this.rememberDraft(result.draft)
+      const next = {
+        ...this.state.getSnapshot(),
+        identity: { ownerKey: result.ownerKey, ownerEpoch: result.ownerEpoch, defaultsRevision: result.defaultsRevision },
+        busy: false,
+        error: undefined,
+      }
+      if (draft !== undefined) {
+        next.draft = draft
+        this.rememberDraft(draft)
       }
       if ('styles' in result) next.styles = result.styles
-      if (request.action === 'read' && 'draft' in result && result.draft?.draftId === this.uncertainDraftId) next.writeUncertain = false
+      if (request.action === 'read' && 'draft' in result && draft?.draftId === this.uncertainDraftId) next.writeUncertain = false
       if (result.action === 'saveDefault') {
         next.conflict = undefined
         if (request.action === 'saveDefault' && result.draft.draftId === request.ref.draftId
@@ -591,8 +722,15 @@ export class VideoSettingsController {
       }
       if (selection) {
         next.content = defaultContent(next.draft?.target); next.externalPreview = next.draft?.preview != null
-        delete next.source; delete next.clip; next.inputVersion++
-        delete next.previewInputVersion; next.changes = []; next.conflict = undefined; next.adjacentPreview = undefined; next.adjacentBusy = false
+        next.source = isGlobalDefaultDraft(current.draft) && current.draft.target.kind === 'cover'
+          && isGlobalDefaultDraft(next.draft) && next.draft.target.kind === 'cover'
+          ? { sampleId: coverSampleId(current.source, current.samples) } : undefined
+        delete next.clip; next.inputVersion++
+        delete next.previewInputVersion
+        next.changes = []
+        next.conflict = undefined
+        next.adjacentPreview = undefined
+        next.adjacentBusy = false
       }
       this.state.set(next)
       if (this.contextSessionId !== undefined) await this.bindContext(this.contextSessionId, false, true)

@@ -9,7 +9,9 @@ import * as Membership from '@horizon/harness-membership';
 import { createMembershipResolver, mapMessagesUsage, MembershipApiError, MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT } from '@horizon/harness-membership';
 import { assertNativeSearchSupportsOrigin, createProxyNativeSearchTransport, readMembershipSearchOrigin } from './membership-search-route.mjs';
 
-const unavailable = code => new WebError('会员联网搜索未完成：' + code + '。本次不能声称已取得搜索结果。', code);
+const unavailable = (code, cause) => new WebError('会员联网搜索未完成：' + code + (cause ? '（' + cause + '）' : '') + '。本次不能声称已取得搜索结果。', code);
+// The last resort keeps the stable code, but must not erase why the attempt failed.
+const causeOf = error => [error?.name, error?.code].filter(value => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)).join('/') || undefined;
 const ownSeq = value => Number.isSafeInteger(value) && value >= 0;
 const counter = value => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000;
 
@@ -203,7 +205,7 @@ export function createMembershipWebSearchPlugin(options) {
           if (error instanceof WebError) throw error;
           if (error instanceof MembershipApiError) throw unavailable(error.code);
           if (combinedSignal.aborted) throw unavailable('WEB_ABORTED');
-          throw unavailable('MEMBERSHIP_SEARCH_FAILED');
+          throw unavailable('MEMBERSHIP_SEARCH_FAILED', causeOf(error));
         } finally {
           if (call) {
             call.apiKey = '';
@@ -244,7 +246,7 @@ export function createMembershipWebSearchPlugin(options) {
           if (error instanceof WebError) throw error;
           if (error instanceof MembershipApiError) throw unavailable(error.code);
           if (combinedSignal.aborted) throw unavailable('WEB_ABORTED');
-          throw unavailable('MEMBERSHIP_SEARCH_FAILED');
+          throw unavailable('MEMBERSHIP_SEARCH_FAILED', causeOf(error));
         }
       });
       provider = Object.freeze({
@@ -264,7 +266,7 @@ export function createMembershipWebSearchPlugin(options) {
             if (error instanceof WebError) throw error;
             if (error instanceof MembershipApiError) throw unavailable(error.code);
             if (combinedSignal.aborted) throw unavailable('WEB_ABORTED');
-            throw unavailable('MEMBERSHIP_SEARCH_FAILED');
+            throw unavailable('MEMBERSHIP_SEARCH_FAILED', causeOf(error));
           }
         },
       });

@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   failure: undefined as 'electron' | 'primary' | 'cli' | undefined,
   preparePrimary: vi.fn(),
   extractElectron: vi.fn(),
-  downloadElectron: vi.fn(async () => 'electron.zip'),
+  downloadElectron: vi.fn((_options: unknown) => Promise.resolve('electron.zip')),
   commandLink: vi.fn(),
 }))
 vi.mock('../scripts/desktop-build-paths.mjs', async importOriginal => ({
@@ -96,10 +96,16 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('prepares %s with one pnpm
   expect(state.preparePrimary).toHaveBeenCalledWith({ deferSmoke: windows })
   if (windows) expect(state.commandLink).not.toHaveBeenCalled()
   else expect(state.commandLink).toHaveBeenCalledWith(join(runtime, 'cli'), target === 'mac-arm64' ? 'arm64' : 'x64', '12.0')
-  const download = target === 'mac-arm64'
-    ? expect.objectContaining({ checksums: { 'electron-v44.7.0-darwin-arm64.zip': 'e04e411b58a0a14375dd21b0ab4a378fd38930a702e4e20e322fee4849404c0b' } })
-    : expect.not.objectContaining({ checksums: expect.anything() })
-  expect(state.downloadElectron.mock.calls).toEqual([[download]])
+  expect(state.downloadElectron).toHaveBeenCalledTimes(1)
+  const [args] = state.downloadElectron.mock.calls
+  expect(args).toHaveLength(1)
+  if (target === 'mac-arm64') {
+    expect(args?.[0]).toHaveProperty('checksums', {
+      'electron-v44.7.0-darwin-arm64.zip': 'e04e411b58a0a14375dd21b0ab4a378fd38930a702e4e20e322fee4849404c0b',
+    })
+  } else {
+    expect(args?.[0]).not.toHaveProperty('checksums')
+  }
 })
 
 it.each([

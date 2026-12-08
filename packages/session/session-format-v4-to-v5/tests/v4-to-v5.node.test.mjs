@@ -1,7 +1,7 @@
 /**
  * Synthetic offline behavior tests for the V4→V5 owner-header successor edge
- * against the real released V4 chain of this repository. All data is synthetic;
- * no filesystem, network, Session construction, or installed dependencies.
+ * against the real released V4 chain. The late V4 contract also checks a
+ * checked-in recording. No network or Session construction is needed.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -182,6 +182,55 @@ test('v4-to-v5 stage passes dense source events through unchanged', () => {
   assert.equal(stage.finish(collector), 0)
   assert.deepEqual(collector.values, events)
   assert.ok(collector.values[0] === events[0], 'events are not copied or rewritten')
+})
+
+test('late V4 log-only registrations, settlements and directory changes preserve their archived payloads', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { createHash } = await import('node:crypto')
+  const retained = await readFile(new URL('../../../../snapshots/session/working-directory/historical.v4.jsonl', import.meta.url))
+  assert.equal(createHash('sha256').update(retained).digest('hex'), 'ba59581dd423bedffb7bb55d9f9b33f7784bc821772a6fae3114982daa940a97')
+  const corpus = retained.toString('utf8')
+  const archived = corpus.trim().split('\n').map(row => JSON.parse(row))
+    .filter(row => ['job/registered', 'job/settled', 'working-directory/change'].includes(row.type))
+  assert.deepEqual(archived.map(row => row.type), [
+    'working-directory/change', 'working-directory/change', 'job/registered', 'job/settled', 'working-directory/change',
+  ])
+  const stage = stageFor(v4Header(), 0)
+  const collector = new SessionFormatEventCollector()
+  const input = archived.map((row, seq) => event(row.type, seq, row.data))
+  for (const record of input) stage.transformEvent(record, collector)
+  assert.equal(stage.finish(collector), 0)
+  assert.deepEqual(collector.values, input)
+  for (const [i, record] of input.entries()) assert.equal(collector.values[i], record)
+})
+
+test('reviewed V4 records retain their closed payload and log-only contract', () => {
+  const job = { jobId: 'j', owner: 'original-owner', kind: 'shell', label: '', startedAt: 100 }
+  const settlement = { ...job, finishedAt: 101, status: 'killed', cause: 'kill', producerReported: false }
+  for (const data of [settlement, { ...settlement, status: 'failed', cause: 'teardown', detail: 'exit' }]) {
+    const original = event('job/settled', 0, data)
+    const collector = new SessionFormatEventCollector()
+    stageFor(v4Header(), 0).transformEvent(original, collector)
+    assert.equal(collector.values[0], original)
+  }
+  for (const invalid of [
+    event('job/registered', 0, { ...job, owner: 5 }),
+    event('job/registered', 0, { ...job, toolCall: { callId: 'c' } }),
+    event('job/registered', 0, { ...job, status: 'completed' }),
+    event('job/settled', 0, { ...settlement, cause: 'timeout' }),
+    event('job/settled', 0, { ...settlement, producerReported: 'no' }),
+    event('job/settled', 0, { ...settlement, finishedAt: '101' }),
+    event('working-directory/change', 0, { directory: '/original' }),
+    event('working-directory/change', 0, { cwd: 1 }),
+    event('working-directory/change', 0, { cwd: '/original' }, { surfaceOp: { start: 0, deleteCount: 0 } }),
+  ]) {
+    assert.throws(() => stageFor(v4Header(), 0).transformEvent(invalid, new SessionFormatEventCollector()),
+      { name: 'SessionFormatError', message: 'invalid released v4 record: ' + invalid.type })
+  }
+  for (const type of ['request/images', 'request/phases', 'request/recovery', 'future/new']) {
+    assert.throws(() => stageFor(v4Header(), 0).transformEvent(event(type, 0), new SessionFormatEventCollector()),
+      error => error instanceof SessionFormatUnsupportedMigrationError && String(error).includes('unknown required event: ' + type))
+  }
 })
 
 test('v4-to-v5 stage refuses gaps, unknown required events, and future delivery claims', () => {
@@ -432,9 +481,9 @@ test('source vocabulary is the pinned V4 set with the documented upstream drift'
   for (const type of ['turn/start', 'turn/end', 'session/end-seed', deliveryType, 'subagent/catalog', 'compaction/summary', 'command/run', 'command/done']) {
     assert.ok(SOURCE_V4_EVENT_TYPES.has(type), `source vocabulary keeps ${type}`)
   }
-  // Upstream events added after the pinned source are refused until an explicit review.
+  // These later same-version records are validated separately from the original pin.
   for (const type of ['job/registered', 'job/settled', 'working-directory/change']) {
-    assert.ok(!SOURCE_V4_EVENT_TYPES.has(type), `source vocabulary still refuses ${type}`)
+    assert.ok(!SOURCE_V4_EVENT_TYPES.has(type), `original source pin does not include ${type}`)
   }
   // R71 request/* events postdate the V4 era; no real V4 artifact contains them.
   for (const type of ['request/images', 'request/phases', 'request/recovery']) {

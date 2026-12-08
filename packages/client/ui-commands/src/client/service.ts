@@ -18,6 +18,7 @@ import type { Context } from '@deepseek-ai/cordis'
 // (`commands/change` rides the allowlist) into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { CommandResult } from '@deepseek-ai/dsh-commands/types'
+import { builtinCommandName } from '@deepseek-ai/dsh-commands/builtin'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -227,9 +228,16 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     const seen = new Set<string>()
     for (const c of list) {
       seen.add(c.name)
+      const face = builtinRowFace(c, this.t) ?? { description: c.description }
+      if (req.fromLauncher && builtinCommandName(c) === 'permission') {
+        if (this.live.decorations.get(c.name)?.available(session)) {
+          rows.push({ ...face, name: c.name, label: this.t('sessionPermission'), value: 'session-permission-picker' })
+        }
+        continue
+      }
       rows.push({
         name: c.name,
-        ...(builtinRowFace(c, this.t) ?? { description: c.description }),
+        ...face,
         ...(c.input !== undefined ? { hint: c.input.hint } : {}),
       })
     }
@@ -263,6 +271,13 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     // action; it decorates only a resolvable host command (checked above),
     // never manufactures one, and never touches the argument claim below.
     const decoration = this.live.decorations.get(name)
+    if (pick.candidate.value === 'session-permission-picker') {
+      if (builtinCommandName(desc) !== 'permission' || decoration?.ui.kind !== 'popupSelect') return undefined
+      const scope = this.scopeFor(pick.session.sessionId)
+      if (scope === undefined || !decoration.available(pick.session)) return undefined
+      this.popupFor(scope).open(name, decoration.ui, pick.session, null)
+      return 'handled'
+    }
     if (decoration !== undefined && decoration.available(pick.session)) {
       this.invoke(name, decoration.ui, pick.session, { via: 'menu', span: pick.span })
       return 'handled'

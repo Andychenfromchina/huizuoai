@@ -11,10 +11,20 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ts from 'typescript'
 import { afterAll, describe, expect, it } from 'vitest'
-import { collectPackageSources, EventRelationCollector, withMemoizedFileSystemProbes } from './gen-doc-graphs.ts'
+import { applicationDispatchSources, collectPackageSources, EventRelationCollector, withMemoizedFileSystemProbes } from './gen-doc-graphs.ts'
 import { TypeScriptProject } from './ts-project.ts'
 
 const FIXTURE: Record<string, string> = {
+  'app/agent-host/lib/index.mjs': [
+    "ctx.emit(scopeTarget(session, session), 'report/updated', event)",
+    "ctx.emit(dynamicName, 'not/an-event')",
+    "other.emit(scopeTarget(session, session), 'wrong/owner')",
+  ].join('\n'),
+  'app/membership-session.mjs': [
+    "for (const listener of hostCtx.events.dispatch('emit', ['membership/display'])) listener(notice)",
+    "for (const ignored of hostCtx.events.dispatch('emit', ['skipped/listener'])) void ignored",
+    "hostCtx.events.dispatch('emit', ['listing/only'])",
+  ].join('\n'),
   'tsconfig.host.json': JSON.stringify({
     compilerOptions: {
       target: 'es2022',
@@ -162,4 +172,11 @@ describe('memoized filesystem probes', () => {
     expect(memoized.sourceFiles().map(sourceFile => sourceFile.fileName))
       .toEqual(project.sourceFiles().map(sourceFile => sourceFile.fileName))
   })
+})
+
+it('links Host scoped emits and invoked Cordis listeners to their application sources', () => {
+  const found = applicationDispatchSources(root)
+  expect([...found.keys()].sort()).toEqual(['membership/display', 'report/updated'])
+  expect(found.get('membership/display')?.[0]).toContain('app/membership-session.mjs')
+  expect(found.get('report/updated')?.[0]).toContain('app/agent-host/lib/index.mjs')
 })

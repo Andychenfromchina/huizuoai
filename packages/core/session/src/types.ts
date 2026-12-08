@@ -221,7 +221,8 @@ export interface TurnEndReasonMap {
   /** A cancellation request interrupted the live turn. */
   aborted: { kind: 'aborted'; reason: TurnEndCancelCause }
 
-  blocked: { kind: 'blocked' }
+  /** The first admission rejection may supply a content-free reason code. */
+  blocked: { kind: 'blocked'; code?: string }
   /**
    * The turn failed. `error` is always a structured failure: the `LlmError`
    * facts verbatim, or `{ message: errorChain(error), code }` flattened from

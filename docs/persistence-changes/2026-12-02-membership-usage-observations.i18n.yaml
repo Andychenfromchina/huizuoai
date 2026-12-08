@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-02-membership-usage-observations.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-02-membership-usage-observations.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-02-membership-usage-observations:
+  en: 68fbe1b78e7cc8ec
+  zh: f6c452c125d945d1
+/2026-12-02-membership-usage-observations/summary:
+  en: 080434addebd8788
+  zh: 50bf3414f5c4bab4
+/2026-12-02-membership-usage-observations/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-02-membership-usage-observations/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-02-membership-usage-observations/compatibility:
+  en: 099b93e987337e25
+  zh: 034ef633342860a2
+/2026-12-02-membership-usage-observations/verification:
+  en: e0f69ce1e2eed380
+  zh: 7746243941c9ca4f
+/2026-12-02-membership-usage-observations/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

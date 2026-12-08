@@ -9,7 +9,6 @@ import type {
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { apply, inject } from '../src/index.ts'
-// @ts-expect-error -- deliberate plain-ESM runtime import; the real admission guard is the acceptance target.
 import { apply as applyMembershipAdmission } from '../../../../app/membership-gateway-admission.mjs'
 
 interface GatewayProbe {
@@ -98,9 +97,10 @@ describe('Remote event Host source', () => {
         } }
       },
     }
-    let disposeOwner = ctx.provide('membershipSession', owner as never)
+    let disposeOwner = ctx.reflect.provide('membershipSession', owner)
     let guard: TypertRemoteEventGuard
     Object.assign(gateway, {
+      hasRemoteEventGuard: true,
       registerRemoteEventGuard(value: TypertRemoteEventGuard) { guard = value; return () => {} },
       registerInvocationGuard() { return () => {} },
       captureRemoteEvent(event: string, source?: object) { return guard.captureEvent(event, source) },
@@ -109,9 +109,12 @@ describe('Remote event Host source', () => {
     const abort = new AbortController()
     const stream = sourceOf(gateway)(abort.signal)[Symbol.asyncIterator]()
     onTestFinished(async () => { abort.abort(); await stream.return?.(); await ctx.fiber.dispose() })
-    const session = { header: { id: 'same-session', accountOwner } }
+    const session = { id: 'same-session', header: { id: 'same-session', accountOwner } }
+    let currentSession = session
+    ctx.provide('sessions', { get: (id: string) => id === currentSession.id ? currentSession : undefined } as never)
     const emit = ctx.emit.bind(ctx) as (receiver: object, event: string, ...args: unknown[]) => void
     const cases: readonly (readonly [string, readonly unknown[]])[] = [
+      ['runReport/updated', [{ sessionId: 'same-session', runId: 'run-a', revision: 2 }]],
       ['api-session/status', ['same-session', true]],
       ['api-session/status', ['same-session', false]],
       ['api-session/added', [{ sessionId: 'same-session', running: false }]],
@@ -127,7 +130,7 @@ describe('Remote event Host source', () => {
       if (next.done || 'context' in next.value) throw new Error('expected session notification')
       const admission = next.value.admission as ReturnType<TypertRemoteEventGuard['captureEvent']>
       expect(admission.public).toBe(false)
-      expect(() => admission.assertCurrent()).not.toThrow()
+      expect(() =>{  admission.assertCurrent() }).not.toThrow()
       expect(next.value.resources?.['session']?.(...next.value.args)).toBe('same-session')
       await expect(stream.next()).resolves.toMatchObject({ value: { event: 'commands/change' } })
       for (const source of [undefined, {}, { header: { accountOwner: { ...accountOwner, memberId: 'member-b' } } },
@@ -137,8 +140,33 @@ describe('Remote event Host source', () => {
       emitRaw(ctx, 'commands/change', [])
       await expect(stream.next()).resolves.toMatchObject({ value: { event: 'commands/change' } })
       generation++
-      expect(() => admission.assertCurrent()).toThrow()
+      expect(() =>{  admission.assertCurrent() }).toThrow()
     }
+    for (const notice of [
+      { sessionId: 'other-session', runId: 'run-a', revision: 2 },
+      { runId: 'run-a', revision: 2 },
+      { sessionId: 'same-session', runId: 'run-a', revision: 2, privateText: 'ignored' },
+    ]) {
+      emit(scopeTarget(ctx, session), 'runReport/updated', notice)
+      emitRaw(ctx, 'commands/change', [])
+      await expect(stream.next()).resolves.toMatchObject({ value: { event: 'commands/change' } })
+    }
+    const notice = { sessionId: session.id, runId: 'run-a', revision: 2 }
+    emit(scopeTarget(ctx, { ...session }), 'runReport/updated', notice)
+    emitRaw(ctx, 'commands/change', [])
+    await expect(stream.next()).resolves.toMatchObject({ value: { event: 'commands/change' } })
+    emit(scopeTarget(ctx, session), 'runReport/updated', notice)
+    const accepted = await stream.next()
+    if (accepted.done || 'context' in accepted.value) throw new Error('expected an owner-scoped report notice')
+    const original = accepted.value.admission as ReturnType<TypertRemoteEventGuard['captureEvent']>
+    currentSession = { ...session }
+    expect(() => { original.assertCurrent() }).toThrow()
+    currentSession = session
+    Object.assign(gateway, { hasRemoteEventGuard: false })
+    emit(scopeTarget(ctx, session), 'runReport/updated', { sessionId: session.id, runId: 'run-a', revision: 2 })
+    emitRaw(ctx, 'commands/change', [])
+    await expect(stream.next()).resolves.toMatchObject({ value: { event: 'commands/change' } })
+    Object.assign(gateway, { hasRemoteEventGuard: true })
     for (const change of ['account', 'logout', 'service', 'header'] as const) {
       emit(scopeTarget(ctx, session), 'api-session/status', 'same-session', true)
       const next = await stream.next()
@@ -148,10 +176,10 @@ describe('Remote event Host source', () => {
       else if (change === 'logout') loggedIn = false
       else if (change === 'service') {
         await disposeOwner()
-        disposeOwner = ctx.provide('membershipSession', { ...owner } as never)
+        disposeOwner = ctx.reflect.provide('membershipSession', { ...owner })
       }
       else session.header = { ...session.header }
-      expect(() => admission.assertCurrent()).toThrow()
+      expect(() =>{  admission.assertCurrent() }).toThrow()
       currentOwner = accountOwner
       loggedIn = true
     }

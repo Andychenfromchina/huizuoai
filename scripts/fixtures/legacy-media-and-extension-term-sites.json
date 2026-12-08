@@ -1,0 +1,344 @@
+[
+  {
+    "file": "app/agent-host/lib/error-catalog.generated.json",
+    "sha256": "ee6f8c2f8afc65246da735e70ad69d2647c431835ac65754690edba9d66909cc",
+    "lines": [
+      1
+    ]
+  },
+  {
+    "file": "app/agent-host/lib/member-reasons.generated.json",
+    "sha256": "0259f433404186edf8a6392ab32b56dcfaa9bee17df4f473a288af285abcc531",
+    "lines": [
+      1
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-asr-runtime-darwin-arm64/manifest.json",
+    "sha256": "36d7f70c49ac42907c3e0472e5cc95f24993ce799dbed3034dd203099fccf15a",
+    "lines": [
+      99
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-delivery-results/lib/render-receipt.js",
+    "sha256": "af0ec7e0e4de29ca600d9408ad7cf00fcaa070c5240b33c826522faf084749c3",
+    "lines": [
+      121
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-local-media-drawing/default-media-samples.mjs",
+    "sha256": "60b0a6f458023f1be17f8e7d61ca51190dbf82a4c42e807f59a3dc813d3da351",
+    "lines": [
+      82
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-local-media-drawing/render_editing.py",
+    "sha256": "08f0e9604185886945ec1624ec86598e20ff14bc8e957afbd79c00ab4a377b43",
+    "lines": [
+      791,
+      1027,
+      1198,
+      1214,
+      1582
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-local-media-drawing/render_settings.py",
+    "sha256": "d4b911b764da4d04ab2a196e9e4bdbc3afb2ce06ba9fe5a4cf7cdbb2dd161c44",
+    "lines": [
+      201,
+      300
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-local-media-drawing/render_subtitle_png.py",
+    "sha256": "ab3e9297e074317c2827cf4a1916683f2369b8ead57404e32d95ce5f0f1faef2",
+    "lines": [
+      1720
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-local-media-drawing/video-settings.mjs",
+    "sha256": "df7763bedcbeba31ca75fff293c744f00f04d3c409192282dff6cd2174a80a49",
+    "lines": [
+      475
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-platform-publish/lib/adapters/douyin.js",
+    "sha256": "1222f16e000aae95ae1c01c7f15feb8569e359955db3f681d7a3549c8e7ac8d6",
+    "lines": [
+      1649,
+      5388
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js",
+    "sha256": "50e5abac611304feea00f2d07940fa6c0c457974fa7363f93f81101fc7b373a8",
+    "lines": [
+      4073
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-platform-publish/lib/publish-task-state.js",
+    "sha256": "86936881b94516811d4ac8608a2bb26313cee8ac97998ca43cde2bf927ef49f7",
+    "lines": [
+      202
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-reference-media-analysis/lib/contracts.js",
+    "sha256": "07fa825a2efc5a5d20f3d40fd154b7c68543d4f36118eb78aecc8deeb89c6649",
+    "lines": [
+      21,
+      23
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-reference-media-analysis/schemas/model-prompt-package.v1.json",
+    "sha256": "4c7aa0cc39634ab313be8c0b2f237f57f5848e6f08f01a761cbfd3c947938b52",
+    "lines": [
+      54,
+      74
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-reference-media-analysis/schemas/reference-media-evidence-manifest.v1.json",
+    "sha256": "650fd12371d579852af23bcb3a630e90b037f0f49f179e8b66a61c4e64457c40",
+    "lines": [
+      202
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-ui-copy/browser-extension/chrome-extension/background.js",
+    "sha256": "a98347942f6a0b942ebaf1955684a9171ab759290affd5207d9a3c6f46fcc1c1",
+    "lines": [
+      1,
+      28
+    ]
+  },
+  {
+    "file": "app/input/preset/skills/video-ip-continuity/tests/test_register_publish_target.py",
+    "sha256": "f73e1d955248df31c83213e3ecb98e42aaa7aca2000345a235ce06963bd9bbb7",
+    "lines": [
+      23,
+      185
+    ]
+  },
+  {
+    "file": "app/input/preset/skills/video-ip-continuity/tests/test_validate_fresh_publish_target.py",
+    "sha256": "1bf299168678dc2ef0595c901cf3c72f4dcf351bf574d144f7aa9129371ad6ac",
+    "lines": [
+      2959,
+      2999,
+      4047,
+      4055,
+      4071
+    ]
+  },
+  {
+    "file": "packages/client/ui-settings-video/tests/cover-preview-current.client.spec.tsx",
+    "sha256": "ec52f97d9bfb88797c2415301eae7a9f299eba2540a79f925a26a3a4d09f479b",
+    "lines": [
+      18
+    ]
+  },
+  {
+    "file": "packages/extensions/tool-cordis/src/api-catalog.ts",
+    "sha256": "7d71a0319b26cdc8238bb3c0420914dc9f4ae7d0f4f0efe8357409c3ac66fb5c",
+    "lines": [
+      6861,
+      10481
+    ]
+  },
+  {
+    "file": "packages/settings/video-settings/src/engine.ts",
+    "sha256": "9dee0fa81d67725539529cd8b2c8151b493ebe730ccd5802e2f8b13d059e4586",
+    "lines": [
+      794,
+      2438,
+      3286
+    ]
+  },
+  {
+    "file": "packages/settings/video-settings/src/types.ts",
+    "sha256": "c8d09e8e50095edf1498f7ef813330b4b1980cf872c80e282fa3db2d15627e13",
+    "lines": [
+      243,
+      256
+    ]
+  },
+  {
+    "file": "packages/settings/video-settings/src/validation.ts",
+    "sha256": "6dea9d8dba2e048a21b3e6fffb1e5e8faebb53451f6755941e76e08491dea8aa",
+    "lines": [
+      89
+    ]
+  },
+  {
+    "file": "scripts/fixtures/browser-wire-v1-term-sites.json",
+    "sha256": "438cdf579f9d94147f1be10a7a856f47c66ca463847580a5189ac30c93682e28",
+    "lines": [
+      73,
+      82,
+      90,
+      99,
+      170
+    ]
+  },
+  {
+    "file": "tests/migration/core-source-closure.test.mjs",
+    "sha256": "92d97dacc5e4ca90c21fad71dc575f0bbdf4ebabd4e77bc0e5cc517fe1b2efbd",
+    "lines": [
+      321
+    ]
+  },
+  {
+    "file": "tests/migration/r68-integration.test.mjs",
+    "sha256": "98c3ccb0af3119045df116bf3a87c38187be68fe8fb899d8d97f4f47b06637c2",
+    "lines": [
+      1019
+    ]
+  },
+  {
+    "file": "tests/migration/synthetic-preview-contract.test.mjs",
+    "sha256": "ecaf7df822ab8c6e1c838480ee07221173036f0a75446a1ac0d61cc955d9c522",
+    "lines": [
+      24,
+      114
+    ]
+  },
+  {
+    "file": "tests/migration/test_subtitle_coverage_prd.py",
+    "sha256": "eaf5196e8074b56100933070a96c177e6aed263eda8dfe435e058897a2613769",
+    "lines": [
+      36,
+      37,
+      48,
+      69,
+      79,
+      104,
+      115,
+      116
+    ]
+  },
+  {
+    "file": "tests/migration/video-wire-normal-producer.test.mjs",
+    "sha256": "323b63c59483220288646114ad05345780afb5f4f20d51c4ebfa72ddbba362a3",
+    "lines": [
+      13,
+      62
+    ]
+  },
+  {
+    "file": "tools/emit-authored-video-inputs.mjs",
+    "sha256": "4de8a47ae2a9dbe2b0f74cd0dcb2a6dde3a1eefaab37baa645540e87b1f601c3",
+    "lines": [
+      8
+    ]
+  },
+  {
+    "file": "tools/finalize-video-wire.mjs",
+    "sha256": "22f62259f894c2511b42e591159fdbbcbbadac1da1808f43966ded7487ee8cb1",
+    "lines": [
+      10
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-media-runtime-darwin-arm64/build/recipe-audio-spec.json",
+    "sha256": "c4e68f34697765a78544ae5f32dce492390287283534487c9730da335dce1b24",
+    "lines": [
+      16
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-media-runtime-darwin-arm64/build/recipe-color-metadata.json",
+    "sha256": "93cc9447206981aa6e0367376011eb14e65135226ffd1df3561e18df4d7c308d",
+    "lines": [
+      10
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-media-runtime-darwin-arm64/build/recipe-editing44-native.json",
+    "sha256": "385a86fdc78c3b489a5ca055a10e2344e4b9101144d8bdacf0b8abf1f247ad86",
+    "lines": [
+      11
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-media-runtime-darwin-arm64/build/recipe-publishing-r2.json",
+    "sha256": "42c07db49889298c6739255f2e8371573aa195254b6dba2c309fd2cd25383ba2",
+    "lines": [
+      65
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-media-runtime-darwin-arm64/build/recipe-subtitle-silence.json",
+    "sha256": "b641c0404b211f7b9a888e26373e05d38181ad1e0b7ed12dfd11f7bacd691acf",
+    "lines": [
+      24
+    ]
+  },
+  {
+    "file": "\u0070rovenance/build107-source-manifest-github.tsv",
+    "sha256": "c69b04b3d14b8545aaf183ed187efb26c0fe771eb845ff8189eac3619fa03c7e",
+    "lines": [
+      4328,
+      4329,
+      4330,
+      4331,
+      4373,
+      5701,
+      19890
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "\u0070rovenance/build107-source.json",
+    "sha256": "87aef6de5c4693ae5b508257c34d9bb05005a7641e052e8e86e47350894c90a9",
+    "lines": [
+      9
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "\u0070rovenance/build109-source-manifest-github.tsv",
+    "sha256": "162d3d3c105a8ded9159a9eccc67cfa5d23b6e6db39056b55e4b210709d3f813",
+    "lines": [
+      4333,
+      4334,
+      4335,
+      4336,
+      4378,
+      5707
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "\u0070rovenance/build109-source.json",
+    "sha256": "468909be2647450a24488b334a4fb820e6e1a759f2256bd7cc131b9d3d24d24d",
+    "lines": [
+      16,
+      32
+    ],
+    "legacyPath": true
+  },
+  {
+    "file": "app/input/packages/dsh-delivery-results/lib/client.js",
+    "sha256": "07729cc1933a059413c5c5b3dfa3bec92c5566e2da3a3e6dea6eabb5cf33ef8d",
+    "lines": [
+      2618
+    ]
+  },
+  {
+    "file": "app/input/packages/dsh-delivery-results/lib/work-service.js",
+    "sha256": "f3308ec4bb7bfd21e3fffd9056938b2a6a7bb3ef6f4ab75f3dd1a11a9ce2a541",
+    "lines": [
+      1023,
+      1026
+    ]
+  }
+]

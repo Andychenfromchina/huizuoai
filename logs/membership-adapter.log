@@ -1,0 +1,33 @@
+✔ platform-proxy membership uses the Host proxy Messages route and confirms the original request (8.228ms)
+✔ platform-proxy Messages never finishes while the original settlement is pending (1.63425ms)
+✔ proxy-only composition rejects a direct account before any Key or model work (0.7705ms)
+✔ final native payload authorizes once, then sends and settles the same Messages request (145.123709ms)
+✔ direct local HTTP sends only verified Session-log consent and preserves the model body (696.935958ms)
+✔ extension serialization fallback dispatches the base payload and does not accept omitted fields (133.683208ms)
+✔ direct attachment input fails before membership or provider work (0.332917ms)
+✔ incomplete provider usage after HTTP success retains UNKNOWN and cannot release the hold (69.686209ms)
+✔ initial zero output without final usage retains UNKNOWN and emits no billing usage (69.976667ms)
+✔ nonzero cache creation preserves raw counters and marks the possible send UNKNOWN (64.858625ms)
+✔ abort after key issuance cancels once before sending and never reaches the provider (17.3475ms)
+✔ provider failure after sending marks UNKNOWN without cancellation or reauthorization (48.482041ms)
+✔ owner change at provider dispatch suppresses late chunks but retains old request usage (88.91975ms)
+✔ inline image authorizes its final Base64 payload without opening Files or native credentials (132.957667ms)
+✔ different inline image bytes bind different full-payload request digests (260.853667ms)
+✔ inline image owner change suppresses late chunks but settles the original usage (89.124834ms)
+✔ inline image provider 400 failure is never replayed (41.757417ms)
+✔ inline image provider 500 failure is never replayed (44.021834ms)
+✔ outbox failure preserves the request and raw usage without cancel or replacement authorization (61.03575ms)
+✔ request-state failure after enqueue keeps the original outbox event (68.99ms)
+✔ extension acceptance failure after provider success remains a possible send (48.833958ms)
+✔ prepared calls bind one owner generation and dispatch at most once (0.569542ms)
+✔ missing cache counters retain original provider presence and remain UNKNOWN without settlement (194.337042ms)
+✔ Host platform transport reaches account state and proxy capabilities without the unavailable direct network (1.677583ms)
+✔ the original account-state transport failure is visible in the request phases before provider dispatch (0.550292ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2461.11725

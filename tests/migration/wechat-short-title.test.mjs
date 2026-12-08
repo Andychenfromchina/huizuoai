@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -14,9 +14,9 @@ const source = path => pathToFileURL(join(root, path)).href;
 await import(source('tests/migration/generation-cover-input.test.mjs'));
 const { VideoSettingsEngine, validatePlatformCopy } = await import(source('packages/settings/video-settings/src/engine.ts'));
 const { safeError } = await import(source('packages/settings/video-settings/src/validation.ts'));
-const { readStructuredPublishCopy, assertPublishCopyFields } = await import(source('app/input/packages/dsh-platform-publish/lib/publish-copy.js'));
+const { readStructuredPublishCopy, assertPublishCopyFields, wechatRenderCopySource, copyAssetText, checkCopyLimits } = await import(source('app/input/packages/dsh-platform-publish/lib/publish-copy.js'));
 const { parseWechatCopy } = await import(source('app/input/packages/dsh-platform-publish/lib/adapters/wechat-channels.js'));
-const { assertCopyWithinLimits } = await import(source('app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js'));
+const { assertCopyWithinLimits, DIRECT_HUMAN_PUBLISH_RECEIPT_SCHEMA } = await import(source('app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js'));
 const { validateJsonSchemaValue } = await import(source('packages/core/tools/lib/types/json-schema.js'));
 const { TOOL_DEFS } = await import(source('app/agent-host/lib/pipelines.mjs'));
 const { videoSettingsRenderParameters } = await import(source('packages/settings/video-settings/src/tool-schema.js'));
@@ -93,13 +93,53 @@ test('WC short title: real native publisher refuses before confirmation upload o
   assert.equal(await readFile(path, 'utf8'), text);
 });
 
-test('fresh WeChat titles accept 16 visible characters and reject 17 without rewriting', () => {
-  for (const cluster of ['一', '𠮷', '👨‍👩‍👧‍👦', 'é']) {
-    const atLimit = cluster.repeat(16);
+test('TC-054 measures the confirmed Channels mixed-title boundaries before publication', () => {
+  const cases = [
+    ['中A1 文', false], ['中A1 文X', false], ['中A1 文XY', true], ['中A1 文' + 'X'.repeat(11), true],
+    ['中A1 文' + 'X'.repeat(12), true], ['A'.repeat(32), true], ['A'.repeat(33), false],
+    ['原'.repeat(15) + 'AB', true], ['原'.repeat(15) + 'ABC', false],
+    ['中A1 文' + 'X'.repeat(25), true], ['中A1 文' + 'X'.repeat(26), false],
+  ];
+  for (const [title, valid] of cases) {
+    const raw = JSON.stringify({short_title:title, description});
+    if (valid) {
+      assert.equal(readStructuredPublishCopy('wechat_channels',raw).title,title);
+      assert.equal(parseWechatCopy(raw).shortTitle,title);
+    } else {
+      assert.throws(()=>parseWechatCopy(raw),{code:'PUBLISH_COPY_LIMIT_EXCEEDED',external_writes_performed:false});
+    }
+    assert.equal(readStructuredPublishCopy('wechat_channels',raw,{validatePublication:false}).title,title);
+  }
+});
+
+test('Channels flags the original eleven special-character titles only on the affected field', () => {
+  const titles = ['é', 'α', 'Ａ', 'ー'].flatMap(char => ['原'.repeat(15) + char, char.repeat(6)]);
+  titles.push('🙂'.repeat(6), '𠮷'.repeat(6), 'é'.repeat(6));
+  for (const title of titles) {
+    const fields = { title, description };
+    const raw = JSON.stringify(fields);
+    const rejected = e => e.code === 'DIRECT_PUBLISH_COPY_FORMAT_INVALID' &&
+      e.platform === 'wechat_channels' && e.field === 'short_title' && /特殊字符/.test(e.message);
+    assert.throws(() => readStructuredPublishCopy('wechat_channels', raw), rejected);
+    assert.throws(() => parseWechatCopy('短标题：' + title + '\n描述：' + description), rejected);
+    assert.equal(readStructuredPublishCopy('wechat_channels', raw, {validatePublication:false}).title, title);
+    for (const platform of ['douyin', 'kuaishou']) assert.doesNotThrow(() => assertPublishCopyFields(fields, platform));
+    assert.doesNotThrow(() => assertPublishCopyFields({title:'六个字的短标题',description:title}, 'wechat_channels'));
+  }
+  for (const title of ['测试漢字龥有效', '室外温度+20℃', '中文　空格用法']) {
+    assert.equal(parseWechatCopy(JSON.stringify({title,description})).shortTitle, title);
+  }
+});
+
+test('fresh WeChat titles use the compose field width and preserve the original Unicode text', () => {
+  for (const [cluster, halfSlots] of [['一', 2], ['𠮷', 4], ['👨‍👩‍👧‍👦', 22], ['é', 3]]) {
+    const atLimit = 'A'.repeat(32 - halfSlots) + cluster;
     const longTitle = atLimit + '字';
     const fields = title => JSON.stringify({ short_title: title, description });
-    assert.equal(readStructuredPublishCopy('wechat_channels', fields(atLimit)).title, atLimit);
-    assert.equal(parseWechatCopy(fields(atLimit)).shortTitle, atLimit);
+    assert.deepEqual(checkCopyLimits('wechat_channels', {short_title:atLimit}), []);
+    assert.equal(readStructuredPublishCopy('wechat_channels', fields(atLimit), {validatePublication:false}).title, atLimit);
+    if (cluster === '一') assert.equal(parseWechatCopy(fields(atLimit)).shortTitle, atLimit);
+    else assert.throws(() => parseWechatCopy(fields(atLimit)), {code:'DIRECT_PUBLISH_COPY_FORMAT_INVALID',field:'short_title'});
     const rejected = error => error.code === 'PUBLISH_COPY_LIMIT_EXCEEDED' &&
       error.external_writes_performed === false &&
       error.copy_limit_issues.some(issue => issue.platform === 'wechat_channels' &&
@@ -110,8 +150,26 @@ test('fresh WeChat titles accept 16 visible characters and reject 17 without rew
   }
 });
 
+test('render-only versions derive a complete Channels title within the same platform budget', () => {
+  const snapshot = { id: 'render', version: 1, workId: 'work', sessionId: 'session', taskId: 'task' };
+  const requestSha256 = 'a'.repeat(64);
+  const mixed = '原'.repeat(15) + 'AB';
+  const withCluster = '原'.repeat(14) + '𠮷';
+  for (const [original, expected] of [[mixed, mixed], [mixed + 'C', mixed], [withCluster + 'C', withCluster],
+    ['原'.repeat(15) + '𠮷', '原'.repeat(15)], ['A'.repeat(33), 'A'.repeat(32)]]) {
+    const bytes = Buffer.from(JSON.stringify({snapshot, requestSha256, content: {title: original, subtitle: description}}));
+    const asset = wechatRenderCopySource({schema_version: 'baishang-video-settings-manifest.v1',
+      platforms: {wechat_channels: {}}, facts: {requestFileSha256: digest(bytes)}, snapshot,
+      version: 1, work_id: 'work', session_id: 'session', task_id: 'task', request_sha256: requestSha256}, 'wechat_channels');
+    const raw = copyAssetText(asset, bytes);
+    assert.deepEqual(readStructuredPublishCopy('wechat_channels', raw,{validatePublication:false}), {title: expected, description});
+    if (expected.includes('𠮷')) assert.throws(() => parseWechatCopy(raw), {code:'DIRECT_PUBLISH_COPY_FORMAT_INVALID'});
+    else assert.equal(parseWechatCopy(raw).shortTitle, expected);
+  }
+});
+
 test('TC-054 rejects a five-grapheme WeChat title, preserves history and accepts its explicit correction', () => {
-  for (const [short, corrected] of [['三招定高下', '三招定下高低'], ['é'.repeat(5), 'é'.repeat(6)]]) {
+  for (const [short, corrected] of [['三招定高下', '三招定下高低'], ['ABCDE', 'ABCDEF']]) {
     const rejected = error => error.code === 'PUBLISH_COPY_LIMIT_EXCEEDED' && error.external_writes_performed === false &&
       error.copy_limit_issues.some(issue => issue.platform === 'wechat_channels' && issue.field === 'short_title' &&
         issue.length === 5 && issue.bound === 'min' && issue.limit === 6);
@@ -188,6 +246,16 @@ test('an already submitted five-grapheme WeChat work keeps its original status a
       await writeFile(manifestFile, JSON.stringify(manifest));
     }
   });
+  // This historical fixture uses one root intent. Its PB-09 row alone cannot identify a list observation.
+  const receipts = join(f.host.userData, 'direct-human-receipts');
+  const receiptPath = join(receipts, taskId + '.json');
+  await mkdir(receipts, { recursive: true });
+  await writeFile(receiptPath, JSON.stringify({
+    schema_version: DIRECT_HUMAN_PUBLISH_RECEIPT_SCHEMA, intent_id: taskId,
+    requested_platforms: ['wechat_channels'], manifest_path: f.manifestPath,
+    package_id: manifest.package_id, manifest_sha256: digest(await readFile(manifestFile)),
+    source_video_sha256: manifest.video.sha256,
+  }));
   await t.test('read-only management lookup returns the original submitted task', async () => {
     const status = createPublishStatusReadTool(f.publisher, f.assets, f.sessionAuthority);
     const result = await status.execute({ manifestPath: f.manifestPath, platform: 'wechat_channels' }, f.exec);
@@ -196,6 +264,17 @@ test('an already submitted five-grapheme WeChat work keeps its original status a
     assert.equal(result.publish_task.platforms.wechat_channels.state, 'SUBMITTED');
     assert.equal(result.publish_task.platforms.wechat_channels.may_have_submitted, true);
     assert.deepEqual(f.counts.read, [{ platform: 'wechat_channels' }]);
+  });
+  await t.test('without the original intent receipt the work row cannot own a management read', async () => {
+    await rm(receiptPath);
+    const before = await f.publisher.taskStates.get(taskId, 'wechat_channels');
+    const status = createPublishStatusReadTool(f.publisher, f.assets, f.sessionAuthority);
+    const result = await status.execute({ manifestPath: f.manifestPath, platform: 'wechat_channels' }, f.exec);
+    assert.equal(result.status, 'MANAGEMENT_INSPECTED');
+    assert.equal(result.publish_task.task_id, null);
+    assert.deepEqual(await f.publisher.taskStates.get(taskId, 'wechat_channels'), before);
+    assert.deepEqual(f.counts.upload, []);
+    assert.deepEqual(f.counts.submit, []);
   });
   await t.test('repeating WeChat alone returns the already-submitted record', async () => {
     const result = await f.direct({ platforms: ['wechat_channels'] });
@@ -214,11 +293,11 @@ test('an already submitted five-grapheme WeChat work keeps its original status a
 });
 
 for (const [title, code] of [['三招定高下', 'PUBLISH_COPY_LIMIT_EXCEEDED'], ['长'.repeat(17), 'PUBLISH_COPY_LIMIT_EXCEEDED'],
-  ['有标点，的标题', 'DIRECT_PUBLISH_COPY_FORMAT_INVALID'], ['', 'DIRECT_PUBLISH_COPY_FORMAT_INVALID']]) {
+  ['有标点，的标题', 'DIRECT_PUBLISH_COPY_FORMAT_INVALID'], ['🙂'.repeat(6), 'DIRECT_PUBLISH_COPY_FORMAT_INVALID'], ['', 'DIRECT_PUBLISH_COPY_FORMAT_INVALID']]) {
   test('a three-platform request keeps only its WeChat title for correction: ' + JSON.stringify(title), async t => {
     const platforms = ['wechat_channels', 'douyin', 'kuaishou'];
     const instruction = '请把这条作品发布到视频号、抖音和快手';
-    const askEachTime = title === '三招定高下';
+    const askEachTime = title === '三招定高下' || title === '🙂'.repeat(6);
     const f = publishFixture(t, askEachTime ? '以后每次发布都需要确认' : instruction, { platforms });
     if (askEachTime) {
       await f.consent.sync(f.exec);
@@ -239,6 +318,7 @@ for (const [title, code] of [['三招定高下', 'PUBLISH_COPY_LIMIT_EXCEEDED'],
       assert.equal(card.status, 'CONFIRMATION_REQUIRED');
       assert.deepEqual(card.preview.platforms, ['douyin', 'kuaishou']);
       assert.equal(card.publish_task.platforms.wechat_channels.next, 'FIX_INPUT');
+      assert.match(card.message, /请修改视频号短标题/);
       assert.deepEqual(f.counts.upload, []);
       f.host.human('确认发布');
     }

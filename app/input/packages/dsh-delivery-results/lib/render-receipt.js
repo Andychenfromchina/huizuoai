@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { basename, dirname, extname, isAbsolute, join, normalize, relative } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { createHostRuns } from '../../../guard/lib/host-runs.js';
 import { createDeliveryFileAccess, canonicalDeliveryPath, deliveryArtifactPath, deliveryLocator, openVerifiedDeliveryFile } from './files.js';
 import { matchesReusedCoverMappings } from './cover-revision.js';
@@ -334,11 +334,13 @@ export async function readRenderReceipt(cwd, sessionId, taskId, receipt, pathPol
   }
   requireValid(artifacts.some(a => a.kind !== 'preview') && artifacts.filter(a => a.kind === 'video').length <= 1);
   if(request.reusedCovers!==undefined||scoped?.reusedCovers!==undefined){
-    requireValid(receipt.redo_of_version!==null&&Array.isArray(scoped?.reusedCovers)&&(request.reusedCovers!==undefined
-      ? same(request.reusedCovers,scoped.reusedCovers)&&!receipt.artifacts.some(a=>a.kind==='video')
-      : !!manifest.video&&receipt.artifacts.some(a=>a.kind==='video'&&a.sha256===manifest.video.sha256&&a.path===manifest.video.path))
-      &&!receipt.artifacts.some(a=>a.kind==='cover')
-      &&matchesReusedCoverMappings(manifest.platforms,run,scoped.reusedCovers));
+    const freshCovers=receipt.artifacts.filter(a=>a.kind==='cover'),copyOnly=request.reusedCovers!==undefined;
+    requireValid(receipt.redo_of_version!==null&&Array.isArray(scoped?.reusedCovers)
+      &&matchesReusedCoverMappings(manifest.platforms,run,scoped.reusedCovers,freshCovers,snapshotSha));
+    if(copyOnly)requireValid(same(request.reusedCovers,scoped.reusedCovers)&&!freshCovers.length&&!receipt.artifacts.some(a=>a.kind==='video'));
+    if(scoped.inheritedVideo)requireValid(!receipt.artifacts.some(a=>a.kind==='video')&&manifest.video?.sha256===scoped.inheritedVideo.sha256
+      &&manifest.video.path===relative(run,resolve(cwd,scoped.inheritedVideo.path)));
+    else if(!copyOnly)requireValid(!freshCovers.length&&receipt.artifacts.some(a=>a.kind==='video'&&a.sha256===manifest.video?.sha256&&a.path===manifest.video?.path));
     for(const cover of scoped.reusedCovers){
       const path=deliveryLocator(cwd,cover.path),label=cover.platform+' '+(cover.orientation==='vertical'?'竖封面':'横封面');
       const file=await resolveDeliveryFile(cwd,path,'image',label);

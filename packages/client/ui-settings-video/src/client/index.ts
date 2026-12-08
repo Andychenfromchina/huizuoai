@@ -1,6 +1,8 @@
 /** Register video styles in the native main panel and existing conversation system. */
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-video-settings/remote'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -10,9 +12,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { Artifact, Preview, VideoSettingsRequest, VideoWorksRequest } from '@deepseek-ai/dsh-video-settings/types'
-import type {DeliveryCheckActions} from './DeliveryCheck.tsx'
+import type { DeliveryCheckActions } from './DeliveryCheck.tsx'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { VideoSettingsController, isGlobalDefaultDraft } from './controller.ts'
+import { VideoSettingsController, coverSampleId, isGlobalDefaultDraft } from './controller.ts'
 import { VideoSettingsPage, type VideoSettingsInjected } from './VideoSettings.tsx'
 import { AIConversation } from './AIConversation.tsx'
 import type { PreviewMedia } from './MediaPreview.tsx'
@@ -35,15 +37,15 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(namespace, 'en', en), 'video settings English dictionary')
   const t = ctx.locale.bind(namespace)
   const call = async (request: VideoSettingsRequest, signal?: AbortSignal, service = ctx.remote.videoSettings) => {
-    const traceId=(request.action==='read'||request.action==='readIdentity'?request.traceId:undefined)??crypto.randomUUID(),started=performance.now()
-    const input=request.action==='read'||request.action==='readIdentity'?{...request,traceId}:request
-    console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,correlationId:traceId,event:'settings-rpc-send',action:request.action}))
+    const traceId=(request.action==='read'||request.action==='readIdentity'?request.traceId:undefined)??randomUUID(),started=performance.now()
+    const input=request.action==='read'||request.action==='readIdentity'?{ ...request,traceId }:request
+    console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({ schemaVersion:1,correlationId:traceId,event:'settings-rpc-send',action:request.action }))
     try{
       const response = await service.call(input, signal)
       if (!response.ok) throw new Error(response.error.code)
       return response.value
     }finally{
-      console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,correlationId:traceId,event:signal?.aborted?'settings-rpc-cancelled':'settings-rpc-settled',elapsedMs:performance.now()-started}))
+      console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({ schemaVersion:1,correlationId:traceId,event:signal?.aborted?'settings-rpc-cancelled':'settings-rpc-settled',elapsedMs:performance.now()-started }))
     }
   }
   const uploadError = (error: { code: string; details?: unknown }): Error => {
@@ -52,14 +54,17 @@ export function apply(ctx: Context): void {
       ? details.reason : error.code
     const space: Record<string, number> = {}
     if (details !== null && typeof details === 'object') for (const key of ['requiredBytes', 'availableBytes']) {
-      const value = Object.getOwnPropertyDescriptor(details, key)?.value as unknown
+      const value: unknown = Object.getOwnPropertyDescriptor(details, key)?.value
       if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) space[key] = value
     }
     return Object.assign(new Error(code), { videoSettingsError: { code, details: space } })
   }
   const controller = new VideoSettingsController(call)
   let generationPreferencesLifetime = new AbortController()
-  const invalidateGenerationPreferences = (): void => { generationPreferencesLifetime.abort(); generationPreferencesLifetime = new AbortController() }
+  const invalidateGenerationPreferences = (): void => {
+    generationPreferencesLifetime.abort()
+    generationPreferencesLifetime = new AbortController()
+  }
   const roleMediaRevision = createSnapshotStore(0)
   let roleLifetime = new AbortController()
   const invalidateRoleMedia = (): void => {
@@ -74,7 +79,11 @@ export function apply(ctx: Context): void {
       ctx.remote.$on('llm/adapters-updated', invalidateRoleMedia),
       ctx.on('connection/reset', invalidateRoleMedia),
     ]
-    return () => { dispose.forEach(fn => fn()); roleLifetime.abort(); generationPreferencesLifetime.abort() }
+    return () => {
+      dispose.forEach((disposeListener) => { disposeListener() })
+      roleLifetime.abort()
+      generationPreferencesLifetime.abort()
+    }
   }, 'generation role media invalidations')
   let sessionId: SessionId | undefined
   let retained: SessionReference | undefined
@@ -119,7 +128,9 @@ export function apply(ctx: Context): void {
     activePage = undefined; activation++; controller.cancelReads()
     if (page === 'generation' || page === 'generation-preferences') invalidateGenerationPreferences()
   }
-  const deactivate = (): void => deactivatePage('video')
+  const deactivate = (): void => {
+    deactivatePage('video')
+  }
   const loadMedia = async (preview: Preview, side: 'before' | 'after' = 'after'): Promise<PreviewMedia> => {
     const epoch = controller.state.getSnapshot().identity?.ownerEpoch
     if (epoch === undefined) throw new Error('MEMBER_CHANGED')
@@ -131,10 +142,11 @@ export function apply(ctx: Context): void {
       ? artifacts.find(item => item.path === comparison?.artifactPath && item.sha256 === comparison.sha256
         && (comparison.parentSha256 === undefined || item.parentSha256 === comparison.parentSha256))
       : preview.target.kind !== 'cover'
-      ? video === undefined ? undefined : artifacts.find(item => item.kind === 'preview' && item.path.endsWith('.mp4') && item.parentSha256 === video.sha256)
+        ? video === undefined ? undefined : artifacts.find(item => item.kind === 'preview' && item.path.endsWith('.mp4') && item.parentSha256 === video.sha256)
         ?? (video.path.endsWith('.mp4') ? video : undefined)
-      : artifacts.find(item => item.kind === 'preview')
-    if (artifact === undefined || artifact.width === undefined || artifact.height === undefined) throw new Error('PREVIEW_MEDIA_MISSING')
+        : artifacts.find(item => item.kind === 'preview')
+    const dimensions: Pick<Artifact, 'width' | 'height'> | undefined = artifact
+    if (!artifact || dimensions?.width === undefined || dimensions.height === undefined) throw new Error('PREVIEW_MEDIA_MISSING')
     let src = artifact.displayUrl
     if (src === undefined) {
       const response = await call({ action: 'artifact', ownerEpoch: epoch, previewId: preview.previewId, artifactPath: artifact.path })
@@ -144,9 +156,9 @@ export function apply(ctx: Context): void {
     }
     if (controller.state.getSnapshot().identity?.ownerEpoch !== epoch) throw new Error('MEMBER_CHANGED')
     return { id: preview.previewId, src, kind: preview.target.kind !== 'cover' ? 'video' : 'image',
-      width: artifact.width, height: artifact.height, caption: t('previewCaption') }
+      width: dimensions.width, height: dimensions.height, caption: t('previewCaption') }
   }
-  const upload: VideoSettingsInjected['upload'] = async (file, signal) => {
+  const uploadSelectedMedia = async (file: File, signal: AbortSignal) => {
     const id = await ensureSession()
     const epoch = controller.state.getSnapshot().identity?.ownerEpoch
     const draftId = controller.state.getSnapshot().draft?.draftId
@@ -164,7 +176,12 @@ export function apply(ctx: Context): void {
     signal.throwIfAborted()
     if (!receipt.ok) throw uploadError(receipt.error)
     assertSelection()
-    const response = await call({ action: 'bindSource', ownerEpoch: epoch, sessionId: id, receiptId: receipt.value.receiptId })
+    return { id, epoch, draftId, receiptId: receipt.value.receiptId, assertSelection }
+  }
+  const upload: VideoSettingsInjected['upload'] = async (file, signal) => {
+    const { id, epoch, draftId, receiptId, assertSelection } = await uploadSelectedMedia(file, signal)
+    assertSelection()
+    const response = await call({ action: 'bindSource', ownerEpoch: epoch, sessionId: id, receiptId })
     signal.throwIfAborted()
     assertSelection()
     if (!response.ok || response.action !== 'bindSource') throw new Error('SOURCE_BIND_FAILED')
@@ -172,7 +189,7 @@ export function apply(ctx: Context): void {
       || controller.state.getSnapshot().draft?.draftId !== draftId) throw new Error('SOURCE_SELECTION_EXPIRED')
     controller.setSource({ sourceId: response.source.sourceId })
   }
-  const openAI: VideoSettingsInjected['openAI'] = async signal => {
+  const openAI: VideoSettingsInjected['openAI'] = async (signal) => {
     const id = await ensureSession()
     signal.throwIfAborted()
     if (!await controller.bindContext(id)) throw new Error('CONTEXT_BIND_FAILED')
@@ -186,7 +203,9 @@ export function apply(ctx: Context): void {
     let previous = access.getSnapshot()
     return access.subscribe(() => {
       const current = access.getSnapshot()
-      if (current.allowed === previous.allowed && current.ownerKey === previous.ownerKey && current.generation === previous.generation) return
+      if (current.allowed === previous.allowed
+        && current.ownerKey === previous.ownerKey
+        && current.generation === previous.generation) return
       previous = current
       invalidateRoleMedia()
       invalidateGenerationPreferences()
@@ -212,23 +231,23 @@ export function apply(ctx: Context): void {
   }
   const deliveryCheck: DeliveryCheckActions = {
     async list(sweep = false) {
-      const response = await deliveryCall({action: sweep ? 'deliveryCheck.sweep' : 'deliveryCheck.list', ownerEpoch: deliveryOwnerEpoch()})
+      const response = await deliveryCall({ action: sweep ? 'deliveryCheck.sweep' : 'deliveryCheck.list', ownerEpoch: deliveryOwnerEpoch() })
       if (response.action !== 'deliveryCheck.list' && response.action !== 'deliveryCheck.sweep') throw new Error('DELIVERY_CHECK_INVALID')
-      return {mode: response.mode, items: response.items}
+      return { mode: response.mode, items: response.items }
     },
     async setMode(mode) {
-      const response = await deliveryCall({action: 'deliveryCheck.setMode', ownerEpoch: deliveryOwnerEpoch(), mode})
+      const response = await deliveryCall({ action: 'deliveryCheck.setMode', ownerEpoch: deliveryOwnerEpoch(), mode })
       if (response.action !== 'deliveryCheck.setMode') throw new Error('DELIVERY_CHECK_INVALID')
       return response.mode
     },
     async logs(taskId) {
-      const response = await deliveryCall({action: 'deliveryCheck.logs', ownerEpoch: deliveryOwnerEpoch(), ...(taskId === undefined ? {} : {taskId})})
+      const response = await deliveryCall({ action: 'deliveryCheck.logs', ownerEpoch: deliveryOwnerEpoch(), ...(taskId === undefined ? {} : { taskId }) })
       if (response.action !== 'deliveryCheck.logs') throw new Error('DELIVERY_CHECK_INVALID')
       return response.items
     },
     async showFiles(item) {
       if (!item.workId || !item.version) throw new Error('WORK_BINDING_UNAVAILABLE')
-      const response = await deliveryCall({action: 'files', ownerEpoch: deliveryOwnerEpoch(), workId: item.workId, version: item.version})
+      const response = await deliveryCall({ action: 'files', ownerEpoch: deliveryOwnerEpoch(), workId: item.workId, version: item.version })
       if (response.action !== 'files') throw new Error('WORK_BINDING_UNAVAILABLE')
       return response.files
     },
@@ -246,12 +265,12 @@ export function apply(ctx: Context): void {
       if(!await controller.loadResources('capabilities'))return
       const state=controller.state.getSnapshot(),draft=state.draft
       if(activePage!==page||!draft||draft.draftId!==entered||!isGlobalDefaultDraft(draft))return
-      const sampleId=draft.target.kind==='cover'?'classic-cover-sample':
+      const sampleId=draft.target.kind==='cover'?coverSampleId(state.source,state.samples):
         draft.target.kind==='subtitle'&&draft.target.ratio&&draft.target.ratio!=='9:16'?
           'classic-subtitle-sample-'+draft.target.ratio.replace(':','x'):'classic-subtitle-sample'
       if(state.sampleAvailability?.status!=='AVAILABLE'||!state.samples.some(s=>s.sampleId===sampleId))return
       if(state.source===undefined||!('sampleId' in state.source)||state.source.sampleId!==sampleId||(state.source.frameSeconds??0)!==0)
-        controller.setSource({sampleId})
+        controller.setSource({ sampleId })
       if(state.clip!==undefined)controller.setClip(undefined)
       await edit(()=>controller.preview())
     }
@@ -267,11 +286,11 @@ export function apply(ctx: Context): void {
         const selected = draft.target.ratio
         return {
           selected, drafts, portraitSrc,
-          fontFamily: fontId => state.fonts.find(font => font.fontId === fontId && font.available)?.family ?? '',
-          select: ratio => { void controller.select({ kind: 'subtitle', ratio }, undefined, true) },
+          fonts: state.fonts,
+          select: (ratio) => { void controller.select({ kind: 'subtitle', ratio }, undefined, true) },
           preview: () => {void previewDefault()},
           previewAvailable: state.resourceStatus!=='loading',
-          saveDefault: ratio => {
+          saveDefault: (ratio) => {
             const current = controller.state.getSnapshot().draft
             if (current?.target.kind !== 'subtitle' || current.target.ratio !== ratio) return Promise.reject(new Error('DRAFT_SELECTION_MISMATCH'))
             return edit(() => controller.saveDefault())
@@ -280,7 +299,7 @@ export function apply(ctx: Context): void {
       },
       readCoverStyle: target => controller.coverStyle(target),
       hasUnsavedChanges: () => controller.hasUnsavedDrafts(),
-      registerLeaveGuard: guard => {
+      registerLeaveGuard: (guard) => {
         const access = ctx.uiWorkspace.directoryAccess.getSnapshot()
         return ctx.layout.registerNavigationGuard(() => {
           const current = ctx.uiWorkspace.directoryAccess.getSnapshot()
@@ -291,11 +310,13 @@ export function apply(ctx: Context): void {
       },
       select: target => page === 'video' && target.kind === 'generation' ? Promise.reject(new Error('DEFAULT_DRAFT_REQUIRED'))
         : controller.select(page === 'video' && target.kind === 'subtitle' ? { ...target, ratio: target.ratio ?? '9:16' } : target, page === 'generation' ? sessionId ?? currentSession() : undefined, page === 'video'),
-      patch: patch => edit(() => controller.patch(patch)), reset: () => edit(() => controller.reset()), copy: targets => edit(() => controller.copy(targets)),
+      patch: patch => edit(() => controller.patch(patch)),
+      reset: () => edit(() => controller.reset()),
+      copy: targets => edit(() => controller.copy(targets)),
       preview: previewDefault, saveDefault: () => edit(() => controller.saveDefault()),
       applyTask: () => page === 'video' ? Promise.reject(new Error('INVALID_REQUEST')) : controller.applyTask(),
-      setContent: content => { controller.setContent(content) }, setSource: source => { controller.setSource(source) },
-      setClip: clip => { controller.setClip(clip) },
+      setContent: (content) => { controller.setContent(content) }, setSource: (source) => { controller.setSource(source) },
+      setClip: (clip) => { controller.setClip(clip) },
       loadMedia, upload, openAI,
       closeAI,
     }
@@ -305,11 +326,17 @@ export function apply(ctx: Context): void {
     children: { 'settings.video.localMaterials': { kind: 'single', scope: 'root' } },
     inject: () => {
       const actions = injected()
-      return { ...actions, hooks: { ...actions.hooks, memberAccess: ctx.uiWorkspace.directoryAccess }, close: () => ctx.layout.selectPanel(null) }
+      return {
+        ...actions,
+        hooks: { ...actions.hooks, memberAccess: ctx.uiWorkspace.directoryAccess },
+        close: () => ctx.layout.selectPanel(null),
+      }
     },
   }, VideoSettingsPage))
   const activateGeneration = (draftId?: string): Promise<void> => activatePage('generation', draftId)
-  const deactivateGeneration = (): void => deactivatePage('generation')
+  const deactivateGeneration = (): void => {
+    deactivatePage('generation')
+  }
   const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
   const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value)
   const publicKey = (value: unknown): string => JSON.stringify(value, (_key, row: unknown) => object(row)
@@ -324,14 +351,14 @@ export function apply(ctx: Context): void {
   const readRoles = async (query: string, signal: AbortSignal): Promise<Record<string, unknown>> => {
     signal.throwIfAborted()
     const key = accessKey()
-    const response = await fetch('/api/baishang/characters' + query, { credentials: 'same-origin', cache: 'no-store', signal })
+    const response = await fetch('api/baishang/characters' + query, { credentials: 'same-origin', cache: 'no-store', signal })
     const body: unknown = await response.json()
     signal.throwIfAborted()
     if (key !== accessKey()) throw new Error('MEMBER_CHANGED')
     if (!response.ok || !object(body) || body.ok !== true) throw new Error('PREVIEW_UNAVAILABLE')
     return body
   }
-  const loadRoles: GenerationInjected['loadRoles'] = async callerSignal => {
+  const loadRoles: GenerationInjected['loadRoles'] = async (callerSignal) => {
     const signal = AbortSignal.any([callerSignal, roleLifetime.signal])
     const key = accessKey()
     const body = await readRoles('', signal)
@@ -349,8 +376,9 @@ export function apply(ctx: Context): void {
     }
     // Reuse the saved member default. This public read never retrieves a credential value.
     let defaultProvider: RoleChoices['defaultProvider']
+    let flashPreset: RoleChoices['flashPreset']
     try {
-      const response = await fetch('/api/baishang/video-providers', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) })
+      const response = await fetch('api/baishang/video-providers', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) })
       const config: unknown = await response.json()
       signal.throwIfAborted()
       if (key !== accessKey()) throw new Error('MEMBER_CHANGED')
@@ -358,23 +386,39 @@ export function apply(ctx: Context): void {
         const profile: unknown = config.providers.find((item: unknown) => object(item) && item.id === config.defaultConfigId)
         if (object(profile) && profile.kind === 'volcengine-ark' && object(profile.credential) && profile.credential.configured === true
           && text(profile.id) && text(profile.revision) && text(profile.model)
-          && (profile.endpointId === null || text(profile.endpointId)))
+          && (profile.endpointId === null || text(profile.endpointId))) {
           defaultProvider = { configId: profile.id, revision: profile.revision, model: profile.model, endpointId: profile.endpointId }
+          const p = profile.flashPreset ?? config.flashDefaults
+          if (object(p) && typeof p.ratio === 'string' && ['21:9','16:9','4:3','1:1','3:4','9:16','adaptive'].includes(p.ratio)
+            && (p.resolution === '480p' || p.resolution === '720p') && (p.format === 'mp4' || p.format === 'mov')
+            && typeof p.generateAudio === 'boolean' && typeof p.count === 'number' && Number.isInteger(p.count) && p.count >= 1 && p.count <= 8
+            && typeof p.duration === 'number' && Number.isInteger(p.duration) && (p.duration === -1 || p.duration >= 4 && p.duration <= 30))
+            flashPreset = { ratio:p.ratio,resolution:p.resolution,format:p.format,generateAudio:p.generateAudio,count:p.count,
+              duration:p.duration===-1 ? { mode:'auto' } : { mode:'fixed',seconds:p.duration } }
+        }
       }
     } catch { signal.throwIfAborted() }
     if (key !== accessKey()) throw new Error('MEMBER_CHANGED')
     const roles: RoleChoices['roles'] = characters.map((role: Record<string, unknown>) => {
       const id = role.id as string, image = role.referenceImage, assets = role.publicAssets, selection = role.providerSelection
       const imageUrl = object(image) && typeof image.sha256 === 'string' && /^[a-f0-9]{64}$/.test(image.sha256)
-        && image.url === '/api/baishang/characters/reference-image/' + encodeURIComponent(id) + '?v=' + image.sha256 ? image.url as string : undefined
+        && image.url === '/api/baishang/characters/reference-image/' + encodeURIComponent(id) + '?v=' + image.sha256 ? image.url.slice(1) : undefined
       const scopeKeys = ['region', 'project', 'identityRef', 'managementCredentialVersionRef']
       const validSelection = exact(selection, ['configId', 'revision', 'credentialRef', 'scope'])
         && [selection.configId, selection.revision, selection.credentialRef].every(text)
         && exact(selection.scope, scopeKeys) && Object.values(selection.scope).every(text)
-      const binding = validSelection ? { configId: selection.configId, revision: selection.revision, credentialRef: selection.credentialRef } : undefined
+      const binding = validSelection ? {
+        configId: selection.configId,
+        revision: selection.revision,
+        credentialRef: selection.credentialRef,
+      } : undefined
       const current = validSelection && providers.some(provider => object(provider) && provider.configured === true
-        && publicKey({ configId: provider.configId, revision: provider.revision, credentialRef: provider.credentialRef, scope: provider.scope }) === publicKey(selection))
-      const bound = current && object(assets) && publicKey(assets.binding) === publicKey(binding) && publicKey(assets.scope) === publicKey(selection.scope)
+        && publicKey(
+          { configId: provider.configId, revision: provider.revision, credentialRef: provider.credentialRef, scope: provider.scope },
+        ) === publicKey(selection))
+      const bound = current && object(assets)
+        && publicKey(assets.binding) === publicKey(binding)
+        && publicKey(assets.scope) === publicKey(selection.scope)
       const preview = (item: unknown, kind: 'avatar' | 'audio', usage: 'image' | 'audio'): RolePreviewInput | undefined => {
         if (!bound || !object(item) || item.status !== 'ACTIVE' || typeof item.assetId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(item.assetId)
           || !exact(item.previewRef, ['kind', 'assetId', 'usage']) || item.previewRef.kind !== kind
@@ -389,7 +433,13 @@ export function apply(ctx: Context): void {
         ...(imageUrl ? { imageUrl } : {}), ...(imagePreview ? { imagePreview } : {}), ...(audioPreview ? { audioPreview } : {}),
         ...(typeof voice?.name === 'string' ? { voiceName: voice.name } : {}) }
     })
-    return { revision: body.revision, accessKey: key, roles, ...(defaultProvider ? { defaultProvider } : {}) }
+    return {
+      revision: body.revision,
+      accessKey: key,
+      roles,
+      ...(defaultProvider ? { defaultProvider } : {}),
+      ...(flashPreset ? { flashPreset } : {}),
+    }
   }
   const loadRolePreview: GenerationInjected['loadRolePreview'] = async (catalog, roleId, usage, callerSignal) => {
     const signal = AbortSignal.any([callerSignal, roleLifetime.signal])
@@ -404,7 +454,7 @@ export function apply(ctx: Context): void {
     await assertCatalog()
     const query = new URLSearchParams({ view: 'public-preview', input: JSON.stringify(input) })
     if (new TextEncoder().encode(query.toString()).length > 8192) throw new Error('PREVIEW_UNAVAILABLE')
-    const body = await readRoles('?' + query, signal), result = body.data
+    const body = await readRoles('?' + query.toString(), signal), result = body.data
     if (!object(result) || result.status !== 'AVAILABLE' || result.kind !== input.kind || result.assetId !== input.assetId || result.usage !== input.usage
       || publicKey(result.binding) !== publicKey(input.binding) || publicKey(result.scope) !== publicKey(input.scope)
       || typeof result.url !== 'string' || !result.url.trim()) throw new Error('PREVIEW_UNAVAILABLE')
@@ -418,25 +468,10 @@ export function apply(ctx: Context): void {
     return { url: url.href, expiresAt, signal }
   }
   const uploadReference: GenerationInjected['uploadReference'] = async (file, signal) => {
-    const id = await ensureSession()
-    const epoch = controller.state.getSnapshot().identity?.ownerEpoch
-    const draftId = controller.state.getSnapshot().draft?.draftId
-    if (epoch === undefined) throw new Error('MEMBER_CHANGED')
-    const access = ctx.uiWorkspace.directoryAccess.getSnapshot()
-    const assertSelection = () => {
-      signal.throwIfAborted()
-      const selected = controller.state.getSnapshot(), next = ctx.uiWorkspace.directoryAccess.getSnapshot()
-      if (!access.allowed || !next.allowed || access.generation !== next.generation || access.ownerKey !== next.ownerKey
-        || selected.identity?.ownerEpoch !== epoch) throw Error('MEMBER_CHANGED')
-      if (selected.draft?.draftId !== draftId) throw Error('SOURCE_SELECTION_EXPIRED')
-    }
-    assertSelection()
-    const receipt = await ctx.fileUpload.upload(id, file, file.name, signal, undefined, { purpose: 'media' })
-    signal.throwIfAborted()
-    if (!receipt.ok) throw uploadError(receipt.error)
+    const { id, epoch, draftId, receiptId, assertSelection } = await uploadSelectedMedia(file, signal)
     assertSelection()
     const response = await call({ action: file.type.startsWith('audio/') ? 'bindAudioSource' : 'bindSource',
-      ownerEpoch: epoch, sessionId: id, receiptId: receipt.value.receiptId })
+      ownerEpoch: epoch, sessionId: id, receiptId })
     signal.throwIfAborted()
     assertSelection()
     if (!response.ok || (response.action !== 'bindSource' && response.action !== 'bindAudioSource')) throw new Error('SOURCE_BIND_FAILED')
@@ -453,7 +488,7 @@ export function apply(ctx: Context): void {
     const access = ctx.uiWorkspace.directoryAccess.getSnapshot(), identity = controller.state.getSnapshot().identity
     const generation = request.action !== 'read'
     const service = ctx.remote.videoSettings
-    const current = (): void => {
+    const current = () => {
       signal.throwIfAborted()
       const next = ctx.uiWorkspace.directoryAccess.getSnapshot(), owner = controller.state.getSnapshot().identity
       // Directory ownerKey is the member ID; settings ownerKey is the Host account digest.
@@ -462,17 +497,18 @@ export function apply(ctx: Context): void {
         || owner?.ownerKey !== identity.ownerKey
         || (generation ? request.ownerEpoch !== identity.ownerKey
           : owner.ownerEpoch !== identity.ownerEpoch || readOwnerEpoch !== identity.ownerEpoch)) throw new Error('MEMBER_CHANGED')
+      return identity
     }
     current()
     const response = await call(request, signal, service)
-    current()
+    const confirmed = current()
     if (response.action !== request.action) throw new Error(errorPrefix + '_UNCONFIRMED')
     if (!response.ok) throw new Error(response.error.code)
-    if (response.ownerKey !== identity!.ownerKey || response.ownerEpoch !== (generation ? identity!.ownerKey : identity!.ownerEpoch)
+    if (response.ownerKey !== confirmed.ownerKey || response.ownerEpoch !== (generation ? confirmed.ownerKey : confirmed.ownerEpoch)
       || !text(response.defaultsRevision)) throw new Error(errorPrefix + '_UNCONFIRMED')
     return response
   }
-  const readGenerationReadiness: GenerationInjected['readGenerationReadiness'] = async signal => {
+  const readGenerationReadiness: GenerationInjected['readGenerationReadiness'] = async (signal) => {
     const ownerEpoch = controller.state.getSnapshot().identity?.ownerEpoch
     if (!ownerEpoch) throw new Error('MEMBER_CHANGED')
     const response = await memberPreferenceRequest({ action: 'read',projection:'generation' }, signal, 'GENERATION_READINESS', ownerEpoch)
@@ -489,7 +525,7 @@ export function apply(ctx: Context): void {
     return { ownerEpoch: value.ownerEpoch, revision: value.revision, maxConcurrent: value.maxConcurrent,
       effectiveMaxConcurrent: value.effectiveMaxConcurrent, verifiedProviderLimit: value.verifiedProviderLimit }
   }
-  const readGenerationConcurrency: GenerationInjected['readGenerationConcurrency'] = signal => {
+  const readGenerationConcurrency: GenerationInjected['readGenerationConcurrency'] = (signal) => {
     const ownerEpoch = controller.state.getSnapshot().identity?.ownerKey
     if (!ownerEpoch) return Promise.reject(new Error('MEMBER_CHANGED'))
     return concurrencyRequest({ action: 'readGenerationConcurrency', ownerEpoch }, signal)
@@ -502,10 +538,12 @@ export function apply(ctx: Context): void {
   }
   // Retain the original private callbacks; the global slot receives only non-plan preferences.
   const generationActions = (): GenerationInjected => ({ ...injected('generation'), activate: activateGeneration, deactivate: deactivateGeneration, inspectPlan, loadRoles, loadRolePreview, uploadReference, readGenerationReadiness, readGenerationConcurrency, saveGenerationConcurrency,
-      hooks: { videoSettings: controller.state, roleMediaRevision },
-      updatePlan: change => controller.updatePlan(change) })
+    hooks: { videoSettings: controller.state, roleMediaRevision },
+    updatePlan: change => controller.updatePlan(change) })
   const activateGenerationPreferences = (): Promise<void> => activatePage('generation-preferences')
-  const deactivateGenerationPreferences = (): void => deactivatePage('generation-preferences')
+  const deactivateGenerationPreferences = (): void => {
+    deactivatePage('generation-preferences')
+  }
   ctx.slots.inject('settings.characters.plan', () => ctx.slots.register({
     name: 'settings.characters.plan', locale: namespace,
     inject: (): GenerationPlanLocationInjected => {
@@ -520,7 +558,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('settings.generation.conversation', () => ctx.slots.register({
     name: 'settings.generation.conversation',
   }, AIConversation))
-  const loadRecordedPreview: ResultInjected['loadRecordedPreview'] = async ref => {
+  const loadRecordedPreview: ResultInjected['loadRecordedPreview'] = async (ref) => {
     if (controller.state.getSnapshot().identity?.ownerEpoch !== ref.ownerEpoch) throw new Error('MEMBER_CHANGED')
     const result = await call({ action: 'read',projection:'metadata', draftId: ref.draftId })
     if (!result.ok || result.action !== 'read' || result.ownerEpoch !== ref.ownerEpoch

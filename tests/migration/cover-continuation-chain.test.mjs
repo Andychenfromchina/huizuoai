@@ -41,7 +41,7 @@ for(const mode of ['original','relocated','task3-name-context','common-word-cont
   verifyIngest:async(_ingest,control)=>control.assertCurrent(),
   lookupExecution:async()=>undefined,taskHistory:(task,_captured,caller,version,signal,inputs)=>f.service.readTaskSettings(task,caller,signal,version,inputs),
   reserveExecution:async(request,_captured,caller,signal)=>{admissions.push(structuredClone(request));return f.service.reserveExecution(request,caller,signal);},ingestExecution:async()=>{},
-  allocateRun:async()=>{const p=join(f.cwd,'render-output');mkdirSync(p);return p;},prepareExecution:async()=>{},
+  allocateRun:async(cwd,outputDirectory)=>{const p=join(outputDirectory??join(cwd,'media-output'),'run-fixture');mkdirSync(p,{recursive:true});return p;},prepareExecution:async()=>{},
   render:async(input,control)=>{await control.beforeFreeze();nativeAdmissions.push(structuredClone(input));throw Object.assign(Error('native render boundary'),{code:'CONTROLLED_NATIVE_RENDER_BOUNDARY'});},
  });
  engine.bootId=current.attempts.at(-1).writer.instanceId;

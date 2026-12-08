@@ -28,16 +28,20 @@ export interface Config {
   model: Volatile<string>
   /** Adapter-owned reasoning effort; omission follows the provider default. */
   reasoningEffort: Volatile<string | undefined>
+  /** Persisted only for an explicit user effort; old profiles without it stay automatic. */
+  reasoningEffortSource: Volatile<'user' | undefined>
 }
 
 /** Project stored settings onto the Agent-facing selection type. */
-function selection(settings: { provider: string; model: string; reasoningEffort?: string }): ModelSelection {
+function selection(settings: { provider: string; model: string; reasoningEffort?: string; reasoningEffortSource?: 'user' }): ModelSelection {
   return {
     provider: settings.provider,
     model: settings.model,
     ...settings.reasoningEffort === undefined
       ? {}
       : { reasoningEffort: ReasoningEffortId(settings.reasoningEffort) },
+    ...settings.reasoningEffort !== undefined && settings.reasoningEffortSource === 'user'
+      ? { reasoningEffortSource: 'user' as const } : {},
   }
 }
 
@@ -52,6 +56,7 @@ export class AgentDefaultModelConfig extends Service {
     provider: z.string().required().volatile(),
     model: z.string().required().volatile(),
     reasoningEffort: z.string().volatile(),
+    reasoningEffortSource: z.const('user').volatile(),
   })
 
   constructor(private readonly ownerContext: Context, private config: Config) {
@@ -66,9 +71,11 @@ export class AgentDefaultModelConfig extends Service {
    */
   currentSelection(): ModelSelection {
     const reasoningEffort = this.config.reasoningEffort.get()
+    const reasoningEffortSource = this.config.reasoningEffortSource.get()
     return selection({
       provider: this.config.provider.get(), model: this.config.model.get(),
       ...reasoningEffort === undefined ? {} : { reasoningEffort },
+      ...reasoningEffortSource === undefined ? {} : { reasoningEffortSource },
     })
   }
 
@@ -80,6 +87,9 @@ export class AgentDefaultModelConfig extends Service {
    * @returns fulfillment after the optional profile write settles.
    */
   async saveSelection(next: ModelSelection): Promise<void> {
+    if (next.reasoningEffortSource === 'user' && next.reasoningEffort === undefined) {
+      throw new Error('default model: a user effort source requires reasoningEffort')
+    }
     const entry = this.ownerContext.fiber.entry
     if (entry === undefined) return
     const editor = this.ctx.get('configEditor')
@@ -87,6 +97,7 @@ export class AgentDefaultModelConfig extends Service {
     const config = {
       provider: next.provider, model: next.model,
       ...next.reasoningEffort === undefined ? {} : { reasoningEffort: String(next.reasoningEffort) },
+      ...next.reasoningEffortSource === 'user' ? { reasoningEffortSource: 'user' as const } : {},
     }
     const saved = this.saves.then(() => editor.edit(entry, () => config))
     this.saves = saved.catch(() => {})

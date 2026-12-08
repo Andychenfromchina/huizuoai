@@ -32,16 +32,16 @@ export declare const DEFAULT_SNAPSHOT_MAX_CHARS = 32000;
 /** Smallest snapshot budget that can carry both trust boundaries and page text. */
 export declare const MIN_SNAPSHOT_MAX_CHARS = 500;
 /** Versioned capability and payload contract for same-page target proof. */
-export declare const BROWSER_PROVENANCE_CAPABILITY: "v1";
-/** Stable schema tag carried by every provenance envelope. */
-export declare const BROWSER_PROVENANCE_SCHEMA: "dsh.browser-provenance.v1";
+export declare const BROWSER_TAB_CLAIM_CAPABILITY: "v1";
+/** Stable schema tag carried by each page capture. */
+export declare const BROWSER_TAB_CLAIM_SCHEMA: "dsh.browser-provenance.v1";
 /**
  * A browser target identity captured by the extension at the same time as
  * page text.  `sessionId` is Agent/session ownership only; the tab, frame,
  * document, CDP target, and claim fields are all required independently.
  */
-export interface BrowserProvenance {
-    schema: typeof BROWSER_PROVENANCE_SCHEMA;
+export interface BrowserTabClaim {
+    schema: typeof BROWSER_TAB_CLAIM_SCHEMA;
     /** Monotonic capture revision for this claim/target. */
     version: number;
     sessionId: string;
@@ -58,8 +58,8 @@ export interface BrowserProvenance {
     /** Existing bridge claim/ownership token for this controlled page. */
     claimId: string;
 }
-/** Provenance identity sent with a later action; capture time is not replayed. */
-export type BrowserProvenanceRef = Omit<BrowserProvenance, 'capturedAt'>;
+/** Session, tab and claim identity sent with a later action; capture time is not replayed. */
+export type BrowserTabClaimRef = Omit<BrowserTabClaim, 'capturedAt'>;
 /** Each actual document contribution is bound to its final text slice, after clipping. */
 export interface BrowserPageContribution {
     frameId: number;
@@ -73,12 +73,14 @@ export interface BrowserPageContribution {
 /** Successful page result contract for snapshot/follow/bound actions. */
 export interface BrowserToolResultEnvelope {
     text: string;
-    provenance: BrowserProvenance | null;
+    provenance: BrowserTabClaim | null;
     documents?: BrowserPageContribution[];
     [key: string]: unknown;
 }
+/** Stable v1 rejection when a browser action lacks its required tab claim. */
+export declare const BROWSER_TAB_CLAIM_MISSING: "provenance-missing";
 /** Error codes are open-ended facts, never retry permission. Approval and cancellation remain distinct from transport/page failures. */
-export type ToolErrorCode = 'no-active-tab' | 'content-unavailable' | 'approval-denied' | 'approval-unavailable' | 'approval-timeout' | 'call-cancelled' | 'page-unsupported' | 'action-failed' | 'timeout' | 'bridge-closed' | 'provenance-missing' | 'stale-target' | 'claim-conflict' | 'bad-args' | 'internal';
+export type ToolErrorCode = 'no-active-tab' | 'content-unavailable' | 'approval-denied' | 'approval-unavailable' | 'approval-timeout' | 'call-cancelled' | 'page-unsupported' | 'action-failed' | 'timeout' | 'bridge-closed' | typeof BROWSER_TAB_CLAIM_MISSING | 'stale-target' | 'claim-conflict' | 'bad-args' | 'internal';
 /** One tool-call failure: stable machine code plus human text for the model. */
 export interface ToolError {
     code: ToolErrorCode;
@@ -104,9 +106,21 @@ export interface BridgeCaps {
     snapshotMaxChars: number;
     /** Upper bound on interactive inventory items per snapshot (plugin config). */
     maxInteractiveItems: number;
-    /** Strict same-page provenance contract supported by the extension. */
-    provenance?: typeof BROWSER_PROVENANCE_CAPABILITY;
+    /** Same-page claim and revision checks supported by the extension. */
+    provenance?: typeof BROWSER_TAB_CLAIM_CAPABILITY;
 }
+export declare function createBridgeCaps(snapshotMaxChars: number, maxInteractiveItems: number): BridgeCaps;
+export declare function supportsBrowserTabClaims(caps: BridgeCaps): boolean;
+/** The target identity carried by a v1 action and its lifecycle records. */
+export interface BrowserActionTarget {
+    provenance?: BrowserTabClaimRef;
+}
+export declare function encodeTabClaimRef(tabClaim: BrowserTabClaimRef | undefined): BrowserActionTarget;
+/** Decode the exact v1 request carried by the verification RPC. */
+export declare function readTabVerificationRequest(value: Record<string, unknown>): {
+    callId: string;
+    tabClaim: BrowserTabClaimRef;
+} | undefined;
 /** Frames sent by the extension to the bridge plugin. */
 export type ClientFrame = 
 /** First frame, within HELLO_TIMEOUT_MS of socket open. */
@@ -192,16 +206,14 @@ export type ServerFrame =
     };
 }
 /** A model-requested browser action to execute in the user-controlled tab. */
- | {
+ | (BrowserActionTarget & {
     t: 'tool.call';
     id: string;
     name: string;
     args: Record<string, unknown>;
     expiresAt: number;
     sessionId?: string;
-    /** The exact target identity consumed by this action, when bound. */
-    provenance?: BrowserProvenanceRef;
-}
+})
 /** Withdraw a tool call that timed out or whose caller was cancelled. */
  | {
     t: 'tool.cancel';
@@ -240,13 +252,23 @@ export declare function isClientFrame(frame: BridgeFrame): frame is ClientFrame;
  * @returns the frame, or `undefined` when the message is not a valid frame.
  */
 export declare function parseBridgeFrame(text: string): BridgeFrame | undefined;
-/** Parse and normalize one complete provenance envelope. */
-export declare function parseBrowserProvenance(value: unknown): BrowserProvenance | undefined;
+/** Parse and normalize one complete page capture and its claim. */
+export declare function parseBrowserTabClaim(value: unknown): BrowserTabClaim | undefined;
 /** Parse the replay reference attached to a later tool call. */
-export declare function parseBrowserProvenanceRef(value: unknown): BrowserProvenanceRef | undefined;
-/** Parse the text plus provenance envelope returned by the extension. */
+export declare function parseBrowserTabClaimRef(value: unknown): BrowserTabClaimRef | undefined;
+/** A malformed result that claims to carry a browser identity must fail closed. */
+export declare function hasBrowserResultIdentity(value: unknown): boolean;
+/** Decode a v1 result into the target identity and document slices used by the Host. */
+export declare function readBrowserTabResult(value: unknown): {
+    text: string;
+    tabClaim: BrowserTabClaim | null;
+    documents?: BrowserPageContribution[];
+} | undefined;
+/** Public v1 parser keeps extension-supplied result fields and document metadata. */
 export declare function parseBrowserToolResult(value: unknown): BrowserToolResultEnvelope | undefined;
 export declare function isRespondResult(value: unknown): value is RespondResult;
 /** Parse bounded, non-overlapping final-text contributions. Hashes are verified by the Host. */
 export declare function parseBrowserPageContributions(value: unknown, text: string): BrowserPageContribution[] | undefined;
+/** Compatibility exports for existing v1 consumers. */
+export { BROWSER_TAB_CLAIM_CAPABILITY as BROWSER_PROVENANCE_CAPABILITY, BROWSER_TAB_CLAIM_SCHEMA as BROWSER_PROVENANCE_SCHEMA, parseBrowserTabClaim as parseBrowserProvenance, parseBrowserTabClaimRef as parseBrowserProvenanceRef, type BrowserTabClaim as BrowserProvenance, type BrowserTabClaimRef as BrowserProvenanceRef, };
 //# sourceMappingURL=protocol.d.ts.map

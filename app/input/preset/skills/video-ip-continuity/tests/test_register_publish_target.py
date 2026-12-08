@@ -20,6 +20,7 @@ class RegisterPublishTargetTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.workspace = Path(self.temp.name).resolve()
         (self.workspace / "memory/video-ip/publish-targets").mkdir(parents=True)
+        self.terminal_pins = MODULE.TERMINAL_PROVENANCE_PINS
         self.patchers = []
 
     def tearDown(self):
@@ -120,7 +121,7 @@ class RegisterPublishTargetTest(unittest.TestCase):
             "output_claim_path": claim_path,
             "output_claim_sha256": MODULE._sha256_bytes(claim_file.read_bytes()),
         }
-        patcher = mock.patch.dict(MODULE.TERMINAL_PROVENANCE_PINS, {target["target_id"]: pin}, clear=True)
+        patcher = mock.patch.dict(self.terminal_pins, {target["target_id"]: pin}, clear=True)
         patcher.start()
         self.patchers.append(patcher)
         return receipt_path, claim_path
@@ -165,7 +166,7 @@ class RegisterPublishTargetTest(unittest.TestCase):
         receipt, claim = self.receipt_and_claim(original)
         self.patchers[-1].stop()
         self.patchers.pop()
-        empty_pins = mock.patch.dict(MODULE.TERMINAL_PROVENANCE_PINS, {}, clear=True)
+        empty_pins = mock.patch.dict(self.terminal_pins, {}, clear=True)
         empty_pins.start()
         self.patchers.append(empty_pins)
 

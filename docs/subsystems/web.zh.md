@@ -182,7 +182,7 @@ registerSearchProvider(provider: WebSearchProvider): () => void
  * @param assertAllowed - captures one operation; may return an original-owner/provider guard.
  * @returns disposer for this registration.
  */
-registerSearchAdmission(assertAllowed: () => void | ((provider: WebSearchProvider) => void)): () => void
+registerSearchAdmission(assertAllowed: () => void | ((provider: WebSearchProvider) => void)): () => Promise<void>
 
 /**
  * Capture the original trusted admission and exact provider registration.

@@ -178,7 +178,18 @@ function mount({
     act(() => { sessions.byId[activeId] = { ...session, blank: next } })
     view.rerender(<SettingsRoot {...props} />)
   }
-  return { view, renderSlot, bump, listeners, reconnect, setConnectionState, setDesktopUpdate, setShortcuts, setTriggerHidden, setOnboardingActive }
+  return {
+    view,
+    renderSlot,
+    bump,
+    listeners,
+    reconnect,
+    setConnectionState,
+    setDesktopUpdate,
+    setShortcuts,
+    setTriggerHidden,
+    setOnboardingActive,
+  }
 }
 
 function openPanel() {

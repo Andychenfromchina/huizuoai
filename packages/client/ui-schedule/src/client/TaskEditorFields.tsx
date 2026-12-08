@@ -11,10 +11,10 @@ import { DEFAULT_WORKSPACE_DIRECTORY, workspaceDisplayTitle } from '@deepseek-ai
 import { IconClockOutlineRegular, Input, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ClockPicker } from './ClockPicker.tsx'
 import { DatePicker } from './DatePicker.tsx'
-import { defaultTiming, rruleFromDraft, timingFromDraft, timingFromRecord } from './editor-timing.ts'
+import { defaultTiming, previewRule, rruleFromDraft, timingFromDraft, timingFromRecord } from './editor-timing.ts'
 import type { FrequencyPreset, TimingDraft } from './editor-timing.ts'
 import { RuleSelectRow, RuleZoneRow } from './RuleSelectRow.tsx'
-import { formatScheduleFrequency, zoneLabel } from './schedule-format.ts'
+import { formatOccurrenceZones, formatScheduleFrequency, zoneLabel } from './schedule-format.ts'
 import type { FrequencyZone } from './schedule-format.ts'
 import { RuleStepper, RuleWeekdayRow } from './TaskRuleControls.tsx'
 import { IconCalendarOutlineRegular } from './CalendarIcon.tsx'
@@ -135,6 +135,8 @@ export function TaskEditorFields({ draft, onChange, projects, disabled, original
   const dateAnchor = useRef<HTMLButtonElement>(null)
   const clockAnchor = useRef<HTMLButtonElement>(null)
   const id = useId()
+  const endedWithoutTimingEdit = original?.status === 'ended' && taskDraftPatch(draft, original).timing === undefined
+  const preview = endedWithoutTimingEdit ? undefined : previewRule(draft, original === undefined, Date.now(), original?.scheduledAt)
   const rowId = (name: string): string => `${id}-${name}`
   const change = (patch: Partial<TaskEditorDraft>): void => { onChange({ ...draft, ...patch }) }
   const clock = draft.frequency === 'daily' ? `${draft.dailyTime}:00` : draft.start.slice(11)
@@ -236,5 +238,12 @@ export function TaskEditorFields({ draft, onChange, projects, disabled, original
         value={draft.rrule} onChange={(event) => { change({ rrule: event.target.value }) }} /></label>
     </div>}
 
+    {preview && preview.instants.length > 0 && <section>
+      <h3>{t('rule.occurrences')}</h3><ol aria-label={t('rule.occurrences')}>
+        {preview.instants.map(instant => <li key={instant}><time dateTime={instant}>
+          {formatOccurrenceZones(instant, t('time.locale'), preview.zone)}
+        </time></li>)}
+      </ol>
+    </section>}
   </fieldset>
 }

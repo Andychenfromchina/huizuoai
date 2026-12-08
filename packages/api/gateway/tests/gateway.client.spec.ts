@@ -1,3 +1,5 @@
+import type {} from '../../session-controller/src/client/transport.ts'
+import { SessionId } from '../../../core/session/src/types.ts'
 import { queryObjects } from 'node:v8'
 import { RemoteError, typertOwnedValue } from '@deepseek-ai/dsh-typert-protocol'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -27,7 +29,7 @@ import type {
 } from '@deepseek-ai/dsh-typert-protocol'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { ClientRemote } from '../src/client/index.ts'
-import { apply, inject, isRemoteFailure, RemoteStream } from '../src/client/index.ts'
+import { apply, inject, isRemoteFailure, observeSessionHistoryEvent, RemoteStream, sessionObservationActive } from '../src/client/index.ts'
 import {
   ClientUplinkQueue,
   RemoteStreamCarrierError,
@@ -2622,6 +2624,162 @@ describe('Client Typert API', () => {
         await ctx.fiber.dispose()
       }
     })
+  })
+
+  it('records the disposition of individual Session history items on the Desktop follow', async () => {
+    await withFakeWebSocket('https://harness.example/', async () => {
+      const record = vi.fn<(
+        stage: string, messageId: string | null, occurrence: number | null, source: string | null, sessionId?: string,
+      ) => void>()
+      const desktop = { location: new URL('dsh-app://app/'), get top() { return this } }
+      Object.defineProperty(desktop, 'dshSessionObservation', { value: Object.freeze({ sequence: 15, record }) })
+      vi.stubGlobal('window', desktop)
+      const ctx = await bench(vi.fn<ConnectionHandle['rpc']['call']>(), 'web')
+      const dispose = await ctx.remote.$mount({
+        package: '@fixture/session-history',
+        descriptors: [{
+          ...streamDescriptor(), namespace: 'session', method: 'follow',
+          parameters: [{
+            name: 'request', wire: 'request', source: 'json',
+            codec: { mode: 'strict', typeSymbol: '@fixture#HistoryRequest', create: () => z.object({ address: z.unknown() }) },
+          }],
+        }],
+      })
+      const remote = ctx.remote
+      const primary = { address: { kind: 'session', sessionId: SessionId('original-session') } } as const
+      const fork = { address: { kind: 'session', sessionId: SessionId('different-session') } } as const
+      const entry = { type: 'event', event: { type: 'assistant/message', seq: 15, data: { message: { id: 'message-fixture', content: 'private fixture body' } } } }
+      try {
+        const first = remote.session.follow(primary)
+        const iter = first[Symbol.asyncIterator]()
+        const socket = FakeWebSocket.sockets[0]!
+        await vi.waitFor(() => { expect(socket.sent).toHaveLength(1) })
+        const { streamId } = JSON.parse(socket.sent[0]!) as { streamId: string }
+        const snapshot = { type: 'snapshot', records: [entry], cursor: 15 }
+        socket.receive({ type: 'item', streamId, value: snapshot })
+        const opening = await iter.next()
+        expect(opening).toEqual({ done: false, value: snapshot })
+        if (opening.done || opening.value.type !== 'snapshot') throw new Error('Expected opening Session snapshot')
+        const received = opening.value.records[0]
+        if (received?.type !== 'event') throw new Error('Expected an opening Session history event')
+        observeSessionHistoryEvent('state-accepted', received.event, 'snapshot', primary.address.sessionId)
+        socket.receive({ type: 'item', streamId, value: entry })
+        first.dispose()
+        await expect(iter.next()).resolves.toEqual({ done: true, value: undefined })
+        expect(record.mock.calls).toEqual([
+          ['queued', 'message-fixture', expect.any(Number), 'snapshot', primary.address.sessionId],
+          ['dequeued', 'message-fixture', expect.any(Number), 'snapshot', primary.address.sessionId],
+          ['yielded', 'message-fixture', expect.any(Number), 'snapshot', primary.address.sessionId],
+          ['state-accepted', 'message-fixture', expect.any(Number), 'snapshot', primary.address.sessionId],
+          ['queued', 'message-fixture', expect.any(Number), 'entry', primary.address.sessionId],
+          ['queue-cancelled', 'message-fixture', expect.any(Number), 'entry', primary.address.sessionId],
+        ])
+        const [inSnapshot, taken, yielded, accepted, inDelta, cancelled] = record.mock.calls
+        expect(taken?.[2]).toBe(inSnapshot?.[2])
+        expect(yielded?.[2]).toBe(inSnapshot?.[2])
+        expect(accepted?.[2]).toBe(inSnapshot?.[2])
+        expect(cancelled?.[2]).toBe(inDelta?.[2])
+        expect(inDelta?.[2]).not.toBe(inSnapshot?.[2])
+        observeSessionHistoryEvent('state-accepted', received.event, 'snapshot', fork.address.sessionId)
+        expect(record.mock.lastCall).toEqual(['state-accepted', 'message-fixture', null, 'snapshot', fork.address.sessionId])
+        // Disposal after priming suppresses only the item actually yielded to this handle.
+        const second = remote.session.follow(fork)
+        await vi.waitFor(() => { expect(socket.sent).toHaveLength(3) })
+        const secondStream = (JSON.parse(socket.sent[2]!) as { streamId: string }).streamId
+        socket.receive({ type: 'item', streamId: secondStream, value: entry })
+        await vi.waitFor(() => { expect(record.mock.lastCall?.[0]).toBe('yielded') })
+        const primed = record.mock.lastCall?.[2]
+        expect(primed).not.toBe(inDelta?.[2])
+        second.dispose()
+        await vi.waitFor(() => { expect(record.mock.lastCall).toEqual(['handle-disposed', 'message-fixture', primed, 'entry', fork.address.sessionId]) })
+
+        await vi.waitFor(() => { expect(socket.sent).toHaveLength(4) })
+        const third = remote.session.follow(primary)[Symbol.asyncIterator]()
+        await vi.waitFor(() => { expect(socket.sent).toHaveLength(5) })
+        const thirdStream = (JSON.parse(socket.sent[4]!) as { streamId: string }).streamId
+        const sibling = { ...entry, event: { ...entry.event, seq: 16 } }
+        const count = record.mock.calls.length
+        socket.receive({ type: 'item', streamId: thirdStream, value: sibling })
+        await expect(third.next()).resolves.toEqual({ done: false, value: sibling })
+        expect(record).toHaveBeenCalledTimes(count)
+        socket.receive({ type: 'item', streamId: thirdStream, value: entry })
+        socket.drop()
+        await expect(third.next()).rejects.toBeInstanceOf(RemoteStreamCarrierError)
+        const failed = record.mock.calls.slice(count)
+        expect(failed).toEqual([
+          ['queued', 'message-fixture', expect.any(Number), 'entry', primary.address.sessionId],
+          ['queue-failed', 'message-fixture', failed[0]?.[2], 'entry', primary.address.sessionId],
+        ])
+      } finally {
+        await dispose()
+        await ctx.fiber.dispose()
+        vi.unstubAllGlobals()
+      }
+    })
+  })
+
+  it('ignores subagent follow and follow requests without an ordinary Session address', async () => {
+    await withFakeWebSocket('https://harness.example/', async () => {
+      const record = vi.fn()
+      const desktop = { location: new URL('dsh-app://app/'), get top(): object { return this } }
+      Object.defineProperty(desktop, 'dshSessionObservation', { value: Object.freeze({ sequence: 15, record }) })
+      vi.stubGlobal('window', desktop)
+      const mux = new RemoteStreamMuxClient()
+      mux.start()
+      try {
+        const wireValue = { type: 'event', event: { type: 'assistant/message', seq: 15, data: { message: { id: 'message-fixture' } } } }
+        const socket = FakeWebSocket.sockets[0]!
+        for (const address of [undefined, { kind: 'subagent', parentSessionId: 'parent', childSessionId: 'child' }]) {
+          const count = socket.sent.length
+          const stream = mux.open('session/follow', { args: { request: { address } } }, new AbortController().signal)
+          const pull = stream.next()
+          await vi.waitFor(() => { expect(socket.sent).toHaveLength(count + 1) })
+          const { streamId } = JSON.parse(socket.sent[count]!) as { streamId: string }
+          socket.receive({ type: 'item', streamId, value: wireValue })
+          await expect(pull).resolves.toEqual({ done: false, value: wireValue })
+          await stream.return(undefined)
+        }
+        expect(record).not.toHaveBeenCalled()
+      } finally {
+        await mux.close()
+        vi.unstubAllGlobals()
+      }
+    })
+  })
+
+  it('limits Session observation to the immutable top-level Desktop bridge', () => {
+    const record = vi.fn()
+    const event = { type: 'assistant/message', seq: 15, data: { message: { id: 'selected' } } }
+    const frozen = Object.freeze({ sequence: 15, record })
+    const makeWindow = (url: string, topLevel: boolean, descriptor: PropertyDescriptor): object => {
+      const page = { location: new URL(url), get top(): object | null { return topLevel ? this : null } }
+      return Object.defineProperty(page, 'dshSessionObservation', descriptor)
+    }
+    try {
+      for (const page of [
+        undefined,
+        makeWindow('https://example.test/', true, { value: frozen }),
+        makeWindow('dsh-app://shell/', true, { value: frozen }),
+        makeWindow('dsh-app://app/', false, { value: frozen }),
+        makeWindow('dsh-app://app/', true, { value: frozen, configurable: true }),
+        makeWindow('dsh-app://app/', true, { value: frozen, writable: true }),
+        makeWindow('dsh-app://app/', true, { value: { sequence: 15, record } }),
+      ]) {
+        vi.stubGlobal('window', page)
+        expect(sessionObservationActive()).toBe(false)
+        observeSessionHistoryEvent('state-accepted', event, 'entry', 'selected-session')
+      }
+      expect(record).not.toHaveBeenCalled()
+      vi.stubGlobal('window', makeWindow('dsh-app://app/', true, { value: frozen }))
+      expect(sessionObservationActive()).toBe(true)
+      observeSessionHistoryEvent('state-accepted', { type: 'assistant/message', seq: 16, data: { message: { id: 'other' } } }, 'entry', 'other-session')
+      expect(record).not.toHaveBeenCalled()
+      record.mockImplementation(() => { throw new Error('sink unavailable') })
+      expect(() =>{  observeSessionHistoryEvent('state-accepted', event, 'entry', 'selected-session') }).not.toThrow()
+      expect(record.mock.calls).toEqual([['state-accepted', 'selected', null, 'entry', 'selected-session']])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('ends the uplink the moment a terminal frame arrives, before the consumer reads it', async () => {

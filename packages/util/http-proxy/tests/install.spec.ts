@@ -13,13 +13,13 @@ import {
 import { PROXY_ENV_NAMES } from '../src/policy.ts'
 
 const systemProxy = vi.hoisted(() => ({ text: '' }))
-vi.mock('node:child_process', async importOriginal => {
+vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>()
-  return { ...actual, execFile: (...args: unknown[]) => {
+  return { ...actual, execFile: (...args: unknown[]): unknown => {
     if (args[0] !== '/usr/sbin/scutil') return Reflect.apply(actual.execFile, undefined, args)
     const callback = args.at(-1)
     if (typeof callback !== 'function') throw new Error('scutil fixture requires a callback')
-    callback(null, systemProxy.text, '')
+    Reflect.apply(callback, undefined, [null, systemProxy.text, ''])
   } }
 })
 

@@ -7,7 +7,8 @@ import { appendR71VideoWire } from './r71-video-wire.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const root = fileURLToPath(new URL('../', import.meta.url));
-const delta = JSON.parse(readFileSync(new URL('../provenance/video-wire-delta.json', import.meta.url), 'utf8'));
+const history = resolve(root, 'provenance');
+const delta = JSON.parse(readFileSync(resolve(history, 'video-wire-delta.json'), 'utf8'));
 const names = ['typert.host.js', 'typert.remote-client.js'];
 if (delta.schemaVersion !== 1 || JSON.stringify(Object.keys(delta.files)) !== JSON.stringify(names)) throw new Error('invalid video wire delta');
 if (delta.finalBodySha256 !== '8b13592477183a3cf6a906926e0db4589ce26a61c9892c4e51fefdde8132ca85') throw new Error('unreviewed cumulative video wire contract');
@@ -17,7 +18,7 @@ const outputs = names.map(name => {
   if (!lstatSync(path).isFile()) throw new Error('video wire output is not a regular file');
   // The cumulative delta is reviewed against this exact source baseline. R71 is an additive post-delta
   // contract, not a reason to rewrite the historical patch ranges or drop the R71 request/result codecs.
-  const baseline = resolve(root, 'provenance/r71-wire-base', name);
+  const baseline = resolve(history, 'r71-wire-base', name);
   if (!lstatSync(baseline).isFile() || lstatSync(baseline).isSymbolicLink()) throw new Error('R71 video wire baseline is not a regular file');
   const generated = readFileSync(baseline, 'utf8');
   if (generated.split(marker).length !== 2) throw new Error('video wire import marker changed');

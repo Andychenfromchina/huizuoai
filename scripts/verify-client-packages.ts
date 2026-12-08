@@ -539,7 +539,12 @@ function stringArray(
   return value as string[]
 }
 
-async function readStaticLinkedRoster(root: string): Promise<Set<string>> {
+/**
+ * Read the package names whose Client-face configuration uses the static assembly preset.
+ * @param root - Repository root containing package manifests and bundler configurations.
+ * @returns Workspace package names selected by their own static-linked configurations.
+ */
+export async function readStaticLinkedRoster(root: string): Promise<Set<string>> {
   const presetUrl = pathToFileURL(resolve(import.meta.dirname, '..', STATIC_PRESET_SOURCE)).href
   const preset = await import(presetUrl) as { isStaticLinkedConfig?: unknown }
   if (typeof preset.isStaticLinkedConfig !== 'function') {

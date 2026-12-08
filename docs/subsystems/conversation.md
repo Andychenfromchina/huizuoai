@@ -299,3 +299,64 @@ Add focused tests that establish these outcomes:
 8. Creating a target source performs no builder work; explicit selection or the first subscription performs one complete replacement, later updates reach every active target, and repeated activation performs no replacement.
 
 Use [`packages/client/ui-chat/src/client/conversation-nodes/assistant.ts`](../../packages/client/ui-chat/src/client/conversation-nodes/assistant.ts) for streaming and interruption, [`inbox.ts`](../../packages/client/ui-chat/src/client/conversation-nodes/inbox.ts) plus [`message.ts`](../../packages/client/ui-chat/src/client/conversation-nodes/message.ts) for predecessor queries, and [`packages/client/ui-deliverables`](../../packages/client/ui-deliverables) for a Definition that publishes Turn data without creating its own Node.
+
+<!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
+
+<a id="cordis-surface"></a>
+
+## Cordis API
+
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxchatreplyprojection--closingreplyprojection"></a>
+
+### `ctx.chatReplyProjection` — `ClosingReplyProjection`
+
+Projects verified delivery evidence into the visible closing reply and its copy action.
+
+```ts cordis-catalog
+/**
+ * Observe the evidence for a closing reply in this Session.
+ * @param sessionId - Session whose reply is displayed.
+ * @param turn - Original turn location in that Session.
+ * @param seq - Closing reply event sequence.
+ * @param update - Receives the text projector when matching evidence exists.
+ * @returns An unsubscribe function, or undefined when the reply has no matching evidence.
+ */
+watch( sessionId: SessionId, turn: TurnLocation, seq: number, update: (format?: (text: string) => string) => void ): (() => void) | undefined
+
+/**
+ * Observe the archived outcome of the specific delivery claimed by this turn.
+ * @param sessionId - Session receiving the delivery.
+ * @param turn - Turn claiming the native message.
+ * @param occurrence - Plan, due time and message recorded by the scheduler.
+ * @param update - Receives the resulting status text.
+ * @returns An unsubscribe function, or undefined when the observation does not apply.
+ */
+watchScheduled?(sessionId: SessionId, turn: TurnLocation, occurrence: { readonly id: string; readonly scheduledAt: string; readonly messageId: string }, update: (text?: string) => void): (() => void) | undefined
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/client/ui-chat/src/client/contract/slots.ts`](../../packages/client/ui-chat/src/client/contract/slots.ts)
+
+<a id="ctxconversationworkreference--conversationworkreference"></a>
+
+### `ctx.conversationWorkReference` — `ConversationWorkReference`
+
+Browser-owned lookup for the visible work in a member's original conversation.
+
+```ts cordis-catalog
+/**
+ * Resolve the selected work for continuation text sent from the same Session.
+ * @param sessionId - Session where the text will be submitted.
+ * @param text - Composer input supplied by the member.
+ * @returns A work and version reference, or undefined when ownership or intent does not match.
+ */
+read(sessionId: SessionId, text: string): string | undefined
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/client/ui-conversation/src/client/service.ts`](../../packages/client/ui-conversation/src/client/service.ts)
+<!-- END GENERATED cordis-surface -->

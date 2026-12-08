@@ -116,6 +116,10 @@ export class SessionObservationReader {
   /**
    * Check source identity/revision through the normal admission/stat boundary, without
    * preparing a cold Session or copying events. Prior tokens never grant new access.
+   * @param sessionId - Identity of the source conversation.
+   * @param previous - Last version returned for the same source, if available.
+   * @param signal - Signal for cancelling the version read.
+   * @returns Source version observed under the current read authority.
    */
   async version(sessionId: SessionId, previous?: SessionSourceVersion, signal?: AbortSignal): Promise<SessionSourceVersion> {
     signal?.throwIfAborted()
@@ -123,18 +127,25 @@ export class SessionObservationReader {
     // Every use captures fresh admission and also checks the old lifetime for revoke/restore ABA.
     const access = this.accessScope.capture()
     let live = this.ctx.sessions.get(sessionId)
-    let snapshot: SessionPersistenceSnapshot | undefined
+    let header: SessionHeader
+    let identity: Session | symbol
+    let revision: SessionPersistenceRevision | undefined
     if (live === undefined) {
       if (access.persistence === undefined) throw notFound(sessionId)
-      snapshot = await this.statSource(access.persistence, sessionId, signal, access)
+      const snapshot = await this.statSource(access.persistence, sessionId, signal, access)
       live = this.ctx.sessions.get(sessionId)
+      header = live?.header ?? snapshot.header
+      identity = live ?? access.persistence.identity
+      revision = live === undefined ? snapshot.revision : undefined
+    } else {
+      header = live.header
+      identity = live
     }
     signal?.throwIfAborted()
-    const header = live?.header ?? snapshot!.header
     access.assertCurrent(header)
     const cursor = live === undefined ? undefined : live.seq === 0 ? -1 : SessionSeq(live.seq - 1)
-    const current: SourceVersionEntry = { access, sessionId, identity: live ?? access.persistence!.identity,
-      header, headerValue: JSON.stringify(header), revision: live === undefined ? snapshot!.revision : undefined,
+    const current: SourceVersionEntry = { access, sessionId, identity,
+      header, headerValue: JSON.stringify(header), revision,
       cursor, inherited: live?.inheritedEventCount }
     const old = previous === undefined ? undefined : this.sourceVersions.get(previous)
     let unchanged = false

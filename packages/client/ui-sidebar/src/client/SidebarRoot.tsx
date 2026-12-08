@@ -429,14 +429,14 @@ export function SidebarRoot({
         {renderSlot('sidebar.settings', { wide: true, triggerHidden: !open })}
         {renderSlot('sidebar.footer.action', { wide: true, triggerHidden: !open, expandSidebar, dismiss })}
       </> }, { fallback: (
-      <div className={css.footArea}>
-        <div className={css.footerActions}>
-          {renderSlot('sidebar.footer.action', { wide, expandSidebar })}
+        <div className={css.footArea}>
+          <div className={css.footerActions}>
+            {renderSlot('sidebar.footer.action', { wide, expandSidebar })}
+          </div>
+          <div className={css.settingsArea}>
+            {renderSlot('sidebar.settings', { wide })}
+          </div>
         </div>
-        <div className={css.settingsArea}>
-          {renderSlot('sidebar.settings', { wide })}
-        </div>
-      </div>
       ) })}
     </div>
   )

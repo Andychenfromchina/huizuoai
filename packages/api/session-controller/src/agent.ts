@@ -8,8 +8,8 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { Session, SessionId } from '@deepseek-ai/dsh-session'
-import { SessionAdmissionRejectedError, type SessionAdmission, type SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import { SessionAdmissionRejectedError, type Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionAdmission, SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
@@ -20,15 +20,21 @@ function isOtherOwnerSession(error: unknown): boolean {
   return cause instanceof SessionAdmissionRejectedError && cause.reason === 'OWNER_MISMATCH'
 }
 
-/** Map only a typed persistence refusal or its direct observation wrapper to a safe wire error. */
+/**
+ * Map only a typed persistence refusal or its direct observation wrapper to a safe wire error.
+ * @param error - Error raised while admitting a session request.
+ * @returns Typed admission rejection when the cause identifies a supported admission error.
+ */
 export function apiSessionAdmissionError(error: unknown): RemoteError<'session/admission-rejected'> | undefined {
   const cause = error instanceof SessionQueryError ? error.cause : error
   if (!(cause instanceof SessionAdmissionRejectedError)) return undefined
-  return new RemoteError('session/admission-rejected',
-    cause.reason === 'OWNER_MISMATCH'
-      ? '此会话属于其他账号，请选择当前账号的会话。'
-      : '会话写入授权已失效；原记录已保留，请待当前任务结束后重新打开会话。',
-    { reason: cause.reason })
+  const message = {
+    OWNER_MISMATCH: '此会话属于其他账号，请选择当前账号的会话。',
+    IDENTITY_CHANGED: '会话写入授权已失效。请确认当前登录账号，再重新打开或新建会话。',
+    CAPABILITY_INVALID: '会话写入授权无效。请重新打开或新建会话。',
+    POLICY_UNAVAILABLE: '会话授权暂不可用。请稍后重试。',
+  }[cause.reason]
+  return new RemoteError('session/admission-rejected', message, { reason: cause.reason })
 }
 
 interface OwnedAgent {
@@ -362,7 +368,7 @@ export class ApiSessionAgentController {
       if (owned === undefined || persistence === undefined) throw error
       const fresh = persistence.captureAdmission()
       persistence.assertAdmission(fresh, agent.session.header)
-      if (agent.isQuiescent !== true || agent.inbox.nextTurn.length !== 0 || agent.inbox.nextStep.length !== 0
+      if (!agent.isQuiescent || agent.inbox.nextTurn.length !== 0 || agent.inbox.nextStep.length !== 0
         || this.ctx.agents.turnBoundaryOf(agent.session).openTurnStartSeq !== null
         || this.ctx.agents.get(sessionId) !== owned.handle.agent) throw error
       // No await between admission/quiescence checks and starting the normal owner teardown.
@@ -434,11 +440,12 @@ export class ApiSessionAgentController {
     if (published !== undefined && hasApiSessionSubagentOwner(this.ctx, published, live)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
-    return this.activate(() => this.ctx.agents.resume({
+    const agent = await this.activate(() => this.ctx.agents.resume({
       resumeSessionId: sessionId,
       agentOptions: this.agentOptions(),
       setup: composition.setup,
     }))
+    return this.seedDefaultUserEffort(agent)
   }
 
   private async inOrder<Value>(sessionId: SessionId, operation: () => Promise<Value>): Promise<Value> {
@@ -495,11 +502,12 @@ export class ApiSessionAgentController {
     if (!reusable) return this.createMinted(request.cwd, composition)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
-      return await this.activate(() => this.ctx.agents.resume({
+      const agent = await this.activate(() => this.ctx.agents.resume({
         resumeSessionId: sessionId,
         agentOptions: this.agentOptions(),
         setup: this.reuseSetup(composition),
       }))
+      return this.seedDefaultUserEffort(agent)
     } catch (error: unknown) {
       if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition)
       if (!(error instanceof Error) || error.name !== 'SessionAlreadyOwnedError') throw error
@@ -572,7 +580,7 @@ export class ApiSessionAgentController {
     } catch (error: unknown) {
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
-    return this.createComposedAgent({
+    const agent = await this.createComposedAgent({
       sessionId,
       agentOptions: this.agentOptions(),
       meta: {
@@ -581,6 +589,7 @@ export class ApiSessionAgentController {
       },
       setup: composition.setup,
     })
+    return this.seedDefaultUserEffort(agent)
   }
 
   private agentOptions(): AgentOptions {
@@ -590,7 +599,27 @@ export class ApiSessionAgentController {
       get provider() { return defaults.currentSelection().provider },
       get model() { return defaults.currentSelection().model },
       get reasoningEffort() { return defaults.currentSelection().reasoningEffort },
+      get reasoningEffortSource() { return defaults.currentSelection().reasoningEffortSource },
     }
+  }
+
+  /**
+   * Keep a user-chosen default only for a blank Session with the same route.
+   * @param agent - The Agent starting or resuming the Session.
+   * @returns The Agent with its original user choice recorded when applicable.
+   */
+  seedDefaultUserEffort(agent: Agent): Agent {
+    if (!this.isBlank(agent.session)) return agent
+    // The live default is only a fallback. Record it before the first request
+    // so the request header retains the source of the user’s choice.
+    const selected = this.ctx.agentDefaultModel.currentSelection()
+    const current = agent.model.current()
+    if (selected.reasoningEffortSource === 'user'
+      && current?.provider === selected.provider
+      && current.model === selected.model
+      && current.reasoningEffort === selected.reasoningEffort
+      && current.reasoningEffortSource === 'user') agent.model.select(selected)
+    return agent
   }
 
   /**

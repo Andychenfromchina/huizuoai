@@ -14,6 +14,7 @@ This reference describes Desktop native failure recovery, diagnostic reports, re
 
 - [Recover from a failure](#recovery)
 - [Report contents](#report-contents)
+- [Local session observation](#session-observation)
 - [Recent operation records](#operation-records)
 - [Collection and shutdown](#collection-and-shutdown)
 
@@ -38,6 +39,14 @@ Before the first fatal dialog opens, Electron writes a crash report to the platf
 The file `crash-<UTC time>-<source>.log` records the source (`host` for a Host exit, `web-boot` for a renderer boot failure, `renderer` for a renderer or document failure, `main` for a shell error), whether the backend had reached ready, application and runtime versions, the error with its enumerable properties and cause chain (cut at 256 KiB), the Host’s own error and explicitly selected startup metadata (at most 64 Ki characters, including a truncation notice; startup errors reserve space for metadata by limiting the original error and startup-entry details to 8 Ki characters each, with explicit truncation notices) when the Host reported a startup failure over IPC before exiting, and the primary window’s recent error-level console output (at most 64 KiB).
 
 A Host exit report therefore contains the retained stderr tail, which may include plugin output. A fatal failure during shutdown writes a report without opening a dialog. Files are owner-only where the platform supports it; startup keeps the ten newest reports and removes older ones without touching other files in the directory.
+
+<a id="session-observation"></a>
+
+## Local session observation
+
+For a local acceptance run, set `HUIZUO_SESSION_OBSERVATION` before Desktop starts to `<sequence>:<session-id SHA-256>:<message-id SHA-256>` using lowercase hexadecimal digests. An ordinary launch collects no session observations. The primary application document can submit stages while the selector is active. It has no interface to read the history.
+
+Desktop writes the selected sequence, selector digest, stage, source, occurrence, renderer time origin, monotonic timestamp and call ordinal in `userData/session-observation/operations.jsonl`, with one previous segment. Each segment is limited to 64 KiB. The preload matches every message stage to both the selected session and message, including a DOM commit. A fork can contain the same message ID and sequence. The owner-change stage carries no identity. Compare timestamps to a window capture to establish what was visible. Asynchronous filtering, capacity limits, storage failure and document or process exit can leave records missing. A missing record leaves that stage unknown.
 
 <a id="operation-records"></a>
 

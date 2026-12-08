@@ -125,7 +125,7 @@ test('generation readiness does not report existing role assets missing when pro
  });
 });
 
-test('generation readiness retains asset and credential ownership gates after binding resolves',async t=>{
+test('generation readiness judges manual roles on assets; a stale stored binding is re-bound at preparation',async t=>{
  const f=await fixture(t),roles=[
   {id:'good',name:'当前角色',videoReady:true,arkProviderConfigId:'provider',arkProviderCredentialRef:'ref'},
   {id:'wrong',name:'旧绑定',videoReady:true,arkProviderConfigId:'provider',arkProviderCredentialRef:'old-ref'},
@@ -134,8 +134,12 @@ test('generation readiness retains asset and credential ownership gates after bi
  f.ctx.provide('characterSettings',{readDirectory:async()=>({config:{characters:roles}}),read:async()=>({config:{characters:roles}})});
  f.ctx.provide('arkProviderConfigs',{read:async()=>({defaultConfigId:'provider',providers:[{id:'provider',revision:'r',model:'fixture',credential:{configured:true}}]}),resolveActiveSelection:async()=>({configId:'provider',credentialRef:'ref'})});
  const r=await f.check({pipeline:'generation',roles:roles.map(x=>x.name)}),items=r.items.filter(x=>x.id==='role_avatar_voice');
- assert.equal(items.find(x=>x.subject==='当前角色').state,'ready');
- for(const subject of ['旧绑定','缺素材'])assert.equal(items.find(x=>x.subject===subject).code,'ROLE_ASSETS_INCOMPLETE');
+ // The readiness gate no longer calls a complete role's assets missing because its stored binding is stale: the
+ // preparation plan re-binds a manual role and verifies asset access under the active binding.
+ for(const subject of ['当前角色','旧绑定'])assert.equal(items.find(x=>x.subject===subject).state,'ready');
+ const missing=items.find(x=>x.subject==='缺素材');
+ assert.equal(missing.code,'ROLE_ASSETS_INCOMPLETE');
+ assert.match(missing.detail,/缺素材/);
 });
 
 test('PRD selected available font needs no recommendation label; missing required settings blocks',async t=>{
@@ -226,10 +230,10 @@ test('P1-1 actual produce entry resolves the requested folder before mounted rea
   const promises=(await import('node:fs')).promises,opendir=promises.opendir,opened=[];
   promises.opendir=async function(path,...args){opened.push(path);if(mode==='permission'&&path===folder)throw Object.assign(Error('denied'),{code:'EACCES'});return opendir.call(this,path,...args);};
   let result;try{result=await host.call('produce_video',{sourceFolder:selected,editing:{selection:{mode:'source-copy'}},subtitles:false,covers:[]});}finally{promises.opendir=opendir;}
-  const good=['relative','absolute','frozen','traversal','outside','unconfigured'].includes(mode);
+  const good=['relative','absolute','frozen','outside'].includes(mode);
   if(good){assert.ok(host.hostCalls('glob').length>0,JSON.stringify(result));assert.ok(host.hostCalls('glob').every(x=>x.args.path===folder));assert.ok(directories.length>=2);assert.ok(directories.every(p=>p===folder));}
   else{assert.equal(host.hostCalls('glob').length,0);assert.equal(host.hostCalls('video_settings_render').length,0);
-   const code={blank:'INVALID_REQUEST',missing:'SOURCE_NOT_FOUND',symlink:'MEDIA_DIRECTORY_UNAVAILABLE',permission:'MEDIA_DIRECTORY_PERMISSION_DENIED'}[mode];
+   const code={blank:'INVALID_REQUEST',traversal:'INVALID_REQUEST',unconfigured:'LOCAL_MATERIALS_SETTING_UNAVAILABLE',missing:'SOURCE_NOT_FOUND',symlink:'MEDIA_DIRECTORY_UNAVAILABLE',permission:'MEDIA_DIRECTORY_PERMISSION_DENIED'}[mode];
    assert.equal(result.error?.code,code,JSON.stringify(result));
    if(['blank','symlink'].includes(mode))assert.ok(!opened.includes(join(f.dir,selected)));
   }

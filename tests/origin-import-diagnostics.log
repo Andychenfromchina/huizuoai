@@ -1,0 +1,6 @@
+loading @deepseek-ai/dsh-experimental-auto-review
+loading ../../packages/subagent/subagent/tests/external-activation-helpers.ts
+loading @horizon/harness-membership
+loading @horizon/harness-membership/file-store
+loading ../../packages/dsh-horizon-membership-rc2/src/index.ts
+loading ../../app/membership-main-turn.mjs

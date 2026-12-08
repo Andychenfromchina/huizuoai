@@ -1,0 +1,91 @@
+[
+  {
+    "file": "packages/client/ui-membership/src/types.ts",
+    "sha256": "e9e30db9e3df7d0f0d72d98fb3a3bee356541d3b0f31fae4a3c18897eaf5b1d9",
+    "lines": [
+      129
+    ]
+  },
+  {
+    "file": "packages/harness-membership/dist/ledger.d.ts",
+    "sha256": "0b6edc01a4cbd1dcafba62267f069b17cb984992450ea9d54995a030ba4f298a",
+    "lines": [
+      93
+    ]
+  },
+  {
+    "file": "packages/harness-membership/dist/ledger.js",
+    "sha256": "c8c0d3bd579b4654a1aea6c2d665201ad6caa8a642cd509a8729ac603a7cb506",
+    "lines": [
+      103
+    ]
+  },
+  {
+    "file": "packages/harness-membership/src/ledger.ts",
+    "sha256": "b4ba7fda63bc1a5f08ca2a7c3e8da92a3343e60ad6bf2a44f8dfc91a95ef0a04",
+    "lines": [
+      107
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/cache-buckets.json",
+    "sha256": "44cedb305e72c38b6de36ff3395dc62c97edfef21526d8c30e04e5b5297decdd",
+    "lines": [
+      71,
+      142,
+      216,
+      287
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/generate.mjs",
+    "sha256": "8403580364e8a3c237434bc7abdd767fc4b7179cbc51f3d33b89156740470c7c",
+    "lines": [
+      97
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/parentTaskId.json",
+    "sha256": "ae8decb1d152f7cb1d48e0edcffe4573874539a458cbe6a4a8ebb5dc28cbe7ad",
+    "lines": [
+      71,
+      145
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/price-snapshot.json",
+    "sha256": "b8660845785542047463186eca4cca13ea397811df740a0f1ab201113e0d055e",
+    "lines": [
+      71,
+      145
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/refund-reversal.json",
+    "sha256": "f3238677259812b08105af8f0b8e9a7895171984a237221f2d91a27424225f9c",
+    "lines": [
+      144,
+      296
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/request.json",
+    "sha256": "83ed257232452ce5393d618bb8bc3bd028ccc1fde3ad9b1b1dae67c918b33745",
+    "lines": [
+      71,
+      196
+    ]
+  },
+  {
+    "file": "tests/migration/golden/billing/usage.json",
+    "sha256": "d16f92983c6b0376737ad68eb220ac14b489faa3b5f2931b5d2db93ce172392a",
+    "lines": [
+      71,
+      142,
+      200,
+      274,
+      345,
+      403
+    ]
+  }
+]

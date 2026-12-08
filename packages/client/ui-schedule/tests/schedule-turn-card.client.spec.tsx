@@ -17,6 +17,9 @@ import type { SessionLiveEventEntry } from '@deepseek-ai/dsh-api-session-control
 import { createToolResultMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ScheduleId, ScheduleCatalogEntry } from '@deepseek-ai/dsh-schedule/client'
+import { assistantDefinition } from '../../ui-chat/src/client/conversation-nodes/assistant.ts'
+import { turnTailDefinition } from '../../ui-chat/src/client/conversation-nodes/turn-tail.ts'
+import { nextTurnInboxDefinition } from '../../ui-chat/src/client/conversation-nodes/inbox.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { CatalogSnapshot } from '../src/client/catalog-source.ts'
 import { ScheduleTurnCard, type ScheduleTurnCardProps } from '../src/client/ScheduleTurnCard.tsx'
@@ -99,7 +102,7 @@ interface TimelineSnapshot {
 }
 
 class TestEventDefinitions {
-  entries(): readonly ConversationNodeDefinition[] { return [scheduleTurnDefinition] }
+  entries(): readonly ConversationNodeDefinition[] { return [scheduleTurnDefinition, nextTurnInboxDefinition] }
   fallbackEntry(): ConversationNodeDefinition | undefined { return undefined }
 }
 
@@ -331,6 +334,190 @@ describe('schedule-created Turn data', () => {
 })
 
 describe('ScheduleTurnCard', () => {
+  it('does not attribute an unseen message or a cancellation to a scheduled turn', () => {
+    // This window begins after an earlier message was queued. The visible reminder is at position 1.
+    const reminder = { id: 'visible', role: 'user', source: { kind: 'schedule' }, content: [{
+      type: 'text', text: '[SCHEDULE REMINDER]\nThis is a scheduled message from the user\nschedule_id_json: "task-daily"\noccurrence_at: 2026-11-30T10:00:00.000Z',
+    }] }
+    const take = (seq: number, outcome?: 'canceled') => at(seq, 'agent/inbox/spliced', {
+      target: 'next-turn', start: 0, removedCount: 1, inserted: [], outcome,
+    })
+    const events = [
+      at(2, 'agent/inbox/spliced', { target: 'next-turn', start: 1, inserted: [reminder] }),
+      at(3, 'turn/start', { turn: 1 }), take(4), at(5, 'turn/end', { turn: 1, reason: { kind: 'blocked' } }),
+      at(6, 'turn/start', { turn: 2 }), take(7, 'canceled'), at(8, 'turn/end', { turn: 2, reason: { kind: 'blocked' } }),
+    ]
+    const timeline = (assembler(events).snapshot('test') as TimelineSnapshot).timeline
+    for (const turn of timeline.turns.values()) {
+      const view = render(<ScheduleTurnCard {...cardProps([], vi.fn(), makeTranslate(en), [recordedEntry(settledBlock(dailyTask))])}
+        sessionId={SESSION} turn={turn} seq={turn.end!.seq} />)
+      expect(view.container.textContent).toBe('')
+      view.unmount()
+    }
+  })
+
+  it('names each claimed schedule at its own turn even when admission ended before the first step', () => {
+    const read = 'schedule-7b3dc50c-1bb0-4114-b779-c44cd2182862'
+    const produce = 'schedule-97eb635e-a730-4f3c-8f6b-8e33ed2c5def'
+    const readTitle = '视频号每6小时只读查阅保活'
+    const produceTitle = '生成大陈苏菲15秒竖版视频并发布三平台'
+    const entries = [read, produce].map((id, i) => recordedEntry(settledBlock({
+      ...dailyTask, id, title: i === 0 ? readTitle : produceTitle,
+    })))
+    const occurrences = [
+      [74, 4754, 'ac9009ef-2bca-443a-9c9d-e9ea9ee0d661', read, '2026-11-30T10:00:00.000Z'],
+      [75, 4767, '1a3787e2-54d6-4200-962b-e79956c3158e', produce, '2026-11-30T13:00:00.000Z'],
+      [76, 4772, '2c0ef173-42f2-402b-9a88-b0ffa52d95e6', read, '2026-11-30T16:00:00.000Z'],
+      [77, 4777, '0d15b284-f816-4ddb-9feb-dea8255b25a5', read, '2026-11-30T22:00:00.000Z'],
+    ] as const
+    const timeline = (assembler(occurrences.flatMap(([turn, seq, id, scheduleId, time]) => {
+      const batch = [{ schedule_id: scheduleId, occurrence_at: time, reminder_prompt: '原任务' }]
+      const msg = { id, role: 'user', source: { kind: 'schedule' }, content: [{
+        type: 'text', text: '[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: ' + JSON.stringify(batch),
+      }] }
+      const events = [
+        at(seq, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [msg] }),
+        at(seq + 1, 'turn/start', { turn }),
+        at(seq + 2, 'agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] }),
+      ]
+      if (turn === 74) events.push(at(4757, 'step/start', { turn, step: 1 }), at(4758, 'user/message', msg))
+      events.push(at(turn === 74 ? 4765 : seq + 3, 'turn/end', { turn, reason: { kind: 'blocked' } }))
+      return events
+    })).snapshot('test') as TimelineSnapshot).timeline
+    for (const [turn, , , scheduleId] of occurrences) {
+      const location = timeline.turns.get(turn)!
+      const open = vi.fn()
+      const view = render(<ScheduleTurnCard {...cardProps([], open, makeTranslate(zh), entries, 'ready', true)}
+        sessionId={SESSION} turn={location} seq={location.end!.seq} />)
+      const name = turn === 75 ? produceTitle : readTitle
+      fireEvent.click(view.getByRole('button', { name }))
+      expect(open).toHaveBeenCalledWith(scheduleId)
+      expect(view.queryByText(turn === 75 ? readTitle : produceTitle)).toBeNull()
+      view.unmount()
+    }
+  })
+
+  // Use turn 79's reminder identity with the new admission result. The archived turn itself had a closing answer.
+  const readPlanId = 'schedule-7b3dc50c-1bb0-4114-b779-c44cd2182862'
+  const scheduledAt = '2026-12-01T04:00:00.000Z'
+  const messageId = 'da0e97dc-4659-49fa-a7ac-bfa2be33283c'
+
+  function blockedReminder(batch: { schedule_id: string; occurrence_at: string; reminder_prompt: string }[], reasonCode?: string, hasClosing = false, sourceKind = 'schedule') {
+    const msg = { id: messageId, role: 'user', source: { kind: sourceKind }, content: [{
+      type: 'text', text: '[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: ' + JSON.stringify(batch),
+    }] }
+    const definitions = {
+      entries: () => [nextTurnInboxDefinition, assistantDefinition, turnTailDefinition],
+      fallbackEntry: () => undefined,
+    }
+    const value = new ConversationNodeAssembler(definitions, new TestViewDefinitions())
+    const events = [
+      at(1, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [msg] }),
+      at(2, 'turn/start', { turn: 79 }),
+      at(3, 'agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] }),
+    ]
+    if (hasClosing) {
+      events.push(at(4, 'step/start', { turn: 79, step: 1 }))
+      const answer = at(5, 'assistant/message', { turn: 79, step: 1, stream: [], message: {
+        id: 'answer', role: 'assistant', content: [{ type: 'text', text: '助手正文' }], source: { kind: 'model', provider: 'fake', model: 'fake' },
+      } })
+      events.push({ ...answer, event: surfaceEvent(answer, 'append') })
+    }
+    events.push(at(6, 'turn/end', { turn: 79, reason: reasonCode ? { kind: 'blocked', code: reasonCode } : { kind: 'completed' } }))
+    value.replaceWindow(events, false)
+    value.activateTarget('test')
+    return (value.snapshot('test') as TimelineSnapshot).timeline.turns.get(79)!
+  }
+
+  it('shows the verified next step only on its blocked Channels turn without a closing answer', () => {
+    const id = readPlanId
+    const read = '使用 platform_publish_status_read 只读查阅 wechat_channels'
+    const code = 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND'
+    const title = '视频号每6小时只读查阅保活'
+    const projection = '未绑定本次查阅账号。请前往账号管理核对。'
+    const location = (prompt: string, reasonCode: string, hasClosing = false) =>
+      blockedReminder([{ schedule_id: id, occurrence_at: scheduledAt, reminder_prompt: prompt }], reasonCode, hasClosing)
+    const release = vi.fn()
+    const watchScheduled = vi.fn(
+      (_session: SessionId, _turn: TurnLocation, _occurrence: unknown, _update: (text?: string) => void) => release,
+    )
+    const props = { ...cardProps([], vi.fn(), makeTranslate(zh), [recordedEntry(settledBlock({ ...dailyTask, id, title }))]),
+      sessionId: SESSION, watchScheduled, seq: 6 }
+    const blocked = location(read, code)
+    const view = render(<ScheduleTurnCard {...props} turn={blocked} />)
+    expect(screen.getByRole('button', { name: title })).toBeTruthy()
+    expect(watchScheduled).toHaveBeenCalledWith(SESSION, blocked, { id, scheduledAt, messageId }, expect.any(Function))
+    const update = watchScheduled.mock.calls[0]![3]
+    act(() =>{  update(projection) })
+    expect(screen.getAllByText(projection)).toHaveLength(1)
+    act(() =>{  update() })
+    expect(screen.queryByText(projection)).toBeNull()
+    act(() =>{  update(projection) })
+    const withClosing = location(read, code, true)
+    expect(withClosing.data.get('turn-tail')?.closing).toBeTruthy()
+    view.rerender(<ScheduleTurnCard {...props} turn={withClosing} />)
+    expect(release).toHaveBeenCalledOnce()
+    expect(screen.queryByText(projection)).toBeNull()
+    act(() =>{  update(projection) })
+    for (const turn of [location('生成并发布视频', code), location(read, 'SCHEDULE_TOOL_OUT_OF_SCOPE')]) {
+      view.rerender(<ScheduleTurnCard {...props} turn={turn} />)
+      expect(screen.getByRole('button', { name: title })).toBeTruthy()
+      expect(screen.queryByText(projection)).toBeNull()
+    }
+    expect(watchScheduled).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['SCHEDULE_PLATFORM_ACCOUNT_UNBOUND', '本次计划版本缺少可核实的目标账号绑定。'],
+    ['SCHEDULE_PLATFORM_READ_UNAVAILABLE', '缺少可用于本次计划的独立业务查阅入口。'],
+  ])('projects a Chinese-only Channels reminder when admission identifies a %s refusal', (code, text) => {
+    const single = [{ schedule_id: readPlanId, occurrence_at: scheduledAt, reminder_prompt: '只读查阅视频号后台' }]
+    const watchScheduled = vi.fn((_session: SessionId, _turn: TurnLocation, _claim: unknown, update: (text?: string) => void) => {
+      update(text)
+      return () => {}
+    })
+    const props = { ...cardProps([]), sessionId: SESSION, watchScheduled, seq: 6 }
+    const admitted = blockedReminder(single, code)
+    const view = render(<ScheduleTurnCard {...props} turn={admitted} />)
+    expect(screen.getByText(text)).toBeTruthy()
+    expect(watchScheduled).toHaveBeenCalledWith(SESSION, admitted, { id: readPlanId, scheduledAt, messageId }, expect.any(Function))
+    for (const turn of [blockedReminder(single), blockedReminder(single, code, false, 'user')]) {
+      view.rerender(<ScheduleTurnCard {...props} turn={turn} />)
+      expect(screen.queryByText(text)).toBeNull()
+    }
+    expect(watchScheduled).toHaveBeenCalledOnce()
+  })
+
+  it('shows one batch refusal for the two claimed plans without assigning either an account refusal', () => {
+    const otherId = 'schedule-97eb635e-a730-4f3c-8f6b-8e33ed2c5def'
+    const mixed = [
+      { schedule_id: readPlanId, occurrence_at: scheduledAt, reminder_prompt: 'platform_publish_status_read wechat_channels' },
+      { schedule_id: otherId, occurrence_at: scheduledAt, reminder_prompt: '生成大陈苏菲视频' },
+    ]
+    const titles = ['视频号每6小时只读查阅保活', '生成大陈苏菲视频']
+    const records = mixed.map((item, index) => recordedEntry(settledBlock({ ...dailyTask, id: item.schedule_id, title: titles[index] })))
+    const code = 'SCHEDULE_BATCH_SCOPE_AMBIGUOUS'
+    const warning = '本批计划归属不唯一，未执行（SCHEDULE_BATCH_SCOPE_AMBIGUOUS）'
+    const watchScheduled = vi.fn()
+    const props = { ...cardProps([], vi.fn(), makeTranslate(zh), records), watchScheduled, sessionId: SESSION, seq: 6 }
+    const view = render(<ScheduleTurnCard {...props} turn={blockedReminder(mixed, code)} />)
+    expect(screen.getAllByText(warning)).toHaveLength(1)
+    for (const title of titles) expect(screen.getByRole('button', { name: title })).toBeTruthy()
+    for (const turn of [
+      blockedReminder(mixed.slice(0, 1), code),
+      blockedReminder(mixed.slice(1), code),
+      blockedReminder(mixed, 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND'),
+      blockedReminder(mixed, code, true),
+      blockedReminder([mixed[0]!, mixed[0]!], code),
+      blockedReminder(mixed.slice(1)),
+      blockedReminder(mixed),
+    ]) {
+      view.rerender(<ScheduleTurnCard {...props} turn={turn} />)
+      expect(screen.queryByText(warning)).toBeNull()
+    }
+    expect(watchScheduled).not.toHaveBeenCalled()
+  })
+
   /**
    * Mount one card and render the snapshot the read it asked for publishes.
    *

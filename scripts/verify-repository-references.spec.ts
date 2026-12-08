@@ -284,4 +284,25 @@ describe('maintained repository reference policy', () => {
     expect(findRepositoryReferences('.agents/notes/implemented/process/current.md', organizationUrl, new Set()))
       .toEqual([{ file: '.agents/notes/implemented/process/current.md', line: 1, kind: 'organization-url' }])
   })
+
+  it('retains only the generated native decoder rebuild revision', () => {
+    const file = 'app/input/packages/dsh-media-runtime-darwin-arm64/image-decoder-binding.mjs'
+    const hash = `${numericCommit}${'a'.repeat(33)}`
+    const commits = new Set([hash, hash.slice(0, 39)])
+    expect(findRepositoryReferences(file, `    "sourceCommit": "${hash}",`, commits)).toEqual([])
+    expect(findRepositoryReferences(file, [
+      `    "sourceCommit": "${hash.slice(0, 39)}",`,
+      `    "otherCommit": "${hash}",`,
+      `    // ${hash}`,
+      `    "sourceCommit": "${hash}", ${organizationUrl}`,
+    ].join('\n'), commits)).toEqual([
+      { file, line: 1, kind: 'commit-hash' },
+      { file, line: 2, kind: 'commit-hash' },
+      { file, line: 3, kind: 'commit-hash' },
+      { file, line: 4, kind: 'organization-url' },
+      { file, line: 4, kind: 'commit-hash' },
+    ])
+    expect(findRepositoryReferences('apps/desktop/scripts/build.mjs', `    "sourceCommit": "${hash}",`, commits))
+      .toEqual([{ file: 'apps/desktop/scripts/build.mjs', line: 1, kind: 'commit-hash' }])
+  })
 })

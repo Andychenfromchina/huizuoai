@@ -8,5 +8,5 @@
  * @param hostname - WHATWG URL hostname (IPv6 literals retain brackets).
  * @returns true for localhost, IPv6 loopback, or any IPv4 address in 127/8.
  */
-export declare function isLoopbackHostname(hostname: string): boolean;
+export declare function isLoopbackHostname(hostname: string): boolean
 //# sourceMappingURL=loopback-hostname.d.ts.map

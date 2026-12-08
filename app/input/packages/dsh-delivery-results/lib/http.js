@@ -1,6 +1,6 @@
 import {createQuickTimePlayback} from './quicktime.js';
 import { execFile } from "node:child_process";
-import { extname } from "node:path";
+import { extname, isAbsolute } from "node:path";
 import { DeliveryResultError, revalidateDeliveryFile, openVerifiedDeliveryFile, safeDownloadName } from "./files.js";
 import { VideoWorksError } from './work-store.js';
 import {profileVideoRequest,recordPerformance,videoCorrelationId} from './performance.js';
@@ -98,8 +98,12 @@ async function readJson(req) {
     throw new DeliveryResultError("INVALID_REQUEST", "请求必须是对象");
   }
   const keys = Object.keys(value).sort();
-  if(['play','play-status'].includes(value.action)){
-    if(!['action,ownerEpoch,version,workId','action,operationId,ownerEpoch,version,workId'].includes(keys.join(','))||
+  if(value.action==='relocate'){
+    if(keys.join(',')!=='action,ownerEpoch,path,sha256,version,workId'||typeof value.path!=='string'||!isAbsolute(value.path)||! /^[a-f0-9]{64}$/.test(value.sha256??''))
+      throw new DeliveryResultError('INVALID_REQUEST','重新定位需要已选文件和原成片摘要');
+  }
+  if(['relocate','play','play-status'].includes(value.action)){
+    if(value.action!=='relocate'&&!['action,ownerEpoch,version,workId','action,operationId,ownerEpoch,version,workId'].includes(keys.join(','))||
       value.operationId!==undefined&&(typeof value.operationId!=='string'||!/^[-A-Za-z0-9_]{1,128}$/.test(value.operationId))||
       typeof value.ownerEpoch!=='string'||!value.ownerEpoch||value.ownerEpoch.length>256
       ||typeof value.workId!=='string'||!value.workId||value.workId.length>256||/[\\/\u0000-\u001f\u007f]/u.test(value.workId)
@@ -161,7 +165,7 @@ export function defaultNativeActionRunner(action, path, entry, { platform = proc
   });
 }
 
-export function createActionHandler(registry, { runAction = defaultNativeActionRunner, refreshRecord, captureAuthority, resolvePlayback, runPlayback } = {}) {
+export function createActionHandler(registry, { runAction = defaultNativeActionRunner, refreshRecord, captureAuthority, relocateFile, resolvePlayback, runPlayback } = {}) {
   const playback=createQuickTimePlayback({resolveTarget:resolvePlayback,runNative:runPlayback});
   return async (req, res) => {
     if (!guardLocal(req, res, { write: true })) return;
@@ -181,6 +185,11 @@ export function createActionHandler(registry, { runAction = defaultNativeActionR
       authority?.check();
       controller.signal.throwIfAborted();
       const { token, action } = request;
+      if(action==='relocate'){
+        if(!authority||!relocateFile)throw new DeliveryResultError('AUTHORITY_REQUIRED','重新定位需要当前会员授权',403);
+        const result=await relocateFile(request,controller.signal);authority.check();
+        sendJson(res,200,{ok:true,action,result});return;
+      }
       if(['play','play-status'].includes(action)){
         if(!authority||typeof resolvePlayback!=='function')throw new DeliveryResultError('PLAYBACK_UNAVAILABLE','封面播放暂不可用',503);
         stage='PLAYBACK';

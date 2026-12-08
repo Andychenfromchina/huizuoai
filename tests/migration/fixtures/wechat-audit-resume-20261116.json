@@ -1,0 +1,148 @@
+{
+  "schema_version": "baishang-direct-human-publish-receipt.v3",
+  "execution_kind": "BOUND_COPY_REVISION",
+  "status": "UNCERTAIN",
+  "intent_id": "b89df9e5f21ae43b937aafdb2641f26ca7dc5e21a739dac1cc419ddcdc4cb593",
+  "task_child": {
+    "schema_version": "baishang-publish-task-child.v1",
+    "root_id": "578e6a31c346ea353b359d84b9081454ce0af928e97e95b114800601039d8338",
+    "intent_id": "b89df9e5f21ae43b937aafdb2641f26ca7dc5e21a739dac1cc419ddcdc4cb593",
+    "platform": "wechat_channels",
+    "attempt": 2,
+    "package_id": "local-187c10c61c64dc3bb86ef7da",
+    "source_video_sha256": "d26e04511f2907707f5f58fdfa178f66411dcb9fdb5b81c68cb184502b7d5f8e",
+    "input_digest": "9e412a4920a4428aaa64d1774cc6bb898252b38b29fd20cca42bdd72bcd27fda",
+    "content_digest": "acaab46aa69202ac56ad2338749e5031cca4e80694b438ec20d0f50419966e8f",
+    "disclosure": "PLATFORM_UI_REQUIRED",
+    "executor_revision": "5877800657f8bf3e644acfd337e907e3244d1e9e447198eeb25e64d68aaa167c",
+    "manifest_path": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsNSwibWFuaWZlc3QuanNvbiIsIjMwN2Y2OWM3YWY3ZjRlOTM0NjQ2Yjk1OTM5OWRmZGIxYjQ5NmM5OTk5ZGJmOTgwM2I2NzIxZDQ1YjVjZTk5MTMiXQ.json",
+    "manifest_sha256": "307f69c7af7f4e934646b959399dfdb1b496c9999dbf9803b6721d45b5ce9913",
+    "requested_publication_modes": {
+      "wechat_channels": {
+        "schedule": "IMMEDIATE",
+        "sha256": "e3fcfa11973fadb62b3bb39ecd08fa359a412cafd491e4a2b5ea1134268e337f"
+      }
+    },
+    "human_message_id": "ce1b95a8-2c25-403f-8e84-8425ca12d3e1",
+    "turn": 56,
+    "authorization_text_sha256": "fcca2e96861a549f7851dc30041402df06776bc69d4125121d9b40b43daea78e",
+    "continuation_of": "3fdbfd3aa0691c9fa69c27f73d4ac98ac4d1884357580395e3d783cd0048a35f",
+    "copy_revision_sha256": "5e56524b256e4305dd70ecb724669c45f79051c4ae3ce942b4be5ede301b3181"
+  },
+  "package_id": "local-187c10c61c64dc3bb86ef7da",
+  "manifest_path": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsNSwibWFuaWZlc3QuanNvbiIsIjMwN2Y2OWM3YWY3ZjRlOTM0NjQ2Yjk1OTM5OWRmZGIxYjQ5NmM5OTk5ZGJmOTgwM2I2NzIxZDQ1YjVjZTk5MTMiXQ.json",
+  "manifest_sha256": "307f69c7af7f4e934646b959399dfdb1b496c9999dbf9803b6721d45b5ce9913",
+  "source_video_sha256": "d26e04511f2907707f5f58fdfa178f66411dcb9fdb5b81c68cb184502b7d5f8e",
+  "requested_platforms": [
+    "wechat_channels"
+  ],
+  "requested_publication_modes": {
+    "wechat_channels": {
+      "schedule": "IMMEDIATE",
+      "sha256": "e3fcfa11973fadb62b3bb39ecd08fa359a412cafd491e4a2b5ea1134268e337f"
+    }
+  },
+  "results": {
+    "wechat_channels": {
+      "phase": "RESUME_COMPOSE",
+      "status": "UNCERTAIN",
+      "code": "WECHAT_EXPECTED_ACTION_MISSING",
+      "message": "平台适配器未确认本次操作；原始错误详情未写入回执",
+      "external_effect": "UNKNOWN",
+      "failure_bundle": {
+        "path": "failure-bundles/wechat_channels/2026-11-15T10-52-26-972Z-e0ead227/bundle.json",
+        "sha256": "0a476ec47911a6839515973271d2362193a83bc37e72cb351181af65c3153c46",
+        "step": "completeBoundCompose"
+      },
+      "upload_attempted": false,
+      "file_selection_attempted": null,
+      "video_file_selection_attempted": false,
+      "cover_file_selection_attempted": null,
+      "submit_attempted": false,
+      "automatic_external_retry_performed": false
+    }
+  },
+  "copy_revision": {
+    "schema_version": "baishang-bound-copy-revision.v1",
+    "platform": "wechat_channels",
+    "intent_id": "3fdbfd3aa0691c9fa69c27f73d4ac98ac4d1884357580395e3d783cd0048a35f",
+    "work_id": "6af98765-7809-4a48-8689-470d3b30636c",
+    "task": {
+      "sessionId": "session-22e33b3c-07ee-4f8b-a5dc-851a36def76e",
+      "taskId": "local-187c10c61c64dc3bb86ef7da"
+    },
+    "from_version": 4,
+    "to_version": 5,
+    "work_action_request_sha256": "3206ab7bbe73690c372718cef8cb88b2d98a686230454f25743fa7a474c61c1d",
+    "original_child_sha256": "4602db4fb1fc917f7c043bde222015b5debdbf2946cf5b1c818294abd7874e79",
+    "original_receipt_sha256": "afe3100747d9904fecb6647c173f25862187d1b9001f429ca96238531857afe0",
+    "from": {
+      "manifest_path": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsNCwibWFuaWZlc3QuanNvbiIsIjk5YWYzYmI1ZWE5YWFkM2QxNDM5ZjA5ZTUxMDVkOTlmYjFjYmM5NTNiNzhmZmJiOTc5OTE2MGE3Y2FmOTQ0YzciXQ.json",
+      "manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7",
+      "content_digest": "5d1473050cd6ed912eabe206b959b1b246f208b3df2622bf11d395fbf06c5700"
+    },
+    "to": {
+      "manifest_path": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsNSwibWFuaWZlc3QuanNvbiIsIjMwN2Y2OWM3YWY3ZjRlOTM0NjQ2Yjk1OTM5OWRmZGIxYjQ5NmM5OTk5ZGJmOTgwM2I2NzIxZDQ1YjVjZTk5MTMiXQ.json",
+      "manifest_sha256": "307f69c7af7f4e934646b959399dfdb1b496c9999dbf9803b6721d45b5ce9913",
+      "content_digest": "acaab46aa69202ac56ad2338749e5031cca4e80694b438ec20d0f50419966e8f"
+    },
+    "source_video_sha256": "d26e04511f2907707f5f58fdfa178f66411dcb9fdb5b81c68cb184502b7d5f8e",
+    "original_owner_sha256": "8874e962ca1c810b4833ff0fbeaf2bd8f3ec8d5eabed5e46928b76c47fcaec7e",
+    "original_revision": 1,
+    "original_video_binding_sha256": "223f8922db8b88175d2c50b58bf2299be1ad3a678a068348dbd33fa58f87cf55",
+    "new_confirmation_intent_id": "259b84f298803a66ec4ebf03e55066d1",
+    "account": {
+      "original_intent_sha256": "2cca8277cc4d224edea8862792ad40c7578100412749c410ab842a724b49b4f5",
+      "account": {
+        "name": "智者大陈",
+        "id": "sph0yuasI3HKNCw"
+      }
+    }
+  },
+  "resume_receipt": {
+    "resume_id": "c1d2dc3d6840a770a96cbdec659473480fdcb1a7c7770abe173ccb181e695fc0",
+    "sha256": "7f206337b9a87587f5ed0243829c40bfd805b1338aa69b551aa9b668e7c17d0e"
+  },
+  "upload_attempted": false,
+  "video_file_selection_attempted": false,
+  "submit_attempted": false,
+  "automatic_external_retry_performed": false,
+  "final_publication_verified": false,
+  "started_at": "2026-11-15T10:52:11.084Z",
+  "finished_at": "2026-11-15T10:52:27.443Z",
+  "adapter_versions": {
+    "douyin": {
+      "source": "SHIPPED",
+      "adapter_version": "shipped@0.8.150-hrc-a.1.rc2.1",
+      "bundle_sha256": null,
+      "key_id": null,
+      "selector_map": {
+        "version": "douyin.v1",
+        "sha256": "40b31bb272c988f8f1880a20330b924546cef7524d08909e7aefee52cca3492d"
+      },
+      "step_hook": "huizuo-adapter-step.v1"
+    },
+    "kuaishou": {
+      "source": "SHIPPED",
+      "adapter_version": "shipped@0.8.150-hrc-a.1.rc2.1",
+      "bundle_sha256": null,
+      "key_id": null,
+      "selector_map": {
+        "version": "kuaishou.v1",
+        "sha256": "f2a941c55248098d5392edb24bdeee7c6fd39158fff4818088a5c6a6bb2fc076"
+      },
+      "step_hook": "huizuo-adapter-step.v1"
+    },
+    "wechat_channels": {
+      "source": "SHIPPED",
+      "adapter_version": "shipped@0.8.150-hrc-a.1.rc2.1",
+      "bundle_sha256": null,
+      "key_id": null,
+      "selector_map": {
+        "version": "wechat_channels.v1",
+        "sha256": "54852ac355845c1b43fa6ccdd4134b4b5619255842274bbd7fcae89d7c392da0"
+      },
+      "step_hook": "huizuo-adapter-step.v1"
+    }
+  }
+}

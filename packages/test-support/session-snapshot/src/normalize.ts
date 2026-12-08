@@ -160,10 +160,13 @@ function replaceCwdSpelling(value: string, spelling: string, replacement: string
   return out
 }
 
-/** Replace every known cwd spelling with one stable token. */
+/** Replace every known literal or URI-encoded cwd spelling with one stable token. */
 function replaceCwd(value: string, ctx: NormalizeContext, replacement: string): string {
   let out = value
-  for (const spelling of cwdSpellings(ctx)) out = replaceCwdSpelling(out, spelling, replacement)
+  for (const spelling of cwdSpellings(ctx)) {
+    out = replaceCwdSpelling(out, spelling, replacement)
+    out = replaceCwdSpelling(out, encodeURI(spelling), replacement)
+  }
   return out
 }
 
@@ -274,10 +277,11 @@ function tokenizeFixtureValue(
  * path.
  *
  * @param rawLog The raw or refresh-stabilized session JSONL fixture.
+ * @param cwdAliases Exact workspace paths captured by the run before header stabilization.
  * @returns Compact JSONL whose known cwd spellings become `{{cwd}}`.
  * @throws If a non-empty line is invalid JSON or the session cwd has no basename.
  */
-export function tokenizeSessionFixtureCwd(rawLog: string): string {
+export function tokenizeSessionFixtureCwd(rawLog: string, cwdAliases: readonly string[] = []): string {
   const lines = rawLog.split('\n')
   const firstLine = lines.find(line => line.trim().length > 0)
   const header = firstLine === undefined ? undefined : JSON.parse(firstLine) as { cwd?: unknown }
@@ -286,7 +290,7 @@ export function tokenizeSessionFixtureCwd(rawLog: string): string {
   if (basename === undefined || basename.length === 0) {
     throw new Error('acp-snapshot: cannot tokenize a cwd without a basename')
   }
-  const ctx: NormalizeContext = { sessionIds: [], cwd }
+  const ctx: NormalizeContext = { sessionIds: [], cwd, cwdAliases }
   return lines.map((line) => {
     if (line.trim().length === 0) return line
     return JSON.stringify(tokenizeFixtureValue(JSON.parse(line), ctx, basename))
@@ -515,6 +519,12 @@ export function normalizeSessionFormatMetadata(rawLog: string, sourceVersion?: n
     const record = JSON.parse(line) as Record<string, unknown>
     if (record.type === 'session' && Object.hasOwn(record, 'version')) {
       delete record.version
+    } else if (sourceVersion !== undefined && (record.type === 'assistant/message' || record.type === 'assistant/attempt')) {
+      // The native reader has validated this attempt. Its local dispatch wall clock varies on every replay.
+      const data = record.data as { requestTrace?: { adapterDispatch?: { time?: unknown } } } | undefined
+      const dispatch = data?.requestTrace?.adapterDispatch
+      if (dispatch === undefined || typeof dispatch.time !== 'number' || !Number.isSafeInteger(dispatch.time) || dispatch.time < 0) return line
+      dispatch.time = 0
     } else if (sourceVersion !== undefined && record.type === 'session-log-deepseek/delivery-accepted') {
       const data = record.data as Record<string, unknown> | undefined
       if (data?.sessionFormatVersion !== sourceVersion) return line

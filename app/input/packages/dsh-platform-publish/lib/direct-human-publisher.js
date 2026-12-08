@@ -4,12 +4,12 @@ import { wechatRenderSource, wechatRenderCopySource, copyAssetText, readStructur
 import { readMp4DurationSeconds } from './media-facts.js';
 import { verifiedApprovalOf } from './intent-brand.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { guardAdapterWithTaskState, createPublishTaskStateStore, admitTaskAction, DESIGNED_REPAIRS, readPublishEffectInventory } from './publish-task-state.js';
+import { guardAdapterWithTaskState, createPublishTaskStateStore, admitTaskAction, DESIGNED_REPAIRS, WECHAT_COVER_PIXELS_UNVERIFIED, readPublishEffectInventory } from './publish-task-state.js';
 import { createPublishOperationLifecycle } from "./publish-operation-lifecycle.js";
 import { validateLocalSubtitleRevision, validatePngSubtitleRevision } from './local-subtitle-revision.js';
 import { randomUUID } from "node:crypto";
-import { readResolvedCleanupIntent, hasAuthorityCleanupFact, hasAuthorityRepost } from './deleted-draft-facts.js';
-import { reconcileDeletedPublishedWork, isPublishedRepostReceipt } from './deleted-published-reconciliation.js';
+import { readResolvedCleanupIntent, hasAuthorityCleanupFact, hasAuthorityRepost, hasAuthorityRepublish } from './deleted-draft-facts.js';
+import { reconcileDeletedPublishedWork, isPublishedRepostReceipt, releaseSubmittedPageForRepublish } from './deleted-published-reconciliation.js';
 import { assertPublishContinuationScope } from './publish-dialogue.js';
 import { inferRealFootageEvidence } from './real-footage-evidence.js';
 import { normalizePublicationMode, assertRequestedPublicationModes, assertManifestPublicationModes, publicationModeDigest,
@@ -231,10 +231,10 @@ WECHAT_COVER_PREVIEW_UNVERIFIED WECHAT_DEFAULT_CONTEXT_MISSING WECHAT_DESCRIPTIO
 WECHAT_COVER_MUTATION_SCOPE_DRIFT WECHAT_FINAL_MANAGEMENT_ENVELOPE_INVALID
 WECHAT_COMPOSE_LIFECYCLE_INVALID WECHAT_COMPOSE_BINDING_INVALID WECHAT_COMPOSE_BINDING_DRIFT
 WECHAT_COVER_BASELINE_UNVERIFIED WECHAT_COVER_BASELINE_READ_UNCERTAIN WECHAT_COVER_SELECTION_UNVERIFIED
-WECHAT_COVER_PREVIEW_READ_UNCERTAIN WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED
+WECHAT_COVER_PREVIEW_READ_UNCERTAIN ${WECHAT_COVER_PIXELS_UNVERIFIED}
 WECHAT_COVER_PERSISTED_PROOF_REQUIRED WECHAT_COVER_STAGE_ALREADY_ATTEMPTED
 WECHAT_DIRECT_PUBLISH_CONTROL_AMBIGUOUS WECHAT_DIRECT_PUBLISH_CONTROL_DRIFT WECHAT_DUPLICATE_WORK_FOUND
-WECHAT_EXPECTED_ACTION_MISSING WECHAT_EXPLICIT_IDENTITY_CHECK_REQUIRED WECHAT_FIELD_READBACK_MISMATCH
+WECHAT_EXPECTED_ACTION_MISSING WECHAT_EXPLICIT_IDENTITY_CHECK_REQUIRED WECHAT_FIELD_READBACK_MISMATCH WECHAT_SHORT_TITLE_CHARACTERS
 WECHAT_FORM_NOT_READY WECHAT_IDEMPOTENCY_KEY_REQUIRED WECHAT_IDENTITY_CHECK_MODE_INVALID WECHAT_INSPECTION_CLOSE_FAILED
 WECHAT_INSPECTION_PAGE_INVALID WECHAT_LOGIN_REQUIRED WECHAT_MANAGEMENT_LIST_READ_UNCERTAIN
 WECHAT_MANAGEMENT_ROW_IDENTITY_UNCONFIRMED WECHAT_MANAGEMENT_THUMBNAIL_UNCONFIRMED
@@ -255,6 +255,7 @@ WECHAT_VIDEO_UPLOAD_UNCERTAIN WECHAT_WORK_MATCH_COPY_DRIFT WECHAT_WORK_MATCH_INV
 `.trim().split(/\s+/u));
 const SAFE_PERSIST_ERROR_CODES = new Set(["EACCES", "EDQUOT", "EEXIST", "EIO", "EISDIR", "ELOOP", "EMFILE", "ENFILE", "ENOENT", "ENOSPC", "ENOTDIR", "EPERM", "EROFS"]);
 const SAFE_OPERATION_MESSAGES = Object.freeze({
+  WECHAT_SHORT_TITLE_CHARACTERS: '请修改视频号短标题，其中含有平台不支持的特殊字符。',
   DOUYIN_UPLOAD_SURFACE_NOT_CLEAN: "抖音上传入口预检未通过；本次未选择视频、未开始上传或提交，具体原因见诊断快照",
   DELETED_PUBLISHED_PRIOR_BINDING_MISMATCH: "旧提交记录与本次作品不一致，保留旧记录；尚未开始新上传",
   DELETED_PUBLISHED_ABSENCE_UNVERIFIED: "尚不能确认已删除的作品从当前后台列表消失；未开始新上传",
@@ -333,7 +334,7 @@ function inside(root, path) {
 }
 
 async function readManifest(workspaceRoot, manifestPath, frozenBytes = null, hostAccess = null) {
-  const relativePath = safeRelativeManifestPath(manifestPath);
+  const relativePath = hostAccess?.translateAbsolute?.(manifestPath) ?? safeRelativeManifestPath(manifestPath);
   const bound = await hostAccess?.resolve(relativePath, frozenBytes);
   const path = bound?.path ?? resolve(workspaceRoot, relativePath);
   if (!bound && !inside(workspaceRoot, path)) fail("DIRECT_PUBLISH_MANIFEST_PATH_INVALID", "manifestPath逃逸工作区", 400);
@@ -480,13 +481,19 @@ function manifestPlatforms(manifest, adapterPlatforms) {
   return normalizePlatforms(candidates.length > 0 ? candidates : adapterPlatforms, "manifest requested platforms");
 }
 
-function sourceAsset(manifest, platform, kind) {
+function sourceAsset(manifest, platform, kind, validatePublication = false) {
   if (kind === "video") return manifest.video ?? manifest.final_video ?? null;
   if (kind === "copy") {
-    const copy = manifest.platforms?.[platform]?.copy ?? manifest.platform_copy?.[platform];
+    const row = manifest.platforms?.[platform];
+    const requireChannelsCopy = validatePublication && platform === 'wechat_channels';
+    if (requireChannelsCopy && row?.short_title_status === 'NEEDS_INPUT')
+      fail('DIRECT_PUBLISH_ASSET_MISSING', '请在原作品修订视频号短标题。', 409);
+    const copy = row?.copy ?? manifest.platform_copy?.[platform];
     if (copy != null) return copy;
     const rendered = wechatRenderCopySource(manifest,platform);
     if (rendered) return rendered;
+    if (requireChannelsCopy)
+      fail('DIRECT_PUBLISH_ASSET_MISSING', '该版本缺少视频号专用发布文案。', 409);
     return Object.values(manifest.platform_copy ?? {})[0] ?? null;
   }
   if (kind === "portrait") {
@@ -506,11 +513,11 @@ function sourceAsset(manifest, platform, kind) {
   return null;
 }
 
-async function resolveManifestAsset(loaded, platform, kind) {
+async function resolveManifestAsset(loaded, platform, kind, validatePublication = false) {
   await loaded.assertCurrent?.();
   const sealed = loaded.snapshotAssets?.[kind];
   if (!loaded.snapshotAssets) {
-    const source = sourceAsset(loaded.manifest, platform, kind);
+    const source = sourceAsset(loaded.manifest, platform, kind, validatePublication);
     if (typeof source?.path === 'string') loaded.assertAssetPath?.(resolve(loaded.baseDir, source.path));
     const asset = await resolveAsset(loaded.baseDir, source, `${platform}.${kind}`);
     loaded.assertAssetPath?.(asset.path); await loaded.assertCurrent?.();
@@ -1584,6 +1591,12 @@ function safeAdapterReceiptDiagnostic(error, operationCode, expected = {}) {
     return Object.fromEntries(keys.map(k=>[k,value[k]]));
   }
   if (expected.platform === "wechat_channels") {
+    if (isRecord(value) && value.schema_version === 'wechat-before-file-diagnostic.v1') {
+      const keys = ['schema_version', 'stage', 'resuming_bound', 'file_selection_attempted', 'upload_started', 'submit_attempted'];
+      if (ownDataValue(error, 'outcome') !== 'DEFINITIVE_NOT_APPLIED' || !exactDiagnosticKeys(value, keys) ||
+          value.stage !== 'BEFORE_FILE_SELECTION' || keys.slice(2).some(key => value[key] !== false)) return null;
+      return Object.fromEntries(keys.map(key => [key, value[key]]));
+    }
     if(isRecord(value)&&value.schema_version==='wechat-compose-execution-diagnostic.v1') {
       const keys=['schema_version','stage','error_class','source_file','source_line','source_column'];
       const sourceAbsent=value.source_file===null&&value.source_line===null&&value.source_column===null;
@@ -1869,7 +1882,7 @@ function safeKuaishouManagementRead(error) {
     }:null,diagnostic_only:true,publication_or_retry_permission:false};
 }
 
-function operationFailure(error, expected = {}) {
+export function operationFailure(error, expected = {}) {
   const rawCode = ownDataValue(error, "code");
   const rawOutcome = ['PUBLISH_PLAN_AUTHORITY_INVALID','PUBLISH_PLAN_OWNER_INVALID'].includes(rawCode)
     ? 'UNCERTAIN' : ownDataValue(error, "outcome");
@@ -1890,6 +1903,9 @@ function operationFailure(error, expected = {}) {
   const strictKuaishouZeroWriteDiagnosticMissing=code==='KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN'&&
     rawOutcome==='DEFINITIVE_NOT_APPLIED'&&diagnosticSnapshot?.schema_version!=='kuaishou-before-file-diagnostic.v1';
   const missingZeroWriteProof=strictWechatZeroWriteDiagnosticMissing||strictKuaishouZeroWriteDiagnosticMissing;
+  const wechatBeforeFile = expected.platform === 'wechat_channels' &&
+    diagnosticSnapshot?.schema_version === 'wechat-before-file-diagnostic.v1' &&
+    diagnosticSnapshot.file_selection_attempted === false && diagnosticSnapshot.upload_started === false;
   const status = missingZeroWriteProof ? "UNCERTAIN" : code.startsWith('BLOCKED_') ? 'BLOCKED' : rawStatus;
   const diagnosticMessage = SAFE_OPERATION_MESSAGES[code];
   const diagnosticUnavailableMessage = code.startsWith("DOUYIN_")
@@ -1900,7 +1916,7 @@ function operationFailure(error, expected = {}) {
   return {
     status,
     code,
-    message: diagnosticMessage && (diagnosticSnapshot !== null || code.startsWith('DELETED_PUBLISHED_') || code.startsWith('PUBLISH_TASK_'))
+    message: diagnosticMessage && (diagnosticSnapshot !== null || code === 'WECHAT_SHORT_TITLE_CHARACTERS' || code.startsWith('DELETED_PUBLISHED_') || code.startsWith('PUBLISH_TASK_'))
       ? diagnosticMessage
       : (diagnosticMessage
         ? diagnosticUnavailableMessage
@@ -1913,7 +1929,7 @@ function operationFailure(error, expected = {}) {
     ...(managementRead?{management_read:managementRead}:{}),
     // PB-03: the receipt references the failure bundle by host-relative path and SHA-256.
     ...(failureBundleReference(error) ?? {}),
-    ...(['douyin-upload-surface-preflight-diagnostic.v1','kuaishou-before-file-diagnostic.v1'].includes(diagnosticSnapshot?.schema_version)?
+    ...(wechatBeforeFile || ['douyin-upload-surface-preflight-diagnostic.v1','kuaishou-before-file-diagnostic.v1'].includes(diagnosticSnapshot?.schema_version)?
       {file_selection_attempted:false,upload_started:false}:{}),
   };
 }
@@ -2644,11 +2660,11 @@ export async function recoverKuaishouPrefileFailure({hostStateRoot,composeBindin
 // PB-06: read every selected platform's final copy and compare it with the
 // registry limits. Runs before any adapter call; never truncates.
 async function readPlatformCopy(loaded, platform, { validatePublication = true } = {}) {
-  const source = await resolveManifestAsset(loaded, platform, "copy");
+  const source = await resolveManifestAsset(loaded, platform, "copy", validatePublication);
   const bytes = await readFile(source.path);
   if ((loaded.assertAssetPath || !validatePublication) && source.declaredSha256 && bytesDigest(bytes) !== source.declaredSha256)
     fail("DIRECT_PUBLISH_ASSET_HASH_MISMATCH", "文案与作品清单不一致", 409);
-  const text = copyAssetText(source, bytes);
+  const text = copyAssetText(source, bytes, { validatePublication });
   // The identity projection returns only the verified video digest. No copy from it can authorize a write.
   return validatePublication ? normalizeDirectCopy(platform, text) : { text };
 }
@@ -2955,8 +2971,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     };
     const context = taskStateContext.getStore();
     return { taskId: HEX64.test(claim?.task_root_id ?? '') ? claim.task_root_id : intentId, intentId, platform, authorization,
-      // A repost after the user's deleted-published-work fact may publish the same work again.
-      allowSameWork: context?.authority ? hasAuthorityRepost(context.authority, platform) : false,
+      // A repost after the user's deleted-published-work fact, or an outright republication instruction, may publish the same work again.
+      allowSameWork: context?.authority ? hasAuthorityRepost(context.authority, platform) || hasAuthorityRepublish(context.authority, platform) : false,
       work: { package_id: request?.packageId ?? null, video_sha256: videoSha256 },
       composeState: async () => {
         const stored = await binding(intentId);
@@ -3203,7 +3219,10 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     if(!closed&&!['OWNED','FILE_BOUND','PREPARED'].includes(stored.state.state))
       fail('REUPLOAD_BINDING_REFUSED','原页面尚不能按未提交方式收口',409);
     operations.check();
+    const confirmed = original.confirmed_accounts?.[args.platform];
+    if (confirmed) assertConfirmedPublicationAccount(confirmed,loaded,args.platform,video.sha256);
     return {schema_version:'baishang-reupload-binding.v1',platform:args.platform,intent_id:intentId,task_intent_id:rootId,
+      confirmed_account:confirmed ? {name:confirmed.account.name,id:confirmed.account.id} : null,
       manifest_sha256:loaded.digest,package_id:loaded.manifest.package_id,source_video_sha256:video.sha256,
       state:stored.state.state,revision:stored.state.revision,abandonment_proof:closed,
       upload_attempted:false,submit_attempted:false,external_writes_performed:false,publication_or_retry_permission:false};
@@ -3409,10 +3428,10 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     if(latest?.intent_id!==input.intentId){
       if(!HEX64.test(latest?.intent_id??''))return null;
       const successor=await taskReceipt(latest?.intent_id),next=successor?.task_child;
-      if(!next||next.root_id!==child.root_id||!Number.isSafeInteger(next.attempt)||next.attempt!==latest.attempt||next.attempt<=child.attempt||
+      if(!next||next.root_id!==child.root_id||!Number.isSafeInteger(next.attempt)||next.attempt!==latest.attempt||next.attempt!==child.attempt+1||
         next.intent_id!==latest.intent_id||!HEX64.test(child.content_digest??'')||next.content_digest!==child.content_digest||
         next.input_digest!==child.input_digest)return null;
-      // Reuse the same complete no-effect proof for a strictly later attempt.
+      // A gap would leave the effects of an intervening attempt unaccounted for.
       // The current durable row selects the successor; no page or business call is made here.
       current=await beforeFileManagementRead({...input,intentId:next.intent_id},internalToken,repairingSupport);
       if(!current)return null;
@@ -3455,6 +3474,10 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     const observed=await read();
     if(observed===null||canonicalDigest(await taskReceipt(input.intentId))!==canonicalDigest(original))return null;
     return {intentId:input.intentId,completedCall,originalExecution:{schema_version:'baishang-before-file-status-proof.v1',
+      ...(current ? {superseded_by: {
+        task_id: child.root_id, intent_id: current.intentId, attempt: currentAttempt,
+        receipt_sha256: current.originalExecution.original_receipt_sha256, row_sha256: canonicalDigest(latest),
+      }} : {}),
       ...(completedCall?{completed_call:completedCall}:{}),
       intent_id:input.intentId,stage:'INITIAL_MANAGEMENT_READ',state:'FAILED_NO_WRITE',publication:'NOT_SUBMITTED',
       submit_actions:0,file_selection_attempted:false,upload_started:false,
@@ -3466,6 +3489,21 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
   // A Host projection can still name a completed, zero-effect historical child
   // after a later native attempt selected the video. PB09 selects the current
   // child; immutable child/receipt identities bind the read to the same task.
+  async function platformPageInput(input, internalToken) {
+    if (input?.platform !== 'kuaishou' || !HEX64.test(input.intentId ?? '')) return input;
+    const root = await taskReceipt(input.intentId, true);
+    if (!root) return input;
+    const link = root.child_intents?.kuaishou;
+    const child = Number.isSafeInteger(link?.attempt) && link.attempt > 0 && await taskChild(input.intentId, 'kuaishou', link.attempt);
+    const loaded = await taskInputManifest(input.manifestPath, internalToken);
+    if (!child || child.root_id !== input.intentId || child.platform !== 'kuaishou'
+      || child.intent_id !== link.intent_id || child.intent_id !== root.results?.kuaishou?.intent_id
+      || child.manifest_sha256 !== loaded.digest || child.package_id !== loaded.manifest.package_id
+      || child.source_video_sha256 !== root.source_video_sha256 || link.input_digest !== child.input_digest)
+      fail('DIRECT_PUBLISH_TASK_RECORD_INVALID','快手原任务与平台回执不一致',409);
+    return {...input,intentId:child.intent_id};
+  }
+
   async function currentTaskPageRead(input, internalToken) {
     if(input.platform!=='kuaishou'||!input.intentId)return null;
     const original=await taskReceipt(input.intentId),child=original?.task_child;
@@ -3500,6 +3538,15 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     return {...read,requested_intent_id:input.intentId,task_intent_id:child.root_id};
   }
 
+  async function soleCopyTask(rootId, packageId, videoSha256, platform) {
+    if (typeof taskStates?.recordsForWork !== 'function')
+      fail('DIRECT_PUBLISH_TASK_CONTENT_CHANGED','无法核对该视频在此平台的唯一原发布任务，未继续',409);
+    const records = await taskStates.recordsForWork({package_id:packageId,video_sha256:videoSha256}, platform);
+    if (records.length > 1 || records.some(record => record.unreadable))
+      fail('DIRECT_PUBLISH_TASK_SOURCE_AMBIGUOUS','该视频在此平台对应多个或不可核对的发布任务，未继续',409);
+    return records[0]?.task_id === rootId ? records[0] : null;
+  }
+
   // A selected completed work version continues the already-bound WC video.
   // Native work access and the current publish authority bind its copy and covers.
   async function boundCopyRevision(loaded, originalLoaded, original, platform, authority, prepared) {
@@ -3524,7 +3571,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     const content=(await approvedContent(loaded,[platform])).content;
     if(approval.content&&(approval.content.manifest_sha256!==loaded.digest||approval.content.video_sha256!==content.video_sha256||
       canonicalDigest(approval.content.platforms?.[platform])!==canonicalDigest(content.platforms[platform])))reject();
-    const record=await taskStates?.get(child.root_id,platform);
+    const currentTask=()=>soleCopyTask(child.root_id,now.package_id,content.video_sha256,platform);
+    const record=await currentTask();
     if(!record?.authorization?.intent_id)reject();
     const accountBinding={originalIntentId:record.authorization.intent_id,platform,sessionId:next.task.sessionId,
       packageId:now.package_id,manifestSha256:original.manifest_sha256,videoSha256:original.source_video_sha256};
@@ -3552,6 +3600,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       original_video_binding_sha256:stored.state.video_file_binding_sha256,new_confirmation_intent_id:approval.intent_id,account};
     return {proof,originalLoaded,oldPlan:oldInputs.plan,oldFields:parseWechatCopy(oldInputs.plan.copy.inline,{validatePublication:false}),stored,
       async assertCurrent(){await loaded.assertCurrent();await originalLoaded.assertCurrent();await approval.assertNotCancelled?.({platform});
+        const current = await currentTask();
+        if (!current || canonicalDigest(current.authorization) !== canonicalDigest(record.authorization)) reject();
         if(typeof approval.assertHistoricalAccount==='function')await approval.assertHistoricalAccount(accountBinding);
         else await verifiedOriginalAccount({intentId:original.intent_id,platform,videoSha256:original.source_video_sha256,manifestSha256:original.manifest_sha256},original,originalLoaded);
         if(canonicalDigest(await composeBindings.loadByIntentPlatform({intent_id:original.intent_id,platform}))!==canonicalDigest(stored))reject();
@@ -3678,12 +3728,12 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     const assets={video:{sha256:video.sha256,byte_size:video.size}};
     let copy;
     for(const kind of ['copy','portrait','landscape']) {
-      const declared=sourceAsset(loaded.manifest,platform,kind);
+      const declared=sourceAsset(loaded.manifest,platform,kind,validatePublication);
       const sealedPath=retainedStaging ? join(retainedStaging,platform,kind==='copy'?'copy.txt':`${kind}${extname(declared?.path??'')||'.png'}`) : null;
       const asset=sealedPath && !loaded.snapshotAssets ? await resolveAsset(loaded.baseDir,{path:sealedPath},`${platform}.${kind}`) :
-        await resolveManifestAsset(loaded,platform,kind);
+        await resolveManifestAsset(loaded,platform,kind,validatePublication);
       if(kind==='copy') {
-        copy=normalizeDirectCopy(platform,copyAssetText(asset,await readFile(asset.path)), { validatePublication });
+        copy=normalizeDirectCopy(platform,copyAssetText(asset,await readFile(asset.path),{ validatePublication }), { validatePublication });
         // Run the same pure parser used by upload before any task child or
         // upload claim. Local copy repair must not spend an external retry.
         if(platform==='douyin')parseApprovedCopy(copy.text,copy.workMatch);
@@ -4020,14 +4070,15 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       refuse('实际终版QC/参考证据没有绑定新视频');
     const originalReference=receipt(d.evidence.source_reference_call_id,'baishang_reference_media_wrapper');
     const originalReferenceFile=await bound(d.evidence.source_reference);
+    const asrTimeMapping=originalReference.manifest?.asr_provenance?.time_mapping;
     if(originalReference.status!=='LOCAL_REFERENCE_ANALYZED'||
         originalReference.manifest?.schema_version!=='reference-media-evidence-manifest.v1'||
         originalReference.manifest.media_sha256!==originalSource.sha256||
         originalReference.manifest.transcript_sha256!==asrFile.sha256||
         originalReference.manifest_artifact?.sha256!==originalReferenceFile.sha256||
         canonicalDigest(JSON.parse(await readFile(originalReferenceFile.path,'utf8')))!==canonicalDigest(originalReference.manifest)||
-        originalReference.manifest.asr_provenance?.time_mapping?.kind!=='CONTIGUOUS_1X_DECLARED_NOT_VERIFIED'||
-        originalReference.manifest.asr_provenance.time_mapping.media_offset_seconds!==d.timeline.asr_media_offset_seconds)
+        asrTimeMapping?.kind!=='CONTIGUOUS_1X_DECLARED_NOT_VERIFIED'||
+        asrTimeMapping.media_offset_seconds!==d.timeline.asr_media_offset_seconds)
       refuse('原素材和原ASR缺少真实参考分析回执绑定');
     const decode=async asset=>new TextDecoder('utf-8',{fatal:true}).decode(await readFile(asset.path));
     const subtitleInputs={before:await decode(beforeSub),after:await decode(afterSub),asr:JSON.parse(await decode(asrFile)),
@@ -4552,6 +4603,11 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           await publishedRepostReceipt(scope.blocker.intent_id,platform,loaded,source.sha256) &&
           !prior&&!children[platform]&&!previousTask?.results?.[platform])
         fresh.push(platform); // publish() owns the verified deletion/repost transition.
+      // One intentional republication per human message: this root has no child or result on the platform yet.
+      // publish() releases the earlier page and keeps its submission recorded as attempted with an unknown outcome.
+      else if (scope.blocker?.submit_attempt_count>0 && hasAuthorityRepublish(authority,platform) &&
+          !prior&&!children[platform]&&!previousTask?.results?.[platform])
+        fresh.push(platform);
       else if (scope.blocker) scopes[platform] = scope.blocker;
       else if (scope.status !== 'CLEAR_AT_OBSERVATION') results[platform] = {
         status:'BLOCKED', code:scope.code, submit_attempted:false, next_action:'REPAIR_TASK_STATE', additional_human_confirmation_required:false};
@@ -4561,7 +4617,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           // An earlier task's UNKNOWN upload of this same work leaves no page
           // binding when the adapter failed before recording one, so the scope
           // check above cannot see it. Unknown is never a reason to upload again.
-          const unresolved=await unresolvedPriorUpload(platform,loaded.manifest.package_id,source?.sha256??null,intentId);
+          const unresolved=hasAuthorityRepublish(authority,platform)?null
+            :await unresolvedPriorUpload(platform,loaded.manifest.package_id,source?.sha256??null,intentId);
           if(unresolved){results[platform]={status:'BLOCKED',code:'DIRECT_PUBLISH_PRIOR_ATTEMPT_UNRESOLVED',
             external_effect:'NOT_ATTEMPTED',upload_attempted:false,submit_attempted:false,prior_intent_id:unresolved.intent_id,
             next_action:'CONTINUE_OR_RECONCILE_PRIOR_TASK',additional_human_confirmation_required:false};continue;}
@@ -4753,7 +4810,10 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
             ...(revisionChild?{original_page_intent_id:scope.intent_id}:{}),receipt:resumed.receipt,stage_effects:stageEffects(resumed.result)});
           if (copyRevision || resumed.submit_attempted || resumed.result?.submit_attempted) break;
           const fingerprint = `${resumed.resume_id}:${resumed.result?.code}`;
-          if (seen.has(fingerprint) || !/(?:COVER_(?:PREVIEW_PROVENANCE_UNVERIFIED|DIALOG_NOT_CLOSED|APPLY_UNVERIFIED)|AIGC_DISCLOSURE_CONTROL_MISSING)$/.test(resumed.result?.code ?? '')) break;
+          const failureCode = String(resumed.result?.code ?? '');
+          const coverPixelFailure = WECHAT_COVER_PIXELS_UNVERIFIED.slice('WECHAT_'.length);
+          if (seen.has(fingerprint) || (!failureCode.endsWith(coverPixelFailure) &&
+              !/(?:COVER_(?:DIALOG_NOT_CLOSED|APPLY_UNVERIFIED)|AIGC_DISCLOSURE_CONTROL_MISSING)$/.test(failureCode))) break;
           seen.add(fingerprint);
         }
       } catch (error) {
@@ -4921,6 +4981,40 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     return account;
   }
 
+  // Candidate discovery reads original signed facts only. It never restores an approval.
+  async function listChannelsAccountCandidates(sessionId, memberId, humanTurns, intentAuthority) {
+    const platform = 'wechat_channels', accounts = new Map();
+    const directory = join(hostStateRoot, 'direct-human-receipts');
+    const files = await readdir(directory).catch(error => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const file of files.sort()) {
+      if (!/^[0-9a-f]{64}\.json$/u.test(file)) continue;
+      const intentId = file.slice(0, -5);
+      try {
+        const receipt = await taskReceipt(intentId);
+        const confirmed = receipt?.confirmed_accounts?.[platform], child = receipt?.task_child;
+        if (confirmed?.session_id !== sessionId || !child || child.platform !== platform ||
+            child.intent_id !== intentId || !HEX64.test(child.root_id ?? '') || ![1, 2, 3].includes(child.attempt) ||
+            !receipt.requested_platforms?.includes(platform) || child.manifest_path !== receipt.manifest_path ||
+            child.package_id !== receipt.package_id || child.manifest_sha256 !== receipt.manifest_sha256 ||
+            child.source_video_sha256 !== receipt.source_video_sha256) continue;
+        const signed = await intentAuthority.readHistoricalChannelsAccount(confirmed, child, sessionId, memberId);
+        const origin = signed?.origin;
+        if (!origin || !Number.isSafeInteger(origin.turn) || !humanTurns.get(origin.human_message_id)?.has(origin.turn) ||
+            origin.human_message_id !== child.origin_human_message_id || origin.turn !== child.origin_turn) continue;
+        const { account } = await verifiedOriginalAccount({platform, intentId, manifestSha256:child.manifest_sha256,
+          videoSha256:child.source_video_sha256}, receipt, {manifest:signed, digest:signed.manifest_sha256});
+        if (!accounts.has(account.id)) accounts.set(account.id, {platform, accountId: account.id, accountName: account.name,
+          sourceSessionId: sessionId, sourceIntentId: confirmed.confirmation_intent_id, sourceReceiptId: intentId});
+      } catch (error) {
+        if (!(error instanceof SyntaxError) && !['PUBLICATION_READ_BINDING_INVALID','DIRECT_PUBLISH_TASK_RECORD_INVALID','ENOENT'].includes(error?.code)) throw error;
+      }
+    }
+    return [...accounts.values()];
+  }
+
   // Only a native-harvested, byte-pinned successful continuation supplies this
   // historical account fact. It grants no new upload, submit or approval.
   async function verifiedOriginalResume(binding, original, loaded) {
@@ -5009,7 +5103,76 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     return selected;
   }
 
-  async function readOriginalPublicationStatus(input) {
+  async function inspectOriginalBrowser(binding, inspection, action, check) {
+    const result = { ...inspection, accountMatch: 'UNKNOWN' };
+    if (inspection.status !== 'READY') return result;
+    const platform = 'wechat_channels';
+    if (binding.platform !== platform || !HEX64.test(binding.originalReceiptSha256 ?? '')) return result;
+    const original = await taskReceipt(binding.intentId, false, binding.originalReceiptSha256);
+    if (!original || original.package_id !== binding.packageId || original.manifest_sha256 !== binding.manifestSha256 ||
+        original.source_video_sha256 !== binding.videoSha256 || !original.requested_platforms?.includes(platform)) return result;
+    const loaded = await originalTaskManifest(original, platform, {validatePublication:false});
+    if (loaded.digest !== binding.manifestSha256 || loaded.manifest.task_id !== binding.taskId || loaded.manifest.version !== binding.version) return result;
+    const confirmed = original.confirmed_accounts?.[platform] ? (await verifiedOriginalAccount(binding, original, loaded)).account : null;
+    const wanted = confirmed?.id ?? confirmed?.name ?? (EXPLICIT_ACCOUNT(binding.account) ? binding.account : null);
+    result.expectedAccount = wanted;
+    if (wanted) {
+      const observed = (confirmed?.id ? [inspection.accountId] : [inspection.accountId,inspection.accountName]).filter(Boolean);
+      result.accountMatch = observed.includes(wanted) ? 'MATCH' : observed.length ? 'MISMATCH' : 'UNKNOWN';
+    } else result.accountMatch = 'UNBOUND';
+    check();
+    if (result.accountMatch !== 'MATCH') return result;
+    const unsubmitted = isDefinitelyUnsubmittedForCleanup(original.results?.[platform]);
+    const owner = {intent_id:binding.intentId, platform};
+    const stored = unsubmitted ? await composeBindings.loadByIntentPlatform(owner).catch(async error => {
+      if (error.code === 'COMPOSE_PAGE_BINDING_NOT_FOUND' || error.code === 'ENOENT') return null;
+      if (error.code === 'COMPOSE_PAGE_BINDING_ROOT_UNSAFE' && !(await lstat(join(hostStateRoot,'compose-page-bindings')).then(()=>true,()=>false))) return null;
+      throw error;
+    }) : null;
+    if (!unsubmitted || (stored && stored.state.submit_attempt_count !== 0)) {
+      result.draft = 'MANAGEMENT';
+      if (action === 'checkManagement') {
+        const record = await readOriginalPublicationStatus(binding);
+        result.publicationStatus = record.status;
+      }
+    } else if (stored && ['OWNED','FILE_BOUND','PREPARED'].includes(stored.state.state) &&
+        stored.owner.package_id === binding.packageId && stored.owner.source_video_sha256 === binding.videoSha256 &&
+        stored.owner.origin === PLATFORM_ORIGINS[platform] && stored.owner.upload_idempotency_key === binding.intentId + ':' + platform + ':upload') {
+      result.draft = 'BOUND';
+      if (action === 'openDraft') {
+        const checkDraft = async () => {
+          check();
+          const current = await composeBindings.loadByIntentPlatform(owner);
+          if (current.state.revision !== stored.state.revision || current.state.submit_attempt_count !== 0)
+            fail('COMPOSE_PAGE_BINDING_DRIFT','原稿状态已变化，请重新检查',409);
+          check();
+        };
+        const video = await resolveManifestAsset(loaded, platform, 'video');
+        check();
+        const adapter = await adapterOrGetter();
+        const state = await adapter.openOriginalWechatDraft({ target_id:stored.owner.target_id, origin:stored.owner.origin, path:stored.owner.path },
+          { sha256:binding.videoSha256, byteSize:video.size }, checkDraft);
+        result.draft = state;
+        const draftId = stored.prepared_state?.bound_self_draft_identity;
+        if (state === 'PAGE_LOST' && typeof draftId === 'string' && wanted) {
+          const ref = await resolveManifestAsset(loaded, platform, 'copy');
+          const bytes = await readFile(ref.path);
+          if (bytesDigest(bytes)!==ref.sha256) fail('DIRECT_PUBLISH_ASSET_HASH_MISMATCH','原稿文案已发生变化',409);
+          const { workMatch } = normalizeDirectCopy(platform,copyAssetText(ref,bytes),{validatePublication:false});
+          check();
+          const observed = await adapter.readCreator({ platform,origin:PLATFORM_ORIGINS[platform],account:wanted,
+            identityCheckMode:CREATOR_IDENTITY_CHECK_MODES.LEGACY_REQUIRED,candidate:{assetSha256:binding.videoSha256,workMatch},
+            locateWorkDraft:{id:draftId,check:checkDraft} });
+          if (observed.evidence?.original_draft_located) result.draft='MANAGEMENT_DRAFT';
+        }
+      }
+    } else result.draft = 'LOCAL';
+    check();
+    return result;
+  }
+
+  async function readOriginalPublicationStatus(input, observedAccount = null) {
+    const manualObservation = Boolean(observedAccount);
     const binding = exactPlainObject(input, ['workId','taskId','rootIntentId','intentId','platform','account',
       'version','packageId','manifestSha256','videoSha256','originalReceiptSha256',...(Object.hasOwn(input??{},'resume')?['resume']:[])]);
     if (!binding || !['workId','taskId','account','packageId'].every(k => typeof binding[k] === 'string' &&
@@ -5059,8 +5222,8 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       if(original.execution_kind==='BOUND_COPY_REVISION')revisionProof=await verifyCopyRevisionReceipt(original,loaded);
       if(binding.resume)resumed=await verifiedOriginalResume(binding,original,loaded);
       if(!resumed&&original.confirmed_accounts?.[platform])initialAccount=await verifiedOriginalAccount(binding,original,loaded);
-      expectedAccount=revisionProof?.account.account.id??resumed?.confirmed_account?.account.id??initialAccount?.account.id??initialAccount?.account.name??binding.account;
-      if(!revisionProof&&!resumed&&!initialAccount){
+      expectedAccount=observedAccount?.id??observedAccount?.name??revisionProof?.account.account.id??resumed?.confirmed_account?.account.id??initialAccount?.account.id??initialAccount?.account.name??binding.account;
+      if(!observedAccount&&!revisionProof&&!resumed&&!initialAccount){
       const policy = await loadDirectIdentityPolicyForResume(hostStateRoot, {intentId:binding.intentId,
         packageId:binding.packageId,manifestSha256:binding.manifestSha256,platform,expectedAccount:binding.account});
       if (policy.legacy || policy.mode !== CREATOR_IDENTITY_CHECK_MODES.EXPLICIT_SINGLE_USE ||
@@ -5083,7 +5246,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         managementIdentityMatchesRow(rowIdentity,row) && boundedManagementRowStatus(row,{onlySelf:platform==='douyin'&&original.requested_publication_modes?.[platform]?.visibility==='ONLY_SELF'}) === submitted.management_status &&
         safeStructuredManagementEvidence(submitted.management_evidence, {platform,rowIdentity,row,
           managementStatus:submitted.management_status,publishedAtText});
-      if (submitted?.submit_attempted !== true || !legacyRowBound && !originalVisible && platform !== 'wechat_channels') {
+      if (!manualObservation && (submitted?.submit_attempted !== true || !legacyRowBound && !originalVisible && platform !== 'wechat_channels')) {
         result.reason_code = 'ORIGINAL_ROW_UNBOUND';
         return result;
       }
@@ -5101,14 +5264,14 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         return result;
       }
       result.read_attempts = 1;
-      if (platform === 'wechat_channels' && Number.isFinite(submittedAt)) {
+      if (!manualObservation && platform === 'wechat_channels' && Number.isFinite(submittedAt)) {
         const titlePrefix = [...workMatch.text].slice(0,12).join('');
         workMatch = {...workMatch,text:rowIdentity?workMatch.text:titlePrefix,titlePrefix,submittedAt,observedAt:clock()};
       }
       const raw = await adapter[method]({platform,origin:PLATFORM_ORIGINS[platform],account:expectedAccount,
         intentId:binding.intentId,identityCheckMode:CREATOR_IDENTITY_CHECK_MODES.LEGACY_REQUIRED,
         candidate:{assetSha256:binding.videoSha256,workMatch,
-          ...(platform==='wechat_channels'?{submittedAt,statusRead:true}:{})},
+          ...(platform==='wechat_channels'?{...(!manualObservation ? {submittedAt}:{}),statusRead:true}:{})},
         ...(platform === 'douyin' ? {inspectAccountManagement:true} : {diagnosticRead:true})});
       operations.check();
       // Re-read the pinned attempt and source after the awaited observation.
@@ -5128,7 +5291,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           e.identity_check_mode === CREATOR_IDENTITY_CHECK_MODES.LEGACY_REQUIRED &&
           e.account_verified === true && e.session_verified === true && e.operator_verified === true
         : raw?.accountVerified === true && raw.sessionVerified === true && raw.operatorVerified === true;
-      const managementFallback = platform === 'wechat_channels' && !rowIdentity;
+      const managementFallback = !manualObservation && platform === 'wechat_channels' && !rowIdentity;
       if (raw?.origin !== PLATFORM_ORIGINS[platform] || raw.account !== expectedAccount || !accountVerified) {
         if(managementFallback){
           result.status=raw?.sessionVerified===false?'LOGIN_REQUIRED':'ACCOUNT_MISMATCH';
@@ -5165,7 +5328,22 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       }
       const visible = validateVisibleManagementEvidence(platform === 'douyin' ? raw.visibleManagementEvidence : e?.management_visible_evidence,
         {platform,workMatchText:workMatch.text,source:'STATUS_READ',now:clock()});
-      if(managementFallback){
+      if (manualObservation) {
+        // A manually completed work has no Host submit timestamp. Use the original operation's
+        // creation time as the lower bound and require a single stable row in a complete current list.
+        const id = safeManagementRowIdentity(e?.management_row_identity);
+        const list = plainOwnDataSnapshot(e?.list_read);
+        if (!visible || !id || list?.schema_version !== 'huizuo-list-read.v1' || list.complete !== true || list.matches !== 1 ||
+            !['PUBLISHED','UNDER_REVIEW'].includes(visible.management_status) ||
+            !managementTimeMatchesSubmission(visible.published_at_text, Date.parse(original.started_at ?? original.created_at), Date.parse(visible.observed_at))) {
+          if (list?.schema_version === 'huizuo-list-read.v1' && list.complete === true && list.matches === 0 &&
+              !visible && (platform === 'douyin' ? e?.management_matching_rows === 0 : raw.duplicateFound === false))
+            result.evidence = {complete_list_without_match:true, account_verified:true};
+          result.reason_code = 'MANAGEMENT_ROW_UNVERIFIED';
+          return result;
+        }
+        result.evidence = {management_row_identity:id, management_visible_evidence:visible, account_verified:true};
+      } else if(managementFallback){
         const samples=Array.isArray(e?.management_match_samples)?e.management_match_samples.map(plainOwnDataSnapshot).filter(Boolean):[],listRead=plainOwnDataSnapshot(e?.list_read);
         const evidence={page_url:'https://channels.weixin.qq.com/platform/post/list',observed_at:new Date(clock()).toISOString(),
           list_read:listRead,rows:samples,screenshot:plainOwnDataSnapshot(e?.management_screenshot_evidence)??null};
@@ -5187,7 +5365,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         }
         result.evidence={management_row_identity:rowIdentity,management_visible_evidence:visible,account_verified:true};
       }
-      Object.assign(result.evidence,{source_video_binding:resumed?'ORIGINAL_RESUME_RECEIPT':'ORIGINAL_SUBMISSION_RECEIPT',
+      Object.assign(result.evidence,{source_video_binding:manualObservation?'ORIGINAL_PUBLISH_INTENT':resumed?'ORIGINAL_RESUME_RECEIPT':'ORIGINAL_SUBMISSION_RECEIPT',
         ...(resumed?{resume_receipt_sha256:binding.resume.sha256}:{}),original_receipt_sha256:binding.originalReceiptSha256});
       if (restrictedPublicationMode(platform,loaded.manifest.platforms[platform])) {
         result.reason_code = 'PUBLICATION_MODE_UNVERIFIED';
@@ -5202,6 +5380,95 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       result.reason_code = 'MANAGEMENT_READ_UNCERTAIN';
       return result;
     }
+  }
+
+  async function observeOriginalOperation(input, context) {
+    const {manifestPath, platform, intentId} = input;
+    const {sessionId, verifyAccount, assertCurrent, humanMessageId} = context;
+    const unavailable = reason_code => ({status:'UNKNOWN', reason_code, read_attempts:0, external_writes_performed:false});
+    if (!HEX64.test(intentId ?? '') || !PLATFORMS.includes(platform) || !taskStates) return unavailable('ORIGINAL_TASK_BINDING_UNVERIFIED');
+    const loaded = await loadManifest(workspaceRoot, manifestPath);
+    const m = loaded.manifest;
+    const original = await taskReceipt(intentId);
+    const child = original?.task_child;
+    if (!child || child.platform !== platform || child.intent_id !== intentId || !HEX64.test(child.root_id ?? '') ||
+        m.session_id !== sessionId || original.manifest_sha256 !== loaded.digest || m.package_id !== original.package_id ||
+        canonicalDigest(await taskChild(child.root_id,platform,child.attempt)) !== canonicalDigest(child)) return unavailable('ORIGINAL_ACCOUNT_UNVERIFIED');
+    const binding = {workId:m.work_id, taskId:m.task_id, rootIntentId:child.root_id, intentId, platform,
+      version:m.version, account:m.platforms?.[platform]?.account ?? 'current_session', packageId:m.package_id,
+      manifestSha256:loaded.digest, videoSha256:original.source_video_sha256,
+      originalReceiptSha256:await fileDigest(join(await realpath(hostStateRoot),'direct-human-receipts',intentId+'.json'))};
+    const record = await taskStates.get(child.root_id, platform);
+    if (!record || record.intent_id !== intentId) return unavailable('ORIGINAL_TASK_BINDING_UNVERIFIED');
+    const approvalId = record.authorization?.intent_id;
+    const account = await verifyAccount(approvalId, child);
+    if (!account) return unavailable('ORIGINAL_ACCOUNT_UNVERIFIED');
+    if (original.confirmed_accounts?.[platform]) {
+      const confirmed = await verifiedOriginalAccount(binding, original, loaded);
+      if (confirmed.confirmation_intent_id !== approvalId || confirmed.confirmation_intent_sha256 !== account.intent_sha256 ||
+          confirmed.account.id !== account.id || confirmed.account.name !== account.name) return unavailable('ORIGINAL_ACCOUNT_UNVERIFIED');
+    }
+    assertCurrent();
+    if (context.localRecordOnly) {
+      if (!original.confirmed_accounts?.[platform] || !m.work_id || !Number.isSafeInteger(m.version) ||
+          original.manifest_path !== loaded.relativePath || child.manifest_path !== loaded.relativePath)
+        return unavailable('ORIGINAL_ACCOUNT_UNVERIFIED');
+      await loaded.assertCurrent?.();
+      assertCurrent();
+      return {status:'ORIGINAL_TASK_RECORD', record, read_attempts:0, external_writes_performed:false};
+    }
+    if (humanMessageId && record.manual_completion) return {status:'MANUAL_COMPLETION_RECORDED', record, read_attempts:0};
+    // If Host never submitted, only a real user report and a fresh management observation can
+    // establish a manual completion. An ordinary UNKNOWN check never changes the operation.
+    if (humanMessageId && ['SUBMITTED','VERIFIED'].includes(record.state)) return {status:'ALREADY_SUBMITTED', record, read_attempts:0};
+    const observed = await readOriginalPublicationStatus(binding, account);
+    await loaded.assertCurrent?.();
+    assertCurrent();
+    if (canonicalDigest(await verifyAccount(approvalId, child)) !== canonicalDigest(account)) return unavailable('ORIGINAL_ACCOUNT_CHANGED');
+    if (!humanMessageId) {
+      if (observed.evidence?.complete_list_without_match && record.state === 'UNKNOWN_AFTER_SUBMIT' &&
+          record.history?.length === 1 && record.history[0].reason === 'BOOTSTRAPPED_FROM_EXECUTOR_RECORDS' &&
+          original.results?.[platform]?.submit_attempted === false) {
+        // The legacy bootstrap conservatively reserved a submit even if the page was unreadable.
+        // A complete empty list alone cannot release it. The original intent's sealed live-page
+        // state is monotonic and its submit counter was advanced before every dispatch.
+        const key = {intent_id:intentId,platform};
+        const page = await composeBindings.loadByIntentPlatform(key).catch(() => null);
+        const stage = {OWNED:'FILE_SELECTED',FILE_BOUND:'UPLOADED',PREPARED:'FORM_FILLED'}[page?.state?.state];
+        if (stage && page.state.submit_attempt_count === 0 && page.owner.intent_id === intentId &&
+            page.owner.origin === PLATFORM_ORIGINS[platform] && page.owner.package_id === binding.packageId &&
+            page.owner.source_video_sha256 === binding.videoSha256 && page.owner.upload_idempotency_key === `${intentId}:${platform}:upload`) {
+          const claimPath = join(await realpath(hostStateRoot),'direct-human-claims',intentId+'.json');
+          const claimBytes = await readPreclaimFile(claimPath);
+          const claim = claimBytes && JSON.parse(claimBytes);
+          if (claim?.intent_id === intentId && claim.task_root_id === child.root_id &&
+              claim.manifest_sha256 === binding.manifestSha256 && claim.source_video_sha256 === binding.videoSha256 &&
+              original.durable_single_message_claim?.sha256 === bytesDigest(Buffer.from(claimBytes)) &&
+              canonicalDigest(await composeBindings.loadByIntentPlatform(key)) === canonicalDigest(page)) {
+            const recovered = await taskStates.reconcileBootstrap(child.root_id,platform,record.revision,{
+              intent_id:intentId, recovered_stage:stage, page_revision:page.state.revision, page_sha256:canonicalDigest(page),
+              original_receipt_sha256:binding.originalReceiptSha256, observed_at:observed.observed_at,
+            },assertCurrent);
+            if (recovered) return {...observed,status:'ORIGINAL_NOT_SUBMITTED',reason_code:null,recovered_stage:stage};
+          }
+        }
+      }
+      // A matching title on the same account is a management observation; it does not
+      // establish which pending submit caused the row or authorize another submission.
+      return {...observed, status:'UNKNOWN', reason_code:observed.reason_code ?? 'ORIGINAL_SUBMISSION_UNCONFIRMED',
+        final_publication_verified:false, publication_or_retry_permission:false};
+    }
+    if (!observed.evidence?.account_verified || !['PUBLISHED_VERIFIED','SUBMITTED_UNDER_REVIEW'].includes(observed.status))
+      return {...observed, status:'MANUAL_COMPLETION_UNVERIFIED'};
+    const stored = await taskStates.registerManualCompletion(child.root_id, platform, record.revision, {
+      intent_id:intentId, human_message_id:humanMessageId, confirmation_intent_id:approvalId,
+      original_receipt_sha256:binding.originalReceiptSha256, account_id:account.id, account_name:account.name,
+      row_identity:observed.evidence.management_row_identity, evidence:observed.evidence.management_visible_evidence,
+      observed_at:observed.observed_at, publication:observed.status==='PUBLISHED_VERIFIED'?'PUBLISHED':'UNDER_REVIEW',
+    }, assertCurrent);
+    if (!stored) return {...observed,status:'MANUAL_COMPLETION_UNVERIFIED',reason_code:'MANUAL_COMPLETION_ATTEMPT_AMBIGUOUS',
+      final_publication_verified:false};
+    return {status:'MANUAL_COMPLETION_RECORDED', record:stored, read_attempts:observed.read_attempts};
   }
 
   // PB-01: in production (requireVerifiedIntent) every write entry needs an
@@ -5434,6 +5701,59 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       const receipt=await persistResumeReceipt(hostStateRoot,bytesDigest(Buffer.from('deleted-draft-result:'+id)),result);
       return {...result,receipt};
     },
+    /**
+     * Read-only census of the management list of one member-confirmed account, for a saved schedule. No manifest and no
+     * work is involved. The caller resolves the account and the schedule from the Host's own records; nothing here
+     * signs in, opens a compose page, uploads, submits, deletes or changes visibility.
+     * @param {{platform: string, account: {id: string, displayName: string|null}, schedule: object}} input The bound
+     *   account and the schedule locator (id, definition version, binding revision, scheduled time, optional run id).
+     * @returns {Promise<object>} `baishang-account-management-read.v1`: account, login state, observation time, rows,
+     *   list completeness and an evidence digest. A read that could not be made is READ_UNCERTAIN with login state
+     *   UNKNOWN, never an empty list.
+     */
+    async readAccountManagement(input) {
+      const schedule = isRecord(input) ? input.schedule : null, account = isRecord(input) ? input.account : null;
+      if (!isRecord(input) || Object.keys(input).some(key => !["platform", "account", "schedule"].includes(key)) || input.platform !== "wechat_channels" ||
+          !isRecord(account) || typeof account.id !== "string" || !/^[A-Za-z0-9_.-]{2,64}$/u.test(account.id) ||
+          !(account.displayName === null || typeof account.displayName === "string" && account.displayName.length <= 120) ||
+          !isRecord(schedule) || typeof schedule.id !== "string" || !schedule.id || !HEX64.test(schedule.definitionVersion ?? "") ||
+          typeof schedule.bindingRevision !== "string" || !schedule.bindingRevision || typeof schedule.scheduledAt !== "string" ||
+          !(schedule.runId === undefined || typeof schedule.runId === "string" && schedule.runId)) {
+        fail("PUBLISH_ACCOUNT_READ_INPUT_INVALID", "账号管理页查阅需要已绑定的视频号账号与计划定位", 400);
+      }
+      const platform = input.platform;
+      const adapter = typeof adapterOrGetter === "function" ? await adapterOrGetter() : adapterOrGetter;
+      if (!adapter?.platforms?.includes(platform) || typeof adapter.readAccountManagement !== "function") {
+        fail("PUBLISH_STATUS_READ_CAPABILITY_UNAVAILABLE", "当前发布适配器不含账号管理页只读查阅", 503);
+      }
+      const base = {
+        schema_version: "baishang-account-management-read.v1", mode: "ACCOUNT_MANAGEMENT", platform,
+        schedule: { id: schedule.id, definition_version: schedule.definitionVersion, binding_revision: schedule.bindingRevision,
+          scheduled_at: schedule.scheduledAt, ...(schedule.runId === undefined ? {} : { run_id: schedule.runId }) },
+        account: { id: account.id, display_name: account.displayName, display_name_source: "SCHEDULE_BINDING" },
+        external_writes_performed: false, upload_attempted: false, submit_attempted: false, login_attempted: false,
+        publication_or_retry_permission: false,
+      };
+      let observed = null, failure = null;
+      try {
+        observed = await adapter.readAccountManagement({ platform, origin: PLATFORM_ORIGINS[platform], account: account.id,
+          identityCheckMode: CREATOR_IDENTITY_CHECK_MODES.EXPLICIT_SINGLE_USE });
+      } catch (error) {
+        failure = { code: typeof error?.code === "string" ? error.code : "PUBLISH_ACCOUNT_READ_FAILED", list_read: error?.list_read ?? null };
+      }
+      const read = failure || !isRecord(observed) || !Array.isArray(observed.rows) || !isRecord(observed.evidence)
+        ? { status: "READ_UNCERTAIN", login_state: "UNKNOWN", account_verified: false, rows: [], row_count: null,
+          list_complete: false, visible_rows_complete: false, observed_at: new Date(clock()).toISOString(),
+          failure: failure ?? { code: "PUBLISH_ACCOUNT_READ_RESULT_INVALID", list_read: null }, evidence: null }
+        : { status: observed.accountVerified === true ? "ACCOUNT_MANAGEMENT_READ" : observed.sessionVerified === true ? "ACCOUNT_MISMATCH" : "LOGIN_REQUIRED",
+          login_state: observed.loginState, account_verified: observed.accountVerified === true,
+          rows: observed.accountVerified === true ? observed.rows : [], row_count: observed.accountVerified === true ? observed.rows.length : null,
+          list_complete: observed.listComplete === true, visible_rows_complete: observed.visibleRowsComplete === true,
+          observed_at: observed.observedAt, evidence: observed.evidence };
+      const receipt = { ...base, ...read, evidence_sha256: canonicalDigest({ account: base.account.id, rows: read.rows, evidence: read.evidence, observed_at: read.observed_at }) };
+      const persisted = await persistStatusReceipt(hostStateRoot, receipt);
+      return { ...receipt, receipt_persisted: persisted.persisted === true, receipt: persisted };
+    },
     async readStatus(input, internalToken = null) {
       if (!isRecord(input) || typeof input.manifestPath !== "string" || !Object.hasOwn(PLATFORM_ORIGINS, input.platform) ||
           ![2,3,4].includes(Object.keys(input).length) || Object.keys(input).some((key) => !["manifestPath", "platform", "intentId", "inspectVisibility", "inspectExistingDraft", "inspectCurrentPreview", "inspectAccountManagement"].includes(key)) ||
@@ -5445,6 +5765,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           (Object.hasOwn(input,'intentId') && !HEX64.test(input.intentId ?? ''))) {
         fail("PUBLISH_STATUS_READ_INPUT_INVALID", "只读发布状态核验只接受manifestPath与固定三平台之一", 400);
       }
+      input=await platformPageInput(input,internalToken);
       const currentRead=await currentTaskPageRead(input,internalToken);
       if(currentRead)return currentRead;
       const adapter = typeof adapterOrGetter === "function" ? await adapterOrGetter() : adapterOrGetter;
@@ -5474,7 +5795,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
               fail('PUBLICATION_READ_BINDING_INVALID','原续办证据读取期间变化',409);
           }
           const receipt={schema_version:`baishang-${platform}-bound-status-read.v1`,status:current?.status??completed.value.result.status,
-            platform,intent_id:input.intentId,package_id:loaded.manifest.package_id,manifest_sha256:loaded.digest,source_video_sha256:video.sha256,
+            platform,intent_id:input.intentId,package_id:loaded.manifest.package_id,manifest_path:loaded.relativePath,manifest_sha256:loaded.digest,source_video_sha256:video.sha256,
             binding_state:{state:stored.state.state,revision:stored.state.revision,submit_attempt_count:1},
             publication_resume:completed.resume,inspection:{...current?.inspection,publication_or_retry_permission:false},
             observed_at:new Date(clock()).toISOString(),external_writes_performed:false,upload_attempted:false,submit_attempted:false};
@@ -5610,7 +5931,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           inspection={bound_page_verified:false,code:code==='DIRECT_PUBLISH_OPERATION_FAILED'?'BOUND_COMPOSE_READ_UNCERTAIN':code,publication_or_retry_permission:false};
         }
         const receipt={schema_version:`baishang-${platform}-bound-status-read.v1`,status:inspection.bound_page_verified?'BOUND_COMPOSE_INSPECTED':'READ_UNCERTAIN',
-          platform,intent_id:input.intentId,package_id:loaded.manifest.package_id,manifest_sha256:loaded.digest,source_video_sha256:video.sha256,
+          platform,intent_id:input.intentId,package_id:loaded.manifest.package_id,manifest_path:loaded.relativePath,manifest_sha256:loaded.digest,source_video_sha256:video.sha256,
           binding_state:{state:stored.state.state,revision:stored.state.revision,submit_attempt_count:stored.state.submit_attempt_count},inspection,
           observed_at:new Date(clock()).toISOString(),external_writes_performed:false,upload_attempted:false,submit_attempted:false};
         return {...receipt,receipt:await persistStatusReceipt(hostStateRoot,receipt)};
@@ -6031,6 +6352,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       return { ...receipt, receipt_persisted: persisted.persisted, receipt: persisted };
     },
     async resumeCompose(input, authority, internalToken = null) {
+      input=await platformPageInput(input,internalToken);
       const planContext = planContextFromAuthority(authority);
       if (planContext && HEX64.test(ownDataValue(input, 'intentId') ?? ''))
         assertStoredPlan(planContext, await taskReceipt(input.intentId));
@@ -6178,7 +6500,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         stored.state.submit_attempt_count===0 && stored.prepared_state===null && HEX64.test(stored.state.video_file_binding_sha256??'') &&
         HEX64.test(normalizedInput.priorResumeId??'') && typeof adapter.completeBoundCompose==='function';
       const automaticUiContinuation=!copyRevision && !dialogue.legacy && Object.keys(normalizedInput).length===3;
-      let automaticCoverDialogClosed=false, selectFirstCover=false, directCoverProof=null;
+      let automaticCoverDialogClosed=false, selectFirstCover=false, directCoverProof=null, boundComposeGuide=false;
       const inspectAutomaticCover=!copyRevision && automaticUiContinuation && ['wechat_channels','kuaishou'].includes(normalizedInput.platform) &&
         stored.state.state===COMPOSE_PAGE_BINDING_STATES.FILE_BOUND && stored.state.submit_attempt_count===0 &&
         stored.prepared_state===null && HEX64.test(stored.state.video_file_binding_sha256??'') &&
@@ -6199,6 +6521,13 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         if(inspected?.bound_page_verified!==true)
           fail('DIRECT_PUBLISH_RESUME_COVER_STATE_UNCERTAIN','原页封面状态尚未读清，保留当前页面',409);
         const coverState=inspected.cover_resume_state;
+        if (normalizedInput.platform==='kuaishou' && inspected.compose_guide===true && coverState?.dialog_count===0 && stored.state.revision===1) {
+          const previous=await taskReceipt(normalizedInput.intentId), original=previous?.results?.kuaishou;
+          boundComposeGuide=previous?.manifest_sha256===coverLoaded.digest && previous.package_id===coverLoaded.manifest.package_id
+            && previous.source_video_sha256===coverVideo.sha256 && previous.staging_retained===true && previous.submit_attempted===false
+            && original?.phase==='UPLOAD' && original.code==='KUAISHOU_UPLOAD_CALL_UNCERTAIN' && original.upload_attempt_count===1
+            && original.submit_attempted===false;
+        }
         if(coverState!==undefined && coverState!==null) {
           const open=coverState.stable===true && coverState.dialog_open===true && coverState.dialog_count===1;
           automaticCoverDialogClosed=coverState.stable===true && coverState.dialog_open===false && coverState.dialog_count===0 &&
@@ -6256,7 +6585,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         HEX64.test(stored.state.video_file_binding_sha256??'')&&typeof adapter.completeBoundCompose==='function';
       const acceptHumanPreview=dialogue.legacy ? dialogue.acceptPreview : normalizedInput.platform==='douyin'&&continueDouyin&&dialogue.acceptPreview;
       const finalizeDouyin=acceptHumanPreview&&continueDouyin&&normalizedInput.finalizeAppliedCover===true;
-      const finalizeKuaishou=normalizedInput.platform==='kuaishou'&&(normalizedInput.finalizeAppliedCover===true||automaticCoverDialogClosed)&&(dialogue.acceptPreview||automaticCoverDialogClosed)&&
+      const finalizeKuaishou=!boundComposeGuide&&normalizedInput.platform==='kuaishou'&&(normalizedInput.finalizeAppliedCover===true||automaticCoverDialogClosed)&&(dialogue.acceptPreview||automaticCoverDialogClosed)&&
         stored.state.state===COMPOSE_PAGE_BINDING_STATES.FILE_BOUND&&stored.state.revision===1&&stored.state.submit_attempt_count===0&&
         stored.prepared_state===null&&HEX64.test(stored.state.video_file_binding_sha256??'')&&typeof adapter.completeBoundCompose==='function';
       if(Object.hasOwn(normalizedInput,'finalizeAppliedCover')&&!finalizeApplied&&!finalizeDouyin&&!finalizeKuaishou&&!confirmedWechatPrepared)fail('DIRECT_PUBLISH_RESUME_STATE_INVALID','已应用封面继续仅限未提交的原页，并使用已接受的可见预览',409);
@@ -6274,7 +6603,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       const continueKuaishouCover=normalizedInput.platform==='kuaishou'&&stored.state.state===COMPOSE_PAGE_BINDING_STATES.FILE_BOUND&&stored.state.revision===1&&
         stored.state.submit_attempt_count===0&&stored.prepared_state===null&&HEX64.test(stored.state.video_file_binding_sha256??'')&&HEX64.test(normalizedInput.priorResumeId??'')&&typeof adapter.completeBoundCompose==='function';
       const rebindKuaishouCover=continueKuaishouCover&&normalizedInput.rebindCover===true;
-      const confirmDirectKuaishouCover=normalizedInput.platform==='kuaishou'&&(normalizedInput.confirmUploadedCover===true||automaticUiContinuation&&!automaticCoverDialogClosed)&&
+      const confirmDirectKuaishouCover=!boundComposeGuide&&normalizedInput.platform==='kuaishou'&&(normalizedInput.confirmUploadedCover===true||automaticUiContinuation&&!automaticCoverDialogClosed)&&
         !Object.hasOwn(normalizedInput,'priorResumeId')&&stored.state.state===COMPOSE_PAGE_BINDING_STATES.FILE_BOUND&&
         stored.state.revision===1&&stored.state.submit_attempt_count===0&&stored.prepared_state===null&&
         HEX64.test(stored.state.video_file_binding_sha256??'')&&typeof adapter.completeBoundCompose==='function';
@@ -6285,7 +6614,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         stored.prepared_state===null&&HEX64.test(stored.state.video_file_binding_sha256??'')&&typeof adapter.completeBoundCompose==='function';
       if(Object.hasOwn(normalizedInput,'repairCoverTab')&&!repairKuaishouTab)fail('DIRECT_PUBLISH_RESUME_STATE_INVALID','页签修复只允许未提交的快手FILE_BOUND原页',409);
       if(Object.hasOwn(normalizedInput,'rebindCover')&&!rebindKuaishouCover) fail('DIRECT_PUBLISH_RESUME_STATE_INVALID','封面重绑只允许快手未提交的FILE_BOUND原页',409);
-      const continueOwned = (copyRevision && stored.prepared_state===null) || selectFirstCover || finalizeKuaishou || confirmDirectKuaishouCover || repairKuaishouTab || continueKuaishouCover || continueKuaishou || continueDouyin || finalizeApplied || finishExisting || continueCover || (normalizedInput.platform==='wechat_channels' && stored.state.state===COMPOSE_PAGE_BINDING_STATES.OWNED &&
+      const continueOwned = boundComposeGuide || (copyRevision && stored.prepared_state===null) || selectFirstCover || finalizeKuaishou || confirmDirectKuaishouCover || repairKuaishouTab || continueKuaishouCover || continueKuaishou || continueDouyin || finalizeApplied || finishExisting || continueCover || (normalizedInput.platform==='wechat_channels' && stored.state.state===COMPOSE_PAGE_BINDING_STATES.OWNED &&
         stored.state.submit_attempt_count===0 && stored.prepared_state===null && stored.state.video_file_binding_sha256===null &&
         typeof adapter.completeBoundCompose==='function');
       if(Object.hasOwn(normalizedInput,'priorResumeId')&&!continueCover&&!continueKuaishouCover&&!repairDouyinEntry&&!preserveDouyinPortrait) fail('DIRECT_PUBLISH_RESUME_STATE_INVALID','priorResumeId只允许封面前的精确FILE_BOUND继续',409);
@@ -6519,7 +6848,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         try {const info=await handle.stat();if(!info.isFile()||info.size>262144) fail('DIRECT_PUBLISH_RESUME_BINDING_INVALID','恢复回执大小不合法',409);bytes=await handle.readFile();}
         finally {await handle.close();}
         const previous=JSON.parse(bytes);
-        const existingCropFailure=previous.result?.code==='WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED' &&
+        const existingCropFailure=previous.result?.code===WECHAT_COVER_PIXELS_UNVERIFIED &&
           previous.cover_continuation_proof?.kind==='EXISTING_COVER_EXACT_PIXEL_CHECK_REQUIRED' &&
           previous.file_selection_attempted===false && previous.result?.file_selection_attempted===false &&
           previous.cover_file_selection_attempted===false && previous.result?.cover_file_selection_attempted===false;
@@ -6567,6 +6896,9 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         ...(!dialogue.legacy ? [canonicalDigest({input:normalizedInput,revision:stored.state.revision,
           cover_stage:automaticUiContinuation?(automaticCoverDialogClosed?'APPLIED':'CONFIRM'):null,
           cover_action_claims:coverStages, executor_revision:await recoveryRevision()})] : []),
+        // An explicit user continuation is a new attempt at the unfinished stage, not a new authorization. The
+        // original message stays the authority; a replay under the same continuation repeats this identifier.
+        ...(dialogue.recoveryMessageId ? ['recovery', dialogue.recoveryMessageId] : []),
       ]), "utf8"));
       const stagingRoot = join(hostStateRoot, "direct-human-resume-staging", `${resumeId}-${randomUUID()}`);
       let result;
@@ -6580,11 +6912,11 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         const platformRoot = join(stagingRoot, platform);
         await ensurePrivateDirectory(platformRoot);
         const [copySource, portraitSource, landscapeSource] = await Promise.all([
-          resolveManifestAsset(loaded, platform, "copy"),
+          resolveManifestAsset(loaded, platform, "copy", true),
           resolveManifestAsset(loaded, platform, "portrait"),
           resolveManifestAsset(loaded, platform, "landscape"),
         ]);
-        const sourceText = copyAssetText(copySource,await readFile(copySource.path));
+        const sourceText = copyAssetText(copySource,await readFile(copySource.path),{ validatePublication: true });
         const normalizedCopy = normalizeDirectCopy(platform, sourceText);
         const historicalCopy=platform==='wechat_channels' && stored.prepared_state
           ? normalizeDirectCopy(platform,sourceText,{validatePublication:false}) : null;
@@ -6665,6 +6997,27 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
           ...(copyRevision?{copy_revision:copyRevision.proof}:{}),
         });
 
+        // A new chat message can resume a later verified stage, but cannot
+        // re-enter the adapter for the same ordinary WeChat draft stage.
+        if (platform === 'wechat_channels' && automaticUiContinuation && continueOwned && !planContext) {
+          await operations.checkActive(platform);
+          const stage = selectFirstCover ? 'SELECT_FIRST_COVER'
+            : finalizeApplied ? 'FINALIZE_APPLIED_COVER'
+            : finishExisting ? 'FINISH_EXISTING_COVER' : stored.state.state;
+          const stageClaim = {
+            schema_version: 'baishang-wechat-draft-stage-entry.v1',
+            intent_id: normalizedInput.intentId,
+            platform,
+            stage,
+            binding_revision: stored.state.revision,
+          };
+          await claimResumeAuthority(hostStateRoot, canonicalDigest(stageClaim), {
+            ...stageClaim,
+            resume_id: resumeId,
+            manifest_sha256: loaded.digest,
+          });
+        }
+
         let resumed;
         const continuationLifecycle=continueOwned ? createComposePageLifecycle({store:composeBindings,
           intentId:normalizedInput.intentId,packageId:loaded.manifest.package_id,sourceVideoSha256:sourceVideo.sha256,
@@ -6680,7 +7033,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
             sourceCrop,
           };
           if (continueOwned) {
-            resumed=await adapter.completeBoundCompose({...resumeRequest,coverContinuationVerified:finalizeKuaishou||continueCover||continueKuaishouCover||repairKuaishouTab||confirmDirectKuaishouCover,
+            resumed=await adapter.completeBoundCompose({...resumeRequest,boundComposeGuide,coverContinuationVerified:finalizeKuaishou||continueCover||continueKuaishouCover||repairKuaishouTab||confirmDirectKuaishouCover,
               retainAppliedKuaishouCover:finalizeKuaishou,
               ...(copyRevision?{copyRevision:{oldFields:copyRevision.oldFields,proof:copyRevision.proof}}:{}),
               selectFirstCoverInOpenDialog:selectFirstCover,
@@ -6719,7 +7072,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
                 await claimResumeAuthority(hostStateRoot,bytesDigest(Buffer.from('douyin-confirmed-entry-dual-covers:'+normalizedInput.intentId)),{
                   schema_version:'douyin-confirmed-entry-dual-covers-once.v1',intent_id:normalizedInput.intentId,entry_receipt_sha256:continuationProof.receipt_sha256,
                   manifest_sha256:loaded.digest,human_message_id:normalizedAuthority.humanMessageId});
-              }:repairDouyinEntry?async()=>{}:(continueDouyin||continueKuaishou)?async()=>{
+              }:repairDouyinEntry?async()=>{}:(continueDouyin||continueKuaishou||boundComposeGuide)?async()=>{
                 await claimResumeAuthority(hostStateRoot,bytesDigest(Buffer.from(platform+'-bound-copy-cover:'+normalizedInput.intentId)),{
                   schema_version:platform+'-bound-copy-cover-claim.v1',intent_id:normalizedInput.intentId,platform,
                   manifest_sha256:loaded.digest,source_video_sha256:sourceVideo.sha256,original_revision:stored.state.revision});
@@ -6957,7 +7310,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         child.authorization_text_sha256===bytesDigest(Buffer.from(authority.authorizationText,'utf8'));
       // Only executeTask can issue this token after locating the exact durable
       // child, matching current assets/scope and finding no upload claim. Keep
-      // that child's original provenance; claimIntent below still wins once.
+      // that child's original human message and turn; claimIntent below still wins once.
       if(child&&(!HEX64.test(rootIntentId??'')||child.root_id!==rootIntentId||
           typeof child.human_message_id!=='string'||!child.human_message_id||!Number.isSafeInteger(child.turn)||child.turn<0||
           !HEX64.test(child.authorization_text_sha256??'')||
@@ -7031,7 +7384,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       const results = {};
       const disclosureCorrections={};
       const snapshotPlatforms={};
-      const deletedPublishedReconciliations={};
+      const deletedPublishedReconciliations={},republishReleases={};
       const uploadLifecycles = [];
       let stagingRetained = false;
       let sourceVideoSha256 = null;
@@ -7082,11 +7435,11 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
             try {
               await ensurePrivateDirectory(platformRoot);
               const [copySource, portraitSource, landscapeSource] = await Promise.all([
-                resolveManifestAsset(loaded, platform, "copy"),
+                resolveManifestAsset(loaded, platform, "copy", true),
                 resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "portrait"), `${platform}.portrait_cover`),
                 resolveAsset(loaded.baseDir, sourceAsset(loaded.manifest, platform, "landscape"), `${platform}.landscape_cover`),
               ]);
-              const sourceText = copyAssetText(copySource,await readFile(copySource.path));
+              const sourceText = copyAssetText(copySource,await readFile(copySource.path),{ validatePublication: true });
               const normalizedCopy = normalizeDirectCopy(platform, sourceText);
               if (normalizedCopy.text !== cleanCopyText(sourceText)) warnings.push(`${platform.toUpperCase()}_COPY_NORMALIZED_FOR_DIRECT_EXECUTION`);
               const copy = await sealedText(normalizedCopy.text, join(platformRoot, "copy.txt"));
@@ -7151,6 +7504,15 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
                   platform,
                 });
               } catch (error) {
+                const persistProof=async(id,proof)=>{
+                  const receipt=await persistResumeReceipt(hostStateRoot,id,proof);
+                  if(!receipt.persisted)return receipt;
+                  for(const path of [receipt.path,dirname(receipt.path)]) {
+                    const handle=await open(path,fsConstants.O_RDONLY|fsConstants.O_NOFOLLOW);
+                    try{await handle.sync();}finally{await handle.close();}
+                  }
+                  return receipt;
+                };
                 if (error instanceof ComposePageBindingError && error.scopeBlocker?.submit_attempt_count === 1 &&
                     hasAuthorityRepost(authority,platform)) {
                   const previous=await composeBindings.loadByIntentPlatform({intent_id:error.scopeBlocker.intent_id,platform});
@@ -7159,16 +7521,16 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
                     stored:previous,authority,originalReceipt,packageId:loaded.manifest.package_id,
                     sourceVideoSha256:commonVideo.sha256,manifestSha256:loaded.digest,platform,
                     identityCheckMode:operationBase.identityCheckMode,workMatch:normalizedCopy.workMatch,
-                    adapter,composeBindings,clock,
-                    persistProof:async(id,proof)=>{
-                      const receipt=await persistResumeReceipt(hostStateRoot,id,proof);
-                      if(!receipt.persisted)return receipt;
-                      for(const path of [receipt.path,dirname(receipt.path)]) {
-                        const handle=await open(path,fsConstants.O_RDONLY|fsConstants.O_NOFOLLOW);
-                        try{await handle.sync();}finally{await handle.close();}
-                      }
-                      return receipt;
-                    },
+                    adapter,composeBindings,clock,persistProof,
+                  });
+                  await composeBindings.assertNoUnresolvedScopes({intent_id:intentId,
+                    package_id:loaded.manifest.package_id,source_video_sha256:commonVideo.sha256,platform});
+                } else if (error instanceof ComposePageBindingError && error.scopeBlocker?.submit_attempt_count === 1 &&
+                    hasAuthorityRepublish(authority,platform)) {
+                  const previous=await composeBindings.loadByIntentPlatform({intent_id:error.scopeBlocker.intent_id,platform});
+                  republishReleases[platform]=await releaseSubmittedPageForRepublish({
+                    stored:previous,authority,newIntentId:intentId,packageId:loaded.manifest.package_id,
+                    sourceVideoSha256:commonVideo.sha256,manifestSha256:loaded.digest,platform,composeBindings,clock,persistProof,
                   });
                   await composeBindings.assertNoUnresolvedScopes({intent_id:intentId,
                     package_id:loaded.manifest.package_id,source_video_sha256:commonVideo.sha256,platform});
@@ -7200,10 +7562,13 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
                 } catch (terminalError) {
                   error = terminalError;
                 }
+                const failure = operationFailure(error, diagnosticExpected);
+                const noWechatFileSelection = platform === 'wechat_channels' && failure.external_effect === 'NOT_APPLIED' &&
+                  failure.file_selection_attempted === false && failure.upload_started === false;
                 results[platform] = {
                   phase: "UPLOAD",
-                  ...operationFailure(error, diagnosticExpected),
-                  upload_attempted: true,
+                  ...failure,
+                  upload_attempted: !noWechatFileSelection,
                   submit_attempted: false,
                   upload_attempt_count: uploadAttemptCount,
                   automatic_external_retry_performed: false,
@@ -7367,6 +7732,7 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
         results,
         disclosure_corrections:disclosureCorrections,
         deleted_published_reconciliations:deletedPublishedReconciliations,
+        ...(Object.keys(republishReleases).length?{intentional_republish_releases:republishReleases}:{}),
         staging_retained: stagingRetained,
         staging_retention_reason: stagingRetained ? "UNRESOLVED_OWNED_COMPOSE" : null,
         retained_staging_path: stagingRetained ? stagingRoot : null,
@@ -7410,6 +7776,9 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
     reconcileDeletedDraft: (input, authority, { signal } = {}) => operations.run(signal, () => api.reconcileDeletedDraft(input, authority), activePlanCheck(authority)),
     readStatus: (input, { signal } = {}) => operations.run(signal, () => api.readStatus(input)),
     readFollowupStatus: (input, { signal } = {}) => operations.run(signal, () => readOriginal(() => readFollowupStatus(input))),
+    inspectOriginalBrowser: (...args) => operations.run(undefined, () => readOriginal(() => inspectOriginalBrowser(...args))),
+    listChannelsAccountCandidates,
+    observeOriginalOperation: (input, context, {signal} = {}) => operations.run(signal, () => observeOriginalOperation(input, context)),
     readOriginalPublicationStatus: (input, { signal } = {}) => operations.run(signal, () => readOriginal(() => readOriginalPublicationStatus(input))),
     readReuploadBinding: (input, {signal} = {}) => operations.run(signal, () => readReuploadBinding(input)),
     resumeCompose: (input, authority, { signal } = {}) => runEffectOperation(signal, () => (assertVerified(authority, [input?.platform]), withTaskStateContext(authority, () => api.resumeCompose(input, authority))), activePlanCheck(authority)),
@@ -7428,6 +7797,78 @@ export function createDirectHumanPublisher({ workspaceRoot, hostStateRoot, adapt
       return true;
     }),
     taskStates,
+    // A read of the parent page can locate its existing task for a copy-only work revision.
+    // A new confirmation still checks the revision content, account and original page before any mutation.
+    async parentTaskForCopyRead(manifestPath, read) {
+      const platform = 'wechat_channels';
+      if (read?.platform !== platform || read.external_writes_performed !== false ||
+          read.submit_attempted !== false || read.upload_attempted !== false) return null;
+      const boundRead = read.schema_version === 'baishang-bound-compose-status-read.v1';
+      if (read.receipt_persisted !== true || (boundRead
+        ? !['READ_UNCERTAIN','BOUND_COMPOSE_INSPECTED'].includes(read.status) || read.inspection?.submit_attempt_count !== 0
+        : read.schema_version !== 'baishang-management-status-read.v1' ||
+          read.inspection?.read_completed !== true || read.compose_scope?.code !== 'COMPOSE_PAGE_BINDING_SCOPE_UNRESOLVED')) return null;
+      let intentId = boundRead ? read.intent_id : read.compose_scope.blocker?.intent_id;
+      if (!HEX64.test(intentId ?? '')) return null;
+      const loaded = await loadManifest(workspaceRoot, manifestPath);
+      const revision = loaded.workRevision, request = revision?.request;
+      if (!loaded.hostBound || request?.action !== 'repair' || !request.coverRevision?.platformCopy?.[platform] ||
+          request.workId !== revision.workId || request.operationId !== loaded.manifest.operation_id ||
+          request.version !== revision.baseVersion || revision.version <= request.version ||
+          read.package_id !== revision.task.taskId || read.manifest_sha256 !== loaded.digest || read.manifest_path !== loaded.relativePath ||
+          !HEX64.test(read.source_video_sha256 ?? '')) return null;
+      let original = await taskReceipt(intentId);
+      if (original?.execution_kind === 'BOUND_COPY_REVISION') {
+        const audit = original;
+        if (audit.submit_attempted !== false || audit.results?.[platform]?.submit_attempted !== false) return null;
+        const proof = await verifyCopyRevisionReceipt(audit, loaded);
+        intentId = proof.intent_id;
+        original = await taskReceipt(intentId, false, proof.original_receipt_sha256);
+        if (!audit.task_child || !original?.task_child || audit.task_child.root_id !== original.task_child.root_id ||
+            canonicalDigest(await taskChild(audit.task_child.root_id,platform,audit.task_child.attempt)) !== canonicalDigest(audit.task_child)) return null;
+      }
+      const child = original?.task_child;
+      if (child?.platform !== platform || child.intent_id !== intentId || original.plan_context ||
+          !HEX64.test(child.root_id ?? '') || original.package_id !== read.package_id ||
+          original.source_video_sha256 !== read.source_video_sha256 || original.submit_attempted !== false ||
+          original.results?.[platform]?.submit_attempted !== false ||
+          child.manifest_sha256 !== original.manifest_sha256 || child.manifest_path !== original.manifest_path ||
+          child.package_id !== read.package_id || child.source_video_sha256 !== read.source_video_sha256 ||
+          canonicalDigest(await taskChild(child.root_id, platform, child.attempt)) !== canonicalDigest(child)) return null;
+      const base = await readOriginal(() => loadManifest(workspaceRoot, original.manifest_path));
+      if (!base.hostBound || base.digest !== original.manifest_sha256 ||
+          [base,loaded].some(m => m.manifest.work_id !== revision.workId || m.manifest.session_id !== revision.task.sessionId ||
+            m.manifest.task_id !== revision.task.taskId || m.manifest.package_id !== revision.task.taskId ||
+            m.manifest.version !== m.workRevision?.version) ||
+          base.workRevision?.workId !== revision.workId || base.workRevision?.version !== request.version ||
+          canonicalDigest(base.workRevision?.task) !== canonicalDigest(revision.task)) return null;
+      const page = await composeBindings.loadByIntentPlatform({intent_id:intentId, platform});
+      const row = await soleCopyTask(child.root_id,read.package_id,read.source_video_sha256,platform);
+      if (!row || row.intent_id !== intentId ||
+          page.owner.upload_idempotency_key !== intentId + ':' + platform + ':upload' ||
+          page.owner.origin !== PLATFORM_ORIGINS[platform] || page.state.video_file_binding_sha256 !== read.source_video_sha256 ||
+          !['FILE_BOUND','PREPARED'].includes(page.state.state) || page.state.submit_attempt_count !== 0 ||
+          page.owner.package_id !== read.package_id || page.owner.source_video_sha256 !== read.source_video_sha256 ||
+          row.submit_actions !== 0 || row.publication !== 'NOT_SUBMITTED') return null;
+      if (!original.confirmed_accounts?.[platform])
+        fail('PUBLICATION_READ_BINDING_INVALID','原任务缺少已确认的视频号账号，未继续',409);
+      const account = await verifiedOriginalAccount({platform,intentId,manifestSha256:original.manifest_sha256,videoSha256:read.source_video_sha256}, original, base);
+      if (account.confirmation_intent_id !== row.authorization?.intent_id ||
+          canonicalDigest(await soleCopyTask(child.root_id,read.package_id,read.source_video_sha256,platform)) !== canonicalDigest(row))
+        fail('DIRECT_PUBLISH_TASK_RECORD_INVALID','读取期间原发布任务或确认授权与当前记录不一致，未继续',409);
+      await base.assertCurrent();
+      await loaded.assertCurrent();
+      return row;
+    },
+    async matchesOriginalSubmission(intentId, read) {
+      if (!HEX64.test(intentId ?? '') || (read.intent_id != null && read.intent_id !== intentId) ||
+          !HEX64.test(read.manifest_sha256 ?? '') || !HEX64.test(read.source_video_sha256 ?? '')) return false;
+      const original = await taskReceipt(intentId).catch(() => null);
+      if (!original) return null;
+      return original.requested_platforms?.includes(read.platform) === true && original.manifest_path === read.manifest_path &&
+        original.package_id === read.package_id && original.manifest_sha256 === read.manifest_sha256 &&
+        original.source_video_sha256 === read.source_video_sha256;
+    },
     // PB-09: the task (root intent) a per-platform intent belongs to, from its claim.
     taskRootOf: async (intentId) => {
       if (!HEX64.test(intentId ?? '')) return null;

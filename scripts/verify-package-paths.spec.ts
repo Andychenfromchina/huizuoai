@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { findPackagePathViolations } from './verify-package-paths.ts'
+import { findPackagePathViolations, realPackageNames } from './verify-package-paths.ts'
 
 const historicalPath = 'docs/persistence-changes/historical-formats/v3.md'
 const removedReference = 'packages/fs/tool-present/src/types.ts'
@@ -26,6 +26,24 @@ function scan(file: string, source: string) {
 }
 
 describe('historical package references', () => {
+  it('recognizes direct and grouped package manifests without treating their source directories as packages', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-direct-package-'))
+    try {
+      for (const dir of ['packages/member', 'packages/fs/tool-present']) {
+        mkdirSync(join(root, dir, 'src'), { recursive: true })
+        writeFileSync(join(root, dir, 'package.json'), '{}')
+      }
+      const names = realPackageNames(root)
+      expect([...names].sort()).toEqual(['member', 'tool-present'])
+      const file = join(root, 'readme.md')
+      writeFileSync(file, 'packages/proposal/src/a.ts\npackages/old/member/entry.ts')
+      expect(findPackagePathViolations(root, file, names)).toEqual([
+        { file: 'readme.md', line: 2, ref: 'packages/old/member/entry.ts' },
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
   it.each(['v0.md', 'v3.md', 'v10.zh.md'])('preserves checked historical source paths in %s', (name) => {
     const file = `docs/persistence-changes/historical-formats/${name}`
     for (const newline of ['\n', '\r\n']) {

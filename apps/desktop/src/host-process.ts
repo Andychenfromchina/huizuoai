@@ -18,9 +18,14 @@ interface NativeMembershipModule {
     host: Duplex
     nativeInput: Readable
     nativeOutput: Writable
-    reopen(): Promise<{ nativeInput: Readable, nativeOutput: Writable }>
+    reopen(): Promise<{ nativeInput: Readable; nativeOutput: Writable }>
     onUnavailable(details?: string): void
   }): { close(): void }
+}
+
+function isNativeMembershipModule(value: unknown): value is NativeMembershipModule {
+  return typeof value === 'object' && value !== null && 'relayNativeMembershipChannel' in value
+    && typeof value.relayNativeMembershipChannel === 'function'
 }
 
 interface ReadyEvent {
@@ -275,8 +280,12 @@ export class DesktopHostProcess {
     if (this.strictLocalAcceptance && membership === undefined) {
       throw new Error('desktop strict-local acceptance requires product membership resources')
     }
-    const relayModule: NativeMembershipModule | undefined = membership === undefined || this.strictLocalAcceptance
-      ? undefined : await import(pathToFileURL(join(membership.entryRoot, 'app', 'membership-native-channel.mjs')).href)
+    let relayModule: NativeMembershipModule | undefined
+    if (membership !== undefined && !this.strictLocalAcceptance) {
+      const imported: unknown = await import(pathToFileURL(join(membership.entryRoot, 'app', 'membership-native-channel.mjs')).href)
+      if (!isNativeMembershipModule(imported)) throw new Error('desktop membership: packaged relay export is unavailable')
+      relayModule = imported
+    }
     if (this.stopping) throw new Error('desktop host startup was cancelled')
     // Match the native physical spelling used by the runtime resolver. Mixed-case
     // aliases otherwise instantiate app-boot and its root Include registry twice.
@@ -419,7 +428,8 @@ export class DesktopHostProcess {
     const child = this.child
     const generation = this.readyGeneration
     const assertChild = (): void => {
-      if (child === undefined || this.child !== child || this.readyChild !== child || this.readyGeneration !== generation || !child.connected
+      if (child === undefined || this.child !== child || this.readyChild !== child || this.readyGeneration !== generation
+        || !child.connected
         || this.failureReported || this.stopping || this.strictLocalAcceptance) throw new Error('desktop ROOT: original ready Host unavailable')
     }
     assertChild()
@@ -534,7 +544,7 @@ export class DesktopHostProcess {
           ? message : `${this.uncleanExit.message}; ${message}`)
       }
     })()]))
-    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason as unknown)
+    const failures = results.filter(result => result.status === 'rejected').map((result): unknown => result.reason)
     if (failures.length === 1) throw failures[0]
     if (failures.length > 1) throw new AggregateError(failures, 'desktop process teardown failed')
   }
@@ -573,7 +583,7 @@ export class DesktopHostProcess {
     native.once('error', () => {
       if (this.readyChild === undefined && this.native === native) this.membershipUnavailable()
     })
-    this.nativeExit = new Promise<void>(resolve => { native.once('close', () => { resolve() }) })
+    this.nativeExit = new Promise<void>((resolve) => { native.once('close', () => { resolve() }) })
     return native
   }
 
@@ -598,7 +608,8 @@ export class DesktopHostProcess {
       if (reason === 'deadline') { if (stage === 'idle') return false; keys.push('timerLagMs') }
       if (fields.size !== keys.length || keys.some(key => !fields.has(key))) return false
       for (const key of keys.filter(key => !['reason', 'stage', 'op', 'queued'].includes(key))) {
-        const value = fields.get(key)!
+        const value = fields.get(key)
+        if (value === undefined) return false
         if (value === '-' && ['sinceLastMs', 'requestWrittenMs', 'nativeReplyMs'].includes(key)) continue
         if (!/^(0|[1-9][0-9]{0,15})$/.test(value) || !Number.isSafeInteger(Number(value)) || key === 'id' && Number(value) === 0) return false
       }

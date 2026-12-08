@@ -1,24 +1,24 @@
 {
   "darwin:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness", "role": "about" },
+      { "label": "About 汇作AI", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
-      "applicationVersion": "1.0.0",
-      "version": "",
+      "applicationName": "汇作AI",
+      "applicationVersion": "0.2.2.1.109",
+      "version": "109",
       "copyright": "",
       "iconPath": "<app icon>"
     }
   },
   "darwin:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness", "role": "about" },
+      { "label": "关于 Huizuo Harness", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "Huizuo Harness",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
@@ -27,24 +27,24 @@
   },
   "win32:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness" },
+      { "label": "关于 汇作AI" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
-      "applicationVersion": "1.0.0",
-      "version": "",
+      "applicationName": "汇作AI",
+      "applicationVersion": "0.2.2.1.109",
+      "version": "109",
       "copyright": "",
       "iconPath": "<app icon>"
     }
   },
   "win32:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness" },
+      { "label": "About Huizuo Harness" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "Huizuo Harness",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",

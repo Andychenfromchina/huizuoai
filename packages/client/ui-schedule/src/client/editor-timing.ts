@@ -201,3 +201,41 @@ export function timingFromDraft(draft: TimingDraft, intervalFromNow = false): Sc
   const parsed = draft.frequency === 'advanced' ? RRule.parse(rrule) : undefined
   return { kind: 'rrule', rrule: parsed?.kind === 'accepted' ? parsed.rule.expression : rrule }
 }
+
+/**
+ * Preview the recurrence described by the current editor draft.
+ * @param draft - Timing fields that will be sent when the plan is saved.
+ * @param anchorFromNow - Use a relative interval for the draft instead of an explicit start.
+ * @param now - Preview clock in milliseconds since the epoch.
+ * @param retainedAt - Existing interval anchor when editing a saved plan.
+ * @returns The rule zone and up to three future instants, when the draft can be evaluated.
+ */
+export function previewRule(draft: TimingDraft, anchorFromNow: boolean, now: number, retainedAt?: string):
+  { readonly zone: string; readonly instants: string[] } | undefined {
+  try {
+    const timing = timingFromDraft(draft, anchorFromNow)
+    const instants: string[] = []
+    if (timing.kind === 'every' && retainedAt) {
+      const interval = timing.every_seconds * 1000
+      const anchor = Date.parse(retainedAt)
+      if (!Number.isFinite(anchor) || !Number.isSafeInteger(interval) || interval <= 0) return
+      const first = anchor + Math.max(0, Math.floor((now - anchor) / interval) + 1) * interval
+      for (let i = 0; i < 3; i++) instants.push(new Date(first + i * interval).toISOString())
+      return { zone: draft.timeZone, instants }
+    }
+    const parsed = timing.kind === 'cron' ? Cron.parse(timing.cron.expression, timing.cron.time_zone)
+      : timing.kind === 'rrule' ? RRule.parse(timing.rrule) : undefined
+    if (parsed?.kind !== 'accepted') return
+    let cursor = now
+    for (let i = 0; i < 3; i++) {
+      const instant = parsed.rule.next(cursor)
+      if (instant === undefined) break
+      instants.push(instant)
+      cursor = Date.parse(instant)
+    }
+    const savedZone = timing.kind === 'rrule' && /^DTSTART;TZID=([^:;]+):/mu.exec(timing.rrule)?.[1]
+    const zone = draft.frequency !== 'advanced' ? draft.timeZone
+      : savedZone || (timing.kind === 'cron' ? timing.cron.time_zone : parsed.rule.timeZone)
+    return { zone, instants }
+  } catch { return undefined }
+}

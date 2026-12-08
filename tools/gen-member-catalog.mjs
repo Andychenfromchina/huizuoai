@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate the shipped member catalog from the current canonical source and membership outputs.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
+import { dirname, join, resolve, relative } from 'node:path';
 
 export const FAMILIES = Object.freeze({
   publish:    { dirs: ['app/input/packages/dsh-platform-publish/lib'] },
@@ -42,6 +42,44 @@ const LIT = /(['"])([A-Z][A-Z0-9_]+)\1/g;
 const KEYED = new RegExp(String.raw`^\s*(['"]?)(${CODE})\1\s*:\s*(['"\x60])[^'"\x60\n]*[一-鿿]`, 'gmu');
 const cjk = s => /[一-鿿]/u.test(s);
 
+// Follow only named, relative imports of an exported string literal. A code constant must
+// reach a failure call or a code property to be recorded; a declaration alone is not a site.
+const NAMED_IMPORT = /^\s*import\s*\{([^}]+)\}\s*from\s*['"](\.[^'"]*\.m?js)['"]/gm;
+const CODE_EXPORT = new RegExp(String.raw`^\s*export\s+const\s+(${CODE})\s*=\s*(['"])(${CODE})\2\s*;?\s*$`, 'gm');
+const CODE_ARGUMENT = new RegExp(String.raw`\bfail\(\s*(${CODE})\b\s*,\s*(['"\x60])((?:\\.|(?!\2).)*)\2`, 'gs');
+const CODE_PROPERTY = new RegExp(String.raw`\bcode\s*:\s*(${CODE})\b`, 'g');
+const ASSIGNED_CODE = /\bconst\s+(reasonCode|errorCode)\s*=\s*([^;]+);/g;
+const NEXT_CAUSE_RECORD = /^[^{}]*?\br6Cause\(\s*\{\s*cause\s*:\s*\{\s*code\s*:\s*(\w+)\b/;
+const CONDITIONAL_DEFAULT = new RegExp(String.raw`\?\s*(['"])(${CODE})\1\s*:\s*(['"])(${CODE})\3\s*$`);
+
+function importedErrorSites(src, path, familyDir, add) {
+  const calls = [...src.matchAll(CODE_ARGUMENT)];
+  const properties = [...src.matchAll(CODE_PROPERTY)];
+  if (!calls.length && !properties.length) return;
+  const requested = new Set([...calls, ...properties].map(match => match[1]));
+  const bindings = new Map();
+  for (const match of src.matchAll(NAMED_IMPORT)) {
+    const names = match[1].split(',').map(name => name.trim().split(/\s+as\s+/))
+      .filter(([name, alias = name]) => requested.has(alias));
+    if (!names.length) continue;
+    const resource = resolve(dirname(path), match[2]);
+    if (relative(familyDir, resource).startsWith('..') || !existsSync(resource)) continue;
+    const values = new Map([...readFileSync(resource, 'utf8').matchAll(CODE_EXPORT)].map(hit => [hit[1], hit[3]]));
+    for (const [name, alias = name] of names) if (values.has(name)) bindings.set(alias, values.get(name));
+  }
+  for (const match of [...calls, ...properties]) {
+    const code = bindings.get(match[1]);
+    if (code) add(code, match[3], match.index + match[0].indexOf(match[1]));
+  }
+}
+
+// Old Host records may contain the original display text without a structured code.
+// Keep only the reviewed aliases of codes still produced by that same family.
+const priorAgentLabels = [
+  ['SEEDANCE_POSTPROCESS_ARGUMENTS', '重新制作字幕封面只接受原 jobId 和 expectedAttempt。'],
+  ['GENERATION_DELIVERY_BINDING_INVALID', '原生成任务与源片回执不匹配'],
+];
+
 function walk(d, shallow, acc = []) {
   let es; try { es = readdirSync(d); } catch { return acc; }
   for (const e of es.sort()) {
@@ -74,6 +112,16 @@ export function generate(root, { now = new Date() } = {}) {
         const add = (code, msg, at) => { if (seen.has(at)) return; seen.add(at);
           const e = (codes[code] ??= { messages: [], sites: 0 }); e.sites++;
           if (msg && !e.messages.includes(msg)) e.messages.push(msg); };
+        importedErrorSites(src, f, join(base, dir), add);
+        for (const assigned of src.matchAll(ASSIGNED_CODE)) {
+          // Follow the variable into the next structured cause without crossing a block boundary.
+          const next = src.slice(assigned.index + assigned[0].length);
+          if (NEXT_CAUSE_RECORD.exec(next)?.[1] !== assigned[1]) continue;
+          const fallback = CONDITIONAL_DEFAULT.exec(assigned[2]);
+          if (!fallback) continue;
+          const start = assigned.index + assigned[0].indexOf(assigned[2]) + fallback.index;
+          for (const code of [fallback[2], fallback[4]]) add(code, null, start + fallback[0].indexOf(code));
+        }
         for (const m of src.matchAll(CTOR)) add(m[3], m[5], m.index + m[0].indexOf(m[3]));
         for (const m of src.matchAll(BARE)) add(m[1], null, m.index + m[0].indexOf(m[1]));
         for (const m of src.matchAll(HELPER)) add(m[3], m[5], m.index + m[0].indexOf(m[3]));
@@ -96,6 +144,9 @@ export function generate(root, { now = new Date() } = {}) {
     }
     families[fam] = Object.fromEntries(Object.entries(codes).sort(([a], [b]) => a < b ? -1 : 1)
       .map(([c, e]) => [c, { message: e.messages.find(x => !x.includes('${') && cjk(x)) ?? null, sites: e.sites }]));
+  }
+  for (const [code, message] of priorAgentLabels) {
+    if (families.agent?.[code]) (msgCodes[message] ??= new Set()).add(`agent ${code}`);
   }
   let dropped = 0;
   for (const [msg, set] of Object.entries(msgCodes)) { if (set.size === 1) { const [fam, code] = [...set][0].split(' '); byMessage[msg] = [fam, code]; } else dropped++; }

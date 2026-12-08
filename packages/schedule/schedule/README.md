@@ -72,7 +72,7 @@ The `session` target reuses an existing, unarchived, non-delegated Session; unlo
 
 `edit({ id, action: "update", patch, expectedUpdatedAt? }, actorSessionId?, signal?)` changes `title`, `prompt`, `timing`, `target`, or `active`; `action: "delete"` removes the task. Revision mismatch returns `schedule_conflict`; `null` compares an absent stored revision. An equivalent edit preserves the committed occurrence and writes the current format. Pause keeps the task; resume computes its next future occurrence.
 
-`list({ active?, limit?, offset? })`, `catalog()`, `view({ id })`, `history({ id, limit, before? })`, and `run({ id })` serve every Host task. Remote `create` and `edit` delegate to the same native methods. The package root and `/client` expose the same unprefixed types. Remote input failures use `schedule/input-invalid` with `details.code`.
+`list({ active?, limit?, offset? })`, `catalog()`, `view({ id })`, `history({ id, limit, before?, includeOutcomes? })`, and `run({ id })` serve every Host task. Remote `create` and `edit` delegate to the same native methods. The package root and `/client` expose the same unprefixed types. Remote input failures use `schedule/input-invalid` with `details.code`.
 
 `deleteInactive()` removes all ended tasks in one domain batch and preserves active and paused tasks. It returns the removed count; an empty ended set performs no write. A successful nonempty batch emits `schedule/changed` without Agent notices. A rejected batch also emits the event and rejects without a count; normal failure preserves all rows, while an `unknown-state` failure may have removed rows and quarantines the domain until reopening.
 
@@ -81,7 +81,7 @@ The `session` target reuses an existing, unarchived, non-delegated Session; unlo
 
 The `schedule` domain declares `version: 2, compatibleVersions: [1]` and uses the configured backend with a whole-unit layout. JSON uses `<DSH_HOME>/storages/schedule.json`. SQLite stores the complete task below as JSON text in `u_schedule_tasks.value`, with its id in the primary-key column `key`. It keeps physical schema version **1** (`PRAGMA user_version`) and the same tables; only the `schedule` row in `units.version` changes to **2** on the first successful write. No SQL DDL migration is needed.
 
-Schedule loads and validates all tasks into memory at Host open. Task lookup, filtering by activity, due time, or target, sorting, pagination, and history queries use that memory. SQLite does not query inside the JSON or maintain separate timing, status, or target columns; its task operations are an initial full-table read and key-based writes/deletes. Pagination limits the response, not the stored rows loaded. The task decoder enforces the JSON fields below; SQLite treats `value` as opaque text.
+Schedule loads and validates all tasks into memory at Host open. Task lookup, filtering by activity, due time, or target, sorting, pagination, and delivery receipt queries use that memory. For existing-session targets, callers can request outcomes. The Host checks membership and reads the receiving Session archive to match each retained receipt to its claimed inbox message and occurrence. Missing historical causes and task versions stay unknown. SQLite does not query inside the JSON or maintain separate timing, status, or target columns; its task operations are an initial full-table read and key-based writes/deletes. Pagination limits the response, not the stored rows loaded. The task decoder enforces the JSON fields below; SQLite treats `value` as opaque text.
 
 One current JSON task has this envelope; the table key must equal `record.id`:
 
@@ -113,6 +113,7 @@ One current JSON task has this envelope; the table key must equal `record.id`:
 | `status` | `active`, `paused`, or `ended`; omission means `active`, and old `inactive` means `ended`. |
 | `involvedSessionIds` | Notification destinations; omission starts with the reusable/reserved target or `[]` for `new`. |
 | `createdAt`, `updatedAt` | Optional known timestamps. Unknown historical values stay absent. |
+| `channelsReadAccount` | Optional account ID and display name confirmed for this member’s Channels read plan, with the plan version, binding revision, original intent ID and platform receipt ID. A definition or destination change clears the selection. Ordinary catalog and tool responses omit this field. |
 | `lastDelivery`, `deliveryHistory` | Optional receipt and history. A missing history exposes the latest receipt and marks earlier records unavailable; no prompt or destination is invented. [Saved deliveries](../../../docs/subsystems/schedule.md#saved-delivery-records) defines receipt fields and retention. |
 | `pendingDelivery` | Optional `{ targetSessionId }` reservation before creating a per-delivery Session. |
 

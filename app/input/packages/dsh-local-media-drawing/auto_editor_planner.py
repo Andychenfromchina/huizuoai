@@ -5,6 +5,7 @@ selected video's analysis PCM. The result is a proposal for the existing keep
 selection consumer. It does not replace a draft, render, or publish a video.
 """
 import json
+from fractions import Fraction
 from render_settings import checked
 from word_safe_auto_editor import protect_timeline
 
@@ -13,7 +14,7 @@ _AUTO_EDITOR_RUNTIME = {"sha256": "21f3d9369e80c21189375f8cd49442c71e9c0e4f51843
 
 
 def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
-                     words_source_identity, run, subtitle_words=()):
+                     words_source_identity, run, subtitle_words=(), analysis_samples=None):
     """Use render_settings.command so cancellation, budget and logs stay shared."""
     source_path = checked(source)
     executable = checked(auto_editor)
@@ -39,7 +40,7 @@ def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
     # v1 '-' is the upstream stdout path: no candidate file can overwrite an
     # existing task artifact, and no separate subprocess implementation is used.
     raw = run([str(executable), str(source_path),
-               "--edit", "audio:threshold=-35dB,stream=all", "--margin", "0.2s",
+               "--frame-rate", str(Fraction(fps)), "--edit", "audio:threshold=-35dB,stream=all", "--margin", "0.2s",
                "--smooth", "0.3s,0.2s", "--export", "v1", "--output", "-",
                "--no-cache", "--progress", "none"], "auto-editor-plan")
     checked(source)
@@ -50,7 +51,36 @@ def plan_auto_editor(source, auto_editor, words, *, fps, frame_count,
         timeline = json.loads(raw)
     except (ValueError, UnicodeError):
         raise ValueError("AUTO_EDITOR_PLAN_INVALID") from None
-    return protect_timeline(timeline, words, **arguments)
+    # Auto-Editor rounds the audio extent up to frames. A sub-frame AAC tail can
+    # therefore propose one frame beyond the independently decoded video EOF.
+    # Clip only that proved terminal rounding; the strict timeline validator below
+    # still rejects every internal gap/overlap, unsupported speed and larger extent.
+    boundary = None
+    chunks = timeline.get("chunks") if isinstance(timeline, dict) else None
+    if (isinstance(chunks, list) and chunks and isinstance(chunks[-1], list)
+            and len(chunks[-1]) == 3 and type(chunks[-1][1]) is int
+            and chunks[-1][1] == frame_count + 1 and type(analysis_samples) is int
+            and analysis_samples > 0):
+        audio_extent = Fraction(analysis_samples, 16000)
+        video_extent = Fraction(frame_count, 1) / Fraction(fps)
+        audio_frames = audio_extent * Fraction(fps)
+        rounded = -(-audio_frames.numerator // audio_frames.denominator)
+        if (0 < audio_extent - video_extent <= Fraction(201, 10000)
+                and rounded == frame_count + 1):
+            boundary = {"policy": "CLIP_AUDIO_ROUNDING_TO_VIDEO_EOF_V1",
+                        "originalEndFrame": chunks[-1][1], "videoEndFrame": frame_count,
+                        "analysisSamples": analysis_samples, "analysisSampleRate": 16000}
+            final = chunks[-1]
+            # A separate audio-only tail contains no source video frame at all.
+            # Preserve malformed starts/speeds for strict rejection below.
+            retained = ([] if type(final[0]) is int and final[0] == frame_count
+                        and type(final[2]) in (int, float) and final[2] in (1, 99999)
+                        else [[final[0], frame_count, final[2]]])
+            timeline = {**timeline, "chunks": [*chunks[:-1], *retained]}
+    result = protect_timeline(timeline, words, **arguments)
+    if boundary is not None:
+        result["terminalBoundary"] = boundary
+    return result
 
 
 def resolve_auto_editor():

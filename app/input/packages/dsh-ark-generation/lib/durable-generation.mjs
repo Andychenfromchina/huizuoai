@@ -7,6 +7,19 @@ const LEASE_MS = 90_000;
 const HEX = /^[a-f0-9]{64}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const ACTIVE = ['GENERATING', 'DOWNLOADING', 'QC', 'DELIVERY_PENDING', 'SUBMISSION_UNCERTAIN'];
+// A tick's own bookkeeping is not a fact. Only these three top-level fields may advance without a release;
+// cost, account, authority, business state and any terminal state stay facts and always release.
+const OBSERVATION_METADATA = new Set(['revision', 'updatedAt', 'elapsedMs']);
+function canonicalObservation(value) {
+  if (Array.isArray(value)) return value.map(canonicalObservation);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalObservation(value[key])]));
+}
+export function stableObservation(value) {
+  const facts = {};
+  for (const key of Object.keys(value)) if (!OBSERVATION_METADATA.has(key)) facts[key] = value[key];
+  return JSON.stringify(canonicalObservation(facts));
+}
 // Only local collection vocabulary may survive this boundary. Never save an
 // arbitrary exception message, stack, URL, provider body or caller-supplied field.
 const COLLECTION_ERROR_CODES = new Set([
@@ -315,7 +328,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
       sd_remote_done: 'INTEGER NOT NULL DEFAULT 0', sd_error: 'TEXT', sd_delivery: 'TEXT', sd_recovery: 'TEXT',
       sd_request_id: 'TEXT', sd_correlation: 'TEXT', sd_provider_outcome: "TEXT NOT NULL DEFAULT 'UNKNOWN'", sd_request_evidence:'TEXT',
       sd_preparation_id:'TEXT',sd_admission:'TEXT',sd_request_intent:'TEXT',sd_dispatch_token:'TEXT',sd_legacy_source:'TEXT',sd_media:'TEXT',sd_usage:'TEXT',sd_usage_cost:'TEXT',sd_resume_phase:'TEXT',sd_source_root:'TEXT',
-      sd_journal:'TEXT',sd_queue:'TEXT', // C-9: transition journal; last queue diagnosis (additive, nullable)
+      sd_batch:'TEXT',sd_journal:'TEXT',sd_queue:'TEXT', // C-9: transition journal; last queue diagnosis (additive, nullable)
       // Historical automatic-resubmit count (retained, never incremented by the single-submission policy), the last original-check verdict,
       // and the exact number of POSTs of this request (the journal keeps only its last 64 entries).
       sd_resubmits:'INTEGER NOT NULL DEFAULT 0',sd_original_check:'TEXT',sd_dispatches:'INTEGER NOT NULL DEFAULT 0',sd_unknown_retry:'INTEGER NOT NULL DEFAULT 0'
@@ -446,7 +459,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
       value <= timestamp() && value <= 8_640_000_000_000_000 - COLLECTION_DEADLINE_MS;
     let start = r.sd_first_intent;
     if (start === null) {
-      // A bare creation date is not send provenance. Require the same original
+      // A creation date alone cannot establish when dispatch began. Require the same original
       // transition in the retained journal; malformed supplied intent never falls back.
       start = Date.parse(r.created_at);
       let journal; try { journal = JSON.parse(r.sd_journal); } catch { return null; }
@@ -523,7 +536,14 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
       // R69 / UR-12 (C §1): a paid request is only the member's task intent. The approval-era form (approval id, nonce,
       // Host budget, native admission) is no longer accepted. Existing column names are historical; nothing stores an
       // approval, a budget or a native proof.
-      closed(input,['durableJobId','requestId','requestKey','jobId','jobDigest','outputDir','binding','preparationId','intent']);
+      const batch = input.batch;
+      let batchJson = null;
+      if (batch !== undefined) {
+        closed(batch,['id','index','count']);
+        digest(batch.id,'batch.id'); integer(batch.count,'batch.count',1,8); integer(batch.index,'batch.index',1,batch.count);
+        batchJson = JSON.stringify({id:batch.id,index:batch.index,count:batch.count});
+      }
+      closed(input,['durableJobId','requestId','requestKey','jobId','jobDigest','outputDir','binding','preparationId','intent',...(batch ? ['batch'] : [])]);
       const intent=requestIntent(input.intent);
       input={...input,approvalId:input.requestId,nonce:input.requestKey};
       for (const key of ['durableJobId','approvalId','nonce','jobId']) id(input[key], key);
@@ -537,11 +557,16 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
           if (old.sd_id === input.durableJobId && old.approval_id === input.approvalId && old.nonce === input.nonce &&
               old.job_digest === input.jobDigest && old.output_dir === input.outputDir && old.sd_binding === binding &&
               old.sd_owner === scope.ownerKey && old.sd_provider === scope.providerKey && old.sd_account === scope.accountKey && old.sd_scope === scope.recoveryScope &&
-              old.sd_preparation_id===input.preparationId&&old.sd_admission===admission&&old.sd_request_intent===intent) return view(old);
+              old.sd_preparation_id===input.preparationId&&old.sd_admission===admission&&old.sd_request_intent===intent&&old.sd_batch===batchJson) return view(old);
           fail('APPROVAL_ALREADY_CONSUMED');
         }
-        if(db.prepare('SELECT sd_id FROM ark_submissions WHERE sd_owner=? AND sd_scope=? AND sd_request_intent=?')
-          .get(scope.ownerKey,scope.recoveryScope,intent))fail('GENERATION_REQUEST_ALREADY_SUBMITTED','taskSource');
+        const siblings=db.prepare('SELECT sd_batch FROM ark_submissions WHERE sd_owner=? AND sd_scope=? AND sd_request_intent=?')
+          .all(scope.ownerKey,scope.recoveryScope,intent);
+        for (const sibling of siblings) {
+          const prior=JSON.parse(sibling.sd_batch);
+          if (!prior || !batch || prior.id!==batch.id || prior.count!==batch.count || prior.index===batch.index)
+            fail('GENERATION_REQUEST_ALREADY_SUBMITTED','taskSource');
+        }
         const preparation=store.preparation(scope,input.preparationId),p=preparation.input;
         if(p.step!=='PREPARED_OFFLINE'||p.durableJobId!==input.durableJobId||p.snapshot.job_id!==input.jobId||
           p.snapshot.job_version!==input.binding.version||p.sessionId!==input.binding.sessionId||p.taskId!==input.binding.taskId||p.workId!==input.binding.workId)fail('PREPARATION_BINDING_DRIFT');
@@ -553,10 +578,10 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
           {rev:preparation.revision+1,at,from:'CONFIRMED',to:'QUEUED',phase:[null,'QUEUED'],sendFact:'NOT_SENT',code:'QUEUED'});
         db.prepare(`INSERT INTO ark_submissions
           (approval_id,nonce,job_id,job_digest,output_dir,state,created_at,updated_at,
-           sd_id,sd_owner,sd_provider,sd_scope,sd_account,sd_binding,sd_phase,sd_send_fact,sd_revision,sd_next_at,sd_preparation_id,sd_admission,sd_request_intent,sd_journal)
-          VALUES (?,?,?,?,?,'QUEUED',?,?,?,?,?,?,?,?,'QUEUED','NOT_SENT',?,?,?,?,?,?)`)
+           sd_id,sd_owner,sd_provider,sd_scope,sd_account,sd_binding,sd_phase,sd_send_fact,sd_revision,sd_next_at,sd_preparation_id,sd_admission,sd_request_intent,sd_journal,sd_batch)
+          VALUES (?,?,?,?,?,'QUEUED',?,?,?,?,?,?,?,?,'QUEUED','NOT_SENT',?,?,?,?,?,?,?)`)
           .run(input.approvalId,input.nonce,input.jobId,input.jobDigest,input.outputDir,at,at,
-            input.durableJobId,...scopeArgs(scope),scope.accountKey,binding,preparation.revision+1,timestamp(),input.preparationId,admission,intent,journal);
+            input.durableJobId,...scopeArgs(scope),scope.accountKey,binding,preparation.revision+1,timestamp(),input.preparationId,admission,intent,journal,batchJson);
         const legacy=db.prepare('SELECT legacy_source FROM ark_preparations WHERE preparation_id=?').get(input.preparationId)?.legacy_source;
         if(legacy)change(row(scope,input.durableJobId),{sd_legacy_source:legacy});
         return view(row(scope, input.durableJobId));
@@ -687,7 +712,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
             return null;
           }
           // Old persisted auto-requeues are held before they can acquire another Create lease.
-          if((r.sd_dispatches??0)>=retry.max_paid_submissions&&r.sd_unknown_retry!==1){
+          if((r.sd_dispatches??0)>=retry.max_paid_submissions){
             change(r,{sd_phase:'NEEDS_CONFIRMATION',sd_error:safeError({code:'PAID_RESUBMIT_LIMIT',field:'submission',retryable:false}),...releaseValues()});
             return null;
           }
@@ -763,7 +788,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
       return scopedWrite(scope,()=>{
         const r=current(scope,token);
         if(r.sd_phase!=='SUBMITTING'||r.sd_send_fact!=='NOT_SENT')fail('CREATE_ALREADY_DISPATCHED');
-        if((r.sd_dispatches??0)>=dispatchRetry(r).max_paid_submissions&&r.sd_unknown_retry!==1)fail('CREATE_ALREADY_DISPATCHED');
+        if((r.sd_dispatches??0)>=dispatchRetry(r).max_paid_submissions)fail('CREATE_ALREADY_DISPATCHED');
         if(r.sd_request_intent===null&&(r.sd_admission===null||JSON.parse(r.sd_admission).expiresAtMs<=timestamp()))fail('PAID_APPROVAL_EXPIRED');
         synchronousCheck(assertFreshAdmission,view(r));
         const start=r.sd_first_intent??timestamp();
@@ -823,16 +848,9 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
         change(r,{sd_next_at:timestamp()+collectionDelay(r.sd_attempt),sd_attempt:r.sd_attempt+1,sd_error:safeError(error)});
       });
     },
+    // Older callers can only resume a proven unsent job within its original limit.
     retryUnknown(scope, jobId, assertFreshAdmission) {
-      if(typeof assertFreshAdmission!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
-      return scopedWrite(scope,()=>{
-        const r=row(scope,jobId);
-        if(!['SUBMISSION_UNCERTAIN','NEEDS_CONFIRMATION'].includes(r.sd_phase)||r.task_id!==null
-          ||r.sd_phase==='NEEDS_CONFIRMATION'&&r.sd_original_check===null)fail('DURABLE_STATE_CONFLICT');
-        synchronousCheck(assertFreshAdmission,view(r));
-        change(r,{state:'QUEUED',sd_phase:'QUEUED',sd_send_fact:'NOT_SENT',sd_unknown_retry:1,sd_next_at:timestamp(),...releaseValues()});
-        return view(row(scope,jobId));
-      });
+      return store.confirmUnsent(scope,jobId,assertFreshAdmission);
     },
     confirmUnsent(scope, jobId, assertFreshAdmission) {
       if(typeof assertFreshAdmission!=='function')fail('DURABLE_AUTHORITY_REQUIRED');
@@ -1003,7 +1021,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
         return view(row(scope,token.jobId));
       });
     },
-    finish(scope, token, outcome, registration = null, verifyRegistration) {
+    finish(scope, token, outcome, registration = null, verifyRegistration, providerFailure = null) {
       if(!['DELIVERED','QC_FAILED','FAILED','EXPIRED','CANCELLED'].includes(outcome))fail('DURABLE_PHASE_INVALID');
       return scopedWrite(scope,()=>{
         const r=current(scope,token);
@@ -1019,7 +1037,7 @@ export function createDurableGenerationStore(ledger, { now = Date.now, readRetry
         }
         change(r,{state:outcome==='DELIVERED'?'SUCCEEDED':outcome,sd_phase:outcome==='EXPIRED'?'FAILED':outcome,
           sd_remote_done:1,sd_provider_outcome:['DELIVERED','QC_FAILED'].includes(outcome)?'SUCCEEDED':outcome,
-          sd_error:null,outcome_code:outcome,...releaseValues()});
+          sd_error:providerFailure?safeError(providerFailure):null,outcome_code:outcome,...releaseValues()});
         return view(row(scope,token.jobId));
       });
     },
@@ -1242,7 +1260,7 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
         else store.reconcile(scope,token,result?.matches,result?.verifyCorrelation,result?.verdict?result:null);
       }else{
         const result=await collect(job,control);check();
-        if(result?.outcome)store.finish(scope,token,result.outcome,result.registration??null,verifyRegistration);
+        if(result?.outcome)store.finish(scope,token,result.outcome,result.registration??null,verifyRegistration,result.providerFailure);
         else store.defer(scope,token,result?.error??null,result?.retryAfterMs??0);
       }
       await publish(scope,job.durableJobId,abort.signal);
@@ -1308,8 +1326,14 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
   return Object.freeze({
     // Reuse collector transitions, with one bounded reread if notification is lost.
     // No collection, submit, resume or cancellation is initiated by a status wait.
-    waitForRevision(scope,jobId,afterRevision,{signal,assertCurrent}={}) {
+    waitForRevision(scope,jobId,afterRevision,{signal,assertCurrent,previousObservation}={}) {
       id(jobId,'jobId');integer(afterRevision,'afterRevision',1);
+      // The only comparison this wait may make beyond the revision is the one immutable previous
+      // observation the verified status tool already returned for this same person, member and job at
+      // exactly this afterRevision. Nothing is kept here between calls and nothing is re-recorded while
+      // awaiting; without it the existing bounded contract applies unchanged. With it, a wait cycle is
+      // not a fact: the same 15s clock only re-reads, and only a real change or a terminal state releases.
+      const previous=typeof previousObservation==='string'&&previousObservation?previousObservation:null;
       return new Promise((resolve,reject)=>{
         let settled=false,timeout=null;
         const reader={jobId,wake:force=>{
@@ -1320,16 +1344,24 @@ export function createDurableCollector({ store, captureScope, captureOwnerScope,
             const value=store.status(scope,jobId);
             if(value.revision<afterRevision)fail('GENERATION_STATUS_REVISION_REGRESSED');
             const active=['QUEUED','SUBMITTING','GENERATING','DOWNLOADING','QC','DELIVERY_PENDING'].includes(value.phase);
-            if(force||value.revision!==afterRevision||!active)finish(null,value);
+            // A cold open, an account switch, another job, another person or a misaligned revision has no
+            // authenticated previous observation and keeps the existing bounded contract.
+            const changed=previous===null?value.revision!==afterRevision:stableObservation(value)!==previous;
+            if(force||changed||!active)finish(null,value);
           }catch(error){finish(error);}
         }};
         const finish=(error,value)=>{if(settled)return;settled=true;readers.delete(reader);
-          if(timeout!==null)clearTimer(timeout);signal?.removeEventListener('abort',abort);
+          if(timeout!==null)clearTimer(timeout);timeout=null;signal?.removeEventListener('abort',abort);
           error?reject(error):resolve(value);};
         const abort=()=>reader.wake();
+        // One clock, two contracts. A miss keeps the existing bounded release. A trusted baseline only
+        // re-reads on that clock, so a pure wait cycle never hands an unchanged status to the next model step.
+        const arm=()=>{timeout=setTimer(()=>{timeout=null;if(settled)return;
+          if(previous===null){reader.wake(true);return;}
+          reader.wake();if(!settled)arm();},15000);};
         reader.wake();if(settled)return;
         readers.add(reader);signal?.addEventListener('abort',abort,{once:true});
-        timeout=setTimer(()=>reader.wake(true),15000);
+        arm();
         // Recheck after subscribing so a transition between the first read and subscription is not lost.
         reader.wake();
       });

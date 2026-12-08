@@ -11,26 +11,26 @@
  *
  * @module @deepseek-ai/dsh-brand
  */
-declare const BRAND: unique symbol;
+declare const BRAND: unique symbol
 /** A string carrying a compile-time-only brand `B`. */
 export type Branded<B extends string> = string & {
-    readonly [BRAND]: B;
-};
+  readonly [BRAND]: B
+}
 /** A number carrying a compile-time-only brand `B`. */
 export type BrandedNumber<B extends string> = number & {
-    readonly [BRAND]: B;
-};
+  readonly [BRAND]: B
+}
 /**
  * Apply a compile-time string brand without changing the value.
  * @param value - string admitted by the domain that owns the target brand.
  * @returns the same string with the requested compile-time brand.
  */
-export declare function brandString<T extends Branded<string>>(value: string | T): T;
+export declare function brandString<T extends Branded<string>>(value: string | T): T
 /**
  * Apply a compile-time number brand without changing the value.
  * @param value - number admitted by the domain that owns the target brand.
  * @returns the same number with the requested compile-time brand.
  */
-export declare function brandNumber<T extends BrandedNumber<string>>(value: number | T): T;
-export {};
+export declare function brandNumber<T extends BrandedNumber<string>>(value: number | T): T
+export {}
 //# sourceMappingURL=index.d.ts.map

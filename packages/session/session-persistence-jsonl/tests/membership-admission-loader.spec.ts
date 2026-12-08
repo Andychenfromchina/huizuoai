@@ -34,7 +34,7 @@ interface PolicyState {
 }
 
 async function boot(state: PolicyState): Promise<{ ctx: Context; root: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-agent-admission-')
+  const root = await mkdtemp(join(tmpdir(), 'dsh-agent-admission-'),
   )
   const ctx = new Context()
   try {
@@ -82,7 +82,11 @@ async function boot(state: PolicyState): Promise<{ ctx: Context; root: string }>
           case '@deepseek-ai/dsh-tools': return { default: ToolRuntime }
           case '@deepseek-ai/dsh-tool-executor-native': return NativeToolExecutor
           case '@deepseek-ai/dsh-agent': return { default: AgentRegistry }
-          case '@deepseek-ai/dsh-agent-loop': return { default: AgentLoop }
+          case '@deepseek-ai/dsh-agent-loop': {
+            const plugin: unknown = AgentLoop
+            if (typeof plugin !== 'function') throw new Error('Expected the built AgentLoop plugin class')
+            return { default: plugin }
+          }
           case '@deepseek-ai/dsh-session-persistence-jsonl': return JsonlPlugin
           case 'test-membership-admission': return policy
           default: throw new Error(`Unexpected plugin: ${specifier}`)
@@ -112,16 +116,16 @@ it('binds the verified owner into new Sessions and reopens them through both pub
   const { ctx, root } = await boot({ owner: memberA, rejectChangedCapture: false })
   const sessionId = SessionId('member-create-resume')
   try {
-    const { agent: created, dispose } = await ctx.agents.create({
+    const created = await ctx.agents.create({
       sessionId, seed: resumableSeed, meta: { cwd: '/w' }, agentOptions: { provider: 'mock', model: 'mock' },
     })
-    expect(created.session.header.accountOwner).toEqual(memberA)
-    await dispose()
-    const { agent: resumed, dispose: disposeResume } = await ctx.agents.resume({
+    expect(created.agent.session.header.accountOwner).toEqual(memberA)
+    await created.dispose()
+    const resumed = await ctx.agents.resume({
       resumeSessionId: sessionId, agentOptions: { provider: 'mock', model: 'mock' },
     })
-    expect(resumed.session.header.accountOwner).toEqual(memberA)
-    await disposeResume()
+    expect(resumed.agent.session.header.accountOwner).toEqual(memberA)
+    await resumed.dispose()
     const agent = await ctx.agentLoop.create(SessionId('member-direct-create'), { provider: 'mock', model: 'mock' }, { cwd: '/w' })
     expect(agent.session.header.accountOwner).toEqual(memberA)
     const admission = ctx.sessionPersistence.captureAdmission()
@@ -137,10 +141,10 @@ it('rejects a different member and a changed captured identity without rewriting
   const { ctx, root } = await boot(state)
   const sessionId = SessionId('member-resume-guard')
   try {
-    const { dispose } = await ctx.agents.create({
+    const created = await ctx.agents.create({
       sessionId, seed: resumableSeed, meta: { cwd: '/w' }, agentOptions: { provider: 'mock', model: 'mock' },
     })
-    await dispose()
+    await created.dispose()
     const path = logPath(root, '/w', sessionId, 'none')
     const before = await readFile(path, 'utf8')
     state.owner = memberB

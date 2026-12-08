@@ -8,6 +8,7 @@ import {
   type RemoteStreamClientMessage,
   type RemoteStreamServerMessage,
 } from '../stream-protocol.ts'
+import { SessionHistoryQueueObservation } from './session-observation.ts'
 import { Deque } from '@deepseek-ai/dsh-deque'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 
@@ -118,12 +119,13 @@ export class RemoteStreamMuxClient {
   ): AsyncGenerator {
     signal.throwIfAborted()
     const streamId = randomUUID()
-    const inbox = new StreamInbox()
+    const observation = SessionHistoryQueueObservation.open(endpoint, payload)
+    const inbox = new StreamInbox(observation)
     const stream: LogicalStream = { inbox, pump: undefined }
     let carrier: ConnectionWebSocket | undefined
     let opened = false
     let terminal = false
-    const abort = (): void => { inbox.fail(signal.reason) }
+    const abort = (): void => { inbox.fail(signal.reason, 'queue-cancelled') }
     signal.addEventListener('abort', abort, { once: true })
     try {
       const socket = await this.waitForSocket(signal)
@@ -135,8 +137,10 @@ export class RemoteStreamMuxClient {
       if (uplink !== undefined) stream.pump = this.pumpUplink(socket, streamId, uplink, signal, inbox)
       while (true) {
         const frame = await inbox.next()
+        if (signal.aborted && frame.type === 'item') observation?.read('aborted-before-yield', frame.value)
         signal.throwIfAborted()
         if (frame.type === 'item') {
+          observation?.read('yielded', frame.value)
           yield frame.value
           continue
         }
@@ -149,6 +153,7 @@ export class RemoteStreamMuxClient {
     } finally {
       signal.removeEventListener('abort', abort)
       this.streams.delete(streamId)
+      if (!terminal) observation?.dropped('queue-cancelled')
       stream.pump?.stop()
       if (opened && !terminal && carrier?.readyState === 1) {
         this.send(carrier, { type: 'cancel', streamId })
@@ -227,7 +232,7 @@ export class RemoteStreamMuxClient {
       this.disposed = true
       this.running = false
       const error = new Error('api gateway: Remote stream client disposed')
-      this.failAll(error)
+      this.failAll(error, 'queue-cancelled')
       for (const waiter of [...this.waiters]) waiter.reject(error)
       this.cancelCandidate?.(error)
       const socket = this.socket
@@ -381,9 +386,9 @@ export class RemoteStreamMuxClient {
     })
   }
 
-  private failAll(error: unknown): void {
+  private failAll(error: unknown, stage: 'queue-cancelled' | 'queue-failed' = 'queue-failed'): void {
     for (const stream of this.streams.values()) {
-      stream.inbox.fail(error)
+      stream.inbox.fail(error, stage)
       stream.pump?.stop()
     }
   }
@@ -398,17 +403,21 @@ class StreamInbox {
   private wake: (() => void) | undefined
   private failure: Error | undefined
 
+  constructor(private readonly observation?: SessionHistoryQueueObservation) {}
+
   push(frame: RemoteStreamServerMessage): void {
     if (this.failure !== undefined) return
     this.frames.pushBack(frame)
+    if (frame.type === 'item') this.observation?.queued(frame.value)
     this.wake?.()
     this.wake = undefined
   }
 
-  fail(error: unknown): void {
+  fail(error: unknown, stage: 'queue-cancelled' | 'queue-failed' = 'queue-failed'): void {
     if (this.failure !== undefined) return
     this.failure = error instanceof Error ? error : new Error(String(error), { cause: error })
     this.frames.clear()
+    this.observation?.dropped(stage)
     this.wake?.()
     this.wake = undefined
   }
@@ -418,7 +427,9 @@ class StreamInbox {
       if (this.failure !== undefined) throw this.failure
       await new Promise<void>((resolve) => { this.wake = resolve })
     }
-    return this.frames.popFront() as RemoteStreamServerMessage
+    const frame = this.frames.popFront() as RemoteStreamServerMessage
+    if (frame.type === 'item') this.observation?.read('dequeued', frame.value)
+    return frame
   }
 }
 

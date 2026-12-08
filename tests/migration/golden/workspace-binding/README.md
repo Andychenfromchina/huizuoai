@@ -1,13 +1,8 @@
 # Golden fixtures — workspace-binding (desktop batch)
 
-Class `workspace-binding` of the desktop golden batch (stage1-r30 reconnaissance,
-stage1-r32 generation). The durable unit is the real storage-json single-layout
-document `<dshHome>/storages/workspace.json`, generated and recovered through
-the real composition: cordis Context → Storage hub → JsonStorageBackend →
-DomainFacility → WorkspaceRegistry. The sandbox reproduces the R71 desktop
-data-root layout (`appData/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/storages`);
-the sandbox root itself is synthetic and annotated per fixture
-(`sandboxRootAtGeneration`); recovery relocates exactly that prefix.
+English | [中文](README.zh.md)
+
+Class `workspace-binding` of the desktop golden batch (stage1-r30 reconnaissance, stage1-r32 generation). The durable unit is the real storage-json single-layout document `<dshHome>/storages/workspace.json`, generated and recovered through the real composition: cordis Context → Storage hub → JsonStorageBackend → DomainFacility → WorkspaceRegistry. The sandbox reproduces the R71 desktop data-root layout (`appData/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/storages`); the sandbox root itself is synthetic and annotated per fixture (`sandboxRootAtGeneration`); recovery relocates exactly that prefix.
 
 All payloads are synthetic. No real member data, credentials, or network.
 
@@ -28,8 +23,4 @@ node --experimental-transform-types tests/migration/golden/workspace-binding/gen
 node --experimental-transform-types --test tests/migration/golden-workspace-binding-recovery.test.mjs
 ```
 
-Regeneration re-runs the real write path, so workspace ids (randomUUID) and
-timestamps change between runs; each regenerated fixture is self-checked
-through the shared recovery driver before it may be written. `recover-driver.mjs`
-is imported by both the generator and the regression test so the two never
-drift apart.
+Regeneration re-runs the real write path, so workspace ids (randomUUID) and timestamps change between runs; each regenerated fixture is self-checked through the shared recovery driver before it may be written. `recover-driver.mjs` is imported by both the generator and the regression test so the two never drift apart.

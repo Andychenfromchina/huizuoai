@@ -32,7 +32,7 @@ import { JsonlToolRecorder } from './tool-recorder.ts'
 import { BrowserContextInjector } from './browser-context.ts'
 import { registerBrowserTools, type BrowserToolMode } from './tools.ts'
 import {
-  BROWSER_PROVENANCE_CAPABILITY,
+  createBridgeCaps,
   BRIDGE_CONFIG_PATH,
   BRIDGE_PATH,
   DEFAULT_SNAPSHOT_MAX_CHARS,
@@ -44,7 +44,6 @@ import { purgeSessionFiles, SessionPurgeError, type SessionPurgeDeps } from './s
 import { resolveToken } from './token.ts'
 import {
   createRemoteHostApi,
-  type HostConnectionLike,
   type TypertGatewayLike,
 } from './remote-host-api.ts'
 import { isRecord, type BrowserHostApi } from './host-api.ts'
@@ -159,8 +158,8 @@ export function browserSystemPrompt(toolMode: BrowserToolMode): string {
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const resolved = resolveConfig(config)
 
-  const gateway = ctx.get('typertGateway') as unknown as GatewayCandidate | undefined
-  const connection = ctx.get('connection') as unknown as HostConnectionLike | undefined
+  const gateway = ctx.get('typertGateway')
+  const connection = ctx.get('connection')
   if (gateway === undefined || !hasRemoteWireStream(gateway)) {
     throw new Error('bridge-browser: dsh 0.1.7-rc.2 or a compatible newer runtime is required (Gateway wireStream unavailable)')
   }
@@ -229,13 +228,8 @@ function mountBridge(
       browserTargetIdentity,
       api,
       toolTimeoutMs: resolved.toolTimeoutMs,
-      caps: {
-        textOnly: true,
-        snapshotMaxChars: resolved.snapshotMaxChars,
-        maxInteractiveItems: resolved.maxInteractiveItems,
-        provenance: BROWSER_PROVENANCE_CAPABILITY,
-      },
-      provenanceRequired: true,
+      caps: createBridgeCaps(resolved.snapshotMaxChars, resolved.maxInteractiveItems),
+      tabClaimRequired: true,
       toolRecorder: new JsonlToolRecorder(TOOL_LIFECYCLE_LOG),
       injectBrowserSnapshot: (sessionId, snapshot) => { browserContext.inject(sessionId, snapshot) },
       purgeSession,

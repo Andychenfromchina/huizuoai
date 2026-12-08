@@ -1,0 +1,106 @@
+{
+  "schema": "original-remaining-covers-native.v1",
+  "human": {
+    "type": "user/message",
+    "seq": 296,
+    "time": 1794771038942,
+    "data": {
+      "content": [
+        {
+          "type": "text",
+          "text": "继续完成这条视频的字幕和六张封面，沿用前面的素材、文案和已保存样式，做好后展示给我。"
+        }
+      ],
+      "source": {
+        "kind": "user",
+        "rpcId": "c704e783-7d0f-4681-869d-c43e04ad8f83",
+        "clientTimeZone": "Asia/Shanghai"
+      },
+      "role": "user",
+      "id": "c7350448-cd0a-4580-adb7-110f9d46478f"
+    },
+    "surfaceOp": "append"
+  },
+  "collectionCall": {
+    "type": "tool/call",
+    "seq": 301,
+    "time": 1794771049576,
+    "data": {
+      "turn": 3,
+      "step": 1,
+      "callId": "call_00_ujDIUgljXPmg1qhWEMgc3083",
+      "name": "produce_video",
+      "arguments": "{\"coverOnly\": true, \"coverSubtitle\": \"三年前就没有退路了\", \"covers\": [{\"orientation\": \"vertical\", \"platform\": \"douyin\"}, {\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"horizontal\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"vertical\", \"platform\": \"kuaishou\"}, {\"orientation\": \"horizontal\", \"platform\": \"kuaishou\"}], \"sourceFolder\": \"/Users/andy/Documents/视频素材/20261116\", \"title\": \"最后机会\"}"
+    }
+  },
+  "collectionResult": {
+    "type": "tool/result",
+    "seq": 302,
+    "time": 1794771135117,
+    "data": {
+      "turn": 3,
+      "step": 1,
+      "message": {
+        "role": "tool",
+        "source": {
+          "kind": "tool",
+          "callId": "call_00_ujDIUgljXPmg1qhWEMgc3083"
+        },
+        "toolCallId": "call_00_ujDIUgljXPmg1qhWEMgc3083",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"isError\":false,\"content\":[{\"type\":\"text\",\"text\":\"{\\\"pipeline\\\":\\\"produce:20d4e177c1e9\\\",\\\"status\\\":\\\"DONE\\\",\\\"message\\\":\\\"原成品已恢复提交，未重新渲染；未发布。\\\",\\\"adoptedOutput\\\":{\\\"task\\\":{\\\"sessionId\\\":\\\"session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472\\\",\\\"taskId\\\":\\\"local-c8ea76a4b865940e37ecf23c\\\"},\\\"workId\\\":\\\"112be5a1-d986-441f-bd33-19439fdd1d80\\\",\\\"version\\\":1,\\\"operationId\\\":\\\"produce-13cf6f3c082a\\\",\\\"requestSha256\\\":\\\"5e6d18f97611a69a011140740ff99d5df6610d8f494f93fce6a22f82d4cdcce3\\\",\\\"manifestSha256\\\":\\\"b6d94f5010b4a2cc0c3f7c54a14f5d349678f184192e365a8f478b1fd1c852e7\\\"},\\\"version\\\":1,\\\"video\\\":\\\"/Users/andy/Documents/视频素材/media-output/run-HIGi6f/editing/edited-final.mp4\\\",\\\"cover\\\":\\\"/Users/andy/Documents/视频素材/media-output/run-HIGi6f/cover-douyin-vertical/cover.png\\\"}\"}],\"value\":{\"pipeline\":\"produce:20d4e177c1e9\",\"status\":\"DONE\",\"message\":\"原成品已恢复提交，未重新渲染；未发布。\",\"adoptedOutput\":{\"task\":{\"sessionId\":\"session-1122d2a8-77c3-4d92-b27c-ac7ef85e9472\",\"taskId\":\"local-c8ea76a4b865940e37ecf23c\"},\"workId\":\"112be5a1-d986-441f-bd33-19439fdd1d80\",\"version\":1,\"operationId\":\"produce-13cf6f3c082a\",\"requestSha256\":\"5e6d18f97611a69a011140740ff99d5df6610d8f494f93fce6a22f82d4cdcce3\",\"manifestSha256\":\"b6d94f5010b4a2cc0c3f7c54a14f5d349678f184192e365a8f478b1fd1c852e7\"},\"version\":1,\"video\":\"/Users/andy/Documents/视频素材/media-output/run-HIGi6f/editing/edited-final.mp4\",\"cover\":\"/Users/andy/Documents/视频素材/media-output/run-HIGi6f/cover-douyin-vertical/cover.png\"},\"resume\":{\"runId\":\"6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5\",\"pipeline\":\"produce:20d4e177c1e9\",\"resumeFrom\":\"render\",\"resumeAction\":\"READ_ORIGINAL\",\"steps\":[{\"step\":\"asr\",\"state\":\"DONE\"},{\"step\":\"cutPlan\",\"state\":\"DONE\"},{\"step\":\"render\",\"state\":\"UNKNOWN\"},{\"step\":\"subtitles\",\"state\":\"NOT_STARTED\"},{\"step\":\"cover\",\"state\":\"NOT_STARTED\"},{\"step\":\"card\",\"state\":\"NOT_STARTED\"}],\"operationId\":\"produce-13cf6f3c082a\"}}"
+          }
+        ],
+        "isError": false,
+        "id": "094b42a7-c65f-4235-926d-ccbf305cec40"
+      }
+    },
+    "sourceEventSeqs": [
+      301
+    ],
+    "surfaceOp": "append"
+  },
+  "coverCall": {
+    "type": "tool/call",
+    "seq": 327,
+    "time": 1794771174850,
+    "data": {
+      "turn": 3,
+      "step": 4,
+      "callId": "call_00_hTpWMhEDQlwdS4CcX8kV8502",
+      "name": "produce_video",
+      "arguments": "{\"coverOnly\": true, \"coverSubtitle\": \"三年前就没有退路了\", \"covers\": [{\"orientation\": \"vertical\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"horizontal\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"vertical\", \"platform\": \"kuaishou\"}, {\"orientation\": \"horizontal\", \"platform\": \"kuaishou\"}], \"sourceFolder\": \"/Users/andy/Documents/视频素材/20261116\", \"title\": \"最后机会\"}"
+    }
+  },
+  "coverResult": {
+    "type": "tool/result",
+    "seq": 328,
+    "time": 1794771174903,
+    "data": {
+      "turn": 3,
+      "step": 4,
+      "message": {
+        "role": "tool",
+        "source": {
+          "kind": "tool",
+          "callId": "call_00_hTpWMhEDQlwdS4CcX8kV8502"
+        },
+        "toolCallId": "call_00_hTpWMhEDQlwdS4CcX8kV8502",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权本次封面修订；保留原任务，可用task_status只读核对。\",\"field\":\"coverOnly\",\"expected\":\"当前指令不能授权本次封面修订；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true},\"resume\":{\"runId\":\"6cbfde271acb0708d0f9e0e7981d7f318af8434a9cb75a0e93a393dc25f802a5\",\"pipeline\":\"produce:20d4e177c1e9\",\"resumeFrom\":\"card\",\"resumeAction\":\"NEEDS_PERSON\",\"steps\":[{\"step\":\"asr\",\"state\":\"DONE\"},{\"step\":\"cutPlan\",\"state\":\"DONE\"},{\"step\":\"render\",\"state\":\"DONE\"},{\"step\":\"subtitles\",\"state\":\"NOT_REQUESTED\"},{\"step\":\"cover\",\"state\":\"DONE\"},{\"step\":\"card\",\"state\":\"NOT_STARTED\"}],\"operationId\":\"produce-13cf6f3c082a\"}}"
+          }
+        ],
+        "isError": false,
+        "id": "50d434b7-4ab4-43f7-9155-f656887696fd"
+      }
+    },
+    "sourceEventSeqs": [
+      327
+    ],
+    "surfaceOp": "append"
+  }
+}

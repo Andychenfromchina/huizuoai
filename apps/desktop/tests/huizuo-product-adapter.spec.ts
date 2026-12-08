@@ -1,6 +1,8 @@
+import { put, makePublishingConsumer, makeRuntime } from './helpers/huizuo-adapter-runtime.ts'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,9 +15,13 @@ import { readDesktopRuntime } from '../src/runtime-tree.ts'
 
 const REPOSITORY = resolve(import.meta.dirname, '../../..')
 const PRODUCT_CONFIG = join(REPOSITORY, 'apps/desktop/config/huizuo-product.json')
-const productConfig = JSON.parse(readFileSync(PRODUCT_CONFIG, 'utf8')) as { employeeVersion: string; buildNumber: string }
+const productConfig = readHuizuoProductConfig(PRODUCT_CONFIG)
 const temporary: string[] = []
 afterEach(() => { while (temporary.length > 0) rmSync(temporary.pop()!, { recursive: true, force: true }) })
+
+function hasLoad(value: unknown): value is { load: () => unknown } {
+  return typeof value === 'object' && value !== null && 'load' in value && typeof value.load === 'function'
+}
 
 function fixtureRoot(): string {
   const root = mkdtempSync(join(REPOSITORY, '.huizuo-adapter-test-'))
@@ -23,32 +29,9 @@ function fixtureRoot(): string {
   return root
 }
 
-function put(path: string, contents: string): void {
-  mkdirSync(join(path, '..'), { recursive: true })
-  writeFileSync(path, contents, { mode: 0o600 })
-}
-
 function copy(source: string, destination: string): void {
   mkdirSync(join(destination, '..'), { recursive: true })
   cpSync(source, destination, { recursive: true })
-}
-
-function makeRuntime(root: string): string {
-  const runtime = join(root, 'runtime')
-  for (const name of ['dsh', 'dsh-desktop-host']) {
-    put(join(runtime, 'node_modules/@deepseek-ai', name, 'package.json'), JSON.stringify({ name: `@deepseek-ai/${name}`, version: '0.2.2-rc.1' }))
-  }
-  put(join(runtime, 'node_modules/@deepseek-ai/dsh/lib/typert.host.js'), 'export const schema = true\n')
-  put(join(runtime, 'node_modules/@deepseek-ai/dsh/lib/typert.host.d.ts'), 'export declare const schema: boolean\n')
-  put(join(runtime, 'node_modules/playwright-core/package.json'), JSON.stringify({ name: 'playwright-core', version: '1.61.1', main: 'index.js' }))
-  put(join(runtime, 'node_modules/playwright-core/index.js'), 'exports.chromium = {}\n')
-  put(join(runtime, 'node_modules/playwright-core/index.mjs'), 'export const chromium = {}\n')
-  put(join(runtime, 'desktop-runtime.json'), JSON.stringify({
-    schemaVersion: 1, release: { schemaVersion: 1, version: '0.2.2-rc.1', hostProtocolVersion: 4, nodeVersion: '24.19.0', pnpmVersion: '11.7.0' },
-    platform: 'darwin', arch: 'arm64',
-    sharedPackages: ['dsh', 'dsh-desktop-host'].map(name => ({ name: `@deepseek-ai/${name}`, version: '0.2.2-rc.1', path: `node_modules/@deepseek-ai/${name}` })), files: [],
-  }))
-  return runtime
 }
 
 function makeSources(root: string): void {
@@ -56,8 +39,7 @@ function makeSources(root: string): void {
   put(join(root, 'package.json'), JSON.stringify({ name: 'fixture-source', version: '0.2.2-rc.1' }))
   put(join(root, 'app/electron-membership-startup.mjs'), 'export {}\n')
   put(join(root, 'app/agent-host/lib/source.mjs'), 'export const delivered = true\n')
-  put(join(root, 'app/input/packages/dsh-platform-publish/package.json'), JSON.stringify({ name: '@baishang-ai/dsh-platform-publish', dependencies: { 'playwright-core': '1.61.1' } }))
-  put(join(root, 'app/input/packages/dsh-platform-publish/lib/dependency-probe.mjs'), "export async function load() { return import('playwright-core') }\n")
+  makePublishingConsumer(root)
   copy(join(REPOSITORY, 'app/agent-host/lib/profile-paths.mjs'), join(root, 'app/agent-host/lib/profile-paths.mjs'))
   copy(join(REPOSITORY, 'app/input/config/contracts'), join(root, 'app/input/config/contracts'))
   copy(join(REPOSITORY, 'app/input/preset/skills/ark-seedance-video-generation/references/official-doc-index.json'), join(root, 'app/input/preset/skills/ark-seedance-video-generation/references/official-doc-index.json'))
@@ -108,17 +90,17 @@ function manifest(root: string): { path: string; sha256: string } {
   return { path, sha256: createHash('sha256').update(contents).digest('hex') }
 }
 
-function artifactManifest(root: string): string {
+function artifactManifest(root: string) {
   manifest(root)
   const pin = (path: string) => ({ path, bytes: statSync(join(root, path)).size, sha256: createHash('sha256').update(readFileSync(join(root, path))).digest('hex') })
-  const projects = Object.fromEntries(['harness-membership', 'dsh-horizon-membership-rc2'].map(name => {
+  const projects = Object.fromEntries(['harness-membership', 'dsh-horizon-membership-rc2'].map((name) => {
     const project = `packages/${name}`
     put(join(root, project, 'src/index.ts'), `export const source = '${name}'\n`)
     put(join(root, project, 'tsconfig.json'), '{"compilerOptions":{"rootDir":"src","outDir":"dist"}}\n')
     put(join(root, project, 'dist/index.d.ts'), 'export declare const value: boolean\n')
     const sourceInputs = ['src/index.ts', 'tsconfig.json', 'package.json'].map(path => pin(`${project}/${path}`))
     const outputs = ['dist/index.d.ts', 'dist/index.js'].map(path => pin(`${project}/${path}`))
-    return [project, { sourceInputs, outputs }]
+    return [project, { sourceInputs, outputs }] as const
   }))
   const log = join(root, 'normal-build.log')
   put(log, 'PASS membership dist\n11 passed, 0 failed, 0 skipped\n')
@@ -127,10 +109,16 @@ function artifactManifest(root: string): string {
   writeFileSync(path, JSON.stringify({ schema: 'huizuo-build-artifact-manifest.v2',
     build: { command: 'pnpm run build', log, logSha256: createHash('sha256').update(readFileSync(log)).digest('hex') },
     membershipProjects: projects, entries: Object.values(projects).flatMap(project => project.outputs) }))
-  return path
+  return { path, projects }
 }
 
-function assemble(root: string, helperApp?: string, configPath?: string, buildArtifactManifestPath?: string, runtimeRoot = makeRuntime(root)) {
+function assemble(
+  root: string,
+  helperApp?: string,
+  configPath?: string,
+  buildArtifactManifestPath?: string,
+  runtimeRoot = makeRuntime(root),
+) {
   const source = existsSync(join(root, 'source-manifest.tsv')) ? { path: join(root, 'source-manifest.tsv') } : manifest(root)
   return prepareHuizuoProductInputs({
     target: { platform: 'darwin', arch: 'arm64' }, runtimeRoot,
@@ -162,10 +150,11 @@ describe('Huizuo normal product adapter', () => {
     const entry = join(environment.HUIZUO_PRODUCT_INPUT!, 'resources/baishang-entry')
     const require = createRequire(join(entry, 'app/input/packages/dsh-platform-publish/lib/adapters/cdp-session.js'))
     const modulePath = require.resolve('playwright-core')
-    const probe = await import(pathToFileURL(join(entry, 'app/input/packages/dsh-platform-publish/lib/dependency-probe.mjs')).href)
-    const api = await probe.load()
-    expect(typeof api.chromium.connectOverCDP).toBe('function')
-    expect(JSON.parse(readFileSync(require.resolve('playwright-core/package.json'), 'utf8')).version).toBe('1.61.1')
+    const probe: unknown = await import(pathToFileURL(join(entry, 'app/input/packages/dsh-platform-publish/lib/dependency-probe.mjs')).href)
+    assert(hasLoad(probe))
+    const api: unknown = await probe.load()
+    expect(api).toHaveProperty('chromium.connectOverCDP', expect.any(Function))
+    expect(JSON.parse(readFileSync(require.resolve('playwright-core/package.json'), 'utf8'))).toHaveProperty('version', '1.61.1')
     expect(modulePath.startsWith(join(entry, 'core/node_modules/playwright-core/'))).toBe(true)
     const descriptor = readDesktopRuntime(entry, true)
     expect(descriptor.files.some(file => file.path === 'core/node_modules/playwright-core/index.js')).toBe(true)
@@ -209,13 +198,16 @@ describe('Huizuo normal product adapter', () => {
     expect(descriptor.links?.some(link => link.path === 'core/node_modules/@deepseek-ai/dsh-browser-use' && link.resolvedTarget === 'core/packages/browser-use/browser-use')).toBe(true)
     expect(existsSync(join(entryRoot, 'core/apps/desktop/.desktop-build'))).toBe(false)
     expect(audit.environment.nativeSigning).toBe('PENDING_CODEX')
-    expect(audit.files.productIconPng!.sha256).toBe('7d3ef406eadb0ab6ff2ff543c89764a61d5f824950b2194f4e73694686347ceb')
-    expect(audit.files.productIconIcns!.sha256).toBe('d27fc563febfd53ee5bfa6de3b72cc3e48092fa4083d1b19a6256c8a9f1f5ef1')
+    expect(audit.files.productIconPng?.sha256).toBe('7d3ef406eadb0ab6ff2ff543c89764a61d5f824950b2194f4e73694686347ceb')
+    expect(audit.files.productIconIcns?.sha256).toBe('d27fc563febfd53ee5bfa6de3b72cc3e48092fa4083d1b19a6256c8a9f1f5ef1')
     expect(readFileSync(join(inputRoot, 'resources/icon.png')).equals(readFileSync(join(REPOSITORY, 'apps/desktop/resources/BaishangAI.png')))).toBe(true)
     expect(readFileSync(join(inputRoot, 'resources/icon.icns')).equals(readFileSync(join(REPOSITORY, 'apps/desktop/resources/BaishangAI.icns')))).toBe(true)
-    expect(audit.files.compilerReceipt!.sha256).toBe('51a5824949a43ab7a7cba12fe06ecfd3c41bfd96d7c2b67996de1bcfd1c64e43')
-    expect(audit.files.nativeHelperPlist!.sha256).toBe('bb1805a58a9e295dc2d8fda7b1cb351bd1c493c11882a33a62c35dbdcad1f86a')
-    expect(audit.files.nativeHelperProvisioningProfile!.sha256).toBe('f70d6718c0ff85ab4fc71136193d58836d7a8c1716398e42d9d4adbfe662a9a3')
+    expect(audit.files.compilerReceipt?.sha256).toBe(productConfig.nativeHelper.compilerReceiptSha256)
+    expect(productConfig.nativeHelper.compilerReceiptSha256).toBe('d637cf82b7e72a882566f348f405b588f6f9942833b422ee724884744da4e8c2')
+    const compilerReceipt = readFileSync(join(REPOSITORY, 'apps/desktop', productConfig.nativeHelper.compilerReceipt))
+    expect(createHash('sha256').update(compilerReceipt).digest('hex')).toBe(productConfig.nativeHelper.compilerReceiptSha256)
+    expect(audit.files.nativeHelperPlist?.sha256).toBe('bb1805a58a9e295dc2d8fda7b1cb351bd1c493c11882a33a62c35dbdcad1f86a')
+    expect(audit.files.nativeHelperProvisioningProfile?.sha256).toBe('f70d6718c0ff85ab4fc71136193d58836d7a8c1716398e42d9d4adbfe662a9a3')
     expect(existsSync(join(inputRoot, 'helpers/BaishangMembershipStore.app/Contents/embedded.provisionprofile'))).toBe(true)
     expect((await verifyHuizuoProductInput(inputRoot)).environment.buildId).toBe(expectedBuildId)
 
@@ -223,7 +215,12 @@ describe('Huizuo normal product adapter', () => {
       DSH_DESKTOP_TARGET_PLATFORM: 'darwin', DSH_DESKTOP_TARGET_ARCH: 'arm64', DSH_DESKTOP_UNSIGNED: '1' })
     expect(builder).toMatchObject({ appId: 'ai.baishang.desktop', productName: '汇作AI',
       electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false },
-      extraMetadata: { huizuoMembership: true, huizuoDisplayVersion: productConfig.employeeVersion, huizuoBuildNumber: productConfig.buildNumber, huizuoBuildId: expectedBuildId },
+      extraMetadata: {
+        huizuoMembership: true,
+        huizuoDisplayVersion: productConfig.employeeVersion,
+        huizuoBuildNumber: productConfig.buildNumber,
+        huizuoBuildId: expectedBuildId,
+      },
       extraFiles: [{ from: join(inputRoot, 'helpers/BaishangMembershipStore.app'), to: 'Helpers/BaishangMembershipStore.app' }],
       mac: { minimumSystemVersion: '15.0', extendInfo: {
         CFBundleIdentifier: 'ai.baishang.desktop', CFBundleName: '汇作AI', CFBundleDisplayName: '汇作AI',
@@ -264,8 +261,21 @@ describe('Huizuo normal product adapter', () => {
     expect(readFileSync(join(profileDir, 'baishang-product.patch.yml'), 'utf8')).toContain(productConfig.employeeVersion)
   })
 
+  it('rejects the retained Build 109 compiler receipt pin for the current helper', () => {
+    const retained = readFileSync(new URL('./fixtures/native-membership/BUILD109.json', import.meta.url))
+    const retainedHash = createHash('sha256').update(retained).digest('hex')
+    expect(retainedHash).toBe('51a5824949a43ab7a7cba12fe06ecfd3c41bfd96d7c2b67996de1bcfd1c64e43')
+    const root = fixtureRoot()
+    const configPath = join(root, 'retained-compiler-config.json')
+    put(configPath, JSON.stringify({
+      ...productConfig,
+      nativeHelper: { ...productConfig.nativeHelper, compilerReceiptSha256: retainedHash },
+    }))
+    expect(() => assemble(root, undefined, configPath)).toThrow('native receipt, Info.plist, or profile source differs from its pin')
+  })
+
   it('accepts the next product version with its matching build number and rejects a mismatched number', () => {
-    const config = { ...JSON.parse(readFileSync(PRODUCT_CONFIG, 'utf8')), employeeVersion: '0.2.2.1.106', buildNumber: '106' }
+    const config = { ...readHuizuoProductConfig(PRODUCT_CONFIG), employeeVersion: '0.2.2.1.106', buildNumber: '106' }
     const path = join(fixtureRoot(), 'next-config.json')
     put(path, JSON.stringify(config))
     expect(readHuizuoProductConfig(path)).toMatchObject({ employeeVersion: '0.2.2.1.106', buildNumber: '106' })
@@ -299,19 +309,20 @@ describe('Huizuo normal product adapter', () => {
 
   it('binds complete membership compiler inputs and outputs into the final runtime descriptor', () => {
     const root = fixtureRoot()
-    const artifacts = artifactManifest(root)
+    const { path: artifacts, projects } = artifactManifest(root)
     const { environment, audit } = assemble(root, undefined, undefined, artifacts)
     expect(audit.buildArtifacts).toMatchObject({ path: artifacts, sourceRoot: root })
     expect(readHuizuoProductInput(environment.HUIZUO_PRODUCT_INPUT!).buildArtifacts?.sha256).toBe(audit.buildArtifacts?.sha256)
     const descriptor = readDesktopRuntime(audit.environment.entryRoot, true)
-    for (const project of Object.values(JSON.parse(readFileSync(artifacts, 'utf8')).membershipProjects) as { outputs: { path: string, sha256: string }[] }[]) {
+    expect(JSON.parse(readFileSync(artifacts, 'utf8'))).toHaveProperty('membershipProjects', projects)
+    for (const project of Object.values(projects)) {
       for (const output of project.outputs) expect(descriptor.files.some(file => file.path === `core/${output.path}` && file.sha256 === output.sha256)).toBe(true)
     }
   })
 
-  it.each(['missing', 'extra', 'pollution', 'source-drift'] as const)('rejects membership dist %s', kind => {
+  it.each(['missing', 'extra', 'pollution', 'source-drift'] as const)('rejects membership dist %s', (kind) => {
     const root = fixtureRoot()
-    const artifacts = artifactManifest(root)
+    const { path: artifacts } = artifactManifest(root)
     const target = join(root, 'packages/harness-membership/dist/index.js')
     if (kind === 'missing') unlinkSync(target)
     if (kind === 'extra') put(join(root, 'packages/harness-membership/dist/extra.js'), 'export {}\n')
@@ -322,13 +333,13 @@ describe('Huizuo normal product adapter', () => {
 
   it('rejects post-assembly membership manifest or dist changes', () => {
     const root = fixtureRoot()
-    const artifacts = artifactManifest(root)
+    const { path: artifacts } = artifactManifest(root)
     const { environment } = assemble(root, undefined, undefined, artifacts)
     put(join(root, 'packages/harness-membership/dist/index.js'), 'export const polluted = true\n')
     expect(() => readHuizuoProductInput(environment.HUIZUO_PRODUCT_INPUT!)).toThrow('membership dist set or bytes differ')
   })
 
-  it.each(['content', 'link', 'missing'] as const)('rejects a stale source manifest after %s changes', kind => {
+  it.each(['content', 'link', 'missing'] as const)('rejects a stale source manifest after %s changes', (kind) => {
     const root = fixtureRoot()
     assemble(root)
     if (kind === 'content') put(join(root, 'app/electron-membership-startup.mjs'), 'changed after manifest\n')

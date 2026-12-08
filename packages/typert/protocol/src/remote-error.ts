@@ -10,6 +10,10 @@ import type { RemoteErrorCode, RemoteErrorDetailsMap, RemoteFailure } from './ty
  * Discrimination is always by `code`, never by instanceof.
  */
 export class RemoteError<Code extends RemoteErrorCode = RemoteErrorCode> extends Error {
+  /** Stable failure code carried on the wire. */
+  readonly code: Code
+  /** Structured payload for this failure code. */
+  readonly details: RemoteErrorDetailsMap[Code]
   /** Structural marker: cross-realm/bundle identification never uses instanceof. */
   readonly isDSHRemoteError: true = true
 
@@ -20,12 +24,14 @@ export class RemoteError<Code extends RemoteErrorCode = RemoteErrorCode> extends
    * @param options - standard Error options (`cause` survives in-process only).
    */
   constructor(
-    readonly code: Code,
+    code: Code,
     message: string,
-    readonly details: RemoteErrorDetailsMap[Code],
+    details: RemoteErrorDetailsMap[Code],
     options?: ErrorOptions,
   ) {
     super(message, options)
+    this.code = code
+    this.details = details
     this.name = 'RemoteError'
   }
 }

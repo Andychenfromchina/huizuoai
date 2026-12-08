@@ -49,7 +49,11 @@ export function hasDesktopActiveTasks(liveAgents: ReturnType<Context['agents']['
 /** Only trusted desktop lifecycle events may request original-run restoration. */
 export type OriginalResumeCause = 'normal-ready' | 'membership-ready' | 'wake'
 interface OriginalResumeService {
-  resumeOriginalRuns?(options: { cause: OriginalResumeCause; signal: AbortSignal; assertCurrent(): void }): Promise<unknown>
+  readonly resumeOriginalRuns?: (this: OriginalResumeService, options: {
+    cause: OriginalResumeCause
+    signal: AbortSignal
+    assertCurrent(): void
+  }) => Promise<unknown>
 }
 export interface DesktopUpdateTaskControl {
   (action: 'inspect' | 'lock' | 'unlock'): Promise<boolean>
@@ -61,7 +65,10 @@ export interface DesktopUpdateTaskControl {
  * The app service must check its admission before dispatch as well as after awaited selection.
  * A lock drains admitted calls; wake requests received while locked stay pending until unlock.
  */
-export function installDesktopUpdateTaskControl(ctx: Context, options: { resumeEnabled?: boolean; assertCurrent?(): void } = {}): DesktopUpdateTaskControl {
+export function installDesktopUpdateTaskControl(
+  ctx: Context,
+  options: { resumeEnabled?: boolean; assertCurrent?(): void } = {},
+): DesktopUpdateTaskControl {
   let locked = false
   let lockGeneration = 0
   let stopped = false
@@ -143,7 +150,7 @@ export function installDesktopUpdateTaskControl(ctx: Context, options: { resumeE
     void resumeOriginalRuns(cause).catch((error: unknown) => { ctx.logger.warn('desktop original-run observation stopped', error) })
   }
   ctx.on('membership-session/display-updated', () => { requestResume('membership-ready') })
-  ctx.on('internal/service', name => {
+  ctx.on('internal/service', (name) => {
     if (name === 'membershipSession') requestResume('membership-ready')
     else if (name === 'videoSettingsBindings' && pendingResume !== undefined) requestResume(pendingResume)
   })

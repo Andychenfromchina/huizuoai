@@ -91,21 +91,21 @@ function AccountBody({ wide, display, switchAvailable, memberActions, useStore, 
     }
   }
   return <>
-    <button ref={trigger} type="button" className={css.trigger} aria-label={t('member.accountMenu')} aria-expanded={open} onClick={() => setMenu(open ? 'closed' : 'open')}>
+    <button ref={trigger} type="button" className={css.trigger} aria-label={t('member.accountMenu')} aria-expanded={open} onClick={() => { setMenu(open ? 'closed' : 'open') }}>
       <HuizuoLogo size={24} />
       {wide && <><span className={css.triggerLabel}>{phoneSuffix ?? t('member.accountBrand')}</span><IconChevronUpOutlineRegular /></>}
     </button>
     {createPortal(<MenuSurface ref={popup} className={`${css.popup} ${!open ? css.popupClosed : ''}`} style={{ ...position, visibility: open ? 'visible' : 'hidden' }} role={open ? 'group' : undefined} aria-label={open ? t('member.menuTitle') : undefined}
-      onBlur={event => { if (outsideMenu(event.relatedTarget)) setMenu('closed') }}>
+      onBlur={(event) => { if (outsideMenu(event.relatedTarget)) setMenu('closed') }}>
       {identity ? <button type="button" ref={phoneRow} id={phoneRowId} className={css.row} aria-haspopup="menu"
-          aria-expanded={menu === 'identity'} aria-controls={menu === 'identity' ? switchMenuId : undefined}
-          onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); setMenu('identity') } }}
-          onClick={() => setMenu(menu === 'identity' ? 'open' : 'identity')}>
-          <HuizuoLogo size={24} /><span className={css.label}>{identity.maskedPhone}</span>
-          <IconChevronRightOutlineRegular />
-        </button> : <div className={css.identity}><HuizuoLogo size={24} /><span>{t('member.unknownIdentity')}</span></div>}
+        aria-expanded={menu === 'identity'} aria-controls={menu === 'identity' ? switchMenuId : undefined}
+        onKeyDown={(event) => { if (event.key === 'ArrowRight') { event.preventDefault(); setMenu('identity') } }}
+        onClick={() => { setMenu(menu === 'identity' ? 'open' : 'identity') }}>
+        <HuizuoLogo size={24} /><span className={css.label}>{identity.maskedPhone}</span>
+        <IconChevronRightOutlineRegular />
+      </button> : <div className={css.identity}><HuizuoLogo size={24} /><span>{t('member.unknownIdentity')}</span></div>}
       <div className={css.balanceRow}>
-        <button type="button" className={css.row} onClick={() => navigate('overview')}>
+        <button type="button" className={css.row} onClick={() => { navigate('overview') }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 6V4l14-2v4M4 6h15a2 2 0 0 1 2 2v12H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><path d="M21 11h-5a2 2 0 0 0 0 4h5"/></svg>
           <span className={css.label}>{t('member.balanceAndLedger')}</span><strong className={css.amount}>{identity && availableCny !== null ? `¥${availableCny}` : t('member.unavailable')}</strong><IconChevronRightOutlineRegular />
         </button>
@@ -126,8 +126,8 @@ function AccountBody({ wide, display, switchAvailable, memberActions, useStore, 
     {identity && menu === 'identity' && createPortal(
       <MenuSurface id={switchMenuId} ref={flyout} role="menu" aria-labelledby={phoneRowId}
         className={`${css.popup} ${css.switchMenu}`} style={switchPosition ?? {}}
-        onBlur={event => { if (outsideMenu(event.relatedTarget)) setMenu('closed') }}
-        onKeyDown={event => {
+        onBlur={(event) => { if (outsideMenu(event.relatedTarget)) setMenu('closed') }}
+        onKeyDown={(event) => {
           if (event.key === 'Escape' || event.key === 'ArrowLeft') {
             event.preventDefault(); event.stopPropagation(); setMenu('open'); phoneRow.current?.focus()
           }

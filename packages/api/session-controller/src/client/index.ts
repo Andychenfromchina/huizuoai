@@ -119,24 +119,17 @@ export function apply(ctx: Context): void {
   const disposals = new Set<Promise<void>>()
   const stop = (): void => {
     generation++
-    if (control) {
-      const disposal = control.dispose()
-      disposals.add(disposal)
-      void disposal.then(() => { disposals.delete(disposal) }, () => {
-        disposals.delete(disposal)
-        console.error('[session-controller] read stream teardown failed')
-      })
-    }
+    control?.trackDisposal(disposals, () => { console.error('[session-controller] read stream teardown failed') })
     control = undefined
   }
-  const sessions = new ClientSessions(ctx, remotes, next => {
+  const sessions = new ClientSessions(ctx, remotes, (next) => {
     if (closed) return
     allowed = next
     stop()
     if (next) connected()
   })
-  ctx.remote.$on('api-session/added', summary => { sessions.handleSessionAdded(summary) })
-  ctx.remote.$on('api-session/removed', sessionId => { sessions.handleSessionRemoved(sessionId) })
+  ctx.remote.$on('api-session/added', (summary) => { sessions.handleSessionAdded(summary) })
+  ctx.remote.$on('api-session/removed', (sessionId) => { sessions.handleSessionRemoved(sessionId) })
   ctx.remote.$on('api-session/status', (sessionId, running) => { sessions.handleSessionStatus(sessionId, running) })
   ctx.remote.$on('api-session/activity', (sessionId, updatedAt) => { sessions.handleSessionActivity(sessionId, updatedAt) })
   ctx.remote.$on('api-session/error', (sessionId, message) => { sessions.handleSessionError(sessionId, message) })
@@ -145,8 +138,8 @@ export function apply(ctx: Context): void {
     stop()
     const current = generation
     control = createSessionControlStream(remotes, {
-      accept: frame => { if (current === generation) sessions.handleControlFrame(frame) },
-      failed: error => { if (current === generation) console.error('[session-controller] control stream failed:', error) },
+      accept: (frame) => { if (current === generation) sessions.handleControlFrame(frame) },
+      failed: (error) => { if (current === generation) console.error('[session-controller] control stream failed:', error) },
     })
     sessions.handleConnected()
     control.start()

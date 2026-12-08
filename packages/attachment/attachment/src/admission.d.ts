@@ -1,6 +1,6 @@
 /** Wire-form admission of base64-encoded image uploads. @module @deepseek-ai/dsh-attachment/admission */
-import type { AttachmentStore } from './index.ts';
-import type { EncodedFileAttachment, EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from './types.ts';
+import type { AttachmentStore } from './index.ts'
+import type { EncodedFileAttachment, EncodedImageAttachment, FileAttachmentRef, ImageAttachmentRef } from './types.ts'
 /**
  * Admit one wire image batch: enforce canonical base64 on every member, then
  * delegate batch admission — count and aggregate-byte limits, media-type and
@@ -11,7 +11,8 @@ import type { EncodedFileAttachment, EncodedImageAttachment, FileAttachmentRef, 
  * @returns durable references in the same order as `images`.
  * @throws AttachmentError on a non-canonical payload or a refused batch.
  */
-export declare function admitEncodedImages(attachments: AttachmentStore, images: readonly EncodedImageAttachment[]): Promise<readonly ImageAttachmentRef[]>;
+export declare function admitEncodedImages(attachments: AttachmentStore, images: readonly EncodedImageAttachment[
+]): Promise<readonly ImageAttachmentRef[]>
 /**
  * Admit one wire file upload: enforce canonical base64 (an empty file is a
  * valid zero-byte payload), then delegate verbatim commit to
@@ -22,5 +23,5 @@ export declare function admitEncodedImages(attachments: AttachmentStore, images:
  * @returns the durable content-addressed file reference.
  * @throws AttachmentError on a non-canonical payload or a storage failure.
  */
-export declare function admitEncodedFile(attachments: AttachmentStore, file: EncodedFileAttachment): Promise<FileAttachmentRef>;
+export declare function admitEncodedFile(attachments: AttachmentStore, file: EncodedFileAttachment): Promise<FileAttachmentRef>
 //# sourceMappingURL=admission.d.ts.map

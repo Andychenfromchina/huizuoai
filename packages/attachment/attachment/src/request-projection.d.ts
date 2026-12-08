@@ -4,8 +4,8 @@
  */
 /** Integer width and height of one projected image. */
 export interface ProjectedDimensions {
-    width: number;
-    height: number;
+  width: number
+  height: number
 }
 /**
  * Compute aspect-preserving integer dimensions within a hard total-pixel budget.
@@ -14,7 +14,7 @@ export interface ProjectedDimensions {
  * @param maxPixels - positive width-times-height cap.
  * @returns inward-rounded dimensions; small images are not enlarged.
  */
-export declare function requestImageDimensions(width: number, height: number, maxPixels: number): ProjectedDimensions;
+export declare function requestImageDimensions(width: number, height: number, maxPixels: number): ProjectedDimensions
 /**
  * Compute aspect-preserving integer dimensions with an exact long edge; the
  * short edge rounds to the nearest pixel, as an encoder resize by the
@@ -24,5 +24,5 @@ export declare function requestImageDimensions(width: number, height: number, ma
  * @param longEdge - positive target for the longer source edge.
  * @returns the target dimensions; a long edge at or above the source returns the source unchanged.
  */
-export declare function longEdgeDimensions(width: number, height: number, longEdge: number): ProjectedDimensions;
+export declare function longEdgeDimensions(width: number, height: number, longEdge: number): ProjectedDimensions
 //# sourceMappingURL=request-projection.d.ts.map

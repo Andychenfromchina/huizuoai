@@ -70,9 +70,10 @@ export interface CommandDefinition {
   /**
    * Whether `command/run` records `rawInput`. Defaults to true. A command
    * whose domain event owns the payload sets this false to avoid duplicating
-   * that payload in the session log.
+   * that payload in the session log. A projection can instead return safe display
+   * arguments or omit them by returning undefined. The handler receives the original.
    */
-  readonly recordInput?: boolean
+  readonly recordInput?: boolean | ((rawInput: string) => string | undefined)
   /** Execute against the receiving agent without sending the command to the model. */
   readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>
 }
@@ -370,10 +371,13 @@ export class CommandRuntime extends TypertRemoteService {
     if (command === undefined) return undefined
     if (signal.aborted) throw abortError(signal)
     const commandId = this.mintCommandId()
+    const recordInput = command.definition.recordInput
+    const args = typeof recordInput === 'function' ? recordInput(parsed.rawInput)
+      : recordInput === false ? undefined : parsed.rawInput
     this.appendLifecycle(agent.session, 'command/run', {
       commandId,
       name: parsed.name,
-      ...command.definition.recordInput === false ? {} : { args: parsed.rawInput },
+      ...typeof args === 'string' ? { args } : {},
       source: { kind: 'user' },
     })
     const settle = (result: CommandResult): CommandExecution => {

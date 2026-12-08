@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/harness-membership/README.md
+/:
+  en: 9740dbb86c8f3516
+  zh: 9c77c50b92e2fc94
+/horizon-harness-membership:
+  en: 3f12503560eb6d56
+  zh: 5bf477aaa1b72574
+/horizon-harness-membership/summary:
+  en: 3e1ba78f91f18150
+  zh: d43cd45f13ee8a09
+/horizon-harness-membership/table-of-contents:
+  en: daeee860c7447912
+  zh: d5db12fc69bef36e
+/horizon-harness-membership/membership-sdk-direct-protocols:
+  en: a468b1df874913fc
+  zh: 6d510158c3db957c
+/horizon-harness-membership/messages-billing-declaration:
+  en: fde3b644a041a71c
+  zh: b1dd0af0a3ab3ca5
+/horizon-harness-membership/model-experience:
+  en: b8062ee8b5299ab9
+  zh: a17db2380c3172c2
+/horizon-harness-membership/platform-chat-original-request-recovery:
+  en: 55febc5adbd15e90
+  zh: 2733317f2acc1f88
+/horizon-harness-membership/keyless-checks:
+  en: 0e4dcecda1e009b3
+  zh: 62a26680df8c6465
+/horizon-harness-membership/known-limitations-and-deferred-work:
+  en: 43d7b472a07a338d
+  zh: dacbf7c9ec062ec9
+/horizon-harness-membership/rc2-messages-attribution-and-bounded-provider-evidence:
+  en: 61077286415f76be
+  zh: e3c6daed8f841899
+/horizon-harness-membership/model-experience-for-the-rc2-messages-boundary:
+  en: 34a99f9d88f57159
+  zh: 925e5053e747a2ef
+/horizon-harness-membership/remaining-validation-boundaries:
+  en: 004f2cd53b1c6338
+  zh: 570805fddbb6d5c3
+/horizon-harness-membership/auxiliary-search-origin-and-authorization-snapshots:
+  en: 1feb66287087a6ee
+  zh: 04d32ef49db9fe53
+/horizon-harness-membership/bounded-rate-diagnostics-and-cumulative-compatibility:
+  en: bc4701bce6e5e048
+  zh: f0252228236c0132
+/horizon-harness-membership/explicit-no-hold-policy-and-evidence-recovery:
+  en: 69f92ed3865e101f
+  zh: 09f394b67c12a71b
+/horizon-harness-membership/server-proxy-chat-and-native-messages:
+  en: 2c285d6bdaa4818c
+  zh: 4401aa9d273eaaaa
+/horizon-harness-membership/model-experience-for-server-proxy:
+  en: b1017ca0f446726b
+  zh: 1f2b73f2537cf39d
+/horizon-harness-membership/model-experience-for-server-proxy/dev-note:
+  en: 2572c4d977be0539
+  zh: 508d2b7f756d0efe

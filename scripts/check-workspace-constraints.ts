@@ -8,7 +8,7 @@
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { load as loadYaml } from 'js-yaml'
+import { productMembershipLibraryDirs, workspacePatterns } from './workspace-membership-libraries.ts'
 import {
   isPublicExperimentalPackageDirectory,
   isExperimentalPackageName,
@@ -27,7 +27,7 @@ import {
   PACKAGE_ASSET_EXPORT_TARGET,
   PACKAGE_ASSET_FILES_ENTRY,
 } from '../packages/client/modules/src/assets.ts'
-import { collectProjectReferenceFaceViolations } from './project-reference-faces.ts'
+import { collectProjectReferenceFaceViolations, sharedTypeRuntimeFile } from './project-reference-faces.ts'
 
 const root = resolve(import.meta.dirname, '..')
 // Publication rules cover these package trees; dependency rules read all pnpm members.
@@ -165,14 +165,9 @@ function workspaceManifests(): WorkspaceManifest[] {
  * @throws When the workspace declaration is invalid or matches no member manifests.
  */
 export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifest[] {
-  const config = loadYaml(readFileSync(join(repositoryRoot, 'pnpm-workspace.yaml'), 'utf8'))
-  if (typeof config !== 'object' || config === null || !('packages' in config)
-    || !Array.isArray(config.packages) || config.packages.length === 0
-    || !config.packages.every((member: unknown): member is string => typeof member === 'string' && member.length > 0)) {
-    throw new Error('pnpm-workspace.yaml: packages must be a non-empty list of workspace patterns')
-  }
-  const patterns = config.packages.filter(member => !member.startsWith('!')).map(member => `${member}/package.json`)
-  const exclude = config.packages.filter(member => member.startsWith('!')).map(member => `${member.slice(1)}/package.json`)
+  const workspaceEntries = workspacePatterns(repositoryRoot)
+  const patterns = workspaceEntries.filter(member => !member.startsWith('!')).map(member => `${member}/package.json`)
+  const exclude = workspaceEntries.filter(member => member.startsWith('!')).map(member => `${member.slice(1)}/package.json`)
   const paths = globSync(patterns, {
     cwd: repositoryRoot,
     exclude: ['**/node_modules/**', '**/.git/**', ...exclude],
@@ -311,9 +306,12 @@ export function detailDocumentFiles(packageDir: string): readonly string[] {
  * detail documents, and the built package-asset directory when `exports["./assets/*"]` targets it.
  * @param manifest - workspace package manifest.
  * @param detailFiles - entries from {@link detailDocumentFiles}.
+ * @param directory - Optional package root for verifying a named single-file shared type export.
  * @returns the icon, deduplicated locale targets, and detail documents followed by runtime, package-asset, and declaration payloads.
  */
-export function expectedDshPackageFiles(manifest: PackageManifest, detailFiles: readonly string[] = []): readonly string[] {
+export function expectedDshPackageFiles(
+  manifest: PackageManifest, detailFiles: readonly string[] = [], directory?: string,
+): readonly string[] {
   const localeFiles = new Set<string>()
   for (const resource of Object.keys(manifest.exports ?? {})) {
     if (!/^\.\/(?:.+\/)?locale\/[^/]+\.json$/u.test(resource)) continue
@@ -363,7 +361,7 @@ export function expectedDshPackageFiles(manifest: PackageManifest, detailFiles: 
     // browser-safe source channels rehomed off src so plain Node can import
     // them without type stripping) publish the emitted JS alongside the
     // declarations.
-    ...usesEmittedTreeDefaults(manifest) ? ['lib/types/**/*.js'] : [],
+    ...emittedRuntimeFiles(manifest, directory),
     'lib/types/**/*.d.ts',
     ...hasExportPair(manifest, './typert', './lib/typert.host.d.ts', './lib/typert.host.js')
       ? ['lib/typert.host.js', 'lib/typert.host.d.ts']
@@ -411,10 +409,21 @@ function exportCondition(manifest: PackageManifest, subpath: string, condition: 
   return typeof target === 'string' ? target : undefined
 }
 
-/** Whether any export's runtime default points into the tsc-emitted lib/types tree. */
-function usesEmittedTreeDefaults(manifest: PackageManifest): boolean {
-  return Object.keys(manifest.exports ?? {}).some(subpath =>
-    exportDefault(manifest, subpath)?.startsWith('./lib/types/') === true)
+/**
+ * Publish the full emitted runtime tree unless its only public entry is a verified empty type module.
+ * @param manifest - Package whose consumer-facing exports define the required runtime payload.
+ * @param directory - Package path used to verify the shared TypeScript compiler project.
+ * @returns Required files or glob for all emitted runtime exports.
+ */
+function emittedRuntimeFiles(manifest: PackageManifest, directory: string | undefined): string[] {
+  const emitted = new Set(Object.keys(manifest.exports ?? {}).map(key => exportDefault(manifest, key))
+    .filter((target): target is string => target?.startsWith('./lib/types/') === true))
+  if (!emitted.size) return []
+  const [target] = emitted
+  const file = target?.slice(2)
+  if (directory && emitted.size === 1 && file && manifest.files?.includes(file)
+    && sharedTypeRuntimeFile(root, directory) === file) return [file]
+  return ['lib/types/**/*.js']
 }
 
 /** Experimental manifest requirements, including explicit private exceptions. */
@@ -457,7 +466,11 @@ export function checkExperimentalNameExceptions(manifests: readonly WorkspaceMan
   return errors
 }
 
-function isReleaseMemberDirectory(dir: string): boolean {
+function isReleaseMemberDirectory(dir: string, name: string | undefined): boolean {
+  // These settings are installed together by the HuiZuo desktop profile.
+  if ((dir === 'packages/settings/video-settings' && name === '@deepseek-ai/dsh-video-settings')
+    || (dir === 'packages/client/ui-settings-video' && name === '@deepseek-ai/dsh-client-ui-settings-video')) return false
+
   // The SSH carrier is distributed as executable archives, never as an npm application.
   if (dir === 'packages/ssh/ssh-helper-runtime') return false
   return standardReleaseMemberDirectory.test(dir) || isPublicExperimentalPackageDirectory(dir)
@@ -513,7 +526,7 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
       || manifest.repository.directory !== expectedDirectory) {
       errors.push(`${label}: published Landlock package repository must use ${publishedRepositoryUrl} with directory ${expectedDirectory}`)
     }
-  } else if (isReleaseMemberDirectory(dir)) {
+  } else if (isReleaseMemberDirectory(dir, manifest.name)) {
     // Release members state that they are publishable: npm refuses a private
     // package, and the repository field is how a consumer finds the source of
     // the package it installed.
@@ -598,7 +611,7 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
       && !hasExportPair(manifest, './pipeline', './lib/types/pipeline.d.ts', './lib/pipeline.js')) {
       errors.push(`${label}: exports["./pipeline"] must expose lib/types/pipeline.d.ts and lib/pipeline.js`)
     }
-    const expectedFiles = expectedDshPackageFiles(manifest, detailDocumentFiles(join(root, dir)))
+    const expectedFiles = expectedDshPackageFiles(manifest, detailDocumentFiles(join(root, dir)), join(root, dir))
     if (!sameStringList(manifest.files, expectedFiles)) {
       errors.push(`${label}: package.json files must be ${JSON.stringify(expectedFiles)}`)
     }
@@ -608,16 +621,19 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
 }
 
 /**
- * Enforce `packages/<group>/<pkg>`: groups are open-named containers without a
- * package.json, and packages may be neither flat nor more deeply nested.
+ * Keep groups manifest-free and reject deeper nesting. The desktop's private SDKs use their exact workspace paths.
+ * @param repositoryRoot - Repository root containing the packages tree and pnpm workspace declaration.
+ * @returns One diagnostic per misplaced or missing manifest.
  */
-function checkHierarchyShape(): string[] {
+export function checkHierarchyShape(repositoryRoot: string = root): string[] {
   const errors: string[] = []
-  const packagesRoot = join(root, 'packages')
+  const packagesRoot = join(repositoryRoot, 'packages')
+  const privateLibraries = productMembershipLibraryDirs(repositoryRoot)
   for (const group of readdirSync(packagesRoot, { withFileTypes: true })) {
     if (!group.isDirectory()) continue
-    const groupRel = join('packages', group.name)
+    const groupRel = `packages/${group.name}`
     if (existsSync(join(packagesRoot, group.name, 'package.json'))) {
+      if (privateLibraries.has(groupRel)) continue
       errors.push(`${groupRel}: a group dir must not contain a package.json — packages live at packages/<group>/<pkg>, not directly under packages/`)
       continue
     }

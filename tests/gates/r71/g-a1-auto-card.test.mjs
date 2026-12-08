@@ -4,7 +4,7 @@
 // reason, never a card.
 //
 // Owner: chat D (R2 single card writer and durable delivery-check queue; R4 the off/observe/auto setting).
-// RED on 801b1202: there is no delivery-check queue (contract('delivery.module') is absent).
+// Before the fix: there is no delivery-check queue (contract('delivery.module') is absent).
 // GREEN: written on D's queue API when R71-DELIVERY-QUEUE-CONTRACT lands (4 Nov 12:00); see R71-GATES.md §3.2.
 import test from 'node:test';
 import assert from 'node:assert/strict';

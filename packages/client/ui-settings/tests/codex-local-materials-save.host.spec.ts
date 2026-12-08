@@ -48,7 +48,9 @@ interface RowProps {
 let LocalMaterialsRow: ComponentType<RowProps>
 let applyMaterials: (ctx: object) => void
 runInNewContext(readFileSync(resolve('app/input/packages/dsh-local-materials-settings/lib/client.js'), 'utf8'), {
-  window: { __ModuleLoader__: { load(module: { factory: (require: (id: string) => object) => { LocalMaterialsRow: ComponentType<RowProps>; apply: (ctx: object) => void } }) {
+  window: { __ModuleLoader__: { load(
+    module: { factory: (require: (id: string) => object) => { LocalMaterialsRow: ComponentType<RowProps>; apply: (ctx: object) => void } },
+  ) {
     const exported = module.factory((id) => {
       if (id !== 'react') throw new Error(`Unexpected browser dependency: ${id}`)
       return React
@@ -108,7 +110,7 @@ function show({ forms }: Awaited<ReturnType<typeof bench>>) {
     effect: (effect: () => unknown) => effect(),
     locale: { register: () => () => {} },
     slots: {
-      inject: (_name: string, register: () => void) => register(),
+      inject: (_name: string, register: () => void) =>{  register() },
       register: (slot: { inject: () => typeof injection }) => { injection = slot.inject(); return () => {} },
     },
   })
@@ -128,7 +130,9 @@ describe('settings save disposition across the real controller and local-materia
     const scope = await bench()
     const ui = show(scope)
     fireEvent.click(ui.save)
-    await waitFor(() => expect(ui.getByRole('status').textContent).toBe('saved'))
+    await waitFor(() => {
+      expect(ui.getByRole('status').textContent).toBe('saved')
+    })
     expect(scope.mutateCall).toHaveBeenCalledTimes(1)
     expect(readFileSync(scope.profile.patchPath, 'utf8')).toContain(candidateRoot)
     expect(ui.input.value).toBe(candidateRoot)
@@ -140,12 +144,16 @@ describe('settings save disposition across the real controller and local-materia
     const ui = show(scope)
     await scope.controller.mutate(namespace, [{ op: 'set', path: ['defaultRoot'], value: '/materials/concurrent' }], scope.form.getSnapshot().revision)
     fireEvent.click(ui.save)
-    await waitFor(() => expect(ui.getByRole('alert').textContent).toBe('failed refused'))
+    await waitFor(() => {
+      expect(ui.getByRole('alert').textContent).toBe('failed refused')
+    })
     expect((await scope.mutateCall.mock.results[0]!.value)).toMatchObject({ ok: false, error: { code: 'settings/conflict' } })
     expect(readFileSync(scope.profile.patchPath, 'utf8')).not.toContain(candidateRoot)
     expect(ui.input.value).toBe(candidateRoot)
     fireEvent.click(ui.getByRole('button', { name: 'check' }))
-    await waitFor(() => expect(ui.getByRole('status').textContent).toBe('checked'))
+    await waitFor(() => {
+      expect(ui.getByRole('status').textContent).toBe('checked')
+    })
     expect(ui.input.value).toBe(candidateRoot)
     expect(ui.container.textContent).toContain('/materials/concurrent')
     expect(scope.mutateCall).toHaveBeenCalledTimes(1)
@@ -170,7 +178,9 @@ describe('settings save disposition across the real controller and local-materia
     })
     const ui = show(scope)
     fireEvent.click(ui.save)
-    await waitFor(() => expect(ui.getByRole('alert').textContent).toBe('failed transport'))
+    await waitFor(() => {
+      expect(ui.getByRole('alert').textContent).toBe('failed transport')
+    })
     expect((await scope.mutateCall.mock.results[0]!.value)).toMatchObject({ ok: false, error: { code: 'settings/rejected' } })
     await expect(ui.mutate.mock.results[0]!.value).rejects.toMatchObject({ code: 'settings/rejected' })
     expect(readFileSync(scope.profile.patchPath, 'utf8')).toContain(candidateRoot)
@@ -180,7 +190,9 @@ describe('settings save disposition across the real controller and local-materia
     fireEvent.click(ui.save)
     expect(scope.mutateCall).toHaveBeenCalledTimes(1)
     fireEvent.click(ui.getByRole('button', { name: 'check' }))
-    await waitFor(() => expect(ui.getByRole('status').textContent).toBe('currentMatches'))
+    await waitFor(() => {
+      expect(ui.getByRole('status').textContent).toBe('currentMatches')
+    })
     expect(ui.input.disabled).toBe(false)
     expect(scope.mutateCall).toHaveBeenCalledTimes(1)
   })
@@ -235,12 +247,16 @@ describe('settings save disposition across the real controller and local-materia
     })
     const ui = show(scope)
     fireEvent.click(ui.save)
-    await waitFor(() => expect(ui.getByRole('alert').textContent).toBe('failed transport'))
+    await waitFor(() => {
+      expect(ui.getByRole('alert').textContent).toBe('failed transport')
+    })
     expect(ui.input.value).toBe(candidateRoot)
     expect(ui.save.disabled).toBe(true)
     expect(readFileSync(scope.profile.patchPath, 'utf8')).toContain(candidateRoot)
     await act(async () => { fireEvent.click(ui.getByRole('button', { name: 'check' })) })
-    await waitFor(() => expect(ui.getByRole('status').textContent).toBe('currentMatches'))
+    await waitFor(() => {
+      expect(ui.getByRole('status').textContent).toBe('currentMatches')
+    })
     expect(scope.mutateCall).toHaveBeenCalledTimes(1)
   })
 })

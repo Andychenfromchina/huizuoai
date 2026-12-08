@@ -1,6 +1,7 @@
 /** R71 video cards must navigate through the shipping right-Sidebar, not retired panel methods. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import type {} from '@deepseek-ai/dsh-video-settings/remote'
+import { RemoteError, TestRemote, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context } from '@deepseek-ai/cordis'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -9,6 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { apply as applySidebarRight, inject as sidebarInject } from '../src/client/index.ts'
 import { SidebarRightController } from '../src/client/service.ts'
 import { SidebarRightTabRegistry } from '../src/client/tab-registry.ts'
+import { ok } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import * as React from 'react'
@@ -17,7 +19,7 @@ import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { defineStore } from '@deepseek-ai/dsh-client-store'
 
 interface BrowserModuleDefinition {
-  factory(require: (id: string) => unknown): { apply(ctx: Context): void }
+  factory(require: (id: string) => unknown): { apply: (ctx: Context) => void }
 }
 
 function loadDeliveryApply(): (ctx: Context) => void {
@@ -104,11 +106,14 @@ async function boot() {
     catalog: { getSnapshot: () => [], subscribe: () => () => {} } } as never)
   ctx.provide('layout', layout as never)
   ctx.provide('resources', { pin: vi.fn() } as never)
-  ctx.provide('sessions', { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
+  const sessions = new TestSessions(async (run) => { await run() }, ctx)
+  await sessions.add({ id: SESSION })
+  await sessions.add({ id: OTHER_SESSION })
+  ctx.provide('sessions', sessions)
   ctx.provide('uiSession', { adapter: { current } } as never)
   ctx.provide('uiConversation', { events: { register: vi.fn(() => () => {}) } } as never)
   ctx.provide('uiWorkspace', { directoryAccess } as never)
-  ctx.provide('remote', { videoSettings: {}, $on: vi.fn() } as never)
+  new TestRemote(ctx, { videoSettings: {} })
   const fiber = ctx.plugin({ inject: [...sidebarInject], apply: applySidebarRight })
   await fiber.await()
   applyDeliveryResults(ctx)
@@ -145,7 +150,7 @@ describe('R71 video-card right-Sidebar composition', () => {
     expect(ctx.sidebarRight.openTabs.getSnapshot()).toHaveLength(1)
     expect(injected.openList('work-b', 2)).toBe(true)
     expect(ctx.sidebarRight.tabDomain.occurrence(SESSION, { id: ctx.sidebarRight.active()!.id }).navigation.getSnapshot().params).toMatchObject({ kind: 'work', workId: 'work-b', version: 2 })
-    expect(() => directoryAccess.set({ allowed: true, ownerKey: 'member-b', generation: 2 })).not.toThrow()
+    expect(() =>{  directoryAccess.set({ allowed: true, ownerKey: 'member-b', generation: 2 }) }).not.toThrow()
     expect(ctx.sidebarRight.openTabs.getSnapshot()).toHaveLength(0)
   })
 
@@ -181,9 +186,10 @@ describe('R71 video-card right-Sidebar composition', () => {
     const injected = deliveryFace(seat('sidebar.right.pane.tab', VIDEO_CARD_TAB_ID), SESSION)
     await expect(injected.readWorks({ action: 'list' }, new AbortController().signal)).rejects.toThrow('gateway/internal')
     expect(remote.works).toHaveBeenCalledTimes(1)
-    const diagnostic = errors.mock.calls.map(call => call[1]).find(value => typeof value === 'string' && value.includes('read-subscriber-failed'))
-    expect(diagnostic).toBeDefined()
-    expect(JSON.parse(diagnostic!)).toMatchObject({ event: 'read-subscriber-failed', channel: 'videoSettings.works', code: 'gateway/internal', firstFailure: true, automaticRetry: false })
+    const diagnostic = errors.mock.calls.map(([, value]): unknown => value)
+      .find((value): value is string => typeof value === 'string' && value.includes('read-subscriber-failed'))
+    ok(diagnostic !== undefined, 'Missing read-subscriber-failed diagnostic')
+    expect(JSON.parse(diagnostic)).toMatchObject({ event: 'read-subscriber-failed', channel: 'videoSettings.works', code: 'gateway/internal', firstFailure: true, automaticRetry: false })
     expect(diagnostic).not.toContain('offline')
   })
 })

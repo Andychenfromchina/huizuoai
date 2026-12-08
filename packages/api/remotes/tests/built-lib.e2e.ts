@@ -15,35 +15,73 @@ const artifact = (path: string): string => join(root, path)
 const artifactUrl = (path: string): string => pathToFileURL(artifact(path)).href
 
 const requiredArtifacts = [
-  'packages/client/connection/lib/client.js',
+  'packages/client/connection/lib/client.browser.js',
   'packages/client/connection/lib/index.js',
   'packages/api/remotes/lib/client.js',
   'packages/core/agent/lib/index.js',
   'packages/core/session/lib/index.js',
   'packages/goal/goal/lib/index.js',
   'packages/goal/goal/lib/typert.host.js',
-  'packages/api/gateway/lib/client.js',
+  'packages/api/gateway/lib/client.browser.js',
   'packages/api/gateway/lib/index.js',
   'packages/api/remote-access/lib/index.js',
-  'packages/typert/registry/lib/client.js',
+  'packages/typert/registry/lib/client.browser.js',
   'packages/typert/registry/lib/index.js',
   'packages/session/session-projection/lib/index.js',
 ].every(path => existsSync(artifact(path)))
+
+it.runIf(existsSync(artifact('packages/api/remotes/lib/client.js')))('the installed browser codec keeps the saved film ratio when reopening an editing draft', async () => {
+  const result = await runPlainNode(`
+    import assert from 'node:assert/strict'
+    import { createRequire } from 'node:module'
+    import { classicEditing } from ${JSON.stringify(artifactUrl('packages/settings/video-settings/src/editing.js'))}
+    const require = createRequire(${JSON.stringify(artifactUrl('packages/api/remotes/package.json'))})
+    let client
+    globalThis.window = { __ModuleLoader__: { load(handoff) { client = handoff.factory(require) } } }
+    await import(${JSON.stringify(artifactUrl('packages/api/remotes/lib/client.js'))})
+    let codec
+    const mounts = []
+    const remote = { $mount(contribution) {
+      mounts.push(contribution.package)
+      if (contribution.package === '@deepseek-ai/dsh-video-settings') codec = contribution.methods['videoSettings/call'].result
+      return () => { mounts.splice(mounts.indexOf(contribution.package), 1) }
+    } }
+    const common = await client.apply({ remote })
+    assert.equal(codec, undefined)
+    assert.ok(!mounts.includes('@deepseek-ai/dsh-video-settings'))
+    await import(${JSON.stringify(artifactUrl('packages/settings/video-settings/lib/client.js'))})
+    const unmountVideo = await client.apply({ remote })
+    assert.equal(mounts.filter(id => id === '@deepseek-ai/dsh-video-settings').length, 1)
+    for (const ratio of [undefined, '4:3', '9:16']) {
+      const style = classicEditing()
+      if (ratio !== undefined) style.outputAspectRatio = ratio
+      const draft = { draftId: 'test', version: 1, baseRevision: 'r1', scope: 'defaults', dirty: false,
+        target: { kind: 'editing' }, task: null, style, preview: null, updatedAt: 1 }
+      const response = { ok: true, ownerKey: 'member', ownerEpoch: 'epoch', defaultsRevision: 'r1', action: 'openDraft', draft }
+      assert.deepEqual(codec.decode(response).draft.style, style)
+    }
+    await unmountVideo()
+    assert.ok(!mounts.includes('@deepseek-ai/dsh-video-settings'))
+    await common()
+  `)
+  expect(result.exitCode, result.stderr).toBe(0)
+})
 
 describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
   it('runs root and Agent-scoped calls through generated bundles and real HTTP', async () => {
     const urls = Object.fromEntries(Object.entries({
       agent: 'packages/core/agent/lib/index.js',
-      apiGatewayClient: 'packages/api/gateway/lib/client.js',
+      apiGatewayClient: 'packages/api/gateway/lib/client.browser.js',
       apiGatewayHost: 'packages/api/gateway/lib/index.js',
-      connectionClient: 'packages/client/connection/lib/client.js',
+      connectionClient: 'packages/client/connection/lib/client.browser.js',
       connectionHost: 'packages/client/connection/lib/index.js',
       goal: 'packages/goal/goal/lib/index.js',
       goalTypert: 'packages/goal/goal/lib/typert.host.js',
       remoteAccess: 'packages/api/remote-access/lib/index.js',
-      registryClient: 'packages/typert/registry/lib/client.js',
+      registryClient: 'packages/typert/registry/lib/client.browser.js',
       registryHost: 'packages/typert/registry/lib/index.js',
       remotesClient: 'packages/api/remotes/lib/client.js',
+      videoClient: 'packages/settings/video-settings/lib/client.js',
       session: 'packages/core/session/lib/index.js',
       sessionProjections: 'packages/session/session-projection/lib/index.js',
     }).map(([key, path]) => [key, artifactUrl(path)]))
@@ -163,6 +201,7 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
         await import(urls.connectionClient)
         await import(urls.apiGatewayClient)
         await import(urls.remotesClient)
+        await import(urls.videoClient)
 
         const instantiate = id => {
           const handoff = handoffs.get(id)
@@ -183,6 +222,16 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
           const plugin = instantiate(id)
           await client.plugin({ inject: plugin.inject, apply: plugin.apply })
         }
+        if (client.get('remote.videoSettings') != null) throw new Error('public Web mounted the private video namespace')
+        const video = instantiate('@deepseek-ai/dsh-video-settings')
+        const videoOwner = client.plugin({ inject: video.inject, apply: video.apply })
+        await videoOwner
+        const videoService = client.get('remote.videoSettings')
+        if (typeof videoService?.call !== 'function' || typeof videoService.works !== 'function') {
+          throw new Error('the desktop gateway did not install the video methods')
+        }
+        await videoOwner.dispose()
+        if (client.get('remote.videoSettings') != null) throw new Error('the disposed desktop namespace survived')
         client.typert.contexts.registerClient('agent', {
           identity: candidate => 'builtAgentId' in candidate ? candidate.builtAgentId : undefined,
         })

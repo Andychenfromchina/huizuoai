@@ -109,6 +109,12 @@ flowchart LR
   svc_sessionSkillCatalog["ctx.sessionSkillCatalog<br/>Session-addressed skill Remote adapter"]
   pkg_api_job_controller["api-job-controller"]
   svc_jobController["ctx.jobController<br/>Host job Remote controller"]
+  pkg_client_ui_membership["client-ui-membership"]
+  svc_membershipSession["ctx.membershipSession<br/>Member session authority"]
+  svc_membershipController["ctx.membershipController<br/>Membership Remote controller"]
+  pkg_video_settings["video-settings"]
+  svc_videoSettingsBindings["ctx.videoSettingsBindings<br/>Video settings Host bindings"]
+  svc_videoSettings["ctx.videoSettings<br/>Video production settings"]
   pkg_api_settings_controller["api-settings-controller"]
   svc_credentialsController["ctx.credentialsController<br/>Host credential-surface Remote controller"]
   svc_settingsController["ctx.settingsController<br/>Host settings-surface Remote controller"]
@@ -345,6 +351,8 @@ flowchart LR
   pkg_client_file_upload --> svc_fileUploads
   pkg_client_modules --> svc_clientModules
   pkg_client_product_analytics --> svc_productAnalytics
+  pkg_client_ui_membership --> svc_membershipController
+  pkg_client_ui_membership --> svc_membershipSession
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_command_feedback --> svc_sessionFeedback
   pkg_commands --> svc_commands
@@ -471,6 +479,8 @@ flowchart LR
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
+  pkg_video_settings --> svc_videoSettings
+  pkg_video_settings --> svc_videoSettingsBindings
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
   pkg_web_deepseek_api --> svc_web
@@ -686,6 +696,10 @@ flowchart LR
 | `ctx.sessionFileReferences` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | 通过 Session Controller 的既有 Agent lookup 策略委托文件引用发现。 |
 | `ctx.sessionSkillCatalog` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | 在不激活冷 Agent 的前提下列出 Session 组合中允许用户调用的 skill。 |
 | `ctx.jobController` | `core` | [`api-job-controller`](../packages/api/job-controller) | - | - | - | 经生成的 Remote namespace 流式发送一个后台任务的观测 record；名册仍在会话控制流上。 |
+| `ctx.membershipSession` | `core` | [`client-ui-membership`](../packages/client/ui-membership) | - | - | - | 保存当前会员身份、显示状态和该会员在登录表单中可选的账号。 |
+| `ctx.membershipController` | `core` | [`client-ui-membership`](../packages/client/ui-membership) | - | - | - | 将会员会话提供给已授权的 Remote 登录、显示与账号操作。 |
+| `ctx.videoSettingsBindings` | `core` | [`video-settings`](../packages/settings/video-settings) | - | - | - | 将当前会员的视频操作绑定至 Host 的渲染、素材接收与产物登记回执。 |
+| `ctx.videoSettings` | `core` | [`video-settings`](../packages/settings/video-settings) | - | - | - | 读取会员与任务设置、冻结输入，并管理本地渲染操作。 |
 | `ctx.credentialsController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 把凭据引用 seam 投影到生成的 Remote namespace：批量扇出、视图投影与拒绝映射都在这里，而不在 seam Definition 上。 |
 | `ctx.settingsController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 把用户设置 seam 投影到生成的 Remote namespace：读取一律脱敏，所有拒绝在这里分类，而不在 seam Definition 上。 |
 | `ctx.workspaceFiles` | `core` | [`api-workspace-files`](../packages/api/workspace-files) | - | - | - | 为会话工作区根内的文件提供 stat、分页文本、字节窗口、目录列举与变更流，经 lstat、包含关系与 stat 重检限定。 |

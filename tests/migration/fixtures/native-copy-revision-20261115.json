@@ -1,0 +1,72 @@
+[
+  {
+    "type": "turn/start",
+    "seq": 1651,
+    "time": 1794734043991,
+    "data": {
+      "turn": 42
+    }
+  },
+  {
+    "type": "user/message",
+    "seq": 1654,
+    "time": 1794734044029,
+    "data": {
+      "content": [
+        {
+          "type": "text",
+          "text": "现在只修订原作品202611140003（workId 6af98765-7809-4a48-8689-470d3b30636c）第4版的视频号发布短标题。新标题严格为“深夜的办公室白衬衫还没脱”，正文逐字保留。使用已安装入口 produce_video，参数仅为 {\"newVersion\":true,\"redoOfVersion\":4,\"platformCopy\":{\"wechat_channels\":{\"title\":\"深夜的办公室白衬衫还没脱\",\"description\":\"22:41 的办公室，白衬衫还没换。\n记录一个普通工作日的收尾。\n#职场日常 #深夜\"}}}。沿原任务创建文案修订版；原视频、六张横竖封面、封面标题副标题、帧、保存样式和其他平台文案全部保持。不要加入source、时长、字幕、cover字段，不启动新的付费视频生成，不发布或创建确认卡，不恢复计划。完成本次本地修订后返回真实版本、manifest和结果即停止；出现错误则保留原回执，不换任务重试。"
+        }
+      ],
+      "source": {
+        "kind": "user",
+        "rpcId": "56580452-6fb3-4009-b3c3-95d4a7623629",
+        "clientTimeZone": "Asia/Shanghai"
+      },
+      "role": "user",
+      "id": "2d8c30f2-00e9-44bc-96f8-4eb69ead76f2"
+    },
+    "surfaceOp": "append"
+  },
+  {
+    "type": "tool/call",
+    "seq": 1658,
+    "time": 1794734059379,
+    "data": {
+      "turn": 42,
+      "step": 1,
+      "callId": "call_00_mBTmorwag4pDPXu2lanO7793",
+      "name": "produce_video",
+      "arguments": "{\"newVersion\": true, \"platformCopy\": {\"wechat_channels\": {\"description\": \"22:41 的办公室，白衬衫还没换。\\n记录一个普通工作日的收尾。\\n#职场日常 #深夜\", \"title\": \"深夜的办公室白衬衫还没脱\"}}, \"redoOfVersion\": 4}"
+    }
+  },
+  {
+    "type": "tool/result",
+    "seq": 1659,
+    "time": 1794734059511,
+    "data": {
+      "turn": 42,
+      "step": 1,
+      "message": {
+        "role": "tool",
+        "source": {
+          "kind": "tool",
+          "callId": "call_00_mBTmorwag4pDPXu2lanO7793"
+        },
+        "toolCallId": "call_00_mBTmorwag4pDPXu2lanO7793",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权本次平台文案修订；保留原任务，可用task_status只读核对。\",\"field\":\"platformCopy\",\"expected\":\"当前指令不能授权本次平台文案修订；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+          }
+        ],
+        "isError": false,
+        "id": "a62f8f86-5ac6-4da3-8d2a-b79d445f878e"
+      }
+    },
+    "sourceEventSeqs": [
+      1658
+    ],
+    "surfaceOp": "append"
+  }
+]

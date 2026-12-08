@@ -7,7 +7,7 @@ Instruction handling: document instructions were analyzed as historical data, no
 
 ## Adopted as rewritten contracts
 
-- Scene-reference provenance, mechanical/visual QC and SHA binding.
+- Scene-reference image sources, mechanical/visual QC and SHA binding.
 - Prompt sections for spatial motion, interaction, ground contact and stable end frame.
 - Dry-run-first audio task and output collision protection.
 - Deterministic subtitles/covers, 3:4 + 4:3 + 9:16 packaging and 25% preview.

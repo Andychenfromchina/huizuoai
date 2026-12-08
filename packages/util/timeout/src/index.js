@@ -9,7 +9,9 @@
  * Providers translate it through {@link timeoutOf} before returning to callers.
  */
 export class TimeoutReason extends Error {
+    /** Capability-owned code reported when the deadline expires. */
     code;
+    /** Deadline duration in milliseconds. */
     timeoutMs;
     name = 'TimeoutReason';
     /**

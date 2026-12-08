@@ -32,9 +32,28 @@ export const DEFAULT_SNAPSHOT_MAX_CHARS = 32_000;
 /** Smallest snapshot budget that can carry both trust boundaries and page text. */
 export const MIN_SNAPSHOT_MAX_CHARS = 500;
 /** Versioned capability and payload contract for same-page target proof. */
-export const BROWSER_PROVENANCE_CAPABILITY = 'v1';
-/** Stable schema tag carried by every provenance envelope. */
-export const BROWSER_PROVENANCE_SCHEMA = 'dsh.browser-provenance.v1';
+export const BROWSER_TAB_CLAIM_CAPABILITY = 'v1';
+/** Stable schema tag carried by each page capture. */
+export const BROWSER_TAB_CLAIM_SCHEMA = 'dsh.browser-provenance.v1';
+/** Stable v1 rejection when a browser action lacks its required tab claim. */
+export const BROWSER_TAB_CLAIM_MISSING = 'provenance-missing';
+export function createBridgeCaps(snapshotMaxChars, maxInteractiveItems) {
+    return { textOnly: true, snapshotMaxChars, maxInteractiveItems, provenance: BROWSER_TAB_CLAIM_CAPABILITY };
+}
+export function supportsBrowserTabClaims(caps) {
+    return caps.provenance === BROWSER_TAB_CLAIM_CAPABILITY;
+}
+export function encodeTabClaimRef(tabClaim) {
+    return tabClaim === undefined ? {} : { provenance: tabClaim };
+}
+/** Decode the exact v1 request carried by the verification RPC. */
+export function readTabVerificationRequest(value) {
+    const tabClaim = parseBrowserTabClaimRef(value.provenance);
+    if (typeof value.callId !== 'string' || value.callId.length === 0 || tabClaim === undefined
+        || Object.keys(value).some(key => key !== 'callId' && key !== 'provenance'))
+        return undefined;
+    return { callId: value.callId, tabClaim };
+}
 /**
  * Type guard: is this frame one the SERVER may send? Client-only shapes
  * (hello/tool.result/pong) narrow out, so server-side consumers never
@@ -134,11 +153,12 @@ export function parseBridgeFrame(text) {
             if (frame.sessionId !== undefined
                 && (typeof frame.sessionId !== 'string' || frame.sessionId.trim() === ''))
                 return undefined;
-            const provenance = frame.provenance === undefined ? undefined : parseBrowserProvenanceRef(frame.provenance);
-            if (frame.provenance !== undefined && provenance === undefined)
+            const rawClaim = frame.provenance;
+            const tabClaim = parseBrowserTabClaimRef(rawClaim);
+            if (rawClaim !== undefined && tabClaim === undefined)
                 return undefined;
-            if (provenance !== undefined
-                && (typeof frame.sessionId !== 'string' || provenance.sessionId !== frame.sessionId))
+            if (tabClaim !== undefined
+                && (typeof frame.sessionId !== 'string' || tabClaim.sessionId !== frame.sessionId))
                 return undefined;
             return typeof frame.id === 'string' && typeof frame.name === 'string'
                 && typeof frame.args === 'object' && frame.args !== null && !Array.isArray(frame.args)
@@ -150,7 +170,7 @@ export function parseBridgeFrame(text) {
                     args: frame.args,
                     expiresAt: frame.expiresAt,
                     ...(typeof frame.sessionId === 'string' ? { sessionId: frame.sessionId } : {}),
-                    ...(provenance === undefined ? {} : { provenance }),
+                    ...encodeTabClaimRef(tabClaim),
                 }
                 : undefined;
         case 'tool.cancel':
@@ -174,75 +194,69 @@ function isCaps(value) {
         && Number.isInteger(caps.snapshotMaxChars)
         && caps.snapshotMaxChars >= MIN_SNAPSHOT_MAX_CHARS
         && typeof caps.maxInteractiveItems === 'number' && caps.maxInteractiveItems > 0
-        && (caps.provenance === undefined || caps.provenance === BROWSER_PROVENANCE_CAPABILITY);
+        && (caps.provenance === undefined || caps.provenance === BROWSER_TAB_CLAIM_CAPABILITY);
 }
-/** Parse and normalize one complete provenance envelope. */
-export function parseBrowserProvenance(value) {
+function hasTabIdentity(item) {
+    return item.schema === BROWSER_TAB_CLAIM_SCHEMA
+        && isNonEmptyString(item.sessionId)
+        && isNonEmptyString(item.documentId)
+        && isNonEmptyString(item.cdpTargetId)
+        && isNonEmptyString(item.claimId)
+        && isPositiveSafeInteger(item.version)
+        && isNonNegativeSafeInteger(item.tabId)
+        && isNonNegativeSafeInteger(item.windowId)
+        && isNonNegativeSafeInteger(item.frameId)
+        && typeof item.topLevel === 'boolean'
+        && (item.frameId === 0) === item.topLevel;
+}
+function tabTargetFields(item) {
+    return {
+        schema: BROWSER_TAB_CLAIM_SCHEMA,
+        version: item.version,
+        sessionId: item.sessionId,
+        tabId: item.tabId,
+        windowId: item.windowId,
+        frameId: item.frameId,
+        topLevel: item.topLevel,
+        documentId: item.documentId,
+        cdpTargetId: item.cdpTargetId,
+    };
+}
+/** Parse and normalize one complete page capture and its claim. */
+export function parseBrowserTabClaim(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return undefined;
     const item = value;
-    if (item.schema !== BROWSER_PROVENANCE_SCHEMA
-        || !isNonEmptyString(item.sessionId)
-        || !isNonEmptyString(item.documentId)
-        || !isNonEmptyString(item.cdpTargetId)
-        || !isNonEmptyString(item.claimId)
-        || !isPositiveSafeInteger(item.version)
-        || !isNonNegativeSafeInteger(item.tabId)
-        || !isNonNegativeSafeInteger(item.windowId)
-        || !isNonNegativeSafeInteger(item.frameId)
-        || typeof item.topLevel !== 'boolean'
-        || (item.frameId === 0) !== item.topLevel
+    if (!hasTabIdentity(item)
         || typeof item.capturedAt !== 'number'
         || !Number.isFinite(item.capturedAt)
         || item.capturedAt <= 0)
         return undefined;
     return {
-        schema: BROWSER_PROVENANCE_SCHEMA,
-        version: item.version,
-        sessionId: item.sessionId,
-        tabId: item.tabId,
-        windowId: item.windowId,
-        frameId: item.frameId,
-        topLevel: item.topLevel,
-        documentId: item.documentId,
-        cdpTargetId: item.cdpTargetId,
+        ...tabTargetFields(item),
         capturedAt: item.capturedAt,
         claimId: item.claimId,
     };
 }
 /** Parse the replay reference attached to a later tool call. */
-export function parseBrowserProvenanceRef(value) {
+export function parseBrowserTabClaimRef(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return undefined;
     const item = value;
-    if (Object.hasOwn(item, 'capturedAt')
-        || item.schema !== BROWSER_PROVENANCE_SCHEMA
-        || !isNonEmptyString(item.sessionId)
-        || !isNonEmptyString(item.documentId)
-        || !isNonEmptyString(item.cdpTargetId)
-        || !isNonEmptyString(item.claimId)
-        || !isPositiveSafeInteger(item.version)
-        || !isNonNegativeSafeInteger(item.tabId)
-        || !isNonNegativeSafeInteger(item.windowId)
-        || !isNonNegativeSafeInteger(item.frameId)
-        || typeof item.topLevel !== 'boolean'
-        || (item.frameId === 0) !== item.topLevel)
+    if (Object.hasOwn(item, 'capturedAt') || !hasTabIdentity(item))
         return undefined;
     return {
-        schema: BROWSER_PROVENANCE_SCHEMA,
-        version: item.version,
-        sessionId: item.sessionId,
-        tabId: item.tabId,
-        windowId: item.windowId,
-        frameId: item.frameId,
-        topLevel: item.topLevel,
-        documentId: item.documentId,
-        cdpTargetId: item.cdpTargetId,
+        ...tabTargetFields(item),
         claimId: item.claimId,
     };
 }
-/** Parse the text plus provenance envelope returned by the extension. */
-export function parseBrowserToolResult(value) {
+/** A malformed result that claims to carry a browser identity must fail closed. */
+export function hasBrowserResultIdentity(value) {
+    return typeof value === 'object' && value !== null
+        && (Object.hasOwn(value, 'provenance') || Object.hasOwn(value, 'documents'));
+}
+/** Decode a v1 result into the target identity and document slices used by the Host. */
+export function readBrowserTabResult(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return undefined;
     const item = value;
@@ -251,13 +265,18 @@ export function parseBrowserToolResult(value) {
     const documents = item.documents === undefined ? undefined : parseBrowserPageContributions(item.documents, item.text);
     if (item.documents !== undefined && documents === undefined)
         return undefined;
-    const rawProvenance = item.provenance;
-    if (rawProvenance === null)
-        return { ...item, text: item.text, provenance: null };
-    const provenance = parseBrowserProvenance(rawProvenance);
-    if (provenance === undefined)
+    const rawClaim = item.provenance;
+    const tabClaim = rawClaim === null ? null : parseBrowserTabClaim(rawClaim);
+    if (tabClaim === undefined)
         return undefined;
-    return { ...item, text: item.text, provenance };
+    return { text: item.text, tabClaim, ...(documents === undefined ? {} : { documents }) };
+}
+/** Public v1 parser keeps extension-supplied result fields and document metadata. */
+export function parseBrowserToolResult(value) {
+    const result = readBrowserTabResult(value);
+    if (result === undefined)
+        return undefined;
+    return { ...value, text: result.text, provenance: result.tabClaim };
 }
 function isNonEmptyString(value) {
     return typeof value === 'string' && value.trim() !== '';
@@ -313,4 +332,9 @@ export function parseBrowserPageContributions(value, text) {
     }
     return result;
 }
+// The v1 SDK reports parser names in diagnostics. Both exports refer to the same function.
+Object.defineProperty(parseBrowserTabClaim, 'name', { value: 'parseBrowserProvenance' });
+Object.defineProperty(parseBrowserTabClaimRef, 'name', { value: 'parseBrowserProvenanceRef' });
+/** Compatibility exports for existing v1 consumers. */
+export { BROWSER_TAB_CLAIM_CAPABILITY as BROWSER_PROVENANCE_CAPABILITY, BROWSER_TAB_CLAIM_SCHEMA as BROWSER_PROVENANCE_SCHEMA, parseBrowserTabClaim as parseBrowserProvenance, parseBrowserTabClaimRef as parseBrowserProvenanceRef, };
 //# sourceMappingURL=protocol.js.map

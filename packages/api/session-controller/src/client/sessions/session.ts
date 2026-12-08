@@ -29,7 +29,9 @@ import type {
   SessionEventLike, SessionEventLikeEntry, SessionLiveEventEntry,
 } from '../contract/events.ts'
 import { Notifier } from './notifier.ts'
-import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
+import {
+  isRemoteFailure, observeSessionHistoryEvent, sessionObservationActive,
+} from '@deepseek-ai/dsh-api-gateway/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionRemotes } from './remotes.ts'
@@ -520,7 +522,10 @@ export class Session implements SessionFace {
     await this.open()
   }
 
-  /** Stop identity-bound reads without retiring drafts, history, or accepted submissions. A later authorized retain opens a fresh source. */
+  /**
+   * Stop identity-bound reads without retiring drafts, history, or accepted submissions.
+   * A later authorized retain opens a fresh source.
+   */
   suspendHistory(): Promise<void> {
     this.openGeneration++
     const events = this.events
@@ -666,7 +671,16 @@ export class Session implements SessionFace {
     this.notifier.markDirty()
     const events = new SessionEventStream(this.remote, this.sessionAddress(), {
       publish: (change) => {
-        if (generation !== this.openGeneration || this.events !== events) return
+        if (generation !== this.openGeneration || this.events !== events) {
+          if (sessionObservationActive()) {
+            if (change.type === 'append') observeSessionHistoryEvent('generation-rejected', change.entry.event, 'entry', this.sessionId)
+            if (change.type === 'replace' || change.type === 'prepend') {
+              const source = change.type === 'replace' && change.page.assistantStream !== undefined ? 'snapshot' : null
+              for (const entry of change.entries) observeSessionHistoryEvent('generation-rejected', entry.event, source, this.sessionId)
+            }
+          }
+          return
+        }
         this.acceptEventChange(change)
       },
       failed: (error) => {
@@ -735,6 +749,10 @@ export class Session implements SessionFace {
     if (visible.some(entry => entry.event.type === 'turn/start')) this.firstPromptPendingTurn = false
     if (projections !== undefined) this.projections.seed(projections)
     this.eventSource.replace(visible, hasMore)
+    if (sessionObservationActive()) {
+      const source = assistantStream === undefined ? null : 'snapshot'
+      for (const entry of visible) observeSessionHistoryEvent('state-accepted', entry.event, source, this.sessionId)
+    }
     // A new follow baseline replaces confirmed optimistic inputs with Host-owned rows.
     // Receipt-backed inputs are accepted, not failed, even if their history is outside this window.
     if (projections !== undefined) {
@@ -764,6 +782,7 @@ export class Session implements SessionFace {
     }
     if (result?.type === 'settlement') {
       this.eventSource.settleAssistant(result.attemptId, result.entry)
+      observeSessionHistoryEvent('state-accepted', result.entry.event, 'entry', this.sessionId)
       this.observeSubmissionEvent(result.entry.event)
       this.notifier.markDirty()
       return
@@ -795,6 +814,9 @@ export class Session implements SessionFace {
     this.baseSeq = entries[0] === undefined ? this.baseSeq : SessionLogOffset(entries[0].event.seq)
     this.hasMore = hasMore
     this.eventSource.prepend(entries, hasMore)
+    if (sessionObservationActive()) {
+      for (const entry of entries) observeSessionHistoryEvent('state-accepted', entry.event, null, this.sessionId)
+    }
   }
 
   /** Append one stream-validated live event. */
@@ -803,6 +825,7 @@ export class Session implements SessionFace {
     const awaitingFirstTurn = this.firstPromptPendingTurn
     if (event.type === 'turn/start') this.firstPromptPendingTurn = false
     this.eventSource.append(entry)
+    observeSessionHistoryEvent('state-accepted', event, 'entry', this.sessionId)
     // After the feed append: the conversation assembly's animation frame is
     // registered by the feed subscribers above, so the echo-retirement frame
     // scheduled here always runs after the durable node became renderable.

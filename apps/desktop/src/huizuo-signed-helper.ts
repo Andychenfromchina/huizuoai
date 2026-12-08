@@ -55,7 +55,7 @@ export interface HuizuoHelperSignatureOperations {
   readonly assertDetails: (details: string, expected: MacOSSigningEnvironment) => void
   readonly inspect: (executable: string, entitlementsFile: string) => HelperInspection
   readonly nonSignatureDigest: (executable: string) => Promise<string>
-  readonly selfCheck: (helperApp: string) => { readonly exitCode: number | null, readonly signal: string | null }
+  readonly selfCheck: (helperApp: string) => { readonly exitCode: number | null; readonly signal: string | null }
 }
 
 function sha256(path: string): string {
@@ -133,8 +133,8 @@ export function huizuoMachONonSignatureDigest(executable: string): string {
   return createHash('sha256').update(normalized.subarray(0, signatureOffset)).digest('hex')
 }
 
-async function defaultNonSignatureDigest(executable: string): Promise<string> {
-  return huizuoMachONonSignatureDigest(executable)
+function defaultNonSignatureDigest(executable: string): Promise<string> {
+  return new Promise((resolveDigest) => { resolveDigest(huizuoMachONonSignatureDigest(executable)) })
 }
 
 function defaultOperations(verification: HuizuoSignatureVerification): HuizuoHelperSignatureOperations {
@@ -181,13 +181,19 @@ function inspectRoles(
   return inspected
 }
 
+function sourceDigest(audit: HuizuoSourceAudit, name: string): string {
+  const pin = audit.files[name]
+  if (!pin) throw new Error(`desktop signed helper: missing source pin ${name}`)
+  return pin.sha256
+}
+
 function checkHelperProfile(helperApp: string, audit: HuizuoSourceAudit): void {
   const path = join(helperApp, 'Contents', 'embedded.provisionprofile')
   const profile = readHuizuoHelperProfile(path, {
     bundleId: 'ai.baishang.desktop.membership-store', teamId: audit.environment.helperTeamId,
     entitlementsPath: audit.environment.helperEntitlements,
   })
-  if (profile.sha256 !== audit.files.nativeHelperProvisioningProfile!.sha256) {
+  if (profile.sha256 !== sourceDigest(audit, 'nativeHelperProvisioningProfile')) {
     throw new Error('desktop signed helper: provisioning profile differs from the sealed source')
   }
 }
@@ -195,13 +201,13 @@ function checkHelperProfile(helperApp: string, audit: HuizuoSourceAudit): void {
 function checkPresignInput(helperApp: string, audit: HuizuoSourceAudit): void {
   const executable = join(helperApp, 'Contents', 'MacOS', 'BaishangMembershipStore')
   requireExecutable(executable)
-  if (sha256(executable) !== audit.files.nativeHelper!.sha256) throw new Error('desktop signed helper: compiler source changed before signing')
+  if (sha256(executable) !== sourceDigest(audit, 'nativeHelper')) throw new Error('desktop signed helper: compiler source changed before signing')
   const sourcePlist = join(audit.environment.helperApp, 'Contents', 'Info.plist')
   const finalPlist = join(helperApp, 'Contents', 'Info.plist')
-  if (sha256(sourcePlist) !== audit.files.nativeHelperPlist!.sha256 || sha256(finalPlist) !== audit.files.nativeHelperPlist!.sha256) {
+  if (sha256(sourcePlist) !== sourceDigest(audit, 'nativeHelperPlist') || sha256(finalPlist) !== sourceDigest(audit, 'nativeHelperPlist')) {
     throw new Error('desktop signed helper: source or final Info.plist changed')
   }
-  if (sha256(join(audit.environment.helperApp, 'Contents', 'embedded.provisionprofile')) !== audit.files.nativeHelperProvisioningProfile!.sha256) {
+  if (sha256(join(audit.environment.helperApp, 'Contents', 'embedded.provisionprofile')) !== sourceDigest(audit, 'nativeHelperProvisioningProfile')) {
     throw new Error('desktop signed helper: source provisioning profile changed')
   }
   checkHelperProfile(helperApp, audit)
@@ -252,14 +258,19 @@ export async function signHuizuoNestedHelper(options: {
     schema: 'huizuo-signed-helper.v1',
     source: {
       sourceRevision: audit.environment.sourceRevision,
-      compilerExecutableSha256: audit.files.nativeHelper!.sha256,
-      compilerReceiptSha256: audit.files.compilerReceipt!.sha256,
-      infoPlistSha256: audit.files.nativeHelperPlist!.sha256,
+      compilerExecutableSha256: sourceDigest(audit, 'nativeHelper'),
+      compilerReceiptSha256: sourceDigest(audit, 'compilerReceipt'),
+      infoPlistSha256: sourceDigest(audit, 'nativeHelperPlist'),
       entitlementsSha256: sha256(entitlements),
-      provisioningProfileSha256: audit.files.nativeHelperProvisioningProfile!.sha256,
+      provisioningProfileSha256: sourceDigest(audit, 'nativeHelperProvisioningProfile'),
       nonSignatureDigest: originalDigest,
     },
-    final: { helperApp: options.helperApp, executableSha256: sha256(executable), nonSignatureDigest: finalDigest, receiptPath: destination },
+    final: {
+      helperApp: options.helperApp,
+      executableSha256: sha256(executable),
+      nonSignatureDigest: finalDigest,
+      receiptPath: destination,
+    },
     signature: {
       identifier: 'ai.baishang.desktop.membership-store', teamId: '2U769JZG33', authority: expected.signingIdentity,
       architecture: 'arm64', hardenedRuntime: true, secureTimestamp: true, strictDeepVerification: true, signedRoleSelfCheck: 0,
@@ -285,18 +296,24 @@ export async function verifyHuizuoNestedHelper(options: {
   const { audit, expected } = options
   const operations = options.operations ?? defaultOperations(options.verification ?? await import('../scripts/verify-macos-signature.mjs'))
   const destination = receiptPath(options.receiptPath)
-  const receipt = JSON.parse(readFileSync(destination, 'utf8')) as HuizuoSignedHelperReceipt
-  if (receipt.schema !== 'huizuo-signed-helper.v1' || receipt.final.receiptPath !== destination
+  const raw: unknown = JSON.parse(readFileSync(destination, 'utf8'))
+  const receipt = raw as HuizuoSignedHelperReceipt
+  if (typeof raw !== 'object' || raw === null || !('schema' in raw) || raw.schema !== 'huizuo-signed-helper.v1'
+    || !('signature' in raw) || typeof raw.signature !== 'object' || raw.signature === null) {
+    throw new Error('desktop signed helper: missing, stale, or mismatched signed-helper receipt')
+  }
+  const signature = raw.signature as Record<string, unknown>
+  if (receipt.final.receiptPath !== destination
     || receipt.final.helperApp !== options.helperApp || receipt.source.sourceRevision !== audit.environment.sourceRevision
-    || receipt.source.compilerExecutableSha256 !== audit.files.nativeHelper!.sha256
-    || receipt.source.compilerReceiptSha256 !== audit.files.compilerReceipt!.sha256
-    || receipt.source.infoPlistSha256 !== audit.files.nativeHelperPlist!.sha256
-    || receipt.source.provisioningProfileSha256 !== audit.files.nativeHelperProvisioningProfile!.sha256
+    || receipt.source.compilerExecutableSha256 !== sourceDigest(audit, 'nativeHelper')
+    || receipt.source.compilerReceiptSha256 !== sourceDigest(audit, 'compilerReceipt')
+    || receipt.source.infoPlistSha256 !== sourceDigest(audit, 'nativeHelperPlist')
+    || receipt.source.provisioningProfileSha256 !== sourceDigest(audit, 'nativeHelperProvisioningProfile')
     || receipt.source.nonSignatureDigest !== receipt.final.nonSignatureDigest
-    || receipt.signature.identifier !== 'ai.baishang.desktop.membership-store' || receipt.signature.teamId !== expected.teamId
-    || receipt.signature.authority !== expected.signingIdentity || receipt.signature.architecture !== 'arm64'
-    || !receipt.signature.hardenedRuntime || !receipt.signature.secureTimestamp || !receipt.signature.strictDeepVerification
-    || receipt.signature.signedRoleSelfCheck !== 0) {
+    || signature.identifier !== 'ai.baishang.desktop.membership-store' || signature.teamId !== expected.teamId
+    || signature.authority !== expected.signingIdentity || signature.architecture !== 'arm64'
+    || signature.hardenedRuntime !== true || signature.secureTimestamp !== true || signature.strictDeepVerification !== true
+    || signature.signedRoleSelfCheck !== 0) {
     throw new Error('desktop signed helper: missing, stale, or mismatched signed-helper receipt')
   }
   const executable = join(receipt.final.helperApp, 'Contents', 'MacOS', 'BaishangMembershipStore')
@@ -308,7 +325,7 @@ export async function verifyHuizuoNestedHelper(options: {
   if (await operations.nonSignatureDigest(executable) !== receipt.final.nonSignatureDigest) {
     throw new Error('desktop signed helper: non-signature code differs from the receipt')
   }
-  if (sha256(join(receipt.final.helperApp, 'Contents', 'Info.plist')) !== audit.files.nativeHelperPlist!.sha256
+  if (sha256(join(receipt.final.helperApp, 'Contents', 'Info.plist')) !== sourceDigest(audit, 'nativeHelperPlist')
     || sha256(audit.environment.helperEntitlements) !== receipt.source.entitlementsSha256) {
     throw new Error('desktop signed helper: bundle metadata or entitlement source changed')
   }

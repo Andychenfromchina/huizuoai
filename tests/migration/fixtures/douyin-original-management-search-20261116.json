@@ -1,0 +1,21 @@
+{
+  "observedAt": "2026-11-15T18:39:29.605Z",
+  "originalRow": {
+    "title": "深夜的办公室，白衬衫还在 22:41，公司灯还亮着，一身白衬衫还没脱。 有些体面是穿给人看的，有些是留给自己的。 #深夜办公室 #打工日常 #白衬衫",
+    "description": "深夜的办公室，白衬衫还在 22:41，公司灯还亮着，一身白衬衫还没脱。 有些体面是穿给人看的，有些是留给自己的。 #深夜办公室 #打工日常 #白衬衫",
+    "statusText": "审核中",
+    "publishedAtText": "2026年11月15日 18:04",
+    "thumbnailPresent": true
+  },
+  "originalRowIdentity": "composite:9603ee212d4ca8348a6eefd0561df5654892456c5d7c63477a17113b097bad87",
+  "freshFirstRow": {
+    "title": "账上只够撑十一天",
+    "description": "账上只够撑十一天",
+    "statusText": "已发布",
+    "publishedAtText": "2026年11月01日 10:43",
+    "thumbnailPresent": true
+  },
+  "searchWasEmpty": true,
+  "originalStatus": "SUBMITTED",
+  "sourceEvidence": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r39/DY-TURN77-ORIGINAL-ROW-DIAGNOSIS.json"
+}

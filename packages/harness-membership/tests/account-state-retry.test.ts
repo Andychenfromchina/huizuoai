@@ -65,9 +65,9 @@ test('account-state retries transient transport failures and then completes the 
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-token')
     if (attempts < 3) throw transportError('ECONNREFUSED')
     return Response.json(account())
-  }, async ms => { delays.push(ms) })
+  }, async (ms) => { delays.push(ms) })
 
-  const result = await client.accountState({ onPhase: event => { phases.push(event) } })
+  const result = await client.accountState({ onPhase: (event) => { phases.push(event) } })
 
   assert.equal(result.account.effectiveStatus, 'active')
   assert.equal(attempts, 3)
@@ -81,9 +81,9 @@ test('account-state stops after three transport retries and exposes only the all
   const client = makeClient(async () => {
     attempts++
     throw transportError('ECONNREFUSED')
-  }, async ms => { delays.push(ms) })
+  }, async (ms) => { delays.push(ms) })
 
-  await assert.rejects(client.accountState(), error => {
+  await assert.rejects(client.accountState(), (error) => {
     assert.equal(getMembershipApiDiagnostic(error)?.causeCode, 'ECONNREFUSED')
     const visible = copyMembershipApiDiagnostic(new MembershipApiError('MEMBERSHIP_API_FAILED', 502), error)
     assert.match(visible.message, /operation=account_state/)
@@ -101,9 +101,9 @@ test('account-state does not retry HTTP failures', async () => {
   const client = makeClient(async () => {
     attempts++
     return Response.json({ error: 'SERVICE_NOT_READY' }, { status: 503 })
-  }, async ms => { delays.push(ms) })
+  }, async (ms) => { delays.push(ms) })
 
-  await assert.rejects(client.accountState(), error => {
+  await assert.rejects(client.accountState(), (error) => {
     assert.ok(error instanceof MembershipApiError)
     assert.equal(error.code, 'SERVICE_NOT_READY')
     assert.equal(getMembershipApiDiagnostic(error)?.kind, 'http')
@@ -118,7 +118,7 @@ test('account-state does not retain arbitrary upstream codes or text', async () 
     throw transportError('/private/upstream/path')
   }, async () => {})
 
-  await assert.rejects(client.accountState(), error => {
+  await assert.rejects(client.accountState(), (error) => {
     assert.equal(getMembershipApiDiagnostic(error)?.causeCode, undefined)
     const visible = copyMembershipApiDiagnostic(new MembershipApiError('MEMBERSHIP_API_FAILED', 502), error)
     assert.doesNotMatch(visible.message, /\/private\/upstream\/path/)

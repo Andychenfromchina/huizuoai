@@ -11,7 +11,7 @@ const {createPublishSessionAuthority}=await platform('publish-session-authority.
 const {getPlatformRegistration}=await platform('platform-registry.js');
 const {bytesDigest}=await platform('contracts.js');
 
-export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts={},canPublish={},onUpload=async()=>{},unknown=[]}={}) {
+export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts={},accountIds={},canPublish={},onUpload=async()=>{},unknown=[]}={}) {
   const assets=realpathSync(mkdtempSync(join(tmpdir(),'one-sentence-prd-t6-r1-publish-')));
   const world=createWorld(),host=createHost(mod,world,{text,workspace:assets});
   const session=host.ctx.sessions.get(SESSION),agent={id:SESSION,session},counts={confirm:0,upload:[],submit:[],login:[],preflight:[],read:[],grant:0};
@@ -27,7 +27,7 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts
   // publisher, consent, preflight, lifecycle and file-backed ledgers are real.
   const adapter={platforms:['douyin','kuaishou','wechat_channels'],
     async preflight({platform,origin}) {counts.preflight.push(platform);return {loggedIn:loggedIn[platform]!==false,canPublish:Object.hasOwn(canPublish, platform) ? canPublish[platform] : true,
-      accountName:accounts[platform]??'fixture-user',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
+      accountName:accounts[platform]??'fixture-user',accountId:accountIds[platform],evidence:{url:origin,checkedAt:new Date().toISOString()}};},
     async openLoginPage({platform}) {counts.login.push(platform);return {opened:true};},
     async upload(input) {
       counts.upload.push({platform:input.platform,intentId:input.intentId});
@@ -96,7 +96,7 @@ export function publishFixture(t,text,{platforms=['douyin'],loggedIn={},accounts
     host.human('确认发布');
     return direct({...args,confirmationId:shown.confirmationId});
   };
-  return {host,world,counts,publisher,tool,exec,consent,grants,loggedIn,manifestPath,direct,confirmed,assets,preflight,sessionAuthority,
+  return {host,world,counts,publisher,tool,exec,adapter,intentAuthority,consent,grants,loggedIn,manifestPath,direct,confirmed,assets,preflight,sessionAuthority,
     produce:args=>host.produce({source:'/materials/a.mp4',title:'素材标题',platforms,platformCopy:Object.fromEntries(platforms.map(p=>[p,
       {title:p==='wechat_channels'?wechatTitle:'契约回归',description,...(p==='douyin'?{lead:'同一作品'}:{})}])),...args})};
 }

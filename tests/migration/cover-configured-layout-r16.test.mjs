@@ -90,6 +90,39 @@ for target,style in targets():
  assert style==before
 `));
 
+test('the original classic anchor keeps the outlined following subtitle inside the six saved canvases',()=>python(String.raw`
+for target,style in targets():
+ style['title'].update(x=.5,y=.44,fontSizePx=128,sizeMode='classic-fit')
+ style['subtitle'].update(x=.5,y=.6,fontSizePx=64,sizeMode='classic-fit',positionMode='after-title',gapEm=1.25)
+ style['titleAnchor']='classic-reference';style['overflow']='warn';style['safeInset']=.1
+ for role in ('title','subtitle'):style[role]['stroke'].update(enabled=True,widthPx=15)
+ before=copy.deepcopy(style)
+ title,subtitle=[v for v,_ in measure(style,{'title':'不降价','subtitle':'他要走就走'},True)]
+ assert inside([(title,None),(subtitle,None)],style),target
+ assert title['records'][0]['drawXY'][1]==int(style['canvas']['height']*.44)-int(title['fontSize']*.5)
+ assert subtitle['records'][0]['drawXY'][1]==title['lastDrawY']+math.floor(title['fontSize']*1.25)
+ assert [v['records'][0]['text'] for v in (title,subtitle)]==['不降价','他要走就走']
+ assert title['fontSize']>=subtitle['fontSize'] and style==before
+`));
+
+test('explicitly positioned or unfit covers keep the quality refusal with a short subtitle',()=>python(String.raw`
+for variant in ('moved-title','manual-subtitle','absolute-subtitle','unfit'):
+ style=next(s for name,s in targets() if name=='douyin-horizontal')
+ style['title'].update(x=.5,y=.44,fontSizePx=128,sizeMode='classic-fit')
+ style['subtitle'].update(x=.5,y=.6,fontSizePx=64,sizeMode='classic-fit',positionMode='after-title',gapEm=1.25)
+ for role in ('title','subtitle'):style[role]['stroke'].update(enabled=True,widthPx=15)
+ style.update(titleAnchor='classic-reference',overflow='warn',safeInset=.1)
+ if variant=='moved-title':style['title']['y']=.47
+ elif variant=='manual-subtitle':style['subtitle'].update(sizeMode='manual',fontSizePx=217)
+ elif variant=='absolute-subtitle':style['subtitle'].update(positionMode='absolute',y=.85)
+ else:style['subtitle']['gapEm']=2
+ before=copy.deepcopy(style)
+ try:measure(style,{'title':'不降价','subtitle':'他要走就走'},True)
+ except ValueError as e:assert str(e)=='COVER_TEXT_QUALITY_FAILED' or str(e).startswith('TEXT_OVERFLOW: subtitle'),(variant,str(e))
+ else:raise AssertionError(variant+' accepted out-of-safe text')
+ assert style==before
+`));
+
 test('explicit fit-font may shrink to keep the requested placement within the safe area',()=>python(String.raw`
 for target,style in targets():
  original,style,_,_=translated_past_safe_area(style,fixture['texts'][1]);style['overflow']='fit-font';before=copy.deepcopy(style)
@@ -137,4 +170,18 @@ with tempfile.TemporaryDirectory() as tmp:
    assert a==b
    with Image.open(preview) as pi,Image.open(final) as fi:assert pi.size==fi.size==(W,H) and pi.tobytes()==fi.tobytes()
    assert style==before
+`));
+
+test('a cover face check never launches a child outside the media writer',()=>python(String.raw`
+spawn_events=[]
+def record_child(event,args):
+ if event in ('subprocess.Popen','os.posix_spawn','os.fork','os.exec'):
+  spawn_events.append(event)
+  raise ValueError('unaudited spawn')
+sys.addaudithook(record_child)
+result=renderer['face_safety'](Image.new('RGB',(160,160),'white'),[],{})
+assert spawn_events==[],spawn_events
+assert result['status'] in ('NO_FACE_DETECTED','NOT_VERIFIED'),result
+if result['status']=='NO_FACE_DETECTED':
+ assert result['faceBoxes']==[] and result['overlapRoles']==[]
 `));

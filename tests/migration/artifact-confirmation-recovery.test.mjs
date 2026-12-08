@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { constants } from 'node:fs';
 import { readFile, writeFile, mkdtemp, mkdir, rm, lstat, realpath, open, readdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
+import { writePublicationManifest, readPublicationBytes } from '../../app/input/packages/dsh-delivery-results/lib/artifact-publication.js';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { stableJson } from '../../app/input/packages/dsh-local-media-drawing/ingest-contract.mjs';
@@ -33,7 +34,7 @@ async function fixture(t) {
  await writeFile(join(outputRoot,'render-result.json'),stableJson({status:'RENDERED_LOCAL',covers:[]}));
  let confirms=0,sourceReads=0,revoked=false,active=true,afterCollect=()=>{};
  const sourceService={async assertReportSource(value,_caller,options){sourceReads++;assert.deepEqual(value,input);await options.assertCurrent();if(revoked)fail('SOURCE_CHANGED');}};
- const env={controller:new AbortController(),subject:()=>({session:{header:{cwd}},check(){if(!active)fail('MEMBER_CHANGED');}}),taskSnapshotPin:()=>()=>{},config,digest,lstat,realpath,publicationFileIdentity,open,constants,
+ const env={controller:new AbortController(),subject:()=>({session:{header:{cwd}},check(){if(!active)fail('MEMBER_CHANGED');}}),taskSnapshotPin:()=>()=>{},config,digest,lstat,realpath,publicationFileIdentity,readPublicationBytes,open,constants,
   join,dirname,createHash,renderRequestSha256,fail,ctx:{get:()=>sourceService},serviceIdentity:value=>value,readdir,
   outputParents:async()=>[{path:dirname(outputRoot)}],collectArtifactFiles:async()=>{afterCollect();return [];},
   writerControl:{async recoverArtifactConfirmation(){fail('STOP_AT_EXISTING_CONFIRMATION');},async confirmArtifacts(_recordId,options){await options.check();confirms++;assert.equal(_recordId,recordId);assert.equal(options.publicationBinding.operationId,reservation.operationId);
@@ -50,11 +51,123 @@ test('original successful render without a confirmation request reaches only art
  const f=await fixture(t);await assert.rejects(f.run(),{code:'STOP_AT_WRITER_CONFIRMATION'});assert.equal(f.confirms(),1);assert.equal(f.sourceReads(),1);
 });
 
+test('failed confirmation of the original encoded edit keeps its commit status queryable',async t=>{
+ for (const [scenario,expected] of [
+  ['original','RENDER_COMMIT_UNKNOWN'],['original-mov','RENDER_COMMIT_UNKNOWN'],['other-mov','EDIT_WRITER_UNKNOWN'],
+  ['foreign-work','ARTIFACT_PUBLICATION_INVALID'],
+  ['foreign-attempt','EDIT_WRITER_UNKNOWN'],['already-accepted','EDIT_WRITER_UNKNOWN'],
+  ['render-only','EDIT_WRITER_UNKNOWN'],['missing-process','EDIT_WRITER_UNKNOWN'],
+  ['successful-process','EDIT_WRITER_UNKNOWN'],['owner-revoked','MEMBER_CHANGED'],
+ ]) await t.test(scenario,async t=>{
+  const f=await fixture(t),s=f.input.snapshot;
+  const publicationBinding={ownerKey:s.ownerKey,workId:scenario==='foreign-work'?'another-work':s.workId,version:s.version,
+   reservationId:s.reservationId,operationId:s.operationId,sessionId:s.sessionId,taskId:s.taskId,requestDigest:'b'.repeat(64)};
+  const file={'original-mov':'editing/edited-final.mov','other-mov':'editing/before.mov'}[scenario]??'editing/edited-final.mp4';
+  const files=scenario==='render-only'?[]:[{path:file,capability:'delivery'}];
+  const request={publicationBinding,files,outputParents:[]};
+  await writeFile(join(f.recordPath,'artifacts-request.json'),stableJson(request));
+  if(scenario!=='missing-process')await writeFile(join(f.recordPath,'artifacts-process.json'),stableJson({
+   exitCode:scenario==='successful-process'?0:2,signal:null,error:null,
+   argv:['writer-control','--request-sha256',scenario==='foreign-attempt'?'c'.repeat(64):digest(request)]}));
+  if(scenario==='already-accepted')await writeFile(join(f.recordPath,'artifacts-accepted.json'),'{}');
+  f.env.writerControl.recoverArtifactConfirmation=async()=>fail(scenario==='owner-revoked'?'MEMBER_CHANGED':'EDIT_WRITER_UNKNOWN');
+  await assert.rejects(f.run(),{code:expected});assert.equal(f.confirms(),0);
+ });
+});
+
+test('cross-build recovery requires the accepted proof and both existing manifest records',async t=>{
+ const names=['artifacts-accepted.json','manifest-plan.json','manifest-completed.json'];
+ for(const missing of [...names,'implicit recovery'])await t.test(missing,async t=>{
+  const f=await fixture(t),s=f.input.snapshot;
+  f.env.ingestBinding={implementation:{sha256:'current'}};
+  const publicationBinding={ownerKey:s.ownerKey,workId:s.workId,version:s.version,reservationId:s.reservationId,operationId:s.operationId,
+   sessionId:s.sessionId,taskId:s.taskId,requestDigest:'b'.repeat(64)};
+  await writeFile(join(f.recordPath,'artifacts-request.json'),stableJson({publicationBinding,binding:{implementation:{sha256:'previous'}}}));
+  for(const name of names.filter(n=>n!==missing))await writeFile(join(f.recordPath,name),'{}');
+  const before=(await readdir(f.recordPath)).sort();
+  await assert.rejects(f.run({recoveryOnly:missing!=='implicit recovery'}),{code:'RENDER_COMMIT_UNKNOWN'});
+  assert.deepEqual((await readdir(f.recordPath)).sort(),before);
+  assert.equal(f.confirms(),0);assert.ok(!(await readdir(f.outputRoot)).includes('manifest.json'));
+ });
+});
+
 test('an existing confirmation request remains on its original recovery path',async t=>{
  const f=await fixture(t),s=f.input.snapshot;
  await writeFile(join(f.recordPath,'artifacts-request.json'),stableJson({publicationBinding:{ownerKey:s.ownerKey,workId:s.workId,version:s.version,
   reservationId:s.reservationId,operationId:s.operationId,sessionId:s.sessionId,taskId:s.taskId,requestDigest:'b'.repeat(64)},files:[],outputParents:[]}));
  await assert.rejects(f.run(),{code:'STOP_AT_EXISTING_CONFIRMATION'});assert.equal(f.confirms(),0);
+});
+
+test('accepted covers from the signed R3 renderer can finish their manifest on R6',async t=>{
+ const old='a236dbddedea05b7231f12a86aa07bb41834231ffaa8f30ad876730dc32b698a';
+ const current='97ca329d7d7f241f811b4e9e647bc63a5721dfcb2abd9ec090c13df03326b29a';
+ for(const mode of ['original','recover-crash','mismatched-manifest','manifest-without-prior-plan','other-renderer','changed-current','other-producer','new-render','pending-acceptance','non-cover','has-ingest','unconfirmed','foreign-owner','missing-file','source-revoked','replaced-after-prepare'])await t.test(mode,async t=>{
+  const f=await fixture(t),s=f.input.snapshot;
+  const producer={sha256:mode==='other-producer'?'0'.repeat(64):'e4204cd9fbc209fc9fc00836b83896db44abdc4438411f57c11148bc3da24612'};
+  s.targets=[{kind:mode==='non-cover'?'subtitle':'cover',platform:'douyin',orientation:'horizontal'}];
+  if(mode==='has-ingest')s.ingest={sha256:'a'.repeat(64)};
+  s.rendererIdentity={fixtureRenderer:mode==='other-renderer'?'unknown':'r3'};
+  delete s.sha256;s.sha256=digest(s);
+  // The Host fixture supplies the computed identities of the two signed renderer tables.
+  f.env.digest=value=>value?.fixtureRenderer==='r3'?old:value?.fixtureRenderer==='r6'?current:digest(value);
+  f.env.getVideoSettingsCapabilities=async()=>({rendererIdentity:{fixtureRenderer:mode==='changed-current'?'unknown':'r6'}});
+  f.env.archivedWriterRenderer=()=>undefined;f.env.ingestBinding={implementation:producer};
+  const proofFiles=[];
+  for(const [name,body] of [['host-request.json',f.input],['render-result.json',{status:'RENDERED_LOCAL',covers:[]}]]) {
+   const path=join(f.outputRoot,name),bytes=Buffer.from(stableJson(body));await writeFile(path,bytes);
+   proofFiles.push({path:name,capability:'evidence',sha256:sha(bytes),bytes:bytes.length,identity:publicationFileIdentity(await lstat(path,{bigint:true}))});
+  }
+  const pub={...f.reservation,ownerKey:mode==='foreign-owner'?'x':s.ownerKey,...f.task,requestDigest:'b'.repeat(64),snapshotId:s.id,snapshotSha256:s.sha256,requestSha256:renderRequestSha256(f.input)};
+  await writeFile(join(f.recordPath,'artifacts-request.json'),stableJson({publicationBinding:pub,binding:{implementation:producer}}));
+  const confirmation={result:{status:'ARTIFACTS_CONFIRMED',outputRoot:{path:f.outputRoot},files:proofFiles}};
+  if(mode!=='pending-acceptance')await writeFile(join(f.recordPath,'artifacts-accepted.json'),stableJson(confirmation));
+  let rereads=0;
+  f.env.writerControl.recoverArtifactConfirmation=async()=>{if(mode==='unconfirmed')fail('EDIT_WRITER_UNKNOWN');return confirmation;};
+  f.env.writerControl.readArtifactConfirmation=async()=>{rereads++;if(mode==='replaced-after-prepare')fail('EDIT_WRITER_UNKNOWN');return confirmation;};
+  f.env.writePublicationManifest=writePublicationManifest;
+  if(mode==='missing-file')await rm(join(f.outputRoot,'render-result.json'));
+  if(mode==='source-revoked')f.revoke();
+  const manifest='{}',receipt={output_root:f.outputRoot,manifest_sha256:sha(manifest)};
+  const recover=()=>f.run({recoveryOnly:mode!=='new-render',prepare:async(_input,_result,confirmed)=>{
+   if(confirmed?.rendererSha256!==old||digest(confirmed.implementation)!==digest(producer))fail('RENDERER_CHANGED');
+   return {receipt,manifest};
+  }});
+  const manifestPath=join(f.outputRoot,'manifest.json'),completedPath=join(f.recordPath,'manifest-completed.json');
+  if(mode==='manifest-without-prior-plan'){
+   await writeFile(manifestPath,manifest);
+   await assert.rejects(recover(),{code:'RENDER_COMMIT_UNKNOWN'});
+   await assert.rejects(recover(),{code:'RENDER_COMMIT_UNKNOWN'});
+   await assert.rejects(lstat(completedPath),{code:'ENOENT'});return;
+  }
+  if(mode==='recover-crash'||mode==='mismatched-manifest'){
+   f.env.writePublicationManifest=async(path,...args)=>{
+    if(path===completedPath)fail('SIMULATED_CRASH_BEFORE_COMPLETION');
+    return writePublicationManifest(path,...args);
+   };
+   await assert.rejects(recover(),{code:'SIMULATED_CRASH_BEFORE_COMPLETION'});
+   f.env.writePublicationManifest=writePublicationManifest;
+   if(mode==='mismatched-manifest'){
+    await writeFile(manifestPath,'[]');
+    await assert.rejects(recover(),{code:'RENDER_COMMIT_EVIDENCE_MISMATCH'});
+    assert.equal(await readFile(manifestPath,'utf8'),'[]');await assert.rejects(lstat(completedPath),{code:'ENOENT'});
+   }else{
+    const pin=publicationFileIdentity(await lstat(manifestPath,{bigint:true}));
+    const saved=await recover();assert.deepEqual(saved.receipt,receipt);
+    const replayed=await recover();assert.deepEqual(replayed,saved);
+    assert.deepEqual(publicationFileIdentity(await lstat(manifestPath,{bigint:true})),pin);
+    assert.deepEqual(JSON.parse(await readFile(completedPath)),saved.artifactPublication);
+   }
+   assert.equal(f.confirms(),0);return;
+  }
+  const run=recover();
+  if(mode==='original'){assert.deepEqual((await run).receipt,receipt);assert.equal(rereads,1);assert.equal(await readFile(join(f.outputRoot,'manifest.json'),'utf8'),manifest);}
+  else {
+   const expected={'foreign-owner':'ARTIFACT_PUBLICATION_INVALID','missing-file':'ENOENT','source-revoked':'SOURCE_CHANGED',
+    'unconfirmed':'EDIT_WRITER_UNKNOWN','replaced-after-prepare':'EDIT_WRITER_UNKNOWN'};
+   await assert.rejects(run,{code:expected[mode]??'RENDERER_CHANGED'});assert.ok(!(await readdir(f.outputRoot)).includes('manifest.json'));
+  }
+  assert.equal(f.confirms(),0);
+ });
 });
 
 test('unconfirmed recovery preserves original request, identity, source and no-dispatch boundaries',async t=>{
@@ -143,6 +256,21 @@ for(const kind of ['root','parent','manifest','proof','record'])test(`publicatio
  }),{code:'ARTIFACT_PUBLICATION_INVALID'});assert.equal(changed,true);
 });
 
+test('recovery refuses changes during the existing manifest read and keeps foreign files unopened for writing',async t=>{
+ const root=await realpath(await mkdtemp(join(tmpdir(),'manifest-recovery-race-')));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const path=join(root,'manifest.json'),bytes='original';await writeFile(path,bytes);
+ let checks=0;
+ await assert.rejects(writePublicationManifest(path,bytes,async()=>{
+  if(++checks===3)await writeFile(path,'modified');
+ },true),{code:'ARTIFACT_PUBLICATION_INVALID'});
+ assert.equal(await readFile(path,'utf8'),'modified');
+ await rm(path);const target=join(root,'other.json');await writeFile(target,bytes);
+ await publicationFs.promises.symlink(target,path);
+ await assert.rejects(writePublicationManifest(path,bytes,async()=>{},true),{code:'ARTIFACT_PUBLICATION_INVALID'});
+ assert.equal(await readFile(target,'utf8'),bytes);
+});
+
 test('publication retained batch rejects a replaced evidence leaf',async t=>{
  const f=await publicationBatchFixture(t);publicationFs.writeFileSync(join(f.root,f.names[4]),'different evidence');
  assert.throws(()=>f.check(false),{code:'ARTIFACT_PUBLICATION_INVALID'});
@@ -158,19 +286,43 @@ test('normal render confirmation hashes artifacts under the lightweight tick wit
  const source=await readFile(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
  const start=source.indexOf('confirmArtifacts:async({recordId,result,request})=>{'),end=source.indexOf('}},signal: AbortSignal.any([signal, controller.signal]),',start);assert.ok(start>0&&end>start);
  let authority=0,snapshotChecks=0,collected,confirmed,expired=false;
- const env={run:{outputParents:[]},assertCurrent:async()=>{authority++;},requestDigest:'b'.repeat(64),fail,
+ const phases=[];
+ const env={run:{outputParents:[]},onWriterResult:()=>phases.push('writer returned'),assertCurrent:async()=>{authority++;},requestDigest:'b'.repeat(64),fail,
   remainingTimeoutMs:()=>{if(expired)fail('RENDER_TIMEOUT');return 1;},taskSnapshotPin:()=>()=>{snapshotChecks++;},ctx:{},digest,
-  outputParents:async()=>[],input:{outputRoot:'/run'},collectArtifactFiles:async(...args)=>{collected=args;return ['file'];},
+  outputParents:async()=>[],input:{outputRoot:'/run'},collectArtifactFiles:async(...args)=>{phases.push('verify files');collected=args;return ['file'];},
   writerControl:{confirmArtifacts:async(_recordId,options)=>{confirmed=options;return 'confirmation';}},join,config:{root:'/settings'},
   budget:{captured:{accountOwner:{}},budgetMs:1000},signal:new AbortController().signal,controller:new AbortController()};
  const confirm=Function('env',`with(env){return ({${source.slice(start,end)}}}).confirmArtifacts;}`)(env);
  await confirm({recordId:'record',result:{},request:{snapshot:{},requestSha256:'c'.repeat(64)}});
+ assert.deepEqual(phases,['writer returned','verify files']);
  const [root,,check,tick]=collected;assert.equal(root,'/run');assert.equal(typeof tick,'function');assert.notEqual(tick,check);
  assert.equal(confirmed.check,check);assert.equal(confirmed.tick,tick);
  const boundaries=authority;for(let chunk=0;chunk<100;chunk++)await tick();
  assert.equal(authority,boundaries,'media chunks do not repeat the full authority check');assert.equal(snapshotChecks,100,'each chunk keeps the task snapshot live');
  await check();assert.equal(authority,boundaries+1,'file boundaries keep the full authority check');
  expired=true;await assert.rejects(tick(),{code:'RENDER_TIMEOUT'});await assert.rejects(check(),{code:'RENDER_TIMEOUT'});
+});
+
+test('publication checks the installed implementation as one authority batch before touching the worker request',async t=>{
+ const source=await readFile(new URL('../../app/input/packages/dsh-local-media-drawing/writer-control.mjs',import.meta.url),'utf8');
+ const context=source.indexOf(' async function publicationContext(');
+ const start=source.indexOf('await verifyImplementation(',context),end=source.indexOf('await recheck(b,current)',start);
+ const implStart=source.indexOf(' async function verifyImplementation('),implEnd=source.indexOf(' async function measureTechnicalQc(',implStart);
+ const {createVerifiedIngestPins}=await import('../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs');
+ const root=await realpath(await mkdtemp(join(tmpdir(),'publication-implementation-')));t.after(()=>rm(root,{recursive:true,force:true}));
+ const bytes=Buffer.from('pinned implementation');const file={path:join(root,'tool'),bytes:bytes.length,sha256:sha(bytes)};await writeFile(file.path,bytes);
+ const config={implementation:{files:Array(138).fill(file)},runtime:{python:file,ffmpeg:file,ffprobe:file}};
+ let full=0,ticks=0,visits=0,revoked=false;
+ const current=async()=>{full++;if(revoked)fail('MEMBER_CHANGED');};
+ const tick=async()=>{ticks++;};
+ const pin=createVerifiedIngestPins();
+ const verify=async(...args)=>{visits++;return pin(...args);};
+ const run=Function('config','verifyBuildPin','current','tick',`${source.slice(implStart,implEnd)};return async()=>{${source.slice(start,end)}}`)(config,verify,current,tick);
+ await current();await run();
+ assert.equal(visits,141);assert.ok(ticks>=141);
+ assert.equal(full,2,'the worker request must see live authority before and after the implementation batch');
+ await writeFile(file.path,Buffer.alloc(bytes.length));await assert.rejects(run());
+ await writeFile(file.path,bytes);revoked=true;await assert.rejects(run(),{code:'MEMBER_CHANGED'});
 });
 
 test('first artifact confirmation reads its result, artifact set and proof under the supplied tick',async()=>{

@@ -81,12 +81,50 @@ const toolValue = message => {
 /** Recent session events: kinds, tools, outcomes and error codes only. Message text is never copied. */
 export function summarizeEvents(events, { limit = 400 } = {}) {
   if (!Array.isArray(events)) return [];
+  const taskStatusCalls = new Map(), handoffCalls = new Map();
   return events.slice(-limit).map(e => {
     const d = e?.data ?? {}, row = { seq: num(e?.seq), time: time(e?.time), type: id(e?.type), turn: num(d.turn), step: num(d.step) };
-    if (e?.type === 'tool/call') row.tool = id(d.name);
+    if (e?.type === 'tool/call') {
+      row.tool = id(d.name);
+      if (d.name === 'baishang_maintenance_handoff' && d.callId) handoffCalls.set(d.callId, {seq:e.seq,turn:d.turn,step:d.step});
+      if (typeof d.callId === 'string' && d.callId) {
+        if (d.name === 'task_status') taskStatusCalls.set(d.callId, d);
+        else taskStatusCalls.delete(d.callId);
+      }
+    }
     if (e?.type === 'tool/result') {
       const v = toolValue(d.message);
       Object.assign(row, { isError: d.message?.isError === true, status: code(v?.status), code: code(v?.error?.code ?? v?.code), phase: code(v?.phase ?? v?.generationStatus?.phase) });
+      const message = d.message, call = taskStatusCalls.get(message?.toolCallId);
+      taskStatusCalls.delete(message?.toolCallId);
+      const handoff = handoffCalls.get(message?.toolCallId), source = v?.source;
+      handoffCalls.delete(message?.toolCallId);
+      if (handoff && handoff.turn === d.turn && handoff.step === d.step && message.role === 'tool' &&
+          message.source?.kind === 'tool' && message.source.callId === message.toolCallId && !message.isError &&
+          source?.call_seq === handoff.seq && source.call_id === message.toolCallId && v?.schema_version === 'baishang-maintenance-handoff.v2' &&
+          v.status === 'GENERATED' && /^[a-f0-9]{64}$/u.test(v.handoff_id ?? '')) {
+        const facts = v.diagnostic;
+        row.handoff = { id: v.handoff_id, session: id(source.session_id), turn: num(d.turn), taskId: id(facts?.task_id),
+          operationId: id(facts?.operation_id), errorCodes: (Array.isArray(facts?.error_codes) ? facts.error_codes : []).map(code).filter(Boolean),
+          evidence: (Array.isArray(facts?.evidence) ? facts.evidence : []).filter(x => Number.isSafeInteger(x?.seq) && /^[a-f0-9]{64}$/u.test(x?.sha256 ?? ''))
+            .map(x => ({seq:x.seq,sha256:x.sha256})), summarySha256: /^[a-f0-9]{64}$/u.test(v.summary_sha256 ?? '') ? v.summary_sha256 : null,
+          buildId:id(facts?.build_id), sourceRevision:id(facts?.source_revision),
+          externalDelivery: v.external_delivery === 'NOT_SENT' ? 'NOT_SENT' : 'UNKNOWN',
+          acknowledgement: v.acknowledgement === 'NOT_ACKNOWLEDGED' ? 'NOT_ACKNOWLEDGED' : 'UNKNOWN',
+          deployment: v.deployment === 'NOT_APPLIED' ? 'NOT_APPLIED' : 'UNKNOWN' };
+      }
+      if (call && call.turn === d.turn && call.step === d.step && message.role === 'tool' && !message.isError
+        && message.source?.kind === 'tool' && message.source.callId === call.callId && v?.schema_version === 'huizuo-task-status.v1') {
+        const diagnostic = v.pipelineStatus?.execution?.registrationDiagnostic;
+        if (diagnostic && ['RESULT_UNKNOWN', 'EXISTS_EVIDENCE_MISMATCH'].includes(diagnostic.outcome) && diagnostic.registeredReceipt === false) {
+          const {outcome, reason, record} = diagnostic;
+          row.registrationDiagnostic = {outcome, registeredReceipt:false};
+          if (['OUTPUT_PARENT_MISMATCH', 'REGISTRATION_RECEIPT_MISSING', 'WRITER_EVIDENCE_MISSING', 'WRITER_RECORD_UNVERIFIED'].includes(reason))
+            row.registrationDiagnostic.reason = reason;
+          if (typeof record === 'string' && /^writer-records\/[a-f0-9]{64}\/manifest-completed\.json$/u.test(record))
+            row.registrationDiagnostic.record = record;
+        }
+      }
     }
     if (e?.type === 'turn/end') Object.assign(row, { reason: id(d.reason?.kind), code: code(d.reason?.error?.code) });
     if (e?.type === 'command/run' || e?.type === 'command/done') row.command = id(d.name);

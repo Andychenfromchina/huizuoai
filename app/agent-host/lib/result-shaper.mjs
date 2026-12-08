@@ -14,7 +14,7 @@ export function isShapedTool(name) {
   return /^(platform_|video_|ark_generation_|baishang_|delivery_result$|local_materials_memory$)/.test(String(name ?? ''));
 }
 
-const HIGH = /^(ok|status|state|overall|action|code|error|errorCode|message|retryable|next|next_tool|nextTool|next_action|hint|field|expected|stage|failed_stage|publication|exit_code|exitCode|truncated)$/;
+const HIGH = /^(latestRegisteredVersion|ok|status|state|overall|action|code|error|errorCode|message|retryable|next|next_tool|nextTool|next_action|hint|field|expected|stage|failed_stage|publication|exit_code|exitCode|truncated)$/;
 const IDS = /(^|_)(id|ids)$|Id$|_?path$|Path$|sha256$|Sha256$|digest$|^version$|Version$|^platform$|^platforms$|task|work|manifest|intent|job|approval|preparation|rights_args|display|operation|output_root|receipt|management_row|title|duration|width|height|kind|role|orientation|Epoch$|Revision$|draftId|ref$/;
 const FLAGS = /attempted|performed|verified|persisted|submitted|complete|available|ready|requested/i;
 const PROSE = /prompt|text|description|transcript|words|stdout|stderr|log|notes?$|sample|evidence|diagnostic|measurement|trace|fonts|styles|waveform|cues?$|subtitleMap|segments|views/i;
@@ -121,7 +121,40 @@ function verifiedCoverSummary(receipt) {
     stage: facts.stage, checks: facts.checks, covers, preview_count: previews.length};
 }
 
-function shapeLocalExec(v) {
+function shapeLocalExec(v, budget) {
+  if (v.schema_version === 'baishang-local-audio-clock.v1') {
+    const out = { schema_version: v.schema_version, status: v.status, ok: v.ok,
+      output: v.output && {path: v.output.path, sha256: v.output.sha256, size: v.output.size},
+      lineage_path: v.lineage_path, output_root: v.output_root,
+      source_path: v.lineage?.original?.path, source_sha256: v.lineage?.original?.sha256,
+      error_code: v.error_code ?? v.error?.code,
+      error: v.error && {code: v.error.code, message: clip(v.error.message ?? '', 300), hint: clip(v.error.hint ?? '', 300), retryable: v.error.retryable},
+      cleanup_status: v.cleanup_status, ready_status: v.ready_status,
+      original_task_mutated: v.original_task_mutated, platform_verification: v.platform_verification,
+      original_packet_timeline_preserved: v.lineage?.transform?.originalPacketTimelinePreserved,
+      synchronization_accepted: v.lineage?.eligibility?.synchronizationAccepted };
+    for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key];
+    if (size(out) > budget && out.error) out.error = {code: out.error.code, retryable: out.error.retryable};
+    // Keep complete file references when they fit; an overlong path is read from
+    // the full receipt rather than presented as a truncated, unusable filename.
+    if (size(out) > budget && out.source_path) {
+      delete out.source_path;
+      out.source_path_in_full_receipt = true;
+    }
+    if (size(out) > budget && out.output_root) {
+      delete out.output_root;
+      out.output_root_in_full_receipt = true;
+    }
+    if (size(out) > budget && out.output?.path) {
+      delete out.output.path;
+      out.output.path_in_full_receipt = true;
+    }
+    if (size(out) > budget && out.lineage_path) {
+      delete out.lineage_path;
+      out.lineage_in_full_receipt = true;
+    }
+    return out;
+  }
   const tail = (s, n) => typeof s === 'string' && s.length > n ? '…' + s.slice(-n) : s;
   const base = { schema_version: v.schema_version, status: v.status, exit_code: v.exit_code, output_root: v.output_root, truncated: v.truncated, confinement: v.confinement };
   const out = { ...base, stdout_tail: tail(v.stdout ?? '', 700), stderr_tail: tail(v.stderr ?? '', 500) };
@@ -145,6 +178,19 @@ export function shapeResultText({ tool, text, writeReceipt, limit = RESULT_LIMIT
     // Ark complete returns a JSON block followed by a text block.
     if (full.startsWith('{')) { const end = findJsonEnd(full); if (end > 0) { try { parsed = JSON.parse(full.slice(0, end)); rest = full.slice(end).trim(); } catch { parsed = undefined; } } }
   }
+  // The schedule history reads these observations from the native tool result, including after restart.
+  if (tool === 'platform_publish_status_read' && parsed?.schema_version === 'baishang-account-management-read.v1'
+      && parsed.mode === 'ACCOUNT_MANAGEMENT' && !rest) {
+    const { rows, evidence, receipt, ...result } = parsed;
+    const summary = { ...result, receipt: { persisted: receipt?.persisted, sha256: receipt?.sha256 },
+      evidence: evidence && { expected_account_id: evidence.expected_account_id, observed_account_id: evidence.observed_account_id,
+        account_id_matched: evidence.account_id_matched, list_root_verified: evidence.list_root_verified,
+        management_row_count: evidence.management_row_count, login_blocked: evidence.login_blocked },
+      rows: Array.isArray(rows) ? rows.slice(0, 3).map(({row_identity, status}) => ({row_identity, status})) : [], _shortened: note };
+    if (JSON.stringify(summary).length >= limit) delete summary.rows;
+    const text = JSON.stringify(summary);
+    if (text.length < limit) return {text, shortened: true, fullChars: full.length, receiptPath};
+  }
   if (tool === 'video_cards' && parsed && !rest) {
     const summary = verifiedCoverSummary(parsed);
     if (summary) {
@@ -156,7 +202,7 @@ export function shapeResultText({ tool, text, writeReceipt, limit = RESULT_LIMIT
     let body;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const n = { ...note };
-      if (tool === 'baishang_local_exec') body = shapeLocalExec(parsed);
+      if (tool === 'baishang_local_exec') body = shapeLocalExec(parsed, budget);
       else { const { out, omitted } = shapeObject(parsed, budget - (rest ? 260 : 0)); body = out; if (omitted.length) n.omitted = omitted.slice(0, 8); }
       if (rest) body._text = clip(rest.replace(/\s+/g, ' '), 240);
       body._shortened = n;

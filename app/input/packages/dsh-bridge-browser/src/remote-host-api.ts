@@ -262,7 +262,7 @@ class RemoteHostApi implements BrowserHostApi {
     if (!response.ok) {
       throw new Error(`$events/result transport failed with HTTP ${String(response.status)}: ${await response.text()}`)
     }
-    const envelope = await response.json() as unknown
+    const envelope: unknown = await response.json()
     if (!isRecord(envelope) || envelope.type !== 'server-response' || envelope.rpcId !== rpcId
       || !isRecord(envelope.result) || typeof envelope.result.ok !== 'boolean') {
       throw new TypeError('$events/result returned an invalid server-response')

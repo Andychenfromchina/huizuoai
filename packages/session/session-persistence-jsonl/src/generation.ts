@@ -446,7 +446,7 @@ async function decodeStreamingMigration(
       sourceVersion,
       format,
       validateHistoricalHeader,
-      () => checkMigration(signal, assertCurrent),
+      () => { checkMigration(signal, assertCurrent) },
     )
     checkMigration(signal, assertCurrent)
     const bodyEnd = bytes.lastIndexOf(0x0A)
@@ -476,7 +476,7 @@ async function decodeStreamingMigration(
       sourceVersion,
       format,
       validateHistoricalHeader,
-      () => checkMigration(signal, assertCurrent),
+      () => { checkMigration(signal, assertCurrent) },
     )
     checkMigration(signal, assertCurrent)
     await consumeMigrationBytes(stream.parser, decoded, signal, assertCurrent)
@@ -546,7 +546,7 @@ async function verifyCurrentGeneration(
     const bytes = await fs.readFile(path)
     snapshot = { bytes, identity: await fs.stat(path) }
   } else {
-    snapshot = await readAdmittedJsonlFile(path, compression, line => {
+    snapshot = await readAdmittedJsonlFile(path, compression, (line) => {
       const header: SessionFormatHeader = releasedV5SessionFormatCodec.decodeHeader(parseJson(line.toString('utf8'), 'header line'))
       const actualOwner = snapshotAccountOwner(header['accountOwner'])
       if (header.id !== expectedId
@@ -770,7 +770,7 @@ async function writeSyncedTemp(
   internals: JsonlGenerationInternals,
   assertCurrent?: () => void,
 ): Promise<StreamedMigrationStage> {
-  const check = (): void => checkMigration(signal, assertCurrent)
+  const check = (): void => { checkMigration(signal, assertCurrent) }
   check()
   let path: string
   let handle: FileHandle
@@ -953,7 +953,7 @@ async function publishPreparedMigration(
   internals: JsonlGenerationInternals,
 ): Promise<JsonlPhysicalIdentity> {
   const signal = options.assertCurrent === undefined ? undefined : options.signal
-  const check = (): void => checkMigration(signal, options.assertCurrent)
+  const check = (): void => { checkMigration(signal, options.assertCurrent) }
   check()
   await scheduler.yield()
   check()
@@ -1030,7 +1030,7 @@ async function prepareMigration(
   internals: JsonlGenerationInternals,
 ): Promise<PreparedJsonlMigration> {
   const { sourcePath, sourceVersion, currentPath, compression, format, signal } = options
-  const check = (): void => checkMigration(signal, options.assertCurrent)
+  const check = (): void => { checkMigration(signal, options.assertCurrent) }
   check()
   const suffix = assertGenerationPaths(
     sourcePath,

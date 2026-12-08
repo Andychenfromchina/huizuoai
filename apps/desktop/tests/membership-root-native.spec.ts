@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BaseWindow, Dialog, MessageBoxOptions } from 'electron'
-import type { DesktopHostProcess } from '../src/host-process.ts'
 import type { RootAcceptanceIntent, RootAcceptanceReceipt } from '../src/membership-root-attempt.ts'
 import { createRootAcceptanceNativeActions } from '../src/membership-root-native.ts'
 
@@ -63,7 +62,7 @@ function dialogStub(file: string, confirmResponses: number[], openCanceled = fal
 function hostStub(receipt: RootAcceptanceReceipt) {
   const execute = vi.fn(async () => receipt)
   const bindRootAcceptanceOnce = vi.fn(async (_intent: RootAcceptanceIntent, _path: string) => execute)
-  const host = { bindRootAcceptanceOnce } as unknown as DesktopHostProcess
+  const host = { bindRootAcceptanceOnce }
   return { host, bindRootAcceptanceOnce, execute }
 }
 
@@ -163,5 +162,7 @@ it('rejects oversized and malformed intent files during binding', async () => {
   const malformed = intentFile('{not json')
   const stubB = dialogStub(malformed, [1])
   const { host: hostB } = hostStub(armedReceipt())
-  await expect(createRootAcceptanceNativeActions(stubB.dialog, () => hostB, attemptPath(), () => true).loadIntent()).rejects.toThrow(SyntaxError)
+  await expect(
+    createRootAcceptanceNativeActions(stubB.dialog, () => hostB, attemptPath(), () => true).loadIntent(),
+  ).rejects.toThrow(SyntaxError)
 })

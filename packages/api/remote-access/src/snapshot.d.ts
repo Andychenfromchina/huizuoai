@@ -4,5 +4,5 @@
  * @module @deepseek-ai/dsh-api-remote-access/src/snapshot
  */
 /** `globalThis` property an index injection row assigns to the page's opening baseline. */
-export declare const REMOTE_ACCESS_SNAPSHOT_KEY = "__DSH_REMOTE_ACCESS__";
+export declare const REMOTE_ACCESS_SNAPSHOT_KEY = '__DSH_REMOTE_ACCESS__'
 //# sourceMappingURL=snapshot.d.ts.map

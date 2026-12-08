@@ -17,6 +17,14 @@ const WATCHED = new Set(['baishang_local_exec', 'baishang_media_prepare', 'baish
 const video = path => ['.mp4', '.mov', '.webm'].includes(extname(path).toLowerCase());
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const errorCode = value => typeof value==='string'&&/^[A-Z0-9_:-]{1,160}$/u.test(value)?value:null;
+// A failed tool result keeps its real code in the result text: the Host drops result.value on isError.
+const textErrorCode = text => { try { return errorCode(JSON.parse(text)?.error?.code); } catch { return null; } };
+// The production plan declares its publishing targets in the model call itself.
+const declaredPlatforms = call => {
+  try {const raw=call?.data?.arguments,args=typeof raw==='string'?JSON.parse(raw):raw,list=args?.platforms;
+    return Array.isArray(list)?[...new Set(list.filter(p=>typeof p==='string'&&/^[a-z][a-z0-9_]{0,63}$/u.test(p)))]:[];}
+  catch {return [];}
+};
 const recoveryRender=exec=>exec.name==='video_settings'&&exec.arguments?.request?.action==='retryPreparation';
 const adoption=value=>({task:{sessionId:value.session_id,taskId:value.task_id},workId:value.work_id??null,version:value.version,
   operationId:value.operation_id,requestSha256:value.request_sha256??null,manifestSha256:value.manifest_sha256??null});
@@ -105,10 +113,14 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     authority.check();
     const recovered=exec.name==='host_delivery_repair';
     const published=PUBLISH.has(exec.name), settingsRender=recovered||context.hostRender===true||exec.name==='video_settings_render'||exec.name==='video_cards'&&['repair','reviseSubtitle'].includes(action);
+    // The card names the tool the model actually called; a Host substep keeps its outer tool.
+    const productionTool=context.outerTool??exec.name;
     // Unbound commands keep their tool results without creating a formal work card.
     if((LOCAL.has(exec.name)||settingsRender||exec.name==='video_cards')&&!context.work)return;
     const controlledFailure=result.isError===true||value?.ok===false;
-    const failureCode=result.error?.info?.code??value?.error?.code??value?.outcome_code??(published?'PUBLISH_OPERATION_FAILED':'MEDIA_OPERATION_FAILED');
+    const failureCode=result.error?.info?.code??value?.error?.code??value?.outcome_code
+      ??(result.isError===true?textErrorCode(result.content?.find(block=>block?.type==='text')?.text):null)
+      ??(published?'PUBLISH_OPERATION_FAILED':'MEDIA_OPERATION_FAILED');
     const commitUnknown=controlledFailure&&failureCode==='RENDER_COMMIT_UNKNOWN';
     let task=taskId, report=null, exportedReport=null, exportedEvidence=null;
     for (const id of [value?.package_id,value?.job_id,value?.task_id,exec.arguments?.taskId]) {
@@ -139,7 +151,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     if(context.work&&task!==context.work.task.taskId)throw Error('DELIVERY_WORK_BINDING_MISMATCH');
     const history=events(session).filter(e=>session.isOwnSeq(e.seq)).map(productionRecordFromEvent).filter(Boolean);
     const eventDigest=digest({tool:exec.name,callId:exec.callId,arguments:exec.arguments,value:result.value,isError:result.isError===true});
-    const observed=history.find(r=>r.production.call_id===exec.callId&&r.production.tool===exec.name);
+    const observed=history.find(r=>r.production.call_id===exec.callId&&r.production.tool===productionTool);
     if(observed) {
       if(observed.production.event_digest!==undefined&&observed.production.event_digest!==eventDigest)throw Error('DELIVERY_EVENT_CONFLICT');
       if(controlledFailure&&observed.production.error_code!==errorCode(failureCode))throw Error('DELIVERY_EVENT_CONFLICT');
@@ -208,7 +220,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
       try {
         const block=finished.data.message.content[0], r=JSON.parse(block.content[0].text);
         if (!block.isError&&r.status==='COMPLETED'&&r.exit_code===0) declared.push({path:join(r.output_root,exec.arguments.local_exec_media_path),sha256:exec.arguments.media_sha256});
-      } catch { /* A binding without accessible provenance remains unlisted. */ }
+      } catch { /* Only a completed local tool result can declare this file. */ }
     }
     let failed=!commitUnknown&&(invalidRender||controlledFailure||['FAILED','CANCELLED','CANCELED','EXPIRED','REJECTED'].includes(value?.state??value?.status));
     if (!failed && !commitUnknown && !declared.length && !previous && !problems.length && !['ark_generation_prepare','ark_generation_execute'].includes(exec.name)) return;
@@ -262,6 +274,15 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
       ['PRODUCED_LOCAL','PRODUCED_LOCAL_ASSETS'].includes(previous.status);
     const status=commitUnknown?(preserveCommitted?previous.status:'PROCESSING'):published||preserveSuccess?previous.status:failed?'PRODUCTION_FAILED':latest?'PRODUCED_LOCAL':render?'PRODUCED_LOCAL_ASSETS':'PROCESSING';
     const renderMetadata=render?.metadata??(published||settingsRender?retainedRender:undefined);
+    // The real source identity comes from the verified render receipt, never from the card digest.
+    const sourceSha=renderMetadata?.source_sha256, requestSource=exec.arguments?.request?.source;
+    let source=null;
+    if(/^[a-f0-9]{64}$/u.test(sourceSha??'')) {
+      if(typeof requestSource?.path==='string'&&requestSource.sha256===sourceSha) {
+        try {source={path:deliveryLocator(cwd,requestSource.path),sha256:sourceSha};} catch { /* Keep the receipt hash without a path. */ }
+      }
+      if(!source&&previous?.source?.sha256===sourceSha)source={path:previous.source.path,sha256:sourceSha};
+    }
     const subtitlePins=files=>files.filter(file=>['subtitle','transcript'].includes(file.kind))
       .map(file=>[file.relativePath??file.path,file.sha256]).sort((a,b)=>a[0].localeCompare(b[0]));
     const finalSubtitles=renderMetadata?.artifacts.filter(artifact=>artifact.kind==='subtitle'||artifact.kind==='transcript'&&artifact.role==='final-subtitle')??[];
@@ -300,11 +321,22 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
         if(at<0)platforms.push(item);else platforms[at]=item;
       }
     }
+    // The plan's declared platforms are listed before any publish observation exists.
+    for (const platform of context.plannedPlatforms??[]) {
+      if(platforms.some(p=>p.platform===platform))continue;
+      platforms.push({platform,selected:true,status:'NOT_SUBMITTED',submitted:false,video_sha256:null,
+        cover:{status:'NOT_VERIFIED',evidence:null},evidence:null});
+    }
     if (published && !result.isError) {
       if(value?.schema_version==='baishang-publish-task-result.v1'&&Array.isArray(value.requested_platforms))
         for (const platform of value.requested_platforms) updatePublication(platforms,platform,value.results?.[platform],nativeEvidence,value.source_video_sha256);
       else if(value?.package_id===task&&typeof value.platform==='string')
         updatePublication(platforms,value.platform,value.inspection??value.result??value,nativeEvidence,value.source_video_sha256);
+    }
+    // An unknown platform result needs a human check against the local master.
+    if(platforms.some(p=>p.status==='UNKNOWN')) {
+      const file=latest??retained.findLast(f=>f.kind==='video');
+      setCheck(checks,{name:'平台状态人工核查',status:'NEEDS_REVIEW',evidence:file?{path:file.relativePath,sha256:file.sha256}:null});
     }
     const code=errorCode(invalidRender?'DELIVERY_RENDER_NOT_VERIFIED':failed||commitUnknown?failureCode:problems[0]);
     const access=context.work?.access??context.fileAccess??await authority.forRecord(session.header,{task_id:task});
@@ -312,8 +344,9 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     access.assertFiles?.(retained.map(file=>({path:file.relativePath,sha256:file.sha256,identity:file.identity})));
     let record={schema_version:PRODUCTION_SCHEMA,task_id:task,source_input_path:null,...(context.work?{work_ref:context.work.work_ref}:{}),
       source_input_sha256:digest({task,callId:exec.callId,status,files:retained.map(f=>({path:f.relativePath,sha256:f.sha256})),specs,checks,platforms,errorCode:code,render:renderMetadata}),
+      ...(source?{source}:{}),
       headline:PRODUCTION_TEXT[status][0],summary:PRODUCTION_TEXT[status][1],status,
-      production:{tool:exec.name,call_id:exec.callId,event_digest:eventDigest,observed_at:new Date(now()).toISOString(),error_code:code,
+      production:{tool:productionTool,call_id:exec.callId,event_digest:eventDigest,observed_at:new Date(now()).toISOString(),error_code:code,
         video_sha256:latest?.sha256??null,specs,checks,...(renderMetadata?{render:renderMetadata}:{})},platforms,files:registry.registerMany(retained,access).map(fileView)};
     if (!validProductionRecord(record)) throw Error('AUTOMATIC_DELIVERY_RECORD_INVALID');
     await context.assertCurrent?.();
@@ -329,11 +362,12 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
     if(onCardDelivered)await onCardDelivered(session,record,exec);
     return record;
   }
-  function enqueue(exec,result,session,call,start,hostCheck) {
+  function enqueue(exec,result,session,call,start,hostCheck,outer={}) {
     const goal=readGoal(exec.agent);
     if(typeof captureAuthority!=='function')throw Error('AUTHORITY_REQUIRED');
     const authority=captureAuthority(session.id);
-    const context={session,cwd:session.header.cwd,taskId:goal?.phase==='active'?goal.id:session.header.id,turn:call.data.turn,callSeq:start?.seq,authority,...(hostCheck?{assertCurrent:hostCheck}:{})};
+    const context={session,cwd:session.header.cwd,taskId:goal?.phase==='active'?goal.id:session.header.id,turn:call.data.turn,callSeq:start?.seq,authority,...(hostCheck?{assertCurrent:hostCheck}:{}),
+      ...(outer.tool?{outerTool:outer.tool}:{}),...(outer.platforms?.length?{plannedPlatforms:outer.platforms}:{})};
     // Reuse the formal render binding for an actual retry receipt. The recorded
     // production tool/call remains video_settings and its original native call.
     if(hostCheck&&recoveryRender(exec)){
@@ -390,7 +424,7 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
       if(!call||callPin!==entry.callPin)return;
       const check=()=>{exec.signal?.throwIfAborted();entry.exec.signal?.throwIfAborted();
         if(nativeCall(session,exec.callId)===null||digest(nativeCall(session,exec.callId))!==callPin)throw Error('DELIVERY_EVENT_CONFLICT');};
-      return enqueue(entry.exec,entry.result,session,call,call,check);
+      return enqueue(entry.exec,entry.result,session,call,call,check,{tool:call.data.name,platforms:declaredPlatforms(call)});
     }
     if(exec.name!=='video_settings_render'&&!recoveryRender(exec)||typeof exec.parent!=='symbol'||Symbol.keyFor(exec.parent)!==undefined||
       settledHostParents.has(exec.parent)||typeof exec.rootCallId!=='string'||
@@ -450,7 +484,8 @@ export function createAutomaticDelivery(registry, {readGoal=()=>null, inspectVid
         await assertCurrent();
         const exec={name:'host_delivery_repair',callId:eventId,arguments:{}};
         const presented=await produce(exec,{value:structuredClone(receipt),isError:false},{session,cwd:work.cwd,taskId:work.task.taskId,
-          turn:call.data.turn,callSeq:call.seq,authority,work,hostRender:true,assertCurrent});
+          turn:call.data.turn,callSeq:call.seq,authority,work,hostRender:true,assertCurrent,
+          outerTool:call.data.name,plannedPlatforms:declaredPlatforms(call)});
         await assertCurrent();
         return presented??null;
       });

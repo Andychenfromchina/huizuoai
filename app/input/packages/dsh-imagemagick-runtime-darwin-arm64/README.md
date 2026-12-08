@@ -1,5 +1,7 @@
 # HuiZuo ImageMagick native cover runtime
 
+English | [中文](README.zh.md)
+
 ImageMagick 7.1.2-34, arm64, rebuilt from the recorded original sources for macOS 13.0 using the Apple toolchain. PNG, JPEG and FreeType CJK rendering are statically linked. zlib, libc++ and libSystem are supplied by macOS. All static dependencies were rebuilt at target 13.0; no Mach-O headers were patched.
 
 Invoke bin/magick using an argv array and an explicit existing Chinese font path. The integrating Host must retain source identity, output isolation, cancellation/failure handling and completed-image validation.

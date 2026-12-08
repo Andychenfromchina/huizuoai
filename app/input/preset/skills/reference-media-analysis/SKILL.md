@@ -31,6 +31,6 @@ ASR launcher 输出的 baishang-local-wav-transcript.v1 / TRANSCRIBED_NOT_QC 与
 
 不可与人工 transcript_path/transcript_sha256 或 attachment_id 混用。WAV路径来自原转录的source.path，同样限定同workspace已结束Host run；导入器核真实文件SHA、PCM SHA、PCM16/mono/16kHz规格、样本数/时长和段词时序。finished标记仅证明writer停止，仍需完整最终JSON与结构/哈希校验；临时.asr-*不能作为结果。原ASR成功后尾随检查失败时，保留外层FAILED与独立目标命令/最终JSON证据，不重跑ASR、不把导入改写为原工具成功。
 
-prepare返回asset_ref，reference wrapper接受它并返回manifest_ref，再交QC。reference的transcript_status为ASR_IMPORTED_NOT_VERIFIED，asr_provenance保留原媒体/转录/WAV/PCM SHA、engine/parameters、source duration和mapped words；段与词按显式offset平移，保留原时序及有界20ms量化容差，不静默重写数字。
+将 prepare 返回的 `asset_ref` 传给 reference wrapper，将返回的 `manifest_ref` 交给 QC。核对同次返回的 `manifest` 中的 `transcript_status` 为 `ASR_IMPORTED_NOT_VERIFIED`。在 `kind` 为 `LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED` 的记录中，逐项核对原媒体、转录文件、WAV 和 PCM 的摘要（`media_sha256`、`transcript_sha256`、`wav_sha256`、`pcm_sha256`），以及识别引擎 `engine`、参数 `parameters`、原 WAV 时长 `wav_duration_seconds` 和映射后的词表 `words`。段和词的起止时间均使用传入的偏移量平移，保留 20 毫秒量化容差内的实际时间值。
 
-来源保持LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED；time_mapping.kind为CONTIGUOUS_1X_DECLARED_NOT_VERIFIED，另记media_offset_seconds、wav_offset_seconds=0、rate=1、timestamp_tolerance_seconds=0.02。无独立抽音来源回执，文件哈希不能证明WAV从此视频抽取，声明映射不等于真实声画对齐。speech_recognition/human_qc继续UNVERIFIED；实际ASR运行、内容准确度和原App导入/QC各自需证据，不能用离线夹具或机械QC代替。
+时间映射记录的 time_mapping.kind 为CONTIGUOUS_1X_DECLARED_NOT_VERIFIED，另记media_offset_seconds、wav_offset_seconds=0、rate=1、timestamp_tolerance_seconds=0.02。无独立抽音来源回执，文件哈希不能证明WAV从此视频抽取，声明映射不等于真实声画对齐。speech_recognition/human_qc继续UNVERIFIED；实际ASR运行、内容准确度和原App导入/QC各自需证据，不能用离线夹具或机械QC代替。

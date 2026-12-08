@@ -163,6 +163,7 @@
     - `request.patch.crop.y`（必填）：number。画面顶部比例0～1
     - `request.patch.crop.width`（必填）：number。保留宽度比例，大于0且不超出画面
     - `request.patch.crop.height`（必填）：number。保留高度比例，大于0且不超出画面
+  - `request.patch.outputAspectRatio`：成片画幅，可选 `4:3` 或 `9:16`；传 `null` 清除已选画幅并跟随素材。
   - `request.patch.outputSize`：object。
     - `request.patch.outputSize.width`（必填）：number。输出尺寸边界宽度，160～4096偶数像素
     - `request.patch.outputSize.height`（必填）：number。输出尺寸边界高度，120～4096偶数像素；保持比例适配，不裁切。
@@ -259,7 +260,7 @@
   - `request.ref.version`（必填）：integer。草稿当前版本；每次修改后使用新返回版本，旧版本会冲突。
 - `request.content`（必填）：object。
   - `request.content.title`：string。封面主标题，最多 4096 个 Unicode 字符，仅允许 LF 换行；不会从设置样式推断文案。
-  - `request.content.subtitle`：string。封面副标题，最多 4096 个 Unicode 字符，仅允许 LF 换行。
+  - `request.content.subtitle`：string。封面副标题，最多 10 个 Unicode 字符（含标点、空格和换行），仅允许 LF 换行。
   - `request.content.subtitleText`：string。字幕文本，最多 4096 个 Unicode 字符，仅允许 LF 换行。
   - `request.content.subtitleFile`：object。本机SRT/VTT字幕文件和实际哈希；解析原文与时间，不运行ASR。
     - `request.content.subtitleFile.path`（必填）：string。本机可读取的规范绝对文件路径，可在当前工作目录外；须提供实际哈希，拒绝符号链接和文件身份变化。

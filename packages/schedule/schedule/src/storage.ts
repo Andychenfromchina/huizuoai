@@ -41,7 +41,10 @@ const deliveryReceiptSchema = z.object({
 }).strict()
 
 const deliveryHistorySchema = z.object({
-  records: z.array(deliveryReceiptSchema.extend({ prompt: z.string().exactOptional() }).strict()),
+  records: z.array(deliveryReceiptSchema.extend({
+    prompt: z.string().exactOptional(), version: z.string().regex(/^[a-f0-9]{64}$/u).exactOptional(),
+    targetVersion: z.string().regex(/^[a-f0-9]{64}$/u).exactOptional(), batchSize: z.number().int().min(2).exactOptional(),
+  }).strict()),
   earlierRecordsUnavailable: z.boolean(),
   earlierRecordsPruned: z.boolean().default(false),
 }).strict().refine(history => new Set(history.records.map(record => record.messageId)).size === history.records.length, {
@@ -62,6 +65,11 @@ const targetSchema = z.discriminatedUnion('kind', [
 /** Verified member that created the task; rows saved before ownership was recorded carry none. */
 const accountOwnerSchema = z.object({ platformOrigin: z.string().min(1), memberId: z.string().min(1) }).strict()
 
+const channelsAccountBinding = z.object({
+  version: z.string().regex(/^[a-f0-9]{64}$/u), revision: z.uuid(),
+  accountId: z.string().regex(/^[A-Za-z0-9_.-]{2,64}$/u), displayName: z.string().min(1).max(120),
+}).strict()
+
 /** Stable reservation for a task without a saved destination; reads never allocate or persist a Session. */
 function defaultSessionId(id: ScheduleId): SessionId {
   return SessionId(`session-schedule-${createHash('sha256').update(id).digest('hex')}`)
@@ -78,12 +86,33 @@ export const scheduleTaskSchema = z.object({
   target: targetSchema.optional(),
   involvedSessionIds: z.array(sessionIdSchema).optional(),
   accountOwner: accountOwnerSchema.optional(),
+  /** Member-confirmed Channels identity for this exact definition; excluded from ordinary catalog entries and reminders. */
+  channelsReadAccount: z.union([
+    channelsAccountBinding.extend({ sourceIntentId: z.string().min(1), sourceReceiptId: z.string().min(1) }),
+    channelsAccountBinding.extend({ observation: z.object({
+      kind: z.literal('checkBrowser'), platform: z.literal('wechat_channels'), status: z.enum(['READY', 'CANNOT_PUBLISH']),
+      accountOwner: accountOwnerSchema, planId: z.string().min(1), sessionId: sessionIdSchema,
+      version: channelsAccountBinding.shape.version, accountId: channelsAccountBinding.shape.accountId, checkedAt: instantSchema,
+    }).strict() }),
+  ]).optional(),
+  generationBinding: z.object({
+    version: z.string().regex(/^[a-f0-9]{64}$/u), defaultId: z.string().nullable(),
+    profiles: z.array(z.object({
+      id: z.string(), name: z.string(), revision: z.string(), model: z.string(), endpoint: z.string().nullable(),
+    }).strict()),
+    roles: z.array(z.object({ id:z.string(), updatedAt:z.string() }).strict()),
+  }).strict().optional(),
   status: z.enum(['active', 'paused', 'ended', 'inactive']).default('active'),
   createdAt: instantSchema.optional(),
   updatedAt: instantSchema.optional(),
   lastDelivery: deliveryReceiptSchema.optional(),
   deliveryHistory: deliveryHistorySchema.optional(),
   pendingDelivery: z.object({ targetSessionId: sessionIdSchema }).strict().optional(),
+  /** Reserved timed enqueue, distinct from a per-run Session reservation or a manual Run now. */
+  pendingOccurrence: z.object({
+    targetSessionId: sessionIdSchema, messageId: messageIdSchema, occurrenceAt: instantSchema,
+    nextScheduledAt: instantSchema.exactOptional(), batchSize: z.number().int().min(2).exactOptional(),
+  }).strict().optional(),
   /**
    * Every identified Run now action this task accepted, oldest first. It is the authority for "this action already
    * has its run": display history is pruned, this is not. An entry gains its message when one is created for it
@@ -111,6 +140,15 @@ export const scheduleTaskSchema = z.object({
     : savedTarget.kind === 'new_once'
       ? { ...savedTarget, sessionId: savedTarget.sessionId ?? defaultSessionId(task.record.id) }
       : savedTarget
+  const account = task.channelsReadAccount
+  if (account && 'observation' in account) {
+    const source = account.observation
+    if (source.planId !== task.record.id || source.version !== account.version || source.accountId !== account.accountId
+      || target.kind !== 'session' || source.sessionId !== target.sessionId || !isDeepStrictEqual(source.accountOwner, task.accountOwner)) {
+      context.addIssue({ code: 'custom', path: ['channelsReadAccount', 'observation'], message: 'Observed account must match the confirmed plan and its owner' })
+      return z.NEVER
+    }
+  }
   const hasReceiptTarget = savedTarget === undefined
     ? binding?.success === true
     : savedTarget.kind !== 'new' && savedTarget.sessionId !== undefined
@@ -144,7 +182,7 @@ export const scheduleTaskSchema = z.object({
 }).refine((task) => {
   const latest = task.deliveryHistory.records.at(-1)
   if (latest === undefined) return task.lastDelivery === undefined
-  const { prompt: _prompt, ...receipt } = latest
+  const { prompt: _prompt, version: _version, targetVersion: _targetVersion, batchSize: _batchSize, ...receipt } = latest
   return isDeepStrictEqual(receipt, task.lastDelivery)
 }, {
   message: 'Last delivery must match the latest saved delivery receipt',

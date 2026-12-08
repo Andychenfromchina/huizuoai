@@ -23,24 +23,29 @@ def governed_source_facts():
     return json.loads(json.dumps(MODULE.GOVERNED_SOURCE_FACTS))
 
 
-def workspace_root() -> Path:
+def product_paths() -> tuple[Path, Path]:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "extensions" / "baishang-ark-generation" / "lib" / "executor.js").is_file():
-            return parent
-    raise RuntimeError("workspace root not found")
+        if not (parent / MODULE.CANONICAL_POLICY_PATH).is_file():
+            continue
+        for module in ("packages/dsh-ark-generation", "extensions/baishang-ark-generation"):
+            executor = parent / module / "lib/executor.js"
+            if executor.is_file():
+                return parent, executor
+    raise RuntimeError("Ark executor and its policy not found in the same workspace")
 
 
 class ArkPreflightTests(unittest.TestCase):
     def test_javascript_host_and_python_preflight_share_raw_fullwidth_authority_bytes(self):
         node_source = """
-import { paidApprovalAuthorizationText, rightsAttestationAuthorizationText } from './extensions/baishang-ark-generation/lib/executor.js';
+const { paidApprovalAuthorizationText, rightsAttestationAuthorizationText } = await import(process.argv[1]);
 const job = { job_id: 'task-seedance20-v1', settings: { model: 'doubao-seedance-2-0-260128', duration_seconds: 15, resolution: '720p', ratio: '9:16' } };
 process.stdout.write(JSON.stringify({
   rights: rightsAttestationAuthorizationText(job.job_id, 'V1', '大陈'),
   paid: paidApprovalAuthorizationText(job, 'a'.repeat(64), { max_amount_cny: 16 })
 }));
 """
-        result = subprocess.run(["node", "--input-type=module", "--eval", node_source], cwd=workspace_root(), text=True, capture_output=True, check=False)
+        root, executor = product_paths()
+        result = subprocess.run(["node", "--input-type=module", "--eval", node_source, executor.as_uri()], cwd=root, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         host = json.loads(result.stdout)
         self.assertEqual(host["rights"], MODULE.expected_rights_authorization_text("task-seedance20-v1", "V1", "大陈"))
@@ -100,7 +105,7 @@ process.stdout.write(JSON.stringify({
         }, ensure_ascii=False), "utf-8")
         self.policy = self.root / MODULE.CANONICAL_POLICY_PATH
         self.policy.parent.mkdir(parents=True)
-        self.policy.write_bytes((workspace_root() / MODULE.CANONICAL_POLICY_PATH).read_bytes())
+        self.policy.write_bytes((product_paths()[0] / MODULE.CANONICAL_POLICY_PATH).read_bytes())
         self.locked_dialogue = self.root / "locked-dialogue.v1.json"
         self.locked_dialogue.write_text(json.dumps({
             "schema_version": "locked-dialogue.v1",
@@ -119,7 +124,11 @@ process.stdout.write(JSON.stringify({
             "utf-8",
         )
         self.rights = self.root / "rights-attestation.json"
-        rights_text = MODULE.expected_rights_authorization_text("20260818-dachen-delivery-v1", "V1", "大陈")
+        # Fixed historical V2 input, also retained in video-ip-continuity's archived contract.
+        rights_text = (
+            "确认任务 20260818-dachen-delivery-v1 V1：我确认拥有大陈形象与声音用于商业生成、传输和公开发布的合法权利，"
+            "并同意本任务使用声音样本；这只是权利证明，不是平台上传或发布授权，且不泛化。"
+        )
         self.rights.write_text(json.dumps({
             "schema_version": "ark-human-video-rights.v2",
             "task_id": "20260818-dachen-delivery-v1",

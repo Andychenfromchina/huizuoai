@@ -8,7 +8,7 @@
       "id": "canonical_renderer",
       "source": "R67 classic-fit outlined text bounds; previous renderer lineage retained in source history",
       "installed_path": "assets/render_covers.py",
-      "sha256": "4c542141f36397d2955a48af68748622949c466b8d20c334351dfccc779df21a",
+      "sha256": "de17adb62c039b0947d5bc51ee1e8eebbb5d6c3d6a8679f5afc4696cdfcaf8eb",
       "license": "WORKSPACE_SOURCE_NO_INDEPENDENT_OPEN_SOURCE_LICENSE_DECLARED",
       "target_system_bundled": false,
       "included": true
@@ -17,7 +17,7 @@
       "id": "fixed_style",
       "installed_path": "references/default-cover-style.json",
       "source_sha256": "0e721ca927f905b06b5e3fec5f956391de76e54db6fb59f286cde7431511cc52",
-      "installed_sha256": "fafc4355c26909ab39ecf7dcc8bf4ac4cc94ce0d0d79045de61569b31e114568",
+      "installed_sha256": "db3c0fca6e0f6ad8ffbcdfbffd56e4087a62a0a7aebfc6d4c5a0f8bfed2841ee",
       "license": "WORKSPACE_CONFIGURATION",
       "included": true
     },

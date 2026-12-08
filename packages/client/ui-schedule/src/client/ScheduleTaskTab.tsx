@@ -40,7 +40,7 @@ export interface ScheduleTaskBindingInjected {
 }
 
 /** Everything the task tab's body needs injected. */
-export interface ScheduleTaskTabInjected extends TaskDetailInjected, ScheduleTaskCatalogInjected, ScheduleTaskBindingInjected {}
+export type ScheduleTaskTabInjected = TaskDetailInjected & ScheduleTaskCatalogInjected & ScheduleTaskBindingInjected
 
 /** Props of the task tab's body: the tab it draws, localized copy, and its catalog face. */
 export type ScheduleTaskTabProps = PropsRuntime<'sidebar.right.pane.tab'>

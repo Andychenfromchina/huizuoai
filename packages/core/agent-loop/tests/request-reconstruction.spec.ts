@@ -225,9 +225,10 @@ describe('request stability across the loop', () => {
     send(agent, 'route this step')
     await waitForIdle(ctx, agent)
     expect(adapter.requests.map(request => request.reasoningEffort)).toEqual([ReasoningEffortId('low')])
+    const data: unknown = expect.objectContaining({ provider: 'mock', model: 'mock', reasoningEffort: 'low' })
     expect(agent.session.snapshotEvents()).toContainEqual(expect.objectContaining({
       type: 'model/selection',
-      data: expect.objectContaining({ provider: 'mock', model: 'mock', reasoningEffort: 'low' }),
+      data,
     }))
     expect(agent.session.requestHeader()?.config.reasoningEffort).toBe('low')
   })

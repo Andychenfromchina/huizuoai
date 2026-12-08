@@ -9,7 +9,7 @@
 //
 // Owners: chat E (one shared plan validator; the Engine side), chat D (work-store.js, the lasting fix), chat C (the
 //   Host's produce_video schema and its call of the shared validator).
-// RED on 801b1202: work-store.js refuses platformCopy, evidence.context and contextProposalCount, which the render
+// Before the fix: work-store.js refuses platformCopy, evidence.context and contextProposalCount, which the render
 //   schema and the Engine accept; produce_video's schema lacks dialogue.contextProposalCount; no shared validator exists.
 // GREEN: the two schemas have the same plan fields (apart from the declared Host-only ones); work-store.js and the shared
 //   validator accept every schema-valid variant and refuse every invalid one, with the Engine's verdict.

@@ -11,12 +11,6 @@ kind: "package-reference"
 
 提供共享的 DeepSeek Messages 传输、请求配置和模型能力。组合 [API key](../llm-deepseek-api-key/README.zh.md) 或[账号](../llm-deepseek-account/README.zh.md)插件以提供鉴权、模型发现与 provider 注册。有效的设置更改在后续请求生效，进行中的请求保留原配置。本包可与 [pi-ai 适配器](../llm-pi-ai/README.zh.md)并用。
 
-`resolveAuth(connection)` 返回提供方持有的鉴权请求头，以及绑定本次请求凭据的可选失败回调。Messages 和 Files 直接使用这些请求头，不判断凭据类型。上传复用按端点和鉴权请求头的哈希隔离，不持久化原始凭据。
-
-受信任的 Host 组合可以为单个适配器实例设置 `messagesFetch`、`imageTransport: inline-only` 与 `requireCompleteUsage`。会员路由用这些接缝在最终内联图片载荷上完成授权并要求可结算的 usage 证据；普通 API key 与账号 provider 不传这些选项，继续保持原生鉴权、Files 优先图片传输、重试和缺失 usage 的既有行为。
-
-`requireCompleteUsage` 要求明确的输入计数，以及最后一个 `message_delta` 中有效的 `output_tokens`。初始或更早的输出计数不能替代最终证据；明确上报的最终零值仍然有效。已有确定 `stop_reason` 且全部内容块闭合的响应，即使传输省略空的 `message_stop` 也可以完成；缺少结束原因、内容块未闭合、工具 JSON 非法或最终用量不完整仍然失败。检查发生在输出 usage 与 finish 之前，因此会员包装层会把可能已经发送的请求保留为 unknown，而不是按推定的零值结算。这些属于受信任的 Host 接口，不是用户配置字段。
-
 ## 目录
 
 - [使用本包](#use-this-package)
@@ -30,6 +24,12 @@ kind: "package-reference"
 
 <a id="use-this-package"></a>
 ## 使用本包
+
+`resolveAuth(connection)` 返回提供方持有的鉴权请求头，以及绑定本次请求凭据的可选失败回调。Messages 和 Files 直接使用这些请求头，不判断凭据类型。上传复用按端点和鉴权请求头的哈希隔离，不持久化原始凭据。
+
+受信任的 Host 组合可以为单个适配器实例设置 `messagesFetch`、`imageTransport: inline-only` 与 `requireCompleteUsage`。会员路由用这些接缝在最终内联图片载荷上完成授权并要求可结算的 usage 证据；普通 API key 与账号 provider 不传这些选项，继续保持原生鉴权、Files 优先图片传输、重试和缺失 usage 的既有行为。
+
+`requireCompleteUsage` 要求明确的输入计数，以及最后一个 `message_delta` 中有效的 `output_tokens`。初始或更早的输出计数不能替代最终证据；明确上报的最终零值仍然有效。已有确定 `stop_reason` 且全部内容块闭合的响应，即使传输省略空的 `message_stop` 也可以完成；缺少结束原因、内容块未闭合、工具 JSON 非法或最终用量不完整仍然失败。检查发生在输出 usage 与 finish 之前，因此会员包装层会把可能已经发送的请求保留为 unknown，而不是按推定的零值结算。这些属于受信任的 Host 接口，不是用户配置字段。
 
 本包导出传输库；provider 插件向 harness LLM 服务注册路由。它在每次操作开始时从 Config 引用捕获连接选项。
 

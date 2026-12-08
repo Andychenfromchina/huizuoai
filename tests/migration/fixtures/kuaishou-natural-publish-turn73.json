@@ -1,0 +1,103 @@
+{
+  "schema": "kuaishou-natural-publish-turn73.v1",
+  "hostStep": {
+    "stage": "publish",
+    "name": "platform_publish_direct",
+    "callId": "call_00_v3h0QCHWI5IxUCMrfFlx6563:host:159",
+    "state": "UNKNOWN",
+    "at": "2026-11-15T13:24:06.357Z",
+    "platforms": [
+      "kuaishou"
+    ]
+  },
+  "platform": {
+    "state": "FAILED_NO_WRITE",
+    "intentId": "d83a84d1cde382e627c7751583fd832dec8d86ec4da13cea8db81a0ed9f5b41e",
+    "failures": {
+      "PUBLISH_FAILED": 1,
+      "ARTIFACT_PUBLICATION_INVALID": 1,
+      "KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN": 1
+    },
+    "looked": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+    "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+    "toolNext": "NEW_CARD",
+    "interrupted": true
+  },
+  "nativeEvents": [
+    {
+      "type": "tool/call",
+      "seq": 2255,
+      "time": 1794749046304,
+      "data": {
+        "turn": 64,
+        "step": 1,
+        "callId": "call_00_v3h0QCHWI5IxUCMrfFlx6563",
+        "name": "publish",
+        "arguments": "{\"confirmationId\": \"8f9847edc50763994372d9b80d2e13c7\", \"expectedPublishBinding\": \"3aa3cef5b63377f910f662d3be40339c69a006eb2c757845aba17169a64b88df\", \"manifestPath\": \"/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json\", \"platforms\": [\"kuaishou\"], \"version\": 4}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 2256,
+      "time": 1794749079584,
+      "data": {
+        "turn": 64,
+        "step": 1,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_v3h0QCHWI5IxUCMrfFlx6563"
+          },
+          "toolCallId": "call_00_v3h0QCHWI5IxUCMrfFlx6563",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"status\": \"NEEDS_ATTENTION\", \"error\": {\"code\": \"PUBLISH_RECEIPT_BINDING_MISMATCH\", \"message\": \"原发布关联缺失或已变化，未继续调用下层工具。请保留原结果；不要按同路径新清单重读、重传或重投。\", \"retryable\": false}}"
+            }
+          ],
+          "isError": false,
+          "id": "52a7969b-cf5c-4688-940b-7141466f67b7"
+        }
+      },
+      "sourceEventSeqs": [
+        2255
+      ],
+      "surfaceOp": "append"
+    }
+  ],
+  "observedTurn73": {
+    "calls": [
+      2561,
+      2569
+    ],
+    "results": [
+      2562,
+      2570
+    ],
+    "end": 2584,
+    "callsNames": [
+      "platform_publish_direct",
+      "platform_publish_direct"
+    ],
+    "statusReads": 0
+  },
+  "sourcePins": [
+    {
+      "path": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/agent-host/task-records/70e510175a49cbaa.json",
+      "sha256": "26b585b86016942e6be2e0684420fd3bd390479daf0cf54c93c48029d328fa5d"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/kuaishou-card-original-read-r37/NATIVE-2255-2256.json",
+      "sha256": "b763e2d9b45114ae86cf7b9a024cfbd84a4cf10de9b792e2369f5f4b833f92b8"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r37/PLAN-DELTA-2545-2565.json",
+      "sha256": "9a5adc34094663a1ed4abcc2dcdef6e62aebd03e8fa46bb17d260dabd8f2a193"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r37/PLAN-DELTA-2565-2584.json",
+      "sha256": "1e9690012018b4aa27406a24b8f6ecc69dcf3691cb2f9e9e54294bbae4553bcd"
+    }
+  ]
+}

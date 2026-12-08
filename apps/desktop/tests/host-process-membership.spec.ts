@@ -70,7 +70,7 @@ function upstreamRuntime(source = PRODUCT_HOST): { runtime: string; project: str
 
 /** Product runtime (apps/desktop-host entry) plus bundle-owned membership endpoints and a signed-helper stand-in. */
 function productRuntime(options: { helperSource?: string; missingHelper?: boolean; silent?: boolean } = {}):
-  { runtime: string; project: string; membership: DesktopMembershipResources } {
+{ runtime: string; project: string; membership: DesktopMembershipResources } {
   const directory = root()
   const runtime = join(directory, 'runtime')
   const project = join(directory, 'profile')
@@ -114,6 +114,14 @@ describe('desktop host membership lifecycle', () => {
       undefined, undefined, undefined, undefined, undefined, undefined, true))
     await expect(host.start()).rejects.toThrow('desktop strict-local acceptance requires product membership resources')
     await host.stop()
+  })
+
+  it('rejects a non-callable packaged relay before starting the Host or helper', async () => {
+    const { runtime, project, membership } = productRuntime({ missingHelper: true })
+    writeFileSync(join(membership.entryRoot, 'app/membership-native-channel.mjs'), 'export const relayNativeMembershipChannel = null')
+    const host = tracked(new DesktopHostProcess(process.execPath, runtime, project, undefined, process.env,
+      undefined, undefined, undefined, undefined, undefined, membership))
+    await expect(host.start()).rejects.toThrow('packaged relay export is unavailable')
   })
 
   it('strict-local launch uses the product entry, membership roots and acceptance flag without spawning the helper', async () => {

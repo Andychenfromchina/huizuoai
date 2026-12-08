@@ -24,7 +24,7 @@ import css from './TaskManagerPage.module.css'
 /** Injected catalog and task actions for the management page. */
 export interface TaskManagerInjected extends TaskDetailInjected {
   /** Host task catalog with its query and deletion state. */
-  readonly hooks: { readonly catalog: HostObservable<CatalogSnapshot<ScheduleCatalogEntry>> }
+  readonly hooks: TaskDetailInjected['hooks'] & { readonly catalog: HostObservable<CatalogSnapshot<ScheduleCatalogEntry>> }
   /**
    * Start a new Session, where a reminder is created by asking the model to
    * schedule it, using the existing new-conversation action.

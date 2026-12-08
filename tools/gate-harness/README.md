@@ -1,62 +1,25 @@
 # gate-harness: the end-to-end gate for every candidate build
 
+English | [中文](README.zh.md)
+
 ## Repository migration — current entrypoints (19 October 2026)
 
-This is chat B's existing harness source, not a new framework or a Gate 1 PASS.
-The original notes below remain for history; output-folder, old manifest and
-build-85 rehearsal commands there are **not** the repository build workflow.
+This is chat B's existing harness source, not a new framework or a Gate 1 PASS. The original notes below remain for history; output-folder, old manifest and build-85 rehearsal commands there are **not** the repository build workflow.
 
-- From the repository root: `node --test tests/B/*.test.mjs` (Node >=22), or
-  `npm test --prefix tools/gate-harness`. The original four test files were
-  relocated with relative imports adjusted; their assertions are unchanged.
-  `migration.test.mjs` adds explicit-media-input safety checks. Tree-dependent
-  tests keep their original `HARNESS_TEST_TREE` preconditions and skip reasons.
-- Mock Gate 1 entry: `HARNESS_FIXTURES="/path/to/pinned-synthetic-fixtures" bash
-  tools/gate-harness/run-gate-mac.sh "/path/to/sealed/Contents/Resources"
-  --label build85-gate1 --gates p1p2 --media quick --postprocess-retry
-  "verified-rpc-endpoint"`. Run only on the selected macOS test runner after
-  artifact hydration. For full-set timing acceptance use `--media full` explicitly.
-- `HARNESS_FIXTURES` must contain `MANIFEST-quick.json`, `MANIFEST-full.json`
-  and `MANIFEST-gen15.json`. No neighboring project/media search and no quick
-  fallback remain. Original size/SHA checks and synthetic Ark-ratio generation
-  remain. This migration does not bundle media.
-- The generic assembler is kept for existing regression coverage but requires
-  explicit `--manifest` and `--outputs`; old patch manifests and the 85 rehearsal
-  script are omitted. Repository builds belong to `tools/build.sh`.
-- Historical runs, profiles, session records and credentials are excluded.
-  The only included manifest is the pre-existing bounded 84/85 billing waiver;
-  its scope was not widened. The Resources SHA algorithm is unchanged and is
-  not a Git tree ID.
-- **Gate 1 is NOT_RUN here:** artifact retrieval/pins, fixture delivery, actual
-  post-process retry runtime proof, lane suites, runner registration and UI/clean-Mac
-  acceptance remain prerequisites. Gate 2 still requires the separately
-  authorized real two-sentence run, account and budget. Self-tests do not prove it.
+- From the repository root: `node --test tests/B/*.test.mjs` (Node >=22), or `npm test --prefix tools/gate-harness`. The original four test files were relocated with relative imports adjusted; their assertions are unchanged. `migration.test.mjs` adds explicit-media-input safety checks. Tree-dependent tests keep their original `HARNESS_TEST_TREE` preconditions and skip reasons.
+- Mock Gate 1 entry: `HARNESS_FIXTURES="/path/to/pinned-synthetic-fixtures" bash tools/gate-harness/run-gate-mac.sh "/path/to/sealed/Contents/Resources" --label build85-gate1 --gates p1p2 --media quick --postprocess-retry "verified-rpc-endpoint"`. Run only on the selected macOS test runner after artifact hydration. For full-set timing acceptance use `--media full` explicitly.
+- `HARNESS_FIXTURES` must contain `MANIFEST-quick.json`, `MANIFEST-full.json` and `MANIFEST-gen15.json`. No neighboring project/media search and no quick fallback remain. Original size/SHA checks and synthetic Ark-ratio generation remain. This migration does not bundle media.
+- The generic assembler is kept for existing regression coverage but requires explicit `--manifest` and `--outputs`; old patch manifests and the 85 rehearsal script are omitted. Repository builds belong to `tools/build.sh`.
+- Historical runs, profiles, session records and credentials are excluded. The only included manifest is the pre-existing bounded 84/85 billing waiver; its scope was not widened. The Resources SHA algorithm is unchanged and is not a Git tree ID.
+- **Gate 1 is NOT_RUN here:** artifact retrieval/pins, fixture delivery, actual post-process retry runtime proof, lane suites, runner registration and UI/clean-Mac acceptance remain prerequisites. Gate 2 still requires the separately authorized real two-sentence run, account and budget. Self-tests do not prove it.
 
-This import did not start a product Host, run business work, call a real model,
-settle usage, upload media or publish anything.
+This import did not start a product Host, run business work, call a real model, settle usage, upload media or publish anything.
 
 ## Stage 2 entry prepared on the migration branch
 
-`run-stage2-mac.sh` runs existing repository/B tests with `HARNESS_TEST_TREE`
-pointing to this candidate, the existing `core` full `test` script and the
-repository scan, then uses `run-gate-mac.sh` with the complete `p1p2` set, quick
-media, all billing modes and hashes enabled. A failed suite stops the entry.
-The core script runs `build:native-system && vitest run`: its default config
-includes `packages/*/*/tests`, `apps/*/tests`, `scripts` and `website/tests`,
-including the four focused Stage 1 files. Existing platform exclusions stay
-unchanged. Snapshot, E2E, web, benchmark and coverage scripts are separate;
-this entry does not claim those lanes, Tier 2 or real business acceptance.
-It does not install an
-App or register a runner. Its exit code is only the CLI gate verdict: the A9
-static-pass/CLT exception keeps A9 **NOT_RUN**; Tier 2 and real installed-card
-acceptance are still separate.
+`run-stage2-mac.sh` runs existing repository/B tests with `HARNESS_TEST_TREE` pointing to this candidate, the existing `core` full `test` script and the repository scan, then uses `run-gate-mac.sh` with the complete `p1p2` set, quick media, all billing modes and hashes enabled. A failed suite stops the entry. The core script runs `build:native-system && vitest run`: its default config includes `packages/*/*/tests`, `apps/*/tests`, `scripts` and `website/tests`, including the four focused Stage 1 files. Existing platform exclusions stay unchanged. Snapshot, E2E, web, benchmark and coverage scripts are separate; this entry does not claim those lanes, Tier 2 or real business acceptance. It does not install an App or register a runner. Its exit code is only the CLI gate verdict: the A9 static-pass/CLT exception keeps A9 **NOT_RUN**; Tier 2 and real installed-card acceptance are still separate.
 
-The first branch run is an explicit Terminal invocation on the approved M4.
-GitHub requires a `workflow_dispatch` workflow to exist on the default branch;
-adding `stage2.yml` to a Draft PR does not make it dispatchable. Do not merge to
-enable it. After a separately approved merge, the workflow uses runner labels
-`self-hosted`, `macOS`, `ARM64`, `huizuo-m4`. Its main trigger stays off unless
-repository variable `HUIZUO_STAGE2_ON_MAIN` is `true`.
+The first branch run is an explicit Terminal invocation on the approved M4. GitHub requires a `workflow_dispatch` workflow to exist on the default branch; adding `stage2.yml` to a Draft PR does not make it dispatchable. Do not merge to enable it. After a separately approved merge, the workflow uses runner labels `self-hosted`, `macOS`, `ARM64`, `huizuo-m4`. Its main trigger stays off unless repository variable `HUIZUO_STAGE2_ON_MAIN` is `true`.
 
 ```bash
 # ROOT supplies approved absolute M4 paths and identities; this is not an automatic run.
@@ -65,44 +28,13 @@ bash tools/gate-harness/run-stage2-mac.sh \
   "$PINNED_FIXTURES" "$LOCAL_ARK_CACHE" "$NEW_OUTPUT_DIRECTORY"
 ```
 
-Required inputs: a clean checkout at the exact 40-character `SOURCE_SHA` with
-the ordinary build's Node 24, pnpm and development dependencies prepared; an
-APFS clone of approved Resources with its adjacent `<clone>.receipt.json`; the
-approved tree SHA256; the existing three pinned manifests and nine fixture
-files; and an existing writable local B fixture cache directory. Paths must be
-absolute; the fresh output directory's parent must exist. The entry verifies every fixture and the
-Resources hash before starting the harness. The assembler receipt's clean
-build record must equal the copy inside the pinned Resources tree and its
-commit must match the fixed checkout; `sourceRevision` is a tree
-digest and is not used as a Git commit. An old Resources tree or R64 App cannot
-stand in for this build. Copy the matching receipt alongside a clone; do not
-invent a new build record. The ordinary producer omits `DSH_CLIENT_GIT_DIRTY`
-for clean builds.
+Required inputs: a clean checkout at the exact 40-character `SOURCE_SHA` with the ordinary build's Node 24, pnpm and development dependencies prepared; an APFS clone of approved Resources with its adjacent `<clone>.receipt.json`; the approved tree SHA256; the existing three pinned manifests and nine fixture files; and an existing writable local B fixture cache directory. Paths must be absolute; the fresh output directory's parent must exist. The entry verifies every fixture and the Resources hash before starting the harness. The assembler receipt's clean build record must equal the copy inside the pinned Resources tree and its commit must match the fixed checkout; `sourceRevision` is a tree digest and is not used as a Git commit. An old Resources tree or R64 App cannot stand in for this build. Copy the matching receipt alongside a clone; do not invent a new build record. The ordinary producer omits `DSH_CLIENT_GIT_DIRTY` for clean builds.
 
-Source suites keep the prepared development Node on PATH because the native
-build resolves headers beside that executable. The candidate's runtime Node
-has no development headers; it is used explicitly for input checks and Gate,
-and does not replace the development Node for source tests.
+Source suites keep the prepared development Node on PATH because the native build resolves headers beside that executable. The candidate's runtime Node has no development headers; it is used explicitly for input checks and Gate, and does not replace the development Node for source tests.
 
-The two extra ratio clips are existing B-harness **local ffmpeg/say synthetic
-fixtures**, not paid supplier generation. This entry reuses them or prepares
-missing clips through the original `arkClip` function, recording the actual
-ffmpeg path/SHA, output SHA and reused/generated source. Speech remains
-unverified until the existing ASR/media gates judge it; a tone fallback is not
-speech acceptance. It does not regenerate the nine pinned files or weaken
-aspect-ratio checks. Outputs stay in the supplied fresh directory; collect
-`stage2-inputs.json`, `gate-report.json`, `GATE-REPORT.md` and referenced evidence
-there. The workflow does not upload local profiles or credentials.
+The two extra ratio clips are existing B-harness **local ffmpeg/say synthetic fixtures**, not paid supplier generation. This entry reuses them or prepares missing clips through the original `arkClip` function, recording the actual ffmpeg path/SHA, output SHA and reused/generated source. Speech remains unverified until the existing ASR/media gates judge it; a tone fallback is not speech acceptance. It does not regenerate the nine pinned files or weaken aspect-ratio checks. Outputs stay in the supplied fresh directory; collect `stage2-inputs.json`, `gate-report.json`, `GATE-REPORT.md` and referenced evidence there. The workflow does not upload local profiles or credentials.
 
-The verified HTTP RPC endpoint is `videoSettings/works`, with the card action
-`resumeGeneration` and `{ownerEpoch, workId, version}` (integer version).
-The adapter first reads `videoSettings/call {action:'readIdentity'}` and the
-same card's basic detail, then makes exactly one recovery call only for an
-available postprocess failure. It rejects an owner/source mismatch and does
-not retry a failed/uncertain call. The package-qualified Typert declaration ID
-is not the HTTP endpoint. A direct card RPC returns the bound render receipt;
-it does not create an agent tool-result entry, so output checks use that receipt.
-Unit tests of this adapter do not establish runtime or business success.
+The verified HTTP RPC endpoint is `videoSettings/works`, with the card action `resumeGeneration` and `{ownerEpoch, workId, version}` (integer version). The adapter first reads `videoSettings/call {action:'readIdentity'}` and the same card's basic detail, then makes exactly one recovery call only for an available postprocess failure. It rejects an owner/source mismatch and does not retry a failed/uncertain call. The package-qualified Typert declaration ID is not the HTTP endpoint. A direct card RPC returns the bound render receipt; it does not create an agent tool-result entry, so output checks use that receipt. Unit tests of this adapter do not establish runtime or business success.
 
 ## Original harness contract and notes
 
@@ -275,4 +207,3 @@ bash ~/Documents/Chats/outputs/huizuopublish/gate-harness/run-tier1-85-mac.sh
 - **It stops before any gate** if the candidate does not assemble.
 - **It is a rehearsal on chat B's assembled tree,** not T5's sealed 85. Until T5 acts, A9 fails (guard not split) and so do A5/G5 (no 「重新制作字幕封面」 endpoint).
 - **If macOS offers to install developer tools at step 1, cancel** and tell chat B: `patch` should be the system's own.
-

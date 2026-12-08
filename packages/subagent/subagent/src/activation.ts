@@ -2,6 +2,7 @@
  * @module @deepseek-ai/dsh-subagent/activation
  */
 
+import { foldConsumedWork } from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import type { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -163,6 +164,15 @@ export function captureLocalResult(activation: LocalActivation): SubagentResult 
     const captured = structured.captured()
     if (captured !== undefined) return { output, stopReason, structured: captured.value }
     if (stopReason === 'completed') return { output, stopReason: 'error' }
+  }
+  if (stopReason === 'error') {
+    // A failed child must not reach the parent as a bare "failed": the settlement notice carries this
+    // diagnostic. Only a code-shaped identifier from the child's own turn ending is exposed, so the text
+    // stays free of tool input, paths, environment values and payloads; the original Error stays with the host.
+    const reason = foldConsumedWork(events).end?.data.reason
+    const failure = reason?.kind === 'error' ? reason.error : undefined
+    const named = [failure?.message, failure?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(value) && value !== 'UNKNOWN')
+    return { output, stopReason, diagnostic: `Subagent failure (provider: local; stage: session-run; category: ${named ?? 'child-error'})` }
   }
   return { output, stopReason }
 }

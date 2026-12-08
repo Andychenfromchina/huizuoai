@@ -57,6 +57,8 @@ export function matchesWorkCardManifest(base,edited,platform){
     if(Object.hasOwn(row,key))expected.platforms[platform][key]=row[key];
     else delete expected.platforms[platform][key];
   }
+  if(platform==='wechat_channels' && original.short_title_status==='NEEDS_INPUT' && !Object.hasOwn(row,'short_title_status'))
+    delete expected.platforms[platform].short_title_status;
   return canonicalDigest(expected)===canonicalDigest(edited);
 }
 
@@ -150,7 +152,32 @@ export function createHostManifestAccess(ctx, sessionAuthority, isClosed) {
   return Object.freeze({
     resolve: resolveReference,
     assertCurrent: () => scope.getStore()?.current?.(),
+    // A model-direct publish tool keeps the absolute path the produce tool returned, and its
+    // arguments are not rewritten at that boundary. Only the one path this scope already proved
+    // for the current task translates to its reference; every other absolute path stays rejected.
+    translateAbsolute(path) {
+      const active = scope.getStore();
+      if (!active || typeof active.reference !== 'string' || typeof active.path !== 'string') return null;
+      if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || active.path !== path) return null;
+      return active.reference;
+    },
     readOnly: run => scope.run({ readOnly:true }, run),
+    async readWorkDraft(pin, platform) {
+      const {sessionId,taskId,workId,version,sha256}=pin.binding;
+      return this.readOnly(async()=>{
+        const loaded=await resolveReference(encodeHostManifestReference([sessionId,taskId,workId,version,basename(pin.path),sha256]));
+        if(loaded.path!==pin.path)reject();
+        const row=JSON.parse(loaded.bytes).platforms?.[platform],copy=row?.copy;
+        if(!copy||!hash(copy.sha256)||copy.path!=='dialogue-copy-'+copy.sha256+'.json')reject();
+        const path=join(dirname(loaded.path),copy.path);
+        loaded.assertAssetPath(path);
+        const bytes=await bytesAt(path);
+        if(bytesDigest(bytes)!==copy.sha256)reject();
+        const {title,description}=readStructuredPublishCopy(platform,copyAssetText(copy,bytes),{validatePublication:false});
+        await loaded.assertCurrent();
+        return {title,description,account:row.account??null,turn:pin.turn};
+      });
+    },
     async prepareWorkDraft(draft,exec) {
       const sessionId=exec.agent.session.id, works=ctx.get('videoWorks');
       const selected=await works.getBoundExecution(draft.workId,draft.version,{sessionId},exec.signal);
@@ -176,11 +203,14 @@ export function createHostManifestAccess(ctx, sessionAuthority, isClosed) {
           const key=draft.platform==='wechat_channels'&&editedCopy.short_title!=null?'short_title':
             draft.platform==='wechat_channels'&&editedCopy.shortTitle!=null?'shortTitle':'title';
           editedCopy[key]=draft.title;
-          const fields=readStructuredPublishCopy(draft.platform,JSON.stringify(editedCopy));
-          const issues=checkCopyLimits(draft.platform,{...fields,short_title:fields.title}).filter(i=>i.severity!=='warn');
-          if(issues.length)throw copyLimitError(issues);
         }
         const copy=Buffer.from(JSON.stringify(editedCopy)),copyHash=bytesDigest(copy);
+        if(draft.title!==undefined || draft.platform==='wechat_channels' && row.short_title_status==='NEEDS_INPUT'){
+          const fields=readStructuredPublishCopy(draft.platform,copy.toString('utf8'));
+          const issues=checkCopyLimits(draft.platform,{...fields,short_title:fields.title}).filter(i=>i.severity!=='warn');
+          if(issues.length)throw copyLimitError(issues);
+          if(draft.platform==='wechat_channels')delete row.short_title_status;
+        }
         row.copy={path:'dialogue-copy-'+copyHash+'.json',sha256:copyHash};
         if(draft.account)row.account=draft.account;else if(draft.account!==undefined)delete row.account;
         if(draft.visibility)row.visibility=draft.visibility;
@@ -204,7 +234,7 @@ export function createHostManifestAccess(ctx, sessionAuthority, isClosed) {
       const member = sessionAuthority.captureMember({ ...exec, agent });
       if (binding.sessionId !== agent.session.id || !hash(binding.sha256)) reject();
       const reference = encodeHostManifestReference([binding.sessionId,binding.taskId,binding.workId,binding.version,basename(path),binding.sha256]);
-      const active = { reference, member, signal:exec.signal };
+      const active = { reference, path, member, signal:exec.signal };
       return scope.run(active, async () => {
         const loaded = await resolveReference(reference);
         if (loaded.path !== path) reject();

@@ -255,7 +255,7 @@ export class ToolExecutionPipeline {
       let pending: ReturnType<ToolDefinition['execute']>
       if (state.bodyFence !== undefined) {
         // Resolve the body and arguments before the final check; no await may separate it from invocation.
-        const invoke = tool.execute
+        const invoke = Reflect.get(tool, 'execute')
         const args = exec.arguments
         this.tools[toolBodyFenceRuntime].assert(exec)
         if (nativeSignalAborted(signal)) return toolAbortedBeforeDispatchResult()
@@ -703,7 +703,8 @@ function isAborted(signal: AbortSignal): boolean {
 }
 
 // Capture the native accessor before a wrapper can shadow an individual signal's property.
-const nativeAbortGetter = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')?.get
+const nativeAbortProperty = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')
+const nativeAbortGetter = nativeAbortProperty && Reflect.get(nativeAbortProperty, 'get')
 
 /** Reading cancellation after a fence must not invoke a wrapper-owned getter. */
 function nativeSignalAborted(signal: AbortSignal): boolean {

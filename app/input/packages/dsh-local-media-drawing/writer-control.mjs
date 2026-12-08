@@ -3,7 +3,7 @@ import { open, mkdir, lstat, readdir } from 'node:fs/promises';
 import { join, dirname, relative, isAbsolute, normalize } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { physicalPath, verifyIngestPin } from './media-files.mjs';
-import { createVerifiedIngestPins } from './media-ingest.mjs';
+import { createVerifiedIngestPins, archivedWriterRenderer } from './media-ingest.mjs';
 import { stableJson, sha256, parseProtocol, exact, equal, integer, hash, requireValue as need } from './ingest-contract.mjs';
 import { runMediaProcess } from './media-process.mjs';
 const INVALID='EDIT_WRITER_CONTROL_INVALID', UNKNOWN='EDIT_WRITER_UNKNOWN';
@@ -167,7 +167,19 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   await verifyImplementation(check,tick);
   return parseProtocol(run.stdout);
  }
- async function launch({runRoot,kind,request,workerExecution,ownerKey,operationId,recordRoot,signal,check,tick=check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit}) {
+ async function assertReleasedWriterLock(b,{signal,check,timeoutMs=10000}) {
+  const python=config.runtime.bundledPython;await verifyBuildPin(python,check);
+  const proof=await runProcess(python.path,['-I','-B','-c',[
+   'import fcntl, os, stat, sys',
+   'fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)',
+   'info = os.fstat(fd)',
+   'if not (stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600): sys.exit(1)',
+   'if (info.st_dev, info.st_ino) != tuple(map(int, sys.argv[2:])): sys.exit(1)',
+   'fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)',
+  ].join('\n'),join(b.runRoot,'.writer-control','writer.lock'),String(b.lock.dev),String(b.lock.ino)],{signal,cwd:b.runRoot,timeoutMs});
+  await check();need(proof.exitCode===0&&!proof.error&&!proof.signal,UNKNOWN);
+ }
+ async function launch({runRoot,kind,request,workerExecution,ownerKey,operationId,recordRoot,signal,check,tick=check,remaining,onLifecycle,onDispatch,onDiskSettlement,stdoutSink,stderrSink,stdoutLimit}) {
   text(ownerKey);text(operationId);need(['settings','ingest'].includes(kind),INVALID);
   need(dirname(request.path)===runRoot&&request.path!==join(runRoot,'tmp')&&request.path!==join(runRoot,'.writer-control'),INVALID);
   integer(workerExecution.budgetMs,1,2700000);integer(workerExecution.remainingTimeoutMs,1,workerExecution.budgetMs);
@@ -187,17 +199,19 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   const timeout=Math.min(remaining(),workerExecution.remainingTimeoutMs);
   const controlRequest={schemaVersion:1,protocolVersion:1,action:'launch',binding:b,execution:{budgetMs:workerExecution.budgetMs,remainingTimeoutMs:timeout},readySha256:null};
   const ref=await durable(join(controlPath,'launch-request.json'),controlRequest);await check();
-  return runBoundLaunch({b,digest,recordId,recordPath,controlPath,ref,timeout,runRoot,workerExecution,signal,check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit});
+  return runBoundLaunch({b,digest,recordId,recordPath,controlPath,ref,timeout,runRoot,workerExecution,signal,check,remaining,onLifecycle,onDispatch,onDiskSettlement,stdoutSink,stderrSink,stdoutLimit});
  }
- async function runBoundLaunch({b,digest,recordId,recordPath,controlPath,ref,timeout,runRoot,workerExecution,signal,check,remaining,onLifecycle,stdoutSink,stderrSink,stdoutLimit,continuation=false}) {
+ async function runBoundLaunch({b,digest,recordId,recordPath,controlPath,ref,timeout,runRoot,workerExecution,signal,check,remaining,onLifecycle,onDispatch,onDiskSettlement,stdoutSink,stderrSink,stdoutLimit,continuation=false}) {
   const prefix=continuation?'continuation-':'';
   const draw=config.implementation.files.find(f=>f.role==='draw-python');need(draw,INVALID);
   const readyTimeoutMs=Math.min(60000,Math.max(10000,Math.floor(workerExecution.budgetMs/4)),timeout,remaining());
   let accepted,acceptFailure;const readyDeadline=performance.now()+readyTimeoutMs;
   let readySignalCurrent;
   const readyCheck=async()=>{await check();need(!readySignalCurrent?.aborted&&performance.now()<readyDeadline,UNKNOWN);};
+  const workerTimeoutMs=Math.min(timeout,remaining());
+  onDispatch?.();
   const run=await runProcess(config.runtime.bundledPython.path,['-I','-B',draw.path,'writer-control','--request',ref.path,'--request-sha256',ref.sha256,'--ready-fd','3'],{
-   signal,cwd:runRoot,timeoutMs:Math.min(timeout,remaining()),onLifecycle,stdoutSink,stderrSink,stdoutLimit,
+   signal,cwd:runRoot,timeoutMs:workerTimeoutMs,onLifecycle,stdoutSink,stderrSink,stdoutLimit,
    ready:{timeoutMs:readyTimeoutMs,accept:async (bytes,readySignal)=>{
     try{
      readySignalCurrent=readySignal;await readyCheck();const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);need(raw.endsWith('\n')&&!raw.slice(0,-1).includes('\n'),INVALID);
@@ -212,15 +226,15 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
     }catch(error){acceptFailure=error;throw error;}
    }}
   });
-  const secondary=[];let primary,terminalAccepted=false;
+  const secondary=[];let primary,terminalAccepted=false,terminalPin,statePin,outcomePin;
   try{await check();}catch(error){primary=error;}
   if(!primary&&run.error)primary=Object.assign(new Error(run.error),{code:run.error});
   try{
    need(accepted&&run.ready?.completed&&!acceptFailure,UNKNOWN);await recheck(b,check);
-   const state=(await read(join(controlPath,prefix+'state.json'),check)).value;
+   statePin=await read(join(controlPath,prefix+'state.json'),check);const state=statePin.value;
    exact(state,['protocolVersion','bindingSha256','phase']);need(state.protocolVersion===1&&state.bindingSha256===digest&&state.phase==='TERMINAL',UNKNOWN);
    need(!(await readdir(controlPath)).includes(prefix+'unknown.json'),UNKNOWN);
-   const terminal=(await read(join(controlPath,prefix+'terminal.json'),check)).value;
+   terminalPin=await read(join(controlPath,prefix+'terminal.json'),check);const terminal=terminalPin.value;
    exact(terminal,['protocolVersion','bindingSha256','primaryType','primaryExitCode','scratchDisposition']);
    need(terminal.protocolVersion===1&&terminal.bindingSha256===digest&&terminal.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',UNKNOWN);
    if(run.exitCode===0&&!run.signal)need(terminal.primaryType===null&&terminal.primaryExitCode===null,UNKNOWN);
@@ -228,11 +242,29 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   }catch(error){secondary.push({stage:'terminal-control',code:error.code??UNKNOWN});if(!primary&&run.exitCode===0&&!run.signal)primary=error;}
   const processControl=run.processControl??null;
   let cleanupEligible=Boolean(!continuation&& !primary&&terminalAccepted&&accepted&&run.ready?.completed&&!acceptFailure&&knownClosure(processControl));
-  try{await durable(join(recordPath,prefix+'outcome.json'),{protocolVersion:1,bindingSha256:digest,readyAccepted:Boolean(accepted),exitCode:run.exitCode,signal:run.signal,error:primary?.code??null,secondary,processControl,cleanupEligible});}catch(error){cleanupEligible=false;secondary.push({stage:'host-outcome',code:error.code??'WRITE_FAILED'});if(!primary&&run.exitCode===0&&!run.signal)primary=Object.assign(new Error(UNKNOWN),{code:UNKNOWN});}
+  try{outcomePin=await durable(join(recordPath,prefix+'outcome.json'),{protocolVersion:1,bindingSha256:digest,readyAccepted:Boolean(accepted),exitCode:run.exitCode,signal:run.signal,error:primary?.code??null,secondary,processControl,cleanupEligible});}catch(error){cleanupEligible=false;secondary.push({stage:'host-outcome',code:error.code??'WRITE_FAILED'});if(!primary&&run.exitCode===0&&!run.signal)primary=Object.assign(new Error(UNKNOWN),{code:UNKNOWN});}
   try{await check();}catch(error){primary=error;cleanupEligible=false;}
+  if (onDiskSettlement && cleanupEligible && !run.signal && Number.isSafeInteger(run.exitCode) &&
+      secondary.length === 0 && statePin && terminalPin && outcomePin) {
+   // This only settles the Host's forecast. It neither changes the native
+   // writer state nor claims permission to delete files or start another run.
+   onDiskSettlement(async ({signal,check}) => {
+    const assertTerminal = async () => {
+     await recheck(b,check);
+     need((await read(join(controlPath,'state.json'),check)).sha256===statePin.sha256 &&
+      !(await readdir(controlPath)).includes('unknown.json'),UNKNOWN);
+     need((await read(join(controlPath,'terminal.json'),check)).sha256===terminalPin.sha256 &&
+      (await read(join(recordPath,'outcome.json'),check)).sha256===outcomePin.sha256,UNKNOWN);
+    };
+    await assertTerminal();
+    await assertReleasedWriterLock(b,{signal,check,timeoutMs:2500});
+    await assertTerminal();
+    return true;
+   });
+  }
   return {...run,...(primary?{error:primary.code??UNKNOWN}:{}),writerControl:{recordId,bindingSha256:digest,readySha256:accepted?.readySha256??null,secondary,cleanupEligible,cleanup:'REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',scope,...(continuation?{continuation:true}:{} )}};
  }
- // Read only the original operation's selected records. This is provenance,
+ // Read only the original operation's selected records. They identify the saved operation,
  // never permission to dispatch: Python rechecks them under the same lock FD.
  async function inspectContinuation({recordRoot,ownerKey,operationId,check,tick=check}) {
   text(ownerKey);text(operationId);await check();await owned(recordRoot,true);
@@ -306,7 +338,7 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   const end=(await read(join(controlPath,'state.json'),check)).value;need(end.phase==='CLEANED'&&end.protocolVersion===1&&end.bindingSha256===digest,UNKNOWN);await check();
   await durable(join(recordPath,'cleanup-accepted.json'),result);await check();return result;
  }
- async function publicationContext(recordId,options) {
+ async function publicationContext(recordId,options,readExisting=false) {
   const {recordRoot,ownerKey,signal,check,remaining}=options;
   const current=async()=>{signal?.throwIfAborted();await check();signal?.throwIfAborted();if(remaining)integer(remaining(),1,2700000);};
   const tick=options.tick?async()=>{signal?.throwIfAborted();await options.tick();signal?.throwIfAborted();if(remaining)integer(remaining(),1,2700000);}:current;
@@ -319,17 +351,41 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   exact(prepared,['protocolVersion','bindingSha256','binding','workerExecution']);exact(accepted,['protocolVersion','bindingSha256','readySha256','recordId']);
   exact(outcome,['protocolVersion','bindingSha256','readyAccepted','exitCode','signal','error','secondary','processControl','cleanupEligible']);
   const b=prepared.binding,digest=bindingSha(b);
+  const implementationChanged=!equal(config.implementation,b.implementation);
+  const recordNames=await readdir(recordPath);
+  const readCompleted=readExisting&&['artifacts-accepted.json','manifest-plan.json','manifest-completed.json'].every(name=>recordNames.includes(name));
+  const renderer=archivedWriterRenderer(b.implementation,config.implementation,readCompleted);
+  if(implementationChanged||!equal(config.runtime,b.runtime)){
+   need(readCompleted&&renderer&&implementationChanged,UNKNOWN);
+   // Match each recorded executable to its signed producer role. Only current pins are opened.
+   const recordedRuntime={};
+   need(Object.keys(config.runtime).length===3,UNKNOWN);
+   for(const [name,role] of [['bundledPython','bundled-python'],['ffmpeg','ffmpeg'],['ffprobe','ffprobe']]){
+    const original=b.implementation.files.find(row=>row.role===role);
+    const active=config.implementation.files.find(row=>row.role===role);
+    need(original&&active&&original.bytes===active.bytes&&original.sha256===active.sha256,UNKNOWN);
+    need(equal(config.runtime[name],{path:active.path,bytes:active.bytes,sha256:active.sha256}),UNKNOWN);
+    recordedRuntime[name]={path:original.path,bytes:original.bytes,sha256:original.sha256};
+   }
+   need(equal(recordedRuntime,b.runtime),UNKNOWN);
+  }
   need(prepared.protocolVersion===1&&accepted.protocolVersion===1&&outcome.protocolVersion===1&&prepared.bindingSha256===digest
    &&accepted.bindingSha256===digest&&outcome.bindingSha256===digest&&accepted.recordId===recordId&&b.ownerKey===ownerKey&&pub.ownerKey===ownerKey
    &&b.uid===process.geteuid()&&b.worker.kind==='settings'&&recordId===sha256(encode({ownerKey,operationId:b.operationId,kind:b.worker.kind}))
-   &&equal(config.runtime,b.runtime)&&equal(config.implementation,b.implementation)&&outcome.readyAccepted===true&&outcome.exitCode===0
+   &&outcome.readyAccepted===true&&outcome.exitCode===0
    &&outcome.signal===null&&outcome.error===null&&outcome.cleanupEligible===true&&knownClosure(outcome.processControl)
    &&Array.isArray(outcome.secondary)&&outcome.secondary.length===0,UNKNOWN);
-  hash(accepted.readySha256);await checkOutputParents(outputParents,b.runRoot,current);await verifyImplementation(current,tick);await recheck(b,current);await verifyIngestPin(b.worker.request,current,tick);
+  hash(accepted.readySha256);await checkOutputParents(outputParents,b.runRoot,current);
+  // Installation pins share no member media. Check every pin under the live owner/task tick;
+  // checkOutputParents finished with full authority, and the worker request needs it again.
+  await verifyImplementation(tick);await current();
+  await recheck(b,current);await verifyIngestPin(b.worker.request,current,tick);
   const request=(await artifactPin(b.worker.request.path,current,true,tick)).value,snapshot=request.snapshot;
   need(request.mode==='final'&&request.outputRoot===b.runRoot&&b.worker.request.path===join(b.runRoot,'render-request.json')
    &&request.requestSha256===pub.requestSha256&&snapshot?.id===pub.snapshotId&&snapshot.sha256===pub.snapshotSha256
    &&['ownerKey','workId','sessionId','taskId','version','operationId','reservationId'].every(key=>snapshot[key]===pub[key])&&pub.operationId===b.operationId,UNKNOWN);
+  const historical=renderer!==undefined&&snapshot.rendererIdentity!==undefined&&sha256(encode(snapshot.rendererIdentity))===renderer;
+  need(!implementationChanged||historical,UNKNOWN);
   const {requestSha256:_requestSha,...requestBody}=request,{sha256:_snapshotSha,...snapshotBody}=snapshot;
   need(sha256(encode(requestBody))===pub.requestSha256&&sha256(encode(snapshotBody))===pub.snapshotSha256,UNKNOWN);
   const controlPath=join(b.runRoot,'.writer-control'),names=await readdir(controlPath);
@@ -340,7 +396,8 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   need(state.protocolVersion===1&&state.bindingSha256===digest&&['TERMINAL','CLEANED'].includes(state.phase)
    &&terminal.protocolVersion===1&&terminal.bindingSha256===digest&&terminal.primaryType===null&&terminal.primaryExitCode===null
    &&terminal.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',UNKNOWN);
-  let cleanupAccepted=null;const recordNames=await readdir(recordPath);
+  let cleanupAccepted=null;
+  if(historical)need(readCompleted,UNKNOWN);
   if(state.phase==='CLEANED'||recordNames.includes('claim-request.json')){
    need(state.phase==='CLEANED'&&recordNames.includes('cleanup-accepted.json'),UNKNOWN);
    const cleanup=await read(join(controlPath,'cleanup.json'),current),host=await artifactPin(join(recordPath,'cleanup-accepted.json'),current,true,tick);
@@ -348,7 +405,7 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
     &&host.value.bindingSha256===digest&&host.value.readySha256===accepted.readySha256&&equal(host.value.root,b.root)&&equal(host.value.tmp,b.tmp)
     &&equal(host.value.lock,b.lock)&&host.value.tmpRetainedEmpty===true&&host.value.scope===scope,UNKNOWN);cleanupAccepted=host.pin;
   }
-  await current();return {recordId,recordPath,controlPath,b,digest,prepared,accepted,records,cleanupAccepted,pub,files,outputParents,current,tick};
+  await current();return {recordId,recordPath,controlPath,b,digest,historical,prepared,accepted,records,cleanupAccepted,pub,files,outputParents,current,tick};
  }
  async function verifiedConfirmation(context,acceptProof=false) {
   const {recordId,recordPath,controlPath,b,digest,accepted,records,pub,files,current,tick}=context;
@@ -387,11 +444,12 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   return {recordId,proof:proofEntry.pin,records:[...records,{role:'artifacts-request',...requestEntry.pin},{role:'artifacts-accepted',...receipt.pin}],result};
  }
  async function readArtifactConfirmation(recordId,options) {
-  return verifiedConfirmation(await publicationContext(recordId,options));
+  return verifiedConfirmation(await publicationContext(recordId,options,options.readHistorical===true));
  }
  async function recoverArtifactConfirmation(recordId,options) {
-  const context=await publicationContext(recordId,options),{recordPath,controlPath,current,tick}=context;
+  const context=await publicationContext(recordId,options,options.readHistorical===true),{recordPath,controlPath,current,tick}=context;
   if((await readdir(recordPath)).includes('artifacts-accepted.json'))return verifiedConfirmation(context);
+  need(!context.historical,UNKNOWN);
   // Resume only the original completed confirmation; never launch or claim again.
   const request=await artifactPin(join(recordPath,'artifacts-request.json'),current,true,tick);
   const {value:run}=await read(join(recordPath,'artifacts-process.json'),current,ARTIFACT_LIMIT*2+65536);
@@ -443,6 +501,8 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
  // closed. This does not claim/delete its scratch or authorize reusing its run.
  async function assertFailedSettings({recordRoot,ownerKey,operationId,runRoot,check,signal,cancellationOnly=false}) {
   text(ownerKey);text(operationId);await owned(recordRoot,true);
+  // A stop after the child writer confirmed its artifacts proves itself through that confirmation.
+  if(!cancellationOnly&&await hasConfirmedArtifacts({runRoot,check}))return assertUnacceptedArtifacts({recordRoot,ownerKey,operationId,runRoot,check,signal});
   const recordId=sha256(encode({ownerKey,operationId,kind:'settings'})),recordPath=join(recordRoot,recordId);
   await owned(recordPath,true);
   const prepared=await read(join(recordPath,'prepared.json'),check),b=prepared.value.binding,digest=bindingSha(b);
@@ -464,15 +524,7 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
   if(rejected||cancelled){
    // Accepted workers and their admitted children inherit this inode's lock.
    need(ready.value.pid===outcome.value.processControl.processGroup&&(cancelled||end.value.reason==='UNAUDITED_SPAWN:subprocess.Popen'),UNKNOWN);
-   const python=config.runtime.bundledPython;await verifyBuildPin(python,check);
-   const proof=await runProcess(python.path,['-I','-B','-c',[
-    'import fcntl, os, sys',
-    'fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW)',
-    'fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)',
-    'stat = os.fstat(fd)',
-    'sys.exit(0 if (stat.st_dev, stat.st_ino) == tuple(map(int, sys.argv[2:])) else 1)',
-   ].join('\n'),join(control,'writer.lock'),String(b.lock.dev),String(b.lock.ino)],{signal,cwd:runRoot,timeoutMs:10000});
-   await check();need(proof.exitCode===0&&!proof.error&&!proof.signal,UNKNOWN);
+   await assertReleasedWriterLock(b,{signal,check});
   }else need(state.value.phase==='TERMINAL'&&outcome.value.cleanupEligible===true&&equal(outcome.value.secondary,[])
    &&end.value.primaryType==='ValueError'&&end.value.primaryExitCode===null&&end.value.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM'
    &&!(await readdir(control)).includes('unknown.json'),UNKNOWN);
@@ -489,6 +541,50 @@ export function createWriterControl(configuration,{runProcess=runMediaProcess}={
    &&!files.includes('render-result.json')&&!files.includes('manifest.json'),UNKNOWN);
   await check();
  }
- return {measureTechnicalQc,launch,inspectContinuation,continuePrepared,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation,assertFailedSettings};
+// A stop after the child writer confirmed its artifacts, before the upper level accepted them:
+// the settings worker closed cleanly and no acceptance record may exist anywhere.
+async function hasConfirmedArtifacts({runRoot,check}) {
+  await check();
+  try { await lstat(join(runRoot,'.writer-control','artifacts-confirmed.json')); return true; }
+  catch(error) { if(error?.code==='ENOENT') return false; throw error; }
+}
+async function assertUnacceptedArtifacts({recordRoot,ownerKey,operationId,runRoot,check,signal}) {
+  text(ownerKey);text(operationId);await owned(recordRoot,true);
+  const recordId=sha256(encode({ownerKey,operationId,kind:'settings'})),recordPath=join(recordRoot,recordId);
+  await owned(recordPath,true);
+  const prepared=await read(join(recordPath,'prepared.json'),check),b=prepared.value.binding,digest=bindingSha(b);
+  need(prepared.value.protocolVersion===1&&prepared.value.bindingSha256===digest&&b.ownerKey===ownerKey&&b.operationId===operationId
+   &&b.uid===process.geteuid()&&b.worker.kind==='settings'&&b.runRoot===runRoot&&b.worker.request.path===join(runRoot,'render-request.json'),UNKNOWN);
+  await recheck(b,check);
+  const accepted=await read(join(recordPath,'accepted.json'),check),outcome=await read(join(recordPath,'outcome.json'),check);
+  const control=join(runRoot,'.writer-control'),ready=await read(join(control,'ready.json'),check),state=await read(join(control,'state.json'),check);
+  const end=await read(join(control,'terminal.json'),check);
+  need([accepted,outcome,ready,state,end].every(row=>row.value.protocolVersion===1&&row.value.bindingSha256===digest)
+   &&accepted.value.recordId===recordId&&accepted.value.readySha256===ready.sha256&&ready.value.phase==='READY'&&equal(ready.value.lock,b.lock)
+   &&outcome.value.readyAccepted===true&&knownClosure(outcome.value.processControl,false),UNKNOWN);
+  // The settings worker closed cleanly: nothing failed and nothing was signalled.
+  need(state.value.phase==='TERMINAL'&&outcome.value.exitCode===0&&outcome.value.signal===null&&outcome.value.error===null
+   &&outcome.value.cleanupEligible===true&&equal(outcome.value.secondary,[])
+   &&end.value.primaryType===null&&end.value.primaryExitCode===null&&end.value.scratchDisposition==='REQUIRES_SEPARATE_EXCLUSIVE_CLAIM',UNKNOWN);
+  const worker=await artifactPin(b.worker.request.path,check,true),host=await artifactPin(join(runRoot,'host-request.json'),check,true);
+  need(equal(b.worker.request,{path:worker.pin.path,bytes:worker.pin.bytes,sha256:worker.pin.sha256})
+   &&worker.value.requestSha256===host.pin.sha256,UNKNOWN);
+  // The child writer confirmed the artifact set and exited cleanly; the upper level never accepted it.
+  const confirmed=await read(join(control,'artifacts-confirmed.json'),check),child=await read(join(recordPath,'artifacts-process.json'),check);
+  need(confirmed.value.status==='ARTIFACTS_CONFIRMED'&&confirmed.value.protocolVersion===2&&confirmed.value.bindingSha256===digest
+   &&confirmed.value.publicationBinding?.ownerKey===ownerKey&&confirmed.value.publicationBinding?.operationId===operationId
+   &&Array.isArray(confirmed.value.files)&&confirmed.value.files.length>0
+   &&child.value.exitCode===0&&child.value.signal===null&&knownClosure(child.value.processControl,false),UNKNOWN);
+  await recheck(b,check);
+  for(const [path,original] of [[join(recordPath,'prepared.json'),prepared],[join(recordPath,'accepted.json'),accepted],[join(recordPath,'outcome.json'),outcome],
+   [join(recordPath,'artifacts-process.json'),child],[join(control,'ready.json'),ready],[join(control,'state.json'),state],
+   [join(control,'terminal.json'),end],[join(control,'artifacts-confirmed.json'),confirmed]])
+   need((await read(path,check)).sha256===original.sha256,UNKNOWN);
+  const files=await readdir(runRoot);
+  need(!(await readdir(recordPath)).includes('artifacts-accepted.json')&&!(await readdir(control)).includes('artifacts-accepted.json')
+   &&!files.includes('manifest.json')&&files.includes('render-result.json'),UNKNOWN);
+  await check();
+}
+ return {measureTechnicalQc,launch,inspectContinuation,continuePrepared,claim,confirmArtifacts,readArtifactConfirmation,recoverArtifactConfirmation,assertFailedSettings,assertUnacceptedArtifacts};
 }
 

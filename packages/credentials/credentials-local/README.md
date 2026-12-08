@@ -11,8 +11,6 @@ English | [中文](README.zh.md)
 
 `dsh-credentials-local` keeps API keys and other secrets in a private file under your harness home. You can save credentials through the configuration UI or edit the file directly; changes reload automatically and saved values survive restarts. Credential lookup follows a fixed precedence: the stored file wins, followed by the launch environment, the project's `.env`, and the harness-home `.env`; a newly saved value immediately overrides older environment values. Only your OS user can read the file, but agent tool processes run as that same user, so this store cannot isolate secrets from the agent.
 
-HuiZuo reserves `BAISHANG_MODEL_*` and `BAISHANG_VIDEO_*` references for the registered owner-bound native store. Their `resolve` and `describe` calls require Host-captured member authority and never fall back to YAML or environment values. Product writes use the original pending operation through `writeOnce` and `queryWrite`; ordinary `set` and `unset` refuse reserved references. Unavailable or locked storage is an error, while only a confirmed missing native record reports `configured: false`. The file-backed behavior below applies to other references.
-
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -26,6 +24,8 @@ HuiZuo reserves `BAISHANG_MODEL_*` and `BAISHANG_VIDEO_*` references for the reg
 
 <a id="use-this-package"></a>
 ## Use this package
+
+HuiZuo reserves `BAISHANG_MODEL_*` and `BAISHANG_VIDEO_*` references for the registered owner-bound native store. Their `resolve` and `describe` calls require Host-captured member authority and never fall back to YAML or environment values. Product writes use the original pending operation through `writeOnce` and `queryWrite`; ordinary `set` and `unset` refuse reserved references. Unavailable or locked storage is an error, while only a confirmed missing native record reports `configured: false`. The file-backed behavior below applies to other references.
 
 This package gives a composition a local credential store: save API keys and other secrets once, and every request that names them uses them. The common path is explicit: load the store, save keys through the configuration UI or `ctx.credentials`, and let the product resolve them when needed.
 

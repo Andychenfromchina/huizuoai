@@ -17,7 +17,6 @@ const css = registerHooks({
 test.after(() => css.deregister())
 
 const { SubtitleRatios, SUBTITLE_RATIOS } = await import('../../packages/client/ui-settings-video/lib/types/client/SubtitleRatios.js')
-const { CoverDraftPreview } = await import('../../packages/client/ui-settings-video/lib/types/client/CoverDraftPreview.js')
 const t = key => key
 const portraitSrc = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4='
 
@@ -37,7 +36,8 @@ test('each large and thumbnail subtitle canvas resolves its own draft font', () 
   const html = renderToStaticMarkup(React.createElement(SubtitleRatios, {
     workspace: {
       selected, drafts, portraitSrc,
-      fontFamily: fontId => fontId === 'font-a' ? 'Font A' : 'Font B',
+      fonts: [{ fontId: 'font-a', family: 'Font A', style: 'Bold', available: true },
+              { fontId: 'font-b', family: 'Font B', style: 'Medium', available: true }],
       select() {}, preview() {},
     }, text: '独立字体', disabled: false, onSelect() {}, t,
   }))
@@ -45,12 +45,17 @@ test('each large and thumbnail subtitle canvas resolves its own draft font', () 
   assert.equal((html.match(/font-family="Font B"/g) ?? []).length, 5)
   assert.equal((html.match(/<button/g) ?? []).length, 6)
   assert.match(html, /独立字体/)
+  assert.equal((html.match(/stroke-width="4"/g) ?? []).length, 7)
+  assert.equal((html.match(/font-weight="700"/g) ?? []).length, 2)
+  assert.equal((html.match(/font-weight="500"/g) ?? []).length, 5)
 })
 
 test('delivery checks follow previews and span the full row', () => {
   const source = readFileSync(new URL('../../packages/client/ui-settings-video/src/client/VideoSettings.tsx', import.meta.url), 'utf8')
   const stylesheet = readFileSync(new URL('../../packages/client/ui-settings-video/src/client/VideoSettings.module.css', import.meta.url), 'utf8')
-  assert.ok(source.indexOf('{target.kind !== \'editing\' && <div className={css.previewColumn}>') < source.indexOf('<DeliveryCheckPanel api={props.deliveryCheck} />'))
+  const preview = source.indexOf("{target.kind !== 'editing' && <div className={css.previewColumn}>")
+  const delivery = source.indexOf('<DeliveryCheckPanel api={props.deliveryCheck} t={t} />')
+  assert.ok(preview >= 0 && delivery > preview)
   assert.match(stylesheet, /\.subtitleBody > \[data-delivery-check\], \.coverBody > \[data-delivery-check\] \{ grid-column: 1 \/ -1; \}/)
 })
 
@@ -73,7 +78,8 @@ function coverStyle(width, height, titleFont, subtitleFont) {
   }
 }
 
-test('portrait and landscape cover previews retain both titles and independent fonts', () => {
+test('portrait and landscape cover previews retain both titles and independent fonts', async () => {
+  const { CoverDraftPreview } = await import('../../packages/client/ui-settings-video/lib/types/client/CoverDraftPreview.js')
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document')
   globalThis.document = { createElement: () => ({ getContext: () => null }) }
   test.after(() => {

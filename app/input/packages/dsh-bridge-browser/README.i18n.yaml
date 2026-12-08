@@ -1,6 +1,31 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write dsh-browser/packages/browser/bridge-browser/README.md
-README.md: 62bf62fd177c9e8626d0136c671a900902237c47
-README.zh.md: d17c77e6943b85238e46a3be69bfc9c590ef0f43
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-bridge-browser/README.md
+/yuxianglin-dsh-bridge-browser:
+  en: 5ce3adb698a0174d
+  zh: 25371395d4f2168a
+/yuxianglin-dsh-bridge-browser/config:
+  en: 7952053a1651a63c
+  zh: 421bcb4f76559772
+/yuxianglin-dsh-bridge-browser/usage:
+  en: 51f202b847582813
+  zh: e0442a69e6a21b6c
+/yuxianglin-dsh-bridge-browser/security-model:
+  en: 5735bc5e04bba62a
+  zh: 06a0e9368153a3a5
+/yuxianglin-dsh-bridge-browser/wire-protocol:
+  en: b69656e81e8cb265
+  zh: b58f6fc2957c74fd
+/yuxianglin-dsh-bridge-browser/tools:
+  en: e996909b25b1f2cd
+  zh: 25095fb60381102a
+/yuxianglin-dsh-bridge-browser/model-experience:
+  en: b7688918812cb7bb
+  zh: 3160bce3a512c08a
+/yuxianglin-dsh-bridge-browser/extension-points:
+  en: 0feb01ef2e86ce90
+  zh: 3d33101ac10fe426
+/yuxianglin-dsh-bridge-browser/known-limitations-and-deferred-work:
+  en: 01e3bcd80ebc8752
+  zh: ffadeec21b8533e1

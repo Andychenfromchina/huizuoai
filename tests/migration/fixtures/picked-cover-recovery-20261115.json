@@ -1,0 +1,59 @@
+{
+  "evidence": "Original normal schedule turn25/26/27; only source path, work and session IDs map to existing controlled Host fixture. No production state is changed.",
+  "human": "重做原作品202611140003第2版的三平台横竖六张封面，生成同作品新V4。\n按以下参数原样调用 produce_video：\n{\"source\":\"/Users/andy/Documents/视频素材/media-output/run-LONNXe/editing/edited-final.mp4\",\"newVersion\":true,\"redoOfVersion\":2,\"coverOnly\":true,\"title\":\"深夜办公室\",\"coverSubtitle\":\"22 点 41 分，白衬衫还没脱下来\",\"coverFrameSeconds\":18,\"covers\":[{\"platform\":\"douyin\",\"orientation\":\"horizontal\"},{\"platform\":\"douyin\",\"orientation\":\"vertical\"},{\"platform\":\"wechat_channels\",\"orientation\":\"horizontal\"},{\"platform\":\"wechat_channels\",\"orientation\":\"vertical\"},{\"platform\":\"kuaishou\",\"orientation\":\"horizontal\"},{\"platform\":\"kuaishou\",\"orientation\":\"vertical\"}]}\n原视频逐字节继承，本轮不发布。六张封面采用各平台各方向已保存规则，并沿用第2版已有的三平台发布文案。保留所有旧版本，返回新manifest和六张封面。",
+  "arguments": {
+    "coverFrameSeconds": 18,
+    "coverOnly": true,
+    "coverSubtitle": "22 点 41 分，白衬衫还没脱下来",
+    "covers": [
+      {
+        "orientation": "horizontal",
+        "platform": "douyin"
+      },
+      {
+        "orientation": "vertical",
+        "platform": "douyin"
+      },
+      {
+        "orientation": "horizontal",
+        "platform": "wechat_channels"
+      },
+      {
+        "orientation": "vertical",
+        "platform": "wechat_channels"
+      },
+      {
+        "orientation": "horizontal",
+        "platform": "kuaishou"
+      },
+      {
+        "orientation": "vertical",
+        "platform": "kuaishou"
+      }
+    ],
+    "newVersion": true,
+    "redoOfVersion": 2,
+    "source": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/editing/edited-final.mp4",
+    "title": "深夜办公室"
+  },
+  "continuation": "继续",
+  "choice": "1",
+  "firstChoiceArguments": {
+    "continue": 1
+  },
+  "expectedCode": "RENDER_COMMIT_UNKNOWN",
+  "operationId": "cover-323f149e9a31",
+  "sourceSeqs": [
+    1100,
+    1112,
+    1113,
+    1179,
+    1197,
+    1198,
+    1210,
+    1214,
+    1215,
+    1221,
+    1222
+  ]
+}

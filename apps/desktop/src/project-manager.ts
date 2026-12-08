@@ -65,8 +65,11 @@ export class DesktopProjectManager {
    */
   constructor(
     readonly paths: DesktopPaths,
-    readonly runtime: { readonly dsh: string; readonly entryRoot?: string; readonly resourcesRoot?: string;
-      readonly dshHome?: string; readonly workspaceRoot?: string },
+    readonly runtime: { readonly dsh: string
+      readonly entryRoot?: string
+      readonly resourcesRoot?: string
+      readonly dshHome?: string
+      readonly workspaceRoot?: string },
     readonly localAcceptanceMode: 'normal' | 'strict-local' = 'normal',
   ) {}
 

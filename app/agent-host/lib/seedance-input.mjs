@@ -9,6 +9,10 @@ export function seedanceCharacters(value,{directoryRead=false}={}) {
 }
 export function seedanceSelection(args) {
   const selection={characterNames:seedanceCharacters(args.characters)};
+  if (Object.hasOwn(args,'count')) {
+    if(!Number.isSafeInteger(args.count)||args.count<1||args.count>8)reject('SEEDANCE_SELECTION_INVALID','count','生成数量须为1到8的整数。');
+    selection.count=args.count;
+  }
   if(Object.hasOwn(args,'duration_seconds')){
     // R69 / UR-15 (C §3.6): type errors only. A fractional or out-of-range number (7.5, 40) is fitted by the plan
     // (whole seconds, the model's range), never refused here.

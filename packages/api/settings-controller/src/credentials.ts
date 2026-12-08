@@ -21,10 +21,14 @@ import type { CredentialWriteReceipt } from './types.ts'
 const MAX_DESCRIBE_REFS = 64
 const PRODUCT_REF = /^BAISHANG_(MODEL|VIDEO)_/
 const OPERATION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
-const WRITE_STATUSES = ['confirmed', 'not-attempted', 'unknown', 'denied', 'locked', 'cancelled'] as const
+const productReceiptSchema = z.object({
+  ref: z.string(), operationId: z.string(),
+  status: z.enum(['confirmed', 'not-attempted', 'unknown', 'denied', 'locked', 'cancelled']),
+  accountOwner: z.object({ platformOrigin: z.string(), memberId: z.string() }),
+})
 
 interface ProductAuthority {
-  accountOwner: { platformOrigin: string, memberId: string }
+  accountOwner: { platformOrigin: string; memberId: string }
   assertCurrent: () => void
 }
 interface ProductReceipt extends CredentialWriteReceipt {
@@ -49,7 +53,9 @@ const credentialRefSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
 const describeRequestSchema = z.object({
   refs: z.array(credentialRefSchema).max(MAX_DESCRIBE_REFS),
 })
-const setRequestSchema = z.object({ ref: credentialRefSchema, value: z.string().min(1), operationId: z.string().regex(OPERATION).optional() })
+const setRequestSchema = z.object(
+  { ref: credentialRefSchema, value: z.string().min(1), operationId: z.string().regex(OPERATION).optional() },
+)
 const queryWriteSchema = z.object({ ref: credentialRefSchema, operationId: z.string().regex(OPERATION) })
 const unsetRequestSchema = z.object({ ref: credentialRefSchema })
 
@@ -130,6 +136,7 @@ export class CredentialsController extends TypertRemoteService {
    * @param ref - reference name to store under.
    * @param value - the non-empty secret value.
    * @throws RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.
+   * @param operationId - Stable write identifier required for product credential references.
    */
   @Remote
   async set(ref: string, value: string, operationId?: string): Promise<void> {
@@ -137,12 +144,13 @@ export class CredentialsController extends TypertRemoteService {
     const branded = credentialRef(request.ref)
     const credentials = this.provider()
     if (PRODUCT_REF.test(request.ref)) {
-      if (!request.operationId) throw new RemoteError('gateway/bad-request', 'credential operationId is required', {})
+      const id = request.operationId
+      if (!id) throw new RemoteError('gateway/bad-request', 'credential operationId is required', {})
       await this.productOperation(ref, async () => {
         const authority = this.captureProductOwner(), product = credentials as ProductCredentials
         if (!product.writeOnce) throw productFailure('SECURE_STORAGE_UNAVAILABLE')
-        const receipt = await product.writeOnce(branded, request.value, request.operationId!, authority)
-        const result = this.projectReceipt(receipt, ref, request.operationId!, authority)
+        const receipt = await product.writeOnce(branded, request.value, id, authority)
+        const result = this.projectReceipt(receipt, ref, id, authority)
         if (result.status !== 'confirmed') throw productFailure('SECURE_STORAGE_UNCONFIRMED', 'unknown')
       }, true)
       return
@@ -150,7 +158,12 @@ export class CredentialsController extends TypertRemoteService {
     await this.write(request.ref, () => credentials.set(branded, request.value))
   }
 
-  /** Query the original owner-bound write; never retries a native write. */
+  /**
+   * Query the original owner-bound write; never retries a native write.
+   * @param ref - Product credential reference from the original write.
+   * @param operationId - Identifier supplied to that write.
+   * @returns The owner-scoped write receipt without the credential value.
+   */
   @Remote
   async queryWrite(ref: string, operationId: string): Promise<CredentialWriteReceipt> {
     const request = parseRequest('credentials.queryWrite', queryWriteSchema, { ref, operationId })
@@ -185,22 +198,23 @@ export class CredentialsController extends TypertRemoteService {
       throw productFailure('MEMBER_AUTHORITY_UNAVAILABLE')
     }
     captured.assertCurrent()
-    return { accountOwner: { ...captured.accountOwner }, assertCurrent: () => captured.assertCurrent() }
+    return { accountOwner: { ...captured.accountOwner }, assertCurrent: () => { captured.assertCurrent() } }
   }
 
-  private projectReceipt(receipt: ProductReceipt, ref: string, operationId: string, authority: ProductAuthority): CredentialWriteReceipt {
+  private projectReceipt(receipt: unknown, ref: string, operationId: string, authority: ProductAuthority): CredentialWriteReceipt {
     authority.assertCurrent()
-    if (!receipt || receipt.ref !== ref || receipt.operationId !== operationId || !WRITE_STATUSES.includes(receipt.status)
-      || receipt.accountOwner?.platformOrigin !== authority.accountOwner.platformOrigin
-      || receipt.accountOwner?.memberId !== authority.accountOwner.memberId) throw productFailure('SECURE_STORAGE_PROTOCOL', 'unknown')
-    return { ref, operationId, status: receipt.status }
+    const parsed = productReceiptSchema.safeParse(receipt)
+    if (!parsed.success || parsed.data.ref !== ref || parsed.data.operationId !== operationId
+      || parsed.data.accountOwner.platformOrigin !== authority.accountOwner.platformOrigin
+      || parsed.data.accountOwner.memberId !== authority.accountOwner.memberId) throw productFailure('SECURE_STORAGE_PROTOCOL', 'unknown')
+    return { ref, operationId, status: parsed.data.status }
   }
 
   /** Product failures are bounded codes: native messages and submitted values never leave the Host. */
   private async productOperation<T>(ref: string, run: () => Promise<T>, writing = false): Promise<T> {
     try { return await run() }
     catch (error) {
-      const failure = error as { code?: unknown, commit?: unknown } | undefined
+      const failure = error as { code?: unknown; commit?: unknown } | undefined
       const code = typeof failure?.code === 'string' && PRODUCT_ERRORS.has(failure.code)
         ? failure.code : 'SECURE_STORAGE_UNCONFIRMED'
       const commit = failure?.commit === 'not_attempted' ? 'not_attempted'

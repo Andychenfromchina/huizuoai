@@ -300,7 +300,7 @@ interface TypertResourceMap {}
 
 ```ts type-equiv
 /** One resource kind: the built-in `global` kind or a declared kind. */
-type RemoteAccessResourceKind = 'global' | TypertResourceKind
+type RemoteAccessResourceKind = RemoteAccessResource['kind']
 ```
 
 ```ts type-equiv
@@ -309,11 +309,7 @@ type RemoteAccessResourceKind = 'global' | TypertResourceKind
  * of a declared kind. Identities are wire values, read before any lookup
  * resolves or validates them.
  */
-type RemoteAccessResource =
-  | { readonly kind: 'global' }
-  | {
-    [Kind in TypertResourceKind]: { readonly kind: Kind; readonly id: TypertResourceId<TypertResourceMap[Kind]> }
-  }[TypertResourceKind]
+type RemoteAccessResource = AccessResourceFor<TypertResourceMap>
 ```
 
 ```ts type-equiv
@@ -439,13 +435,35 @@ type TypertGatewayErrorCode =
 interface TypertGateway {
   /** Carrier adapter shared by WebSocket and in-process transports. */
   readonly wireStream: TypertGatewayWireStream
+
+  /** Whether an application invocation policy is currently registered. */
+  readonly hasInvocationGuard: boolean
+  /** Whether an application event policy is currently registered. */
+  readonly hasRemoteEventGuard: boolean
+
+  /**
+   * Install the application's synchronous admission policy. Each operation
+   * retains its original check; withdrawal never restores permissive access.
+   * @param capture - captures one original identity before asynchronous dispatch.
+   * @returns disposer invalidating the registration and its captured operations.
+   */
+  registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void
+
+  /** Install one application event policy; withdrawal invalidates every retained ticket. */
+  registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => void
+
+  /** Capture the original source before any asynchronous queue, or reuse its exact ticket. */
+  captureRemoteEvent(event: string, source?: object, options?: { readonly reuse: true }): object
+
   /**
    * Check for an active owner Client event stream, the only kind that can answer forwarded waterfalls.
    * @returns whether an owner stream is open and has not been cancelled.
    */
   hasLiveClient(): boolean
+
   /** @returns detached metadata for all unsettled forwarded events in arrival order. */
   getPendingRemoteEvents(): readonly PendingRemoteEventInfo[]
+
   /**
    * Register the application-selected forwarded-event source.
    * @param source - stream factory installed by the Remote assembly.
@@ -456,6 +474,7 @@ interface TypertGateway {
     source: TypertRemoteEventSource,
     host: RemoteEventHostInfo,
   ): () => Promise<void>
+
   /**
    * Invoke one live Remote method without assuming a carrier or response envelope.
    * @param request - decoded endpoint and named wire arguments.
@@ -463,6 +482,7 @@ interface TypertGateway {
    * @throws {@link TypertGatewayError} for dispatch, provider, or boundary failures; lookup-policy and business errors retain identity.
    */
   invoke(request: InvokeRemoteRequest): Promise<unknown>
+
   /**
    * Open one live stream Remote method without assuming a physical carrier.
    * @param request - decoded endpoint, named wire arguments, and the Client uplink when the carrier has one.
@@ -661,30 +681,30 @@ Resolve strict generated definitions or conservative SRC markers against current
 
 ```ts cordis-catalog
 /**
-  * Install a policy independently from the long-lived forwarded event source.
+* Install a policy independently from the long-lived forwarded event source.
 Manage Remote admission and lifecycle evidence.
-  * @param guard - Remote event admission guard
-  * @returns - () => void
-  */
-registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => void
+* @param guard - Remote event admission guard
+* @returns the disposer that settles after the guard is withdrawn.
+*/
+registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => Promise<void>
 
 /**
-  * Capture before the source queues; an existing operation ticket is never recaptured.
+* Capture before the source queues; an existing operation ticket is never recaptured.
 Manage Remote admission and lifecycle evidence.
-  * @param event - Remote event name
-  * @param source - original source or admission owner
-  * @param options - operation options
-  * @returns - object
-  */
+* @param event - Remote event name
+* @param source - original source or admission owner
+* @param options - operation options
+* @returns - object
+*/
 captureRemoteEvent(event: string, source?: object, options?: { readonly reuse: true }): object
 
 /**
-  * Install one application policy in the caller's Cordis lifetime.
+* Install one application policy in the caller's Cordis lifetime.
 Manage Remote admission and lifecycle evidence.
-  * @param capture - capture returning the current admission assertion
-  * @returns - () => void
-  */
-registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void
+* @param capture - capture returning the current admission assertion
+* @returns the disposer that settles after the guard is withdrawn.
+*/
+registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => Promise<void>
 
 /**
  * Check for an active owner Client event stream, the only kind that can answer forwarded waterfalls.

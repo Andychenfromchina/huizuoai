@@ -117,7 +117,7 @@ turn/end
 
 输入通过同一个 inbox 到达驱动器；注入的上下文等待一条唤醒消息。AgentLoop 的持久 `inbox` 投影使待处理输入在没有活跃 Agent 时仍可读取。
 
-循环在组装前将 Session 模型选择快照到 `AssembleContext.modelSelection` 与 `agent/pre-step.modelSelection`；重试保留该选择，省略推理强度时使用适配器默认值。`agent/pre-step` 监听器接纳、改写或拒绝已领取消息；首次领取被拒绝或为空时，关闭不含步骤的轮次。enter 决策可声明 `startsRequestSeries`，也可在捕获的提供方／模型路由上定稿推理强度，包装监听器必须保留两者。更新的待生效选择继续等待后续步骤，当前步骤保留原捕获值；强度来源元数据不会进入适配器配置。组装与 `step/start` 之后，已弃用的 `agent/request` hook 在不改变提供方、模型或推理强度的前提下调整控制参数，`prepareCall()` 绑定适配器，再提交系统提示词与已接纳用户消息；在任一异步阶段取消都不会提交这两者。提示词准入依据已准备调用的能力，而非先前的 `request/context`。每次尝试协调绑定的提示词与运行时上下文、仅接纳一次用户消息、按需记录 header/context，再冻结请求并发起流式请求。重试不重复组装或 `agent/pre-step`。附接后的 surface 替换和图片省略开启新请求序列；未变化的恢复延续序列。系统提示词通过 `system/message` 历史传递。[Agent-loop](../packages/core/agent-loop/README.zh.md#understand-the-implementation) 说明提示词准入与替换的细节。
+循环在组装前将 Session 模型选择快照到 `AssembleContext.modelSelection` 与 `agent/pre-step.modelSelection`；重试保留该选择，省略推理强度时使用适配器默认值。`agent/pre-step` 监听器接纳、改写或拒绝已领取消息；首次领取被拒绝或为空时，关闭不含步骤的轮次。enter 决策可声明 `startsRequestSeries`，也可在捕获的提供方／模型路由上定稿推理强度，包装监听器必须保留两者。更新的待生效选择继续等待后续步骤，当前步骤保留原捕获值；推理强度的选择来源不会进入适配器配置。组装与 `step/start` 之后，已弃用的 `agent/request` hook 在不改变提供方、模型或推理强度的前提下调整控制参数，`prepareCall()` 绑定适配器，再提交系统提示词与已接纳用户消息；在任一异步阶段取消都不会提交这两者。提示词准入依据已准备调用的能力，而非先前的 `request/context`。每次尝试协调绑定的提示词与运行时上下文、仅接纳一次用户消息、按需记录 header/context，再冻结请求并发起流式请求。重试不重复组装或 `agent/pre-step`。附接后的 surface 替换和图片省略开启新请求序列；未变化的恢复延续序列。系统提示词通过 `system/message` 历史传递。[Agent-loop](../packages/core/agent-loop/README.zh.md#understand-the-implementation) 说明提示词准入与替换的细节。
 
 循环发送不可变请求，同时保持取消有效，仅对完全冻结的对象复用冻结证据；[agent-loop](../packages/core/agent-loop/README.zh.md) 负责请求构建与取消原因。
 

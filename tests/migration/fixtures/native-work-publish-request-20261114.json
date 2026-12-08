@@ -1,0 +1,91 @@
+{
+  "events": [
+    {
+      "type": "turn/start",
+      "seq": 943,
+      "time": 1794664922058,
+      "data": {
+        "turn": 21
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 947,
+      "time": 1794664922186,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "继续原作品第2版的抖音、微信视频号、快手三平台公开发布，沿用现成片、六份封面和原文案。恢复原发布流程 publish:1c6dc3890118，先给首次发布确认摘要。调用 publish 时沿用 manifestPath：/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json，expectedPublishBinding：7b295984d29652a351ef81669ece2cc2facc0b847997ddc8fe838d4b2889a0da，platforms 为 douyin、wechat_channels、kuaishou。原三次操作均只有状态查询，未上传、未提交；本机已安装修复包。不要重做视频、不要新建任务，不传旧确认卡或重传参数。三个平台现在都已登录。"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "a0f560e3-6e5a-4ebd-a8a7-10d2f326f7b5",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "d8baa069-6801-46f9-88f0-3e08fee92fd0"
+      },
+      "surfaceOp": "append"
+    }
+  ],
+  "arguments": {
+    "expectedPublishBinding": "7b295984d29652a351ef81669ece2cc2facc0b847997ddc8fe838d4b2889a0da",
+    "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json",
+    "platforms": [
+      "douyin",
+      "wechat_channels",
+      "kuaishou"
+    ]
+  },
+  "result": {
+    "schema_version": "huizuo-publish-task.v1",
+    "task_id": null,
+    "overall": "NEEDS_ATTENTION",
+    "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-LONNXe/manifest.json",
+    "platforms": {
+      "douyin": {
+        "state": "FAILED_NO_WRITE",
+        "platform_state": "FAILED",
+        "may_have_submitted": false,
+        "publication": "NOT_SUBMITTED",
+        "next": "FIX_INPUT",
+        "error": {
+          "code": "PUBLISH_FAILED",
+          "message": "DIRECT_PUBLISH_TASK_REQUIRED：需要当前用户的真实发布任务；记住的授权不会自行创建发布任务",
+          "retryable": true
+        }
+      },
+      "wechat_channels": {
+        "state": "FAILED_NO_WRITE",
+        "platform_state": "FAILED",
+        "may_have_submitted": false,
+        "publication": "NOT_SUBMITTED",
+        "next": "FIX_INPUT",
+        "error": {
+          "code": "PUBLISH_FAILED",
+          "message": "DIRECT_PUBLISH_TASK_REQUIRED：需要当前用户的真实发布任务；记住的授权不会自行创建发布任务",
+          "retryable": true
+        }
+      },
+      "kuaishou": {
+        "state": "FAILED_NO_WRITE",
+        "platform_state": "FAILED",
+        "may_have_submitted": false,
+        "publication": "NOT_SUBMITTED",
+        "next": "FIX_INPUT",
+        "error": {
+          "code": "PUBLISH_FAILED",
+          "message": "DIRECT_PUBLISH_TASK_REQUIRED：需要当前用户的真实发布任务；记住的授权不会自行创建发布任务",
+          "retryable": true
+        }
+      }
+    },
+    "next": "按各平台 next 处理：STATUS_READ_ONLY 只读核验，不重复提交；NEW_CARD/FIX_INPUT 如实告诉用户。",
+    "publishBinding": {
+      "status": "VERIFIED",
+      "revision": "7b295984d29652a351ef81669ece2cc2facc0b847997ddc8fe838d4b2889a0da"
+    }
+  }
+}

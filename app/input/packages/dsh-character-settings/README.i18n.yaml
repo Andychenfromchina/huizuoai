@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-character-settings/README.md
+/baishang-ai-character-settings:
+  en: aadc2ba715e2080b
+  zh: 3355547d6ba6695f
+/baishang-ai-character-settings/rc-2-integration:
+  en: 349a5f4e0a6f4eec
+  zh: 9c3610500a700f28
+/baishang-ai-character-settings/video-models:
+  en: 7f9da4a8325c8769
+  zh: e1a00302db5ccc91
+/baishang-ai-character-settings/known-limitations-and-deferred-work:
+  en: a61714d24bd12f19
+  zh: 23ab696cf78ef0c0
+/baishang-ai-character-settings/local-verification:
+  en: e17fc01d13367792
+  zh: 1206e829acb8a70d

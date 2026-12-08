@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { signMacOSRuntime } from '../scripts/macos-runtime.ts'
+import { runtimeEntitlementsFor, signMacOSRuntime } from '../scripts/macos-runtime.ts'
 import { signMacOSRuntimeCode, verifyMacOSRuntimeCode } from '../scripts/verify-macos-signature.mjs'
 
 vi.mock('../scripts/verify-macos-signature.mjs', () => ({ signMacOSRuntimeCode: vi.fn(), verifyMacOSRuntimeCode: vi.fn() }))
@@ -84,6 +84,43 @@ it('awaits other signers before rejecting and permitting output cleanup', async 
   } finally { release() }
   expect(await result).toBeInstanceOf(AggregateError)
   expect(verifyMacOSRuntimeCode).toHaveBeenCalledWith(join(path, 'b.node'), identity)
+})
+
+it('resolves one entitlement role per packaged executable without signing', () => {
+  const scripts = join(import.meta.dirname, '../scripts')
+  expect(runtimeEntitlementsFor('dependencies/node/bin/node', 'arm64')).toBe(join(scripts, 'jit-entitlements.plist'))
+  expect(runtimeEntitlementsFor('dependencies/node/bin/node', 'x64')).toBe(join(scripts, 'node-x64-entitlements.plist'))
+  expect(runtimeEntitlementsFor('app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9', 'arm64'))
+    .toBe(join(scripts, 'asr-jit-entitlements.plist'))
+  expect(runtimeEntitlementsFor('node_modules/@deepseek-ai/libreoffice-kit-darwin-arm64/bin/libreoffice-kit', 'arm64'))
+    .toBe(join(scripts, 'jit-entitlements.plist'))
+  // No other packaged executable has a proven JIT need.
+  for (const path of ['app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg',
+    'app/input/packages/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor',
+    'app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3']) {
+    expect(runtimeEntitlementsFor(path, 'arm64')).toBeUndefined()
+  }
+})
+
+// Build 110 signed the packaged ASR interpreter with the hardened runtime and no entitlements, so
+// numba initialization was SIGKILLed. allow-jit alone is still killed and disable-library-validation
+// adds nothing, so exactly these two keys are granted to exactly this executable.
+it('grants the packaged ASR interpreter the measured minimum JIT entitlements', async () => {
+  const path = root()
+  const interpreter = join(path, 'app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9')
+  const autoEditor = join(path, 'app/input/packages/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor')
+  for (const file of [interpreter, autoEditor]) {
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, Buffer.from('cffaedfe00000000', 'hex'))
+  }
+  await signMacOSRuntime(path, 'com.example.app', identity, 'arm64')
+  const plist = join(import.meta.dirname, '../scripts/asr-jit-entitlements.plist')
+  expect(signMacOSRuntimeCode).toHaveBeenCalledWith(interpreter, expect.any(String), identity, plist)
+  expect(signMacOSRuntimeCode).toHaveBeenCalledWith(autoEditor, expect.any(String), identity, undefined)
+  const xml = readFileSync(plist, 'utf8')
+  expect(xml).toMatch(/<key>com\.apple\.security\.cs\.allow-jit<\/key>\s*<true\s*\/>/u)
+  expect(xml).toMatch(/<key>com\.apple\.security\.cs\.allow-unsigned-executable-memory<\/key>\s*<true\s*\/>/u)
+  expect(xml).not.toMatch(/disable-library-validation/u)
 })
 
 it.each(['arm64', 'x64'] as const)('selects %s Node entitlements and keeps helpers JIT-only', async (arch) => {

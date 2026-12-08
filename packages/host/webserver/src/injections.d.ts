@@ -8,47 +8,47 @@
  * `tapIndex`, which runs after row rendering.
  */
 /** Document region a rendered row lands in: after the opening head or body tag. */
-export type IndexInjectionPlacement = 'head' | 'body';
+export type IndexInjectionPlacement = 'head' | 'body'
 /** One structured index injection row. */
-export type IndexInjection = 
+export type IndexInjection =
 /** Assign a JSON-serializable value to a `globalThis` property, ahead of later script rows. */
 {
-    kind: 'global';
-    name: string;
-    value: unknown;
+  kind: 'global'
+  name: string
+  value: unknown
 }
 /** Inline classic script. `text` must not contain `</script`, which would close the element early. */
  | {
-    kind: 'script';
-    placement: IndexInjectionPlacement;
-    text: string;
-}
+   kind: 'script'
+   placement: IndexInjectionPlacement
+   text: string
+ }
 /**
  * External classic script, executed in table order: a parser-blocking tag
  * when served, an awaited fetch-and-execute in the worker form (whose
  * loader resolves worker-only references such as `plugins/...`).
  */
  | {
-    kind: 'script-src';
-    placement: IndexInjectionPlacement;
-    src: string;
-}
+   kind: 'script-src'
+   placement: IndexInjectionPlacement
+   src: string
+ }
 /** Advisory preload for an external classic script; static workers may ignore it. */
  | {
-    kind: 'script-preload';
-    src: string;
-}
+   kind: 'script-preload'
+   src: string
+ }
 /** A `<style>` element in the head. `text` must not contain `</style`, which would close the element early. */
  | {
-    kind: 'style';
-    text: string;
-}
+   kind: 'style'
+   text: string
+ }
 /** Raw markup fragment. */
  | {
-    kind: 'html';
-    placement: IndexInjectionPlacement;
-    html: string;
-};
+   kind: 'html'
+   placement: IndexInjectionPlacement
+   html: string
+ }
 /**
  * Render rows into an index.html body: head rows immediately after the
  * opening head tag, body rows immediately after the opening body tag, each
@@ -57,5 +57,5 @@ export type IndexInjection =
  * @param rows - the collected injection table.
  * @returns the html with every row rendered.
  */
-export declare function renderIndexInjections(html: string, rows: readonly IndexInjection[]): string;
+export declare function renderIndexInjections(html: string, rows: readonly IndexInjection[]): string
 //# sourceMappingURL=injections.d.ts.map

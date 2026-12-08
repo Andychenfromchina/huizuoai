@@ -6,7 +6,7 @@ import type { ToolExecution, ToolRunContext } from './contracts.ts'
 export const toolBodyFenceRuntime = Symbol('dsh.tools.body-fence-runtime')
 
 interface ToolBodyFence {
-  readonly check: (execution: Readonly<ToolExecution>) => undefined
+  readonly check: (execution: Readonly<ToolExecution>) => unknown
   checking: boolean
   failed: boolean
 }
@@ -91,20 +91,23 @@ export class ToolBodyFenceRuntime {
     }
     fence.checking = true
     try {
-      const result: unknown = this.executionScope.run(exec, () => fence.check(exec))
+      const result = this.executionScope.run(exec, () => fence.check(exec))
       if (result !== undefined) {
         fence.failed = true
         void Promise.resolve(result).catch(() => {})
         throw new Error('TOOL_BODY_FENCE_MUST_BE_SYNCHRONOUS')
       }
-      if (fence.failed || state.settled || state.bodyInvoked || state.bodyFence !== fence
-        || this.states.get(exec) !== state) throw new Error('TOOL_BODY_FENCE_INVALID')
+      if (!this.fenceStillBound(exec, state, fence)) throw new Error('TOOL_BODY_FENCE_INVALID')
     } catch (error: unknown) {
       fence.failed = true
       throw error
     } finally {
       fence.checking = false
     }
+  }
+
+  private fenceStillBound(exec: ToolRunContext, state: ToolCancellationState, fence: ToolBodyFence): boolean {
+    return this.states.get(exec) === state && state.bodyFence === fence && !fence.failed && !state.settled && !state.bodyInvoked
   }
 
   /**

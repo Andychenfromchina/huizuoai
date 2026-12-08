@@ -22,7 +22,7 @@
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { scopeTarget } from '../../../packages/core/scope/lib/index.js';
 import { execFileSync } from 'node:child_process';
 import { normalizeToolResult, localExecutionFailure, ERROR_SHAPE_VERSION } from './tool-errors.mjs';
@@ -32,7 +32,9 @@ import { createTaskRecords, applyResult, renderSummary, taskProgressFacts, markT
 import { createLoopGuard } from './loop-guard.mjs';
 import { taskExecutionFor, sha256 as settingsHash } from './task-settings.mjs';
 import { createArkSessionAuthority, readArkTaskSource } from '../../input/packages/dsh-ark-generation/lib/tools.js';
-import { registerPipelines, PIPELINE_TOOLS } from './pipelines.mjs';
+import { claimedScheduleMessage, isChannelsReadPlanDefinition, readScheduledTaskSource } from '../../input/packages/dsh-delivery-results/lib/schedule-task-source.js';
+import { isDirectHumanSource } from '../../input/packages/dsh-platform-publish/lib/publish-task-dialogue-authority.js';
+import { registerPipelines, PIPELINE_TOOLS, currentPublishFollowup, directManifestBinding } from './pipelines.mjs';
 import { modelToolView } from './tool-views.mjs';
 import { registerArtifacts } from './artifacts.mjs';
 import { createSameTaskJournal } from './same-task.mjs';
@@ -57,7 +59,7 @@ const isMain = agent => !!agent?.session?.header && agent.session.header.origin 
 const DIRECT_HUMAN_KEYS = ['kind', 'rpcId', 'clientTimeZone'];
 
 export const name = 'baishang-agent-host';
-export const inject = ['tools', 'systemPrompt', 'sessions', 'sessionQuery'];
+export const inject = ['tools', 'systemPrompt', 'agents', 'sessions', 'sessionQuery'];
 
 const GUARD_PREFIX = /^Error:\s*(EMPLOYEE_[A-Z_]+|MAINTENANCE_[A-Z_]+)/;
 const textOf = content => (Array.isArray(content) ? content : []).filter(b => b?.type === 'text').map(b => b.text).join('');
@@ -74,7 +76,7 @@ export function apply(ctx, config = {}) {
   const records = createTaskRecords({ userDataRoot: config.userData, onReportsCommitted(sessionId, ownerKey, event) {
     const session = ctx.sessions.get(sessionId);
     if (session?.id !== sessionId || settingsHash(session.header?.accountOwner) !== ownerKey) return;
-    ctx.emit(scopeTarget(session, session), 'runReport/updated', event);
+    ctx.emit(scopeTarget(session, session), 'runReport/updated', { sessionId, runId: event.runId, revision: event.revision });
   } });
   // Same-task rule (owner, 28 Oct): one content-free journal of repaired or redirected tasks; the diagnostics export reads it.
   const sameTaskJournal = createSameTaskJournal({ userDataRoot: config.userData });
@@ -100,16 +102,78 @@ export function apply(ctx, config = {}) {
 
 
   const sessionAuthority = createArkSessionAuthority(ctx, config.workspace);
+
+  ctx.on('schedule/channels-account', async request => {
+    const schedule = ctx.get('schedule'), persistence = ctx.get('sessionPersistence');
+    const admission = persistence.captureAdmission();
+    if (!admission) return { status: 'unavailable', code: 'SCHEDULE_MEMBER_UNAVAILABLE' };
+    const assertCurrent = () => persistence.assertAdmission(admission);
+    const key = { id: request.id, sessionId: request.sessionId };
+    const current = await schedule.channelsReadAccount(key, undefined, assertCurrent);
+    if (current.code) return { status: request.action === 'view' && current.code === 'schedule_not_found' ? 'not_applicable' : 'conflict' };
+    if (request.action !== 'view' && request.expectedVersion !== current.version
+      || request.action === 'confirm' && request.expectedBindingRevision !== current.bindingRevision) return { status: 'conflict' };
+
+    // Opening this archived definition never activates its Agent or consumes another scheduled occurrence.
+    const sessionId = current.target.sessionId;
+    const handle = await persistence.open(sessionId, 'read', { admission });
+    let eligible;
+    try {
+      const { events } = await handle.read(handle.inheritedEventCount);
+      persistence.assertAdmission(admission, handle.header);
+      const own = new Set(events.map(event => event.seq));
+      eligible = isChannelsReadPlanDefinition({ header: handle.header, snapshotEvents: () => events, isOwnSeq: seq => own.has(seq) },
+        current.record, isDirectHumanSource);
+    } finally {
+      await handle.close();
+    }
+    assertCurrent();
+    if (!eligible) return { status: 'not_applicable' };
+
+    let change, candidates;
+    if (request.action !== 'view') {
+      const platform = ctx.get('platformPublishReadback');
+      if (typeof platform?.listChannelsAccountCandidates !== 'function') return { status: 'unavailable', code: 'SCHEDULE_PLATFORM_ACCOUNT_UNAVAILABLE' };
+      const values = await platform.listChannelsAccountCandidates({ sessionId, planId: current.record.id, version: current.version });
+      assertCurrent();
+      const verified = values.filter(row => row.platform === 'wechat_channels' && row.sourceSessionId === sessionId
+        && row.accountId && (row.sourceIntentId && row.sourceReceiptId || row.observation?.kind === 'checkBrowser'));
+      if (request.action === 'candidates') {
+        candidates = verified.map(row => ({ accountId: row.accountId, displayName: row.accountName || row.accountId }));
+      } else if (request.action === 'confirm') {
+        const selected = verified.find(row => row.accountId === request.accountId);
+        if (!selected) return { status: 'unavailable', code: 'SCHEDULE_PLATFORM_ACCOUNT_UNAVAILABLE' };
+        change = { expectedVersion: current.version, expectedBindingRevision: current.bindingRevision, accountId: selected.accountId,
+          displayName: selected.accountName || selected.accountId, ...(selected.observation ? { observation: selected.observation }
+            : { sourceIntentId: selected.sourceIntentId, sourceReceiptId: selected.sourceReceiptId }) };
+      } else return { status: 'not_applicable' };
+    }
+    // Re-read after archive/platform I/O. A confirmation compares revisions in the same FIFO as the write.
+    const saved = await schedule.channelsReadAccount(key, change, assertCurrent);
+    assertCurrent();
+    if (saved.code || saved.version !== current.version || !change && saved.bindingRevision !== current.bindingRevision) return { status: 'conflict' };
+    return { status: 'ready', version: saved.version, bindingRevision: saved.bindingRevision,
+      boundAccount: saved.accountId ? { accountId: saved.accountId, displayName: saved.displayName } : null,
+      ...(candidates ? { candidates } : {}) };
+  });
+
   const signalTasks = new WeakMap();
+  const observationTurn = (exec, incoming) => currentPublishFollowup(exec, incoming) !== undefined;
   const trustedTask = exec => {
     const sid = sidOf(exec), rec = records.get(sid);
     const candidates = Object.values(rec.pipelines ?? {}).filter(p => rec.settingsSnapshots?.[p.id]?.execution);
     if (!candidates.length) { guard.clearTask(sid); return null; }
+    if (observationTurn(exec)) return null;
     const owner = sessionAuthority.captureMember(exec), human = readArkTaskSource(exec, sessionAuthority);
     const ownerKey = settingsHash(owner.accountOwner);
     const selected = [];
     for (const p of candidates) {
       const snapshot = rec.settingsSnapshots[p.id], source = snapshot.execution.humanSource;
+      if (human.planContext?.kind === 'schedule' && source?.executionId !== human.planContext.execution_id) {
+        // Older snapshots kept the occurrence only in the pipeline input digest.
+        if (source?.executionId || p.data.humanSource !== createHash('sha256').update(JSON.stringify([
+          human.sessionId, human.humanMessageId, human.contentSha256, human.planContext])).digest('hex')) continue;
+      } else if (source?.executionId && human.planContext?.kind !== 'schedule') continue;
       if (source?.sessionId !== human.sessionId || source?.humanMessageId !== human.humanMessageId || source?.contentSha256 !== human.contentSha256) continue;
       if (snapshot.task?.sessionId !== exec.agent?.session?.id || snapshot.task?.pipelineId !== p.id || !p.data?.settingsSnapshot?.sha256)
         throw Object.assign(new Error('TASK_EXECUTION_UNTRUSTED'), {code:'TASK_EXECUTION_UNTRUSTED'});
@@ -136,8 +200,10 @@ export function apply(ctx, config = {}) {
     // reloads or a failed task-record save. A different human task has a new source.
     const session = exec.agent.session;
     const events = Array.isArray(session.events) ? session.events : session.snapshotEvents?.();
-    const sourceEvent = Array.isArray(events) ? events.find(e=>e.type==='user/message' && e.data?.id===human.humanMessageId) : null;
+    const sourceEvent = Array.isArray(events) ? events.find(e=>e.type==='user/message' && e.data?.id===(human.scheduleMessageId ?? human.humanMessageId)) : null;
+    const scheduledTurn = human.scheduleMessageId && sourceEvent && events.findLast(e=>e.seq<sourceEvent.seq && e.type==='turn/start')?.data.turn;
     const nativeStop = sourceEvent && events.find(e=>e.seq>sourceEvent.seq && e.type==='turn/end' &&
+      (!human.scheduleMessageId || e.data?.turn===scheduledTurn) &&
       e.data?.reason?.kind==='aborted' && e.data.reason.reason?.kind==='user' && Number.isSafeInteger(e.time) && e.time>=0);
     if(nativeStop && selected.some(x=>!x.p.data.stop?.requestedAt)){
       markTaskStopped(rec,ids,new Date(nativeStop.time).toISOString());
@@ -172,6 +238,8 @@ export function apply(ctx, config = {}) {
   };
   const guardFailure = error => ({code:/^[A-Z][A-Z0-9_]+$/.test(error?.code??'')?error.code:'TASK_EXECUTION_UNTRUSTED',
     reason:'任务身份或快照无法核对，已停止本次派发；保留原任务与结果。'});
+  // Model-direct publish tools are not pipeline steps, so step() never translates their manifestPath.
+  const DIRECT_MANIFEST_TOOLS = new Set(['platform_publish_status_read', 'platform_publish_resume_compose']);
   const originalRead = exec => ['ark_generation_character_status','ark_generation_status','platform_publish_status_read'].includes(exec.name) ||
     exec.name==='video_settings' && ['read','readPreparation'].includes(exec.arguments?.request?.action) ||
     exec.name==='video_cards' && ['list','detail','files'].includes(exec.arguments?.request?.action);
@@ -188,18 +256,21 @@ export function apply(ctx, config = {}) {
   const effort = config.effortRouting && typeof config.effortRouting === 'object' ? config.effortRouting : null;
   // Core emits this only after durably claiming the inbox, before user/message is
   // appended. Keep the native handoff for one pre-step; it grants no tool authority.
-  const pendingHumanClaims = new WeakMap();
+  const pendingClaims = new WeakMap();
   ctx.on('agent/inbox/claimed', ({agent,message,turn}) => {
-    pendingHumanClaims.delete(agent);
+    const previous=pendingClaims.get(agent);
+    pendingClaims.delete(agent);
     const session=agent?.session,events=session?.snapshotEvents?.(),last=events?.at(-1);
     const start=events?.findLast(e=>e.type==='turn/start');
     if(!isMain(agent)||ctx.agents?.get?.(agent.id)!==agent||ctx.sessions?.get?.(agent.id)!==session||agent.id!==session?.id||session.header?.id!==session.id
       ||!Number.isSafeInteger(turn)||start?.data?.turn!==turn||!session.isOwnSeq?.(start.seq)||!session.isOwnSeq?.(last?.seq)
       ||last?.type!=='agent/inbox/spliced'||last.seq<=start.seq||last.data?.target!=='next-turn'
       ||last.data.removedCount!==1||last.data.inserted?.length!==0||last.data.outcome!==undefined
-      ||message?.role!=='user'||typeof message.id!=='string'||!message.id||message.source?.kind!=='user'
-      ||!Object.keys(message.source).every(key=>DIRECT_HUMAN_KEYS.includes(key)))return;
-    pendingHumanClaims.set(agent,{session,turn,seq:last.seq,startSeq:start.seq,ownerKey:settingsHash(session.header.accountOwner),message:structuredClone(message)});
+      ||message?.role!=='user'||typeof message.id!=='string'||!message.id)return;
+    // Core emits the claimed next-step context first and the waking next-turn message last.
+    const batch=previous?.seq===last.seq && previous.session===session ? previous.batch : [];
+    batch.push(settingsHash(message));
+    pendingClaims.set(agent,{session,turn,seq:last.seq,startSeq:start.seq,ownerKey:settingsHash(session.header.accountOwner),message:structuredClone(message),batch});
   });
   // AG-08: step budget, counted per model step; a direct human message starts a new count.
   // AG-09: finalize automatic effort before Core freezes and prepares this step's request.
@@ -208,17 +279,46 @@ export function apply(ctx, config = {}) {
       const sid = sessionHandle(args?.agent?.session?.id ?? args?.messages?.[0]?.sessionId); currentSid = sid ?? currentSid;
       if (sid) {
         lastStep.set(sid, args?.step ?? null);
-        const claim=pendingHumanClaims.get(args.agent);pendingHumanClaims.delete(args.agent);
-        const session=args.agent?.session,events=session?.snapshotEvents?.();
-        const newHuman=claim&&args.step===1&&args.turn===claim.turn&&ctx.agents?.get?.(args.agent.id)===args.agent
+        const claim=pendingClaims.get(args.agent);pendingClaims.delete(args.agent);
+        const matchesClaim=()=>{
+          const session=args.agent?.session,events=session?.snapshotEvents?.();
+          return claim&&args.step===1&&args.turn===claim.turn&&ctx.agents?.get?.(args.agent.id)===args.agent
           &&isMain(args.agent)&&session===claim.session&&ctx.sessions?.get?.(args.agent.id)===session&&settingsHash(session.header.accountOwner)===claim.ownerKey
           &&session.isOwnSeq?.(claim.seq)&&session.isOwnSeq?.(claim.startSeq)
           &&events?.findLast(e=>e.type==='turn/start')?.seq===claim.startSeq
           &&!events.some(e=>e.type==='user/message'&&e.data?.id===claim.message.id
             ||e.seq>claim.seq&&['step/start','turn/end'].includes(e.type))
-          &&args.messages?.length===1&&settingsHash(args.messages[0])===settingsHash(claim.message);
-        if(newHuman){sessionAuthority.checkCurrent(args.agent);guard.clearTask(sid);}
-        const binding = newHuman ? null : trustedTask(args);
+          &&args.messages?.length===claim.batch.length&&args.messages.every((message,i)=>settingsHash(message)===claim.batch[i]);
+        };
+        const source=claim?.message.source;
+        const events=args.step===1&&args.agent?.session?.snapshotEvents?.();
+        const occurrence=events&&claimedScheduleMessage(args.agent.session,events,events.findLast(e=>e.type==='turn/start'));
+        const scheduled=occurrence||source?.kind==='schedule'||args.step===1&&args.messages?.at(-1)?.source?.kind==='schedule';
+        const fresh=matchesClaim()&&(scheduled||claim.batch.length===1&&source?.kind==='user'&&Object.keys(source).every(key=>DIRECT_HUMAN_KEYS.includes(key)));
+        if(scheduled){
+          const mismatch={kind:'reject',...guardFailure({code:'SCHEDULE_CLAIM_MISMATCH'})};
+          if(!fresh||source?.kind!=='schedule'||Object.keys(source).length!==1||occurrence?.seq!==claim.seq
+            ||settingsHash(occurrence.message)!==claim.batch.at(-1))return mismatch;
+          const owner=sessionAuthority.captureMember(args);
+          const delivery=await ctx.get('schedule')?.awaitDelivery?.(args.agent.id,claim.message.id);
+          if(!matchesClaim())return mismatch;
+          owner.assertCurrent();
+          if(!delivery)return {kind:'reject',...guardFailure({code:'SCHEDULE_DELIVERY_UNCONFIRMED'})};
+          if(delivery.messageId!==claim.message.id||delivery.targetSessionId!==args.agent.id)return mismatch;
+          delivery.assertCurrent();
+          if (delivery.planIds?.length > 1 || delivery.record && delivery.planIds?.length === 1) {
+            const scheduled = readScheduledTaskSource(args, sessionAuthority, isDirectHumanSource, undefined, undefined, delivery);
+            // A read plan runs only for its member-confirmed account; the read itself is admitted at the tool gate.
+            if (scheduled?.planContext.read_scope && !delivery.channelsReadAccountId) {
+              return { kind: 'reject', code: 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND',
+                reason: '此查阅计划缺少已确认的视频号目标账号，本次未读取管理页。' };
+            }
+          }
+        }
+        if(fresh){sessionAuthority.checkCurrent(args.agent);guard.clearTask(sid);}
+        // At first admission the claimed notification is not yet a committed user/message.
+        const observation = !scheduled && source?.kind === 'publish-followup' && matchesClaim() && observationTurn(args, args.messages);
+        const binding = fresh || observation ? null : trustedTask(args);
         if (args?.step === 1 && (args.messages ?? []).some(m => m?.role === 'user' && !/runtime-context|tool/.test(String(m?.source?.kind ?? '')))) {
           const direct = binding ? readArkTaskSource(args, sessionAuthority, {resolveContinuation:false}) : null;
           guard.humanMessage(sid, direct && !direct.planContext && !direct.uiAction
@@ -227,9 +327,9 @@ export function apply(ctx, config = {}) {
         }
         guard.step(sid);
         const stop = guard.stepDecision(sid);
-        if (stop) return {kind:'reject',reason:stop.reason};
+        if (stop) return {kind:'reject',code:stop.code,reason:stop.reason};
       }
-    } catch (error) { return {kind:'reject',reason:guardFailure(error).reason}; }
+    } catch (error) { return {kind:'reject',...guardFailure(error)}; }
     const decision = await next();
     if (!effort || decision?.kind !== 'enter') return decision;
     const selected = args?.modelSelection;
@@ -243,6 +343,32 @@ export function apply(ctx, config = {}) {
   ctx.on('tools/pre-execute', async (exec, next) => {
     try {
       if (exec.signal?.aborted) return {kind:'deny',reason:'任务已停止，未派发后续步骤。',info:{code:'TASK_STOPPED'}};
+      const notice = currentPublishFollowup(exec);
+      if (notice !== undefined) {
+        if (!notice || exec.name !== 'task_status' || Object.keys(exec.arguments ?? {}).length)
+          return {kind:'deny',reason:'发布跟进通知只可用不带参数的 task_status 核对本次回执。',info:{code:'TASK_EXECUTION_UNTRUSTED'}};
+        const stop = guard.check(sidOf(exec), exec.name, exec.arguments);
+        return stop ? {kind:'deny',reason:stop.reason,info:{code:stop.code}} : next();
+      }
+      // Tool authority comes from this native delivery even when the session has no media pipeline.
+      const scheduled = readScheduledTaskSource(exec, sessionAuthority, isDirectHumanSource,
+        text => sessionAuthority.isTaskContinuation(exec.agent, text),
+        (sessionId, messageId) => ctx.get('schedule')?.captureInboxDelivery?.(sessionId, messageId));
+      const scope = scheduled?.planContext.read_scope;
+      if (scope) {
+        if (exec.name !== scope.tool || exec.arguments?.platform !== scope.platform || exec.parent !== undefined) {
+          return {kind:'deny', reason:'该工具或平台超出本次计划的只读范围。', info:{code:'SCHEDULE_TOOL_OUT_OF_SCOPE'}};
+        }
+        // The plan covers one read: the management list of its own bound account. A manifest, an intent or any other
+        // read option names something else.
+        if (Object.keys(exec.arguments ?? {}).some(key => key !== 'platform' && key !== 'scheduleId')) {
+          return {kind:'deny', reason:'本计划只可查阅已绑定视频号账号的管理页：只传 platform（可加 scheduleId），不传作品清单或其他读取选项。',
+            info:{code:'SCHEDULE_TOOL_OUT_OF_SCOPE'}};
+        }
+        if (!scheduled.readAccount) {
+          return {kind:'deny', reason:'此查阅计划缺少已确认的视频号目标账号，本次未读取管理页。', info:{code:'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND'}};
+        }
+      }
       const binding = trustedTask(exec), sid = sidOf(exec); currentSid = sid;
       if (binding) {
         const direct = readArkTaskSource(exec, sessionAuthority, {resolveContinuation:false});
@@ -269,13 +395,25 @@ export function apply(ctx, config = {}) {
     const preparationRead = exec.name === 'video_settings' && exec.arguments?.request?.action === 'readPreparation';
     const finish = binding && (!originalRead(exec) || preparationRead) && !['task_status','produce_video','seedance_generate','publish'].includes(exec.name)
       ? guard.beginTool(binding.sid, { resetIdle: !preparationRead && exec.name !== 'ark_generation_complete' }) : null;
-    try { return await next(); } finally { finish?.(); }
+    try {
+      // A model-direct publish tool carries the absolute manifestPath the produce tool returned.
+      // Arguments are not rewritten at this boundary, so open the same task-bound scope step() uses;
+      // the publisher then translates exactly that path and rejects every other absolute one.
+      const directPath = exec.parent === undefined && DIRECT_MANIFEST_TOOLS.has(exec.name)
+        && typeof exec.arguments?.manifestPath === 'string' && isAbsolute(exec.arguments.manifestPath)
+        ? exec.arguments.manifestPath : null;
+      const publisher = directPath ? ctx.get?.('platformPublishReadback') : null;
+      const manifestBinding = directPath ? directManifestBinding(records.get(sidOf(exec)), directPath) : null;
+      return publisher && typeof publisher.withDirectManifest === 'function' && manifestBinding
+        ? await publisher.withDirectManifest(directPath, exec, manifestBinding, () => next())
+        : await next();
+    } finally { finish?.(); }
   });
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next();
     try {
-      if (decision?.kind === 'block') return decision;
+      if (decision?.kind === 'block' || observationTurn(exec)) return decision;
       const sid = sidOf(exec); currentSid = sid;
       const content = decision?.content ?? result.content;
       let text = textOf(content);
@@ -291,6 +429,20 @@ export function apply(ctx, config = {}) {
         const parameters = ctx.tools.get?.(exec.name, exec.agent)?.parameters;
         const out = normalizeToolResult({ tool: exec.name, args: exec.arguments, parameters, result: { isError: !!result.isError, text, error: result.error, value: result.isError ? undefined : result.value } });
         if (out.text !== text) { text = withIdentityHint(out.text, records.get(sid), exec); changed = true; }
+      }
+      // Draft revisions and the last render observed in chat do not identify the latest registered work version.
+      if (exec.name === 'video_settings' && exec.parent === undefined && value?.action === 'read' && value.ok === true) {
+        const task = value.currentTask, id = records.get(sid).identity;
+        if (task?.sessionId === exec.agent?.session?.id && task?.taskId && task.taskId === id.taskId
+          && id.workId && id.sessionId === task.sessionId && Number.isSafeInteger(id.latestVersion)) {
+          const works = ctx.get('videoWorks');
+          const bound = await works?.getBoundExecution?.(id.workId, id.latestVersion, {sessionId: task.sessionId}, exec.signal).catch(() => null);
+          if (bound?.task?.taskId === task.taskId && bound.task.sessionId === task.sessionId
+            && bound.reservation?.workId === id.workId && Number.isSafeInteger(bound.latestVersion)) {
+            text = JSON.stringify({...value, workLedger: { workId: id.workId, latestRegisteredVersion: bound.latestVersion }});
+            changed = true;
+          }
+        }
       }
       // AG-03 short results.
       if (shapeOn && exec?.parent === undefined) { const s = shapeResultText({ tool: exec.name, text, writeReceipt: receiptWriter(sid, exec.name), limit }); if (s.shortened) { text = s.text; changed = true; } }

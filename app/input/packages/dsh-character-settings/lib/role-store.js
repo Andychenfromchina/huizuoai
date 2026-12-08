@@ -22,6 +22,7 @@ const CHARACTER_INPUT_FIELDS = new Set([
   "arkVoiceId",
   "arkProviderConfigId",
   "arkProviderCredentialRef",
+  "arkConfigExclusion",
   "doubaoVoiceId",
   "clearArkPersonId",
   "clearArkVoiceId",
@@ -144,6 +145,25 @@ function providerCredentialRef(value, configId) {
   if ((configId === "legacy-ark" && value === "ARK_API_KEY") ||
       (configId !== "legacy-ark" && typeof value === "string" && /^BAISHANG_VIDEO_[0-9A-F]{32}_API_KEY$/.test(value))) return value;
   throw new CharacterStoreError("INVALID_PROVIDER_CREDENTIAL_REF", "方舟资产所属凭据版本无效", 422);
+}
+
+function isManualRole(character) {
+  return !!character && !character.builtinAssets && !character.publicAssets && !character.providerSelection
+    && (character.roleType === "real" || Boolean(character.arkPersonId || character.arkVoiceId || character.arkExcludedConfigIds));
+}
+
+// Historical identity is independent of today's list of excluded configurations.
+function characterForProvider(character, binding, requireInScope = false) {
+  const { arkExcludedConfigIds, ...primary } = character;
+  if (!binding) return primary;
+  const configId = providerConfigId(binding.configId);
+  const credentialRef = providerCredentialRef(binding.credentialRef, configId);
+  if (requireInScope && arkExcludedConfigIds?.includes(configId))
+    throw new CharacterStoreError("ROLE_CONFIG_EXCLUDED", "此真人角色已排除所选方舟配置", 409);
+  if (primary.builtinAssets || ((primary.arkProviderConfigId ?? "legacy-ark") === configId
+      && (primary.arkProviderCredentialRef ?? "ARK_API_KEY") === credentialRef)) return primary;
+  if (isManualRole(primary)) return { ...primary, arkProviderConfigId: configId, arkProviderCredentialRef: credentialRef };
+  throw new CharacterStoreError("CHARACTER_PROVIDER_MISMATCH", "角色方舟资产不属于所选视频配置", 409);
 }
 
 function booleanField(value, label, fallback) {
@@ -410,6 +430,10 @@ function normalizeStoredCharacter(value) {
     }
     assertBuiltinBinding(character);
     assertRealRoleSource(character);
+    if (Object.hasOwn(value, "arkExcludedConfigIds")) {
+      character.arkExcludedConfigIds = value.arkExcludedConfigIds.map(providerConfigId);
+      if (!isManualRole(character)) throw new CharacterStoreError("REAL_ROLE_SOURCE_CONFLICT", "仅真人角色支持配置排除");
+    }
   } catch { throw new CharacterStoreError("STORAGE_INVALID", "角色扩展资料无效", 500); }
   return character;
 }
@@ -453,6 +477,7 @@ function publicCharacter(character) {
     ...(character.aliases ? { aliases: [...character.aliases] } : {}),
     description: character.description,
     ...(Object.hasOwn(character, "roleType") ? { roleType: character.roleType } : {}),
+    ...(isManualRole(character) ? { arkExcludedConfigIds: [...(character.arkExcludedConfigIds ?? [])] } : {}),
     ...(Object.hasOwn(character, "personalityTags") ? { personalityTags: [...character.personalityTags] } : {}),
     ...(Object.hasOwn(character, "usageNotes") ? { usageNotes: character.usageNotes } : {}),
     ...(character.providerSelection ? { providerSelection: copyJson(character.providerSelection) } : {}),
@@ -578,6 +603,21 @@ function assertProviderSelection(character) {
 
 function parseCharacterInput(value, current) {
   rejectUnknownFields(value, CHARACTER_INPUT_FIELDS, "角色资料");
+  if (Object.hasOwn(value, "arkConfigExclusion")) {
+    exactFields(value, ["arkConfigExclusion"]);
+    if (!isManualRole(current)) throw new CharacterStoreError("REAL_ROLE_SOURCE_CONFLICT", "请在已保存的真人角色上管理方舟配置", 409);
+    const change = value.arkConfigExclusion;
+    exactFields(change, ["configId", "revision", "credentialRef", "excluded"]);
+    const id = providerConfigId(change.configId);
+    opaqueText(change.revision);
+    providerCredentialRef(change.credentialRef, id);
+    if (typeof change.excluded !== "boolean") throw new CharacterStoreError("INVALID_INPUT", "配置排除状态无效");
+    const ids = new Set(current.arkExcludedConfigIds);
+    if (change.excluded) ids.add(id); else ids.delete(id);
+    const next = { ...current };
+    if (ids.size) next.arkExcludedConfigIds = [...ids].sort(); else delete next.arkExcludedConfigIds;
+    return next;
+  }
   const now = new Date().toISOString();
   const arkPersonId = optionalAssetId(value.arkPersonId, "方舟真人视频形象ID", true);
   const arkVoiceId = optionalAssetId(value.arkVoiceId, "方舟真人视频声音ID", true);
@@ -632,6 +672,10 @@ function parseCharacterInput(value, current) {
     if (!snapshot.avatar && !snapshot.voice) snapshot.verification.assetQuery = "UNVERIFIED";
     next.publicAssets = snapshot;
   }
+  if (current?.arkExcludedConfigIds) {
+    next.arkExcludedConfigIds = [...current.arkExcludedConfigIds];
+    if (!isManualRole(next)) throw new CharacterStoreError("REAL_ROLE_SOURCE_CONFLICT", "真人角色的配置排除记录不能用于公共素材", 409);
+  }
   return next;
 }
 
@@ -659,9 +703,10 @@ function selectedRoleTuple(value, requireFingerprint = false, preparation = fals
   return selected;
 }
 
-function selectedCharacter(document, selected, preparation = false) {
+function selectedCharacter(document, selected, preparation = false, providerBinding, requireInScope = false) {
   if (!preparation && !Object.hasOwn(selected, "selectedRoleFingerprint")) requireRevision(selected.catalogRevision, document);
-  const character = document.characters.find(entry => entry.id === selected.roleId);
+  const role = document.characters.find(entry => entry.id === selected.roleId);
+  const character = role && characterForProvider(role, providerBinding, requireInScope);
   if (!character || !preparation && character.name !== selected.characterName
     || (character.builtinAssets?.avatar.assetId ?? character.arkPersonId) !== selected.personAssetId
     || ((character.builtinAssets?.voice.assetId ?? character.arkVoiceId) || (preparation ? null : "")) !== selected.voiceAssetId
@@ -941,7 +986,7 @@ export function createCharacterStore(path, { requireOwner = false, legacyRoleOwn
     let assertValidated = () => {};
     if (["createCharacter", "updateCharacter"].includes(input.action)) {
       const next = document.characters.find(entry => entry.id === changedId);
-      if (!validateCharacter && (next.providerSelection || next.publicAssets || next.builtinAssets)) throw new CharacterStoreError("TRUSTED_VALIDATION_REQUIRED", "公共角色绑定需要当前服务校验", 409);
+      if (!validateCharacter && (next.providerSelection || next.publicAssets || next.builtinAssets || input.character.arkConfigExclusion)) throw new CharacterStoreError("TRUSTED_VALIDATION_REQUIRED", "角色配置需要当前服务校验", 409);
       if (validateCharacter) {
         const previous = current.characters.find(entry => entry.id === changedId) ?? null;
         const validation = await validateCharacter(copyJson(next), copyJson(previous), copyJson(input), authority);
@@ -979,12 +1024,12 @@ export function createCharacterStore(path, { requireOwner = false, legacyRoleOwn
     return assertValidated;
   };
   // Host-private identity capture permits an absent voice; it does not declare video readiness.
-  function fingerprint(authority, { allowMissing = false, selected } = {}, preparation = false) {
+  function fingerprint(authority, { allowMissing = false, selected, providerBinding, requireInScope = false } = {}, preparation = false) {
       checkAuthority(authority);
       if (selected !== undefined) selected = selectedRoleTuple(selected, false, preparation);
       const current = readDocumentSync(path, () => checkAuthority(authority), { allowMissing: selected === undefined && allowMissing });
       admitDocument(current.document, authority);
-      return selected === undefined ? current.fingerprint : selectedFingerprint(selectedCharacter(current.document, selected, preparation), selected, preparation);
+      return selected === undefined ? current.fingerprint : selectedFingerprint(selectedCharacter(current.document, selected, preparation, providerBinding, requireInScope), selected, preparation);
     }
   function resolveBinding(preparation, name, expectedRevision, expectedProviderConfigId = "legacy-ark", expectedCredentialRef = "ARK_API_KEY", authority) {
       const selected = expectedRevision !== null && typeof expectedRevision === "object" ? selectedRoleTuple(expectedRevision, true, preparation) : undefined;
@@ -993,16 +1038,9 @@ export function createCharacterStore(path, { requireOwner = false, legacyRoleOwn
         if (!preparation && !selected) requireRevision(expectedRevision, document);
         const requestedName = cleanText(name, "角色名称", 64, { required: true });
         if (!preparation && selected && requestedName !== selected.characterName) throw new CharacterStoreError("REVISION_CONFLICT", "原角色名称已变化", 409);
-        const character = selected ? selectedCharacter(document, selected, preparation)
-          : matchCharacterSelector(document.characters, requestedName);
-        if (!character) throw new CharacterStoreError("NOT_FOUND", "角色不存在", 404);
-        if (character.builtinAssets) {
-          // The caller already pins the job's provider binding; do not select today's default here.
-          providerCredentialRef(expectedCredentialRef, providerConfigId(expectedProviderConfigId));
-        } else if ((character.arkProviderConfigId ?? "legacy-ark") !== providerConfigId(expectedProviderConfigId) ||
-            (character.arkProviderCredentialRef ?? "ARK_API_KEY") !== providerCredentialRef(expectedCredentialRef, expectedProviderConfigId)) {
-          throw new CharacterStoreError("CHARACTER_PROVIDER_MISMATCH", "角色方舟资产不属于所选视频配置", 409);
-        }
+        const providerBinding = { configId: expectedProviderConfigId, credentialRef: expectedCredentialRef };
+        const character = selected ? selectedCharacter(document, selected, preparation, providerBinding)
+          : characterForProvider(matchCharacterSelector(document.characters, requestedName), providerBinding, true);
         if (!(character.builtinAssets?.avatar.assetId ?? character.arkPersonId) || (!preparation && !characterVideoReady(character))) {
           throw new CharacterStoreError("VIDEO_BINDING_INCOMPLETE", "角色尚未同时绑定方舟真人视频形象与声音", 409);
         }

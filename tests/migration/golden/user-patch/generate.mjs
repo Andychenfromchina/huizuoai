@@ -24,6 +24,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, statSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { installAnchorOf } from '../../helpers/fixture-install.mjs'
 
 import { installOfflineResolveHooks } from '../../helpers/offline-resolve-hooks-user-patch.mjs'
 
@@ -31,7 +32,7 @@ installOfflineResolveHooks()
 
 const {
   PROFILE_NAME, HOME_PATCH_RELATIVE, makeSandbox, profileDirOf, materialize,
-  readProfileFile, readHomeFile, makeContext, INSTALL_ANCHOR,
+  readProfileFile, readHomeFile, makeContext,
 } = await import('./recover-driver.mjs')
 const {
   initProfile, loadProfile, loadOptionalPatches, readProfilePatches,
@@ -94,7 +95,7 @@ async function recoverAndCheck(fixture) {
     const context = makeContext(home, fixture, PRODUCT_BUNDLES)
 
     if (fixture.expect.profilePatches !== undefined) {
-      const profile = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home)
+      const profile = loadProfile('dsh', fixture.profileName, installAnchorOf(home), home)
       assert.deepEqual(profile.patches, fixture.expect.profilePatches, `${fixture.class}: profile user layer parses`)
       assert.deepEqual(
         profile.skippedBundles.map(skipped => skipped.packageName), PRODUCT_BUNDLES,
@@ -145,11 +146,11 @@ async function recoverAndCheck(fixture) {
     }
     if (fixture.expect.profileCorrupt !== undefined) {
       assert.throws(
-        () => loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home),
+        () => loadProfile('dsh', fixture.profileName, installAnchorOf(home), home),
         new RegExp(fixture.expect.profileCorrupt),
         `${fixture.class}: an invalid profile layer fails loud on a full load`,
       )
-      const bundlesOnly = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, home, { userLayer: false })
+      const bundlesOnly = loadProfile('dsh', fixture.profileName, installAnchorOf(home), home, { userLayer: false })
       assert.deepEqual(bundlesOnly.patches, [], `${fixture.class}: a bundles-only load skips the user layer`)
       assert.throws(
         () => loadOptionalPatches('dsh', join(profileDir, PROFILE_PATCH_FILENAME)),

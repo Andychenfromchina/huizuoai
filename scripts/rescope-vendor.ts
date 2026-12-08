@@ -190,7 +190,7 @@ const POSTCONDITIONS: readonly PostCondition[] = [
   { file: 'packages/boot/app-boot/tsdown.config.ts', text: '[\'@deepseek-ai/cordis-plugin-include\']', count: 1 },
   { file: 'tsconfig.base.json', text: '"@deepseek-ai/cordis-plugin-loader": ["./vendor/loader/src"]', count: 1 },
   // The vendored README owns this required entry; reject its deletion or duplication.
-  { file: 'vendor/README.md', text: '17. **`@deepseek-ai` rescope**', count: 1 },
+  { file: 'vendor/README.md', text: '**V17 · `@deepseek-ai` rescope**', count: 1 },
   { file: 'pnpm-workspace.yaml', text: 'cordis@4.0.0-rc.7', count: 0 },
   // The preset ids in this table are product data, not package names.
   { file: 'packages/client/ui-agent-preset/tests/locales.client.spec.ts', text: '[\'cordis\', \'presetCordisName\'', count: 1 },
@@ -511,12 +511,80 @@ function skipped(file: string, pattern: Pattern): boolean {
   return GENERIC_SKIPS.some(skip => skip.file === file && skip.upstream.includes(pattern.upstream))
 }
 
-function rewriteLine(line: string, file: string, all: readonly Pattern[], yaml = false): string {
-  let out = line
+/** Classify value-bearing string literals that share a spelling with npm packages. */
+function isProductString(node: ts.StringLiteralLike): boolean {
+  const parent = node.parent
+  const value = node.text
+  if (ts.isArrayLiteralExpression(parent) && ts.isNewExpression(parent.parent)
+      && ts.isIdentifier(parent.parent.expression) && parent.parent.expression.text === 'Set') {
+    const declaration = parent.parent.parent
+    if (ts.isVariableDeclaration(declaration) && ts.isIdentifier(declaration.name)) {
+      // The audit enumerates accepted JSON keys, and gateway sets enumerate wire events.
+      return value === 'cordis' && declaration.name.text.endsWith('_KEYS')
+        || value.startsWith('cordis/') && declaration.name.text.endsWith('Events')
+    }
+  }
+  if (value === 'schemastery' && ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name)
+      && parent.name.text === 'vendor') return true
+  if (!ts.isCallExpression(parent)) return false
+  const [first, second] = parent.arguments
+  const callee = parent.expression
+  if (ts.isPropertyAccessExpression(callee)) {
+    if (value === 'schemastery' && ts.isIdentifier(callee.expression)
+        && callee.expression.text === 'Symbol' && callee.name.text === 'for' && first === node) return true
+    if (value === 'schemastery' && callee.name.text === 'equal' && second === node
+        && first && ts.isPropertyAccessExpression(first) && first.name.text === 'vendor') return true
+    return value === 'cordis/' && callee.name.text === 'startsWith' && first === node
+      && ts.isIdentifier(callee.expression) && callee.expression.text === 'event'
+  }
+  if (!ts.isIdentifier(callee) || callee.text !== 'double') return false
+  const outer = parent.parent
+  const specifier = second === node ? first
+    : first === node && ts.isCallExpression(outer) && ts.isIdentifier(outer.expression)
+      && outer.expression.text === 'alias' && outer.arguments[1] === parent ? outer.arguments[0] : undefined
+  // The specifier is an npm reference; a test double's separate id is not.
+  return !!specifier && ts.isStringLiteralLike(specifier)
+    && RENAMES.some(rename => value === rename.upstream && (specifier.text === rename.upstream || specifier.text === rename.scoped))
+}
+
+/** Locations of product literals; imports with the same spelling on the very same line still change. */
+function productColumns(sourceName: string, text: string): ReadonlyMap<number, Set<number>> {
+  const positions = new Map<number, Set<number>>()
+  if (!/['"`](?:schemastery|cordis(?:\/[^\s'"`]*)?)['"`]/.test(text)
+      || !/new Set\(|Symbol\.for\(|vendor|startsWith\(|double\(/.test(text)) return positions
+  const source = ts.createSourceFile(sourceName, text, ts.ScriptTarget.Latest, true)
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) && isProductString(node)) {
+      const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source))
+      const columns = positions.get(line) ?? new Set<number>()
+      columns.add(character)
+      positions.set(line, columns)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return positions
+}
+
+function rewriteLine(line: string, file: string, all: readonly Pattern[], yaml: boolean, product?: ReadonlySet<number>): string {
+  const edits: { start: number; length: number; value: string }[] = []
   for (const pattern of all) {
-    const preserve = skipped(file, pattern)
-    if (!preserve) out = out.replace(pattern.token, (_match, quote: string, subpath: string) => `${quote}${pattern.to}${subpath}${quote}`)
-    if (!preserve || yaml) {
+    if (skipped(file, pattern)) continue
+    for (const match of line.matchAll(pattern.token)) {
+      const [token, quote = '', subpath = ''] = match
+      const start = match.index
+      if (product?.has(start)) continue
+      // Docs and generated descriptions name the product preset in running prose.
+      if (quote === '`' && token === '`cordis`' && /^\s+presets?\b/i.test(line.slice(start + token.length))) continue
+      edits.push({ start, length: token.length, value: quote + pattern.to + subpath + quote })
+    }
+  }
+  let out = line
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, edit.start) + edit.value + out.slice(edit.start + edit.length)
+  }
+  for (const pattern of all) {
+    if (!skipped(file, pattern) || yaml) {
       out = out.replace(pattern.yamlName, (_match, prefix: string, quote: string, subpath: string, suffix: string) => `${prefix}${quote}${pattern.to}${subpath}${quote}${suffix}`)
     }
   }
@@ -574,7 +642,9 @@ function rewrite(text: string, file: string, all: readonly Pattern[]): { text: s
   const prose = markdown && file.startsWith('docs/')
   const original = text.split('\n')
   let source = text
-  if (!markdown && /\.(ts|tsx|js|mjs|cjs|tpl)$/.test(file)) source = rewriteModules(text, file, all)
+  const code = !markdown && /\.(ts|tsx|js|mjs|cjs|tpl)$/.test(file)
+  if (code) source = rewriteModules(text, file, all)
+  const product = code ? productColumns(file, source) : undefined
   let fenceStart: number | undefined
   let language = ''
   const out = source.split('\n')
@@ -599,7 +669,7 @@ function rewrite(text: string, file: string, all: readonly Pattern[]): { text: s
       }
       if (fenceStart === undefined && !prose) continue
     }
-    out[index] = rewriteLine(line, file, all, /\.ya?ml$/.test(file) || (fenceStart !== undefined && (language === 'yaml' || language === 'yml')))
+    out[index] = rewriteLine(line, file, all, /\.ya?ml$/.test(file) || (fenceStart !== undefined && (language === 'yaml' || language === 'yml')), product?.get(index))
   }
   if (fenceStart !== undefined) finishFence(out.length)
   return { text: out.join('\n'), lines: out.filter((line, index) => line !== original[index]).length }

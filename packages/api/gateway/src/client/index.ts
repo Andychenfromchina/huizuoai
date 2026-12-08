@@ -34,6 +34,8 @@ import {
   type RemoteStreamOptions,
 } from './remote-stream.ts'
 
+import { sessionHandleDiscard, sessionObservationActive } from './session-observation.ts'
+export { observeSessionHistoryEvent, sessionObservationActive } from './session-observation.ts'
 export { RemoteStreamCarrierError } from './stream-client.ts'
 export { RemoteJournalStream } from './journal-stream.ts'
 export type {
@@ -556,6 +558,7 @@ class ClientRemoteService extends Service implements ClientRemote {
 class ClientStreamHandle implements RemoteStreamHandle<unknown, unknown> {
   private readonly downlink: AsyncIterator<unknown>
   private primed: Promise<IteratorResult<unknown>> | undefined
+  private discardPrimed: (() => void) | undefined
   private consumed = false
   private disposed = false
 
@@ -572,7 +575,16 @@ class ClientStreamHandle implements RemoteStreamHandle<unknown, unknown> {
     // for the consumer, and a failure waits for it instead of surfacing here;
     // it also terminates the stream, so the queue closes and `send()` throws.
     this.primed = this.downlink.next()
-    void this.primed.catch(() => { this.uplink.close() })
+    if (endpoint === 'session/follow' && sessionObservationActive()) {
+      void this.primed.then((item) => {
+        if (item.done === true) return
+        const discard = sessionHandleDiscard(item.value)
+        if (this.disposed) discard?.()
+        else this.discardPrimed = discard
+      }, () => { this.uplink.close() })
+    } else {
+      void this.primed.catch(() => { this.uplink.close() })
+    }
   }
 
   send(item: unknown): void {
@@ -587,6 +599,8 @@ class ClientStreamHandle implements RemoteStreamHandle<unknown, unknown> {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.discardPrimed?.()
+    this.discardPrimed = undefined
     this.uplink.close()
     this.generation.abort(new Error(`client api: ${this.endpoint} stream disposed`))
     // Returning the carrier iterator reaches its `finally` even while nobody
@@ -611,9 +625,14 @@ class ClientStreamHandle implements RemoteStreamHandle<unknown, unknown> {
   private async *iterate(): AsyncGenerator {
     try {
       while (true) {
-        const next = await (this.primed ?? this.downlink.next())
+        const primed = this.primed
+        const next = await (primed ?? this.downlink.next())
         this.primed = undefined
-        if (this.disposed || next.done === true) return
+        this.discardPrimed = undefined
+        if (this.disposed || next.done === true) {
+          if (this.disposed && primed === undefined && next.done !== true) sessionHandleDiscard(next.value)?.()
+          return
+        }
         if (!mountActive(this.token)) throw new Error(withdrawn(this.endpoint).error.message)
         yield next.value
       }

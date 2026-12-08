@@ -16,7 +16,7 @@ import { scopeOf } from '../src/client/scope.ts'
 import type {
   SessionAssistantStreamBaseline, SessionFollowFrame, SessionFollowRequest, SessionHistoryRecord,
 } from '../src/types.ts'
-import { FOLLOW, err, followScript, sessionWorld } from './remote/session.client.ts'
+import { FOLLOW, err, followScript, history, sessionWorld } from './remote/session.client.ts'
 import { ev } from './event-script.client.ts'
 
 const sid = (s: string): SessionId => s as SessionId
@@ -192,6 +192,36 @@ describe('scope tree', () => {
     expect(b.mock.remote.session.projections).not.toHaveBeenCalled()
   })
 
+  it('observes the addressed history snapshot without publishing message contents', async ({ bench, onTestFinished }) => {
+    const b = bench()
+    const record = vi.fn()
+    const desktop = Object.create(window) as Window
+    Object.defineProperties(desktop, {
+      top: { value: desktop },
+      location: { value: new URL('dsh-app://app/') },
+      dshSessionObservation: { value: Object.freeze({ sequence: 1, record }) },
+    })
+    vi.stubGlobal('window', desktop)
+    onTestFinished(() => { vi.unstubAllGlobals() })
+
+    const target = ev.assistant(SessionSeq(1), 1, 'completed reply')
+    if (target.type !== 'assistant/message') throw new Error('expected assistant event')
+    b.svc.setReadAccess(true, 'member-A')
+    b.mock.stream(FOLLOW, followScript(history([ev.turnStart(SessionSeq(0), 1), target])))
+    await feedList(b, [{ id: 's1' }])
+    using reference = b.svc.retain(sid('s1'), { source: 'controllerOperation' })
+    await reference.ready
+    await vi.waitFor(() => {
+      expect(reference.binding.eventSource.getSnapshot().entries).toHaveLength(2)
+    })
+    expect(record.mock.calls).toEqual([['state-accepted', target.data.message.id, null, 'snapshot', 's1']])
+
+    b.svc.setReadAccess(true, 'member-A')
+    b.svc.setReadAccess(true, 'member-B')
+    expect(reference.binding.eventSource.getSnapshot().entries).toEqual([])
+    expect(record).toHaveBeenCalledTimes(1)
+  })
+
   it('clears visible history only when the verified member changes', async ({ bench }) => {
     const b = bench()
     await feedList(b, [{ id: 's1' }])
@@ -199,7 +229,9 @@ describe('scope tree', () => {
     await reference.ready
     const binding = b.svc.binding(sid('s1'))
     if (binding === undefined) throw new Error('expected Session binding')
-    await vi.waitFor(() => expect(binding.session.getSnapshot().openState).toBe('open'))
+    await vi.waitFor(() => {
+      expect(binding.session.getSnapshot().openState).toBe('open')
+    })
     const eventSource = binding.eventSource as MutableSessionEventSource
     eventSource.append({ type: 'event', event: ev.user(SessionSeq(1), 'private-A') })
     expect(binding.eventSource.getSnapshot().entries).toHaveLength(1)
@@ -212,6 +244,39 @@ describe('scope tree', () => {
     b.svc.setReadAccess(true, 'member-B')
     expect(binding.eventSource.getSnapshot().entries).toHaveLength(0)
     expect(b.svc.list.getSnapshot().ids).toEqual([])
+  })
+
+  it('drops late list and search replies and closes the previous account’s history on switch', async ({ bench }) => {
+    const b = bench()
+    b.svc.setReadAccess(true, 'member-A')
+    await feedList(b, [{ id: 's1' }])
+    using reference = b.svc.retain(sid('s1'), { source: 'controllerOperation' })
+    await reference.ready
+    const { session, eventSource } = reference.binding
+    await vi.waitFor(() => {
+      expect(session.getSnapshot().openState).toBe('open')
+    })
+    const oldList = Promise.withResolvers<Awaited<ReturnType<typeof b.mock.remote.session.list>>>()
+    const oldSearch = Promise.withResolvers<Awaited<ReturnType<typeof b.mock.remote.session.search>>>()
+    b.mock.remote.session.list.mockReturnValueOnce(oldList.promise)
+    b.mock.remote.session.search.mockReturnValueOnce(oldSearch.promise)
+    const listing = b.svc.refresh()
+    const searching = b.svc.search('private-A', new AbortController().signal)
+    b.svc.setReadAccess(false, 'member-A')
+    expect(b.svc.list.getSnapshot().ids).toEqual([])
+    b.svc.setReadAccess(true, 'member-B')
+    expect(b.svc.list.getSnapshot().ids).toEqual([])
+    expect(eventSource.getSnapshot().entries).toEqual([])
+    await feedList(b, [{ id: 's2' }])
+    oldList.resolve(ok({ items: [{ sessionId: sid('s1'), title: 'private-A', updatedAt: 1,
+      running: false, blank: false, agentAvailable: true }] }))
+    oldSearch.resolve(ok({ items: [{ sessionId: sid('s1'), snippet: 'private-A' }], hasMore: false }))
+    await listing
+    await expect(searching).rejects.toThrow('Session access changed')
+    expect(b.svc.list.getSnapshot().ids).toEqual([sid('s2')])
+    expect(b.mock.streams.push(FOLLOW, { type: 'event', event: ev.user(SessionSeq(1), 'private-A') },
+      ([request]) => (request as SessionFollowRequest).address.kind === 'session')).toBe(0)
+    expect(eventSource.getSnapshot().entries).toEqual([])
   })
 
   it('publishes the final Assistant message before retiring transient chunks at Step end', async ({ bench }) => {

@@ -98,7 +98,7 @@ describe('Session append acceptor', () => {
     const session = ctx.sessions.create()
     const acceptor = vi.fn()
     session.bindAppendAcceptor(acceptor)
-    const data: { turn: number, self?: unknown } = { turn: 1 }
+    const data: { turn: number; self?: unknown } = { turn: 1 }
     data.self = data
     expect(() => session.append('turn/start', data)).toThrow('non-JSON-serializable data')
     expect(acceptor).not.toHaveBeenCalled()

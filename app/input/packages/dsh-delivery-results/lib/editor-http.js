@@ -22,7 +22,7 @@ export function createEditorHandler({captureAuthority}) {
       const name=(req.url??'').slice(EDITOR_ROUTE.length+1);
       const pin=Object.hasOwn(editorAssets,name)?editorAssets[name]:null;
       if (!req.url?.startsWith(EDITOR_ROUTE+'/') || !pin) throw new DeliveryResultError('NOT_FOUND','编辑器文件不存在',404);
-      const path=editorRoot+name;
+      const path=pin.resource ? fileURLToPath(new URL(pin.resource,import.meta.url)) : editorRoot+name;
       if(await realpath(path)!==path)throw new DeliveryResultError('EDITOR_ASSET_CHANGED','编辑器文件已变化',409);
       const before=await lstat(path);
       if(!before.isFile()||before.isSymbolicLink()||before.size!==pin.bytes)throw new DeliveryResultError('EDITOR_ASSET_CHANGED','编辑器文件已变化',409);

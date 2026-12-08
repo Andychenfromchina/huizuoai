@@ -98,6 +98,20 @@ describe('desktop-host entry wiring', () => {
     } finally { rmSync(root, { recursive: true, force: true }) }
   })
 
+  it('rejects a non-callable product startup export before profile boot', () => {
+    const root = tempRoot()
+    try {
+      const projectDir = join(root, 'project')
+      const entry = join(root, 'entry')
+      fixtureProfile(projectDir)
+      mkdirSync(join(entry, 'app'), { recursive: true })
+      writeFileSync(join(entry, 'app/electron-membership-startup.mjs'), 'export const createElectronMembershipStartup = null')
+      const result = launch([join(root, 'runtime'), projectDir, '', '', '', entry, join(root, 'resources'), join(root, 'workspace')])
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('packaged startup export is unavailable')
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+
   it.skipIf(process.platform !== 'darwin')('accepts exact strict-local paths and reaches the membership seam', () => {
     const root = tempRoot()
     try {

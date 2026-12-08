@@ -1,20 +1,22 @@
+import {applyArchivedPublicationReceipt,applyPublicationReceipt, applyPublicationSubmitAttempt, summarizePublicationRows} from './publication-status.js';
 import {verifyEditedCoverDecode} from './audio-tail-clock.js';
 import { sameIdentity } from './same-identity.js';
 import {visualFullSourceProjection, contextCorrectionApplies, reconcileSubtitleCueWords, PLAN_LIMITS} from '../../../../../core/packages/settings/video-settings/src/selection-plan-contract.js';
 import {selectPlaybackArtifact} from './quicktime.js';
 import {inheritedCopyCovers, inheritedCoverVideo, matchesReusedCoverMappings} from './cover-revision.js';
 import {validateGenerationStatus} from './generation-status.js';
-import { publicationAccess, verifyPublicationFiles, validateArtifactPublication } from './artifact-publication.js';
+import { publicationAccess, publicationIdentityAccess, readPublicationBytes, verifyPublicationFiles, validateArtifactPublication } from './artifact-publication.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, statSync, openSync, readFileSync, realpathSync } from 'node:fs';
-import { open, realpath } from 'node:fs/promises';
+import { open, readFile, readdir, realpath } from 'node:fs/promises';
+import {writeFileAtomic} from '@deepseek-ai/dsh-atomic-write';
 import { createHostRuns } from '../../../guard/lib/host-runs.js';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { VideoWorkStore, VideoWorksError, canonical, digest, fail, object, HASH, validateSelectionPlan, validateFrameEvidence, validatePreparationBinding, selectedRenderInputs } from './work-store.js';
-import { createDeliveryPathPolicy, createDeliveryFileAccess, canonicalDeliveryPath, deliveryLocator, deliveryArtifactPath, assertDeliveryPath, deliveryFileIdentity, deliveryFileIdentityMatches, openVerifiedDeliveryFile } from './files.js';
+import { DeliveryResultError, createDeliveryPathPolicy, createDeliveryFileAccess, canonicalDeliveryPath, mimeForPath, deliveryLocator, deliveryArtifactPath, assertDeliveryPath, deliveryFileIdentity, deliveryFileIdentityMatches, openVerifiedDeliveryFile } from './files.js';
 import { isGenerationWork, preparationPlanCurrent, readWorkPlan, saveWorkPlan, sanitizePlanInspection, workPlanSnapshotRef } from './work-plan.js';
 import { deliveryProjectionRecordFromEvent, validDeliveryProjectionRecord, normalizeDeliveryProjectionText } from './projection.js';
-import { harvestGenerationResult, harvestPublicationResults, readPublicationPreview, readPublicationReceipt, snapshotGenerationArtifacts } from './work-tool-binding.js';
+import { archivedKuaishouReport, archivedWechatTaskRead, harvestGenerationResult, harvestPinnedManagementRead, harvestPublicationResults, readArchivedPublicationBindings, readPublicationPreview, readPublicationReceipt, snapshotGenerationArtifacts } from './work-tool-binding.js';
 import { isSingleFinalArtifact, validArtifactGraph } from './production-record.js';
 import { readPauseAsrEvidence, verifySingleFinalReceipt, TECHNICAL_WARNING_MESSAGES } from './render-receipt.js';
 import { verifyEachDeclaredFile } from './delivery-file-results.js';
@@ -22,6 +24,7 @@ import { createDurableWorkDelivery } from './durable-work-delivery.js';
 import { profileVideoRequest, recordPerformance, validVideoTrace } from './performance.js';
 import {createDeliveryHistoryProjection} from './history-projection.js';
 import {createDeliveryCheckQueue} from './delivery-check-queue.js';
+import { DOWNLOAD_ACCESS_RECHECK_MS } from './http.js';
 import {createCardWriter} from './card-writer.js';
 
 const text = (value, max = 512) => typeof value === 'string' && value.trim().length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value);
@@ -83,11 +86,97 @@ function inheritedSettingsTask(loaded, taskId, ownerKey) {
 }
 const DIAGNOSTIC_CATEGORIES=['environment','regression','execution','unknown'];
 const code = value => /^[A-Z0-9_:-]{1,100}$/.test(value??'') ? value : null;
+// A management read of an existing publication: recorded with its evidence, which may be absent, and without a
+// preview reference. A submission result carries the preview reference instead.
+const publicationRead=p=>Boolean(p?.publicationBinding)&&!p.publicationPreview&&Object.hasOwn(p,'evidence');
+// The platform state a management read confirmed with evidence, or null when the row confirms none.
+const managementVerification=p=>p.evidence&&['PUBLISHED_VERIFIED','SUBMITTED_PRESENT','SUBMITTED_PROCESSING','SUBMITTED_UNDER_REVIEW','PLATFORM_REJECTED','REJECTED','REMOVED'].includes(p.status)?p.status:null;
 const RENDER_FACT_CHECKS = ['RENDER_BINDING_VERIFIED','INPUT_FILES_VERIFIED','RENDER_REQUEST_FILE_VERIFIED',
   'ARTIFACT_FILES_VERIFIED','PREVIEW_PARENTS_VERIFIED','SNAPSHOT_FILE_VERIFIED'];
+// T6-PRELOAD-01 (r5): the bound of the in-process pin proofs one service keeps.
+const MAX_PIN_PROOFS = 32;
 const RENDER_WARNING_CODES = ['PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED','BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16',
   'ASR_ACCURACY_UNVERIFIED','SYNTHETIC_PREVIEW_NOT_ASR','PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD','LOW_OR_MISSING_WORD_CONFIDENCE'];
 const fact = condition => { if (!condition) fail('INVALID_RENDER_FACTS',400); };
+// Only a bound snapshot font can follow an application move. Never rewrite the receipt.
+export async function verifyRecordedFont(pin,auth) {
+  fact(object(pin)&&text(pin.path,4096)&&isAbsolute(pin.path));
+  const marker='/汇作AI.app/Contents/Resources/baishang-entry/app/input/preset/skills/video-ip-cover-packaging/';
+  const offset=pin.path.indexOf(marker);
+  if(offset<0||!['classic-cover-title','classic-cover-subtitle'].includes(pin.fontId))return verifyInputPin(pin,auth);
+  const suffix=pin.path.slice(offset+marker.length);
+  fact(resolve(pin.path)===pin.path&&/^assets\/fonts\/[^/\\]+\.otf$/u.test(suffix));
+  const {mediaResource,MEDIA_MANIFEST_PATH,assertMediaPhysicalFile}=await import('../../dsh-local-media-drawing/media-resources.mjs');
+  const role=pin.fontId==='classic-cover-title'?'title_font':'subtitle_font';
+  const {dependencies}=JSON.parse(await readFile(MEDIA_MANIFEST_PATH,'utf8'));
+  const matches=dependencies.filter(row=>row.id===role);
+  const [font]=matches;
+  fact(matches.length===1&&font.installed_path===suffix&&font.included===true&&Number.isSafeInteger(font.size)&&font.sha256===pin.sha256&&font.index===pin.faceIndex
+    &&font.family_style[0]===pin.family&&font.family_style[1]===pin.style&&(pin.bytes===undefined||pin.bytes===font.size));
+  const path=mediaResource(suffix);
+  if(path!==pin.path) {
+    // Only a removed bundle can be absent. A surviving original must still match.
+    const original=await assertMediaPhysicalFile(pin.path).catch(error=>{
+      if(error.code!=='ENOENT')throw error;
+    });
+    if(original)await verifyInputPin(pin,auth);
+  }
+  return verifyInputPin({...pin,path,bytes:font.size},auth);
+}
+
+export async function verifyInputPin(pin,auth,readJson=false,proofs=null) {
+  fact(object(pin)&&text(pin.path,4096)&&isAbsolute(pin.path)&&HASH.test(pin.sha256??''));
+  fact(await realpath(pin.path)===pin.path);auth.check();
+  // T6-PRELOAD-01 (r5): a completed content proof of this pin in this scope is reused only while the
+  // leaf identity is unchanged, and a peer that is still reading the same bytes is joined instead of
+  // reading them a second time. The path, the authority and the identity are still checked here.
+  const key=proofs&&!readJson?proofs.key(pin):null;
+  if(key){
+    const pending=proofs.pending.get(key);
+    if(pending){try{await pending;}catch{/* a peer's failure never becomes this caller's result */}auth.check();}
+    const proven=proofs.completed.get(key);
+    if(proven&&proven.sha256===pin.sha256&&(pin.bytes===undefined||BigInt(pin.bytes)===BigInt(proven.size))){
+      const current=deliveryFileIdentity(lstatSync(pin.path,{bigint:true}));
+      auth.check();
+      if(deliveryFileIdentityMatches(proven.identity,current)){auth.renderInputPins?.set(pin.path,current);return undefined;}
+      proofs.completed.delete(key);
+    }
+  }
+  const read=async()=>{
+    const handle=await open(pin.path,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+    try {
+      const before=await handle.stat({bigint:true});fact(before.isFile()&&before.nlink===1n);
+      if(readJson)fact(before.size<=32*1024*1024);
+      const hash=createHash('sha256'),chunks=[];let collected=0;
+      for await(const chunk of handle.createReadStream({autoClose:false,highWaterMark:1024*1024})){
+        auth.check();
+        hash.update(chunk);
+        if(readJson){collected+=chunk.length;fact(collected<=32*1024*1024);chunks.push(chunk);}
+      }
+      const after=await handle.stat({bigint:true});auth.check();
+      const identity=deliveryFileIdentity(after);
+      fact(deliveryFileIdentityMatches(deliveryFileIdentity(before),identity)&&hash.digest('hex')===pin.sha256);
+      if(pin.bytes!==undefined)fact(Number.isSafeInteger(pin.bytes)&&pin.bytes>=0&&BigInt(pin.bytes)===after.size);
+      auth.renderInputPins?.set(pin.path,identity);
+      if(readJson){
+        fact(BigInt(collected)===after.size);
+        const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
+        fact(object(parsed));return {value:parsed,identity,size:after.size};
+      }
+      return {value:undefined,identity,size:after.size};
+    } finally {await handle.close();auth.check();}
+  };
+  if(!key)return (await read()).value;
+  const work=read();
+  proofs.pending.set(key,work.then(()=>{},()=>{}));
+  try {
+    const {value,identity,size}=await work;
+    if(proofs.completed.size>=MAX_PIN_PROOFS)proofs.completed.delete(proofs.completed.keys().next().value);
+    proofs.completed.set(key,{sha256:pin.sha256,identity,size:String(size)});
+    return value;
+  } finally { proofs.pending.delete(key); }
+}
+
 function factShape(value, required, optional=[]) {
   fact(object(value) && required.every(key=>Object.hasOwn(value,key)) && Object.keys(value).every(key=>required.includes(key)||optional.includes(key)));
 }
@@ -142,9 +231,12 @@ function renderFacts(work,version,receipt) {
   for(const target of intent.targets??[])if(target?.kind==='subtitle'&&Object.hasOwn(target,'ratio'))factTarget(target,version,receipt);
   if(intent.editing)fact(object(evidence));
   if(evidence!==undefined) {
-    const authoredSubtitles=Array.isArray(intent.content?.subtitleCues)&&intent.content.subtitleCues.length>0
-      &&intent.targets.some(target=>target.kind==='subtitle')&&receipt.artifacts.some(isSingleFinalArtifact);
-    fact(object(evidence)&&(object(intent.editing)||object(intent.subtitleRevision)||authoredSubtitles));
+    const subtitleFinal=Array.isArray(intent.targets)&&intent.targets.some(target=>target.kind==='subtitle')
+      &&receipt.artifacts.some(isSingleFinalArtifact);
+    const authoredSubtitles=subtitleFinal&&Array.isArray(intent.content?.subtitleCues)&&intent.content.subtitleCues.length>0;
+    const boundSubtitles=subtitleFinal&&intent.targets.length===1&&intent.source?.kind==='video'&&object(intent.content?.wav)
+      &&Array.isArray(intent.content?.transcripts)&&intent.content.transcripts.length>0;
+    fact(object(evidence)&&(object(intent.editing)||object(intent.subtitleRevision)||authoredSubtitles||boundSubtitles));
     if(intent.editing)fact(digest(evidence.settings??null)===digest(intent.editing));
     fact(object(evidence.source)&&evidence.source.path===intent.source?.path&&evidence.source.sha256===intent.source?.sha256&&
       digest(evidence.runtime??null)===digest(intent.runtime??null));
@@ -227,11 +319,243 @@ function durationFailure(version,payload) {
   fact(range?.mode==='range'&&range.minSeconds===value.requestedMinSeconds&&range.maxSeconds===value.requestedMaxSeconds);
   return {details:structuredClone(value),adviceCode:'REVIEW_DURATION_RANGE'};
 }
-function workOutcome(work,version) {
+function renderCancellation(version) {
+  return version.diagnostics?.findLast(item=>item.kind==='failed'&&item.code==='RENDER_CANCELLED');
+}
+// A stopped render is a ledger fact. A derived stop is proven by the version's own run root and
+// is only ever passed into read projections, never into an ingest, registration or capability guard.
+function stoppedRender(version, stopped = null) {
+  // Only a stop whose source is this very operation's Host record may be displayed as one.
+  return Boolean(stopped) && stopped.stopSource === 'HOST_STOP'
+    || version.status==='FAILED'&&(version.partialMedia?.failure?.code==='RENDER_CANCELLED'||Boolean(renderCancellation(version)));
+}
+// The partial-media shape a proven stop projects, without recording anything in the ledger.
+function stoppedPartial(evidence) {
+  return { status:'FAILED_NOT_ACCEPTED', outputRoot:evidence.outputRoot, failure:evidence.failure, stages:evidence.stages };
+}
+const validRenderTarget = target => object(target)&&['cover','subtitle','editing','generation'].includes(target.kind)
+  &&(target.kind!=='cover'||(text(target.platform,64)&&['vertical','horizontal'].includes(target.orientation)))
+  &&(target.kind!=='subtitle'||!Object.hasOwn(target,'ratio')||SUBTITLE_RATIOS.includes(target.ratio));
+/**
+ * Read-only stop evidence for a receipt-less version whose ledger never recorded the stop.
+ * The original run root is located by its bound operation; the original operation, snapshot and
+ * owner must still equal the ledger version. Nothing is written, adopted or registered.
+ * @returns the derived partial-media evidence, or null when no stop is proven.
+ */
+// A file that is absent leaves no evidence; any other failure is real.
+async function presentFile(path) {
+  try { await readFile(path); return true; }
+  catch (error) { if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return false; throw error; }
+}
+
+// One request may ask for several failed versions of the same work. The media-output listing and
+// every run root's frozen request are the same bytes for all of them, so they are scanned once and
+// reused. Each version keeps its own operation, owner, writer record and declared-artifact proof.
+async function runRootCandidates(outputDirectory, proof) {
+  const cache = proof?.scan instanceof Map ? proof.scan : null;
+  const cached = cache?.get(outputDirectory);
+  if (cached) return cached;
+  const scanning = (async () => {
+    let names;
+    try { names = await readdir(outputDirectory); } catch (error) { if (error?.code === 'ENOENT') return []; throw error; }
+    const candidates = [];
+    const sorted = names.sort();
+    const readCandidate = async name => {
+      const root = join(outputDirectory, name);
+      // A root without any stop record cannot prove a stop and is never read further.
+      if (!await presentFile(join(root, 'render-failure.json')) && !await presentFile(join(root, '.writer-control', 'artifacts-confirmed.json'))) return null;
+      let requestBytes;
+      try { if (await realpath(root) !== root) return null; requestBytes = await readFile(join(root, 'render-request.json')); }
+      catch (error) { if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null; throw error; }
+      let frozen;
+      try { frozen = JSON.parse(requestBytes.toString('utf8')); } catch { return null; }
+      const snapshot = frozen.snapshot;
+      if (!object(frozen) || !object(snapshot) || frozen.mode !== 'final' || frozen.outputRoot !== root) return null;
+      // The full snapshot digest is verified later, for the root that still names this version's own
+      // original operation and work. A foreign root costs one read and one parse and nothing else.
+      return {root, frozen, snapshot, requestBytes};
+    };
+    for (let i = 0; i < sorted.length; i += 8) {
+      const batch = await Promise.allSettled(sorted.slice(i, i + 8).map(readCandidate));
+      for (const r of batch) {
+        if (r.status === 'rejected') throw r.reason;
+        if (r.value) candidates.push(r.value);
+      }
+    }
+    return candidates;
+  })();
+  cache?.set(outputDirectory, scanning);
+  return scanning;
+}
+export async function readStoppedRenderEvidence(work, version, ownerKey, proof) {
+  if (version.receipt || version.partialMedia) return null;
+  // The member library of the current owner is the only place an upper-level acceptance can exist.
+  if (!object(proof) || typeof proof.recordsRoot !== 'string' || !isAbsolute(proof.recordsRoot)) return null;
+  if (typeof version.operationId !== 'string' || version.operationId.length === 0 || !HASH.test(version.requestDigest ?? '')) return null;
+  // The owner is never inferred: the caller proves it and the run root must name the same owner.
+  if (!HASH.test(ownerKey ?? '')) return null;
+  // A stop is only ever displayed when the Host recorded it for this very member, session, task and
+  // operation while that operation's own step was still open. Anything else stays unverified.
+  const hostStop = object(proof.hostStop) && proof.hostStop.sessionId === work.task.sessionId && proof.hostStop.taskId === work.task.taskId
+    && proof.hostStop.operationId === version.operationId && proof.hostStop.status === 'STOPPED'
+    && typeof proof.hostStop.stop?.localBarrierAt === 'string' && Number.isFinite(Date.parse(proof.hostStop.stop.localBarrierAt))
+    && Array.isArray(proof.hostStop.steps) && proof.hostStop.steps.length > 0
+    && proof.hostStop.steps.every(step => object(step) && step.operationId === version.operationId);
+  const stopSourceOf = code => (code !== 'RENDER_CANCELLED' ? null : hostStop ? 'HOST_STOP' : 'UNVERIFIED');
+  // The ledger request digest is the digest of the version's own action snapshot.
+  if (!object(version.snapshot) || digest(version.snapshot) !== version.requestDigest) return null;
+  const outputDirectory = version.snapshot?.outputDirectory ?? join(work.cwd, 'media-output');
+  if (!isAbsolute(outputDirectory) || dirname(outputDirectory) === outputDirectory) return null;
+  const load = async (root, file) => {
+    try { return JSON.parse((await readFile(join(root, file))).toString('utf8')); }
+    catch (error) { if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null; throw error; }
+  };
+  const present = async (root, file) => presentFile(join(root, file));
+  // A registration record in the operation's own root contradicts an unregistered stop.
+  const registered = async root => (await present(root, 'manifest.json')) || await present(root, join('.writer-control', 'artifacts-accepted.json'));
+  // Every listed product is re-measured here; a changed byte or a missing file leaves nothing to list.
+  const verifyDeclared = async (root, artifacts) => {
+    for (const artifact of artifacts) {
+      if (!object(artifact) || typeof artifact.path !== 'string' || !HASH.test(artifact.sha256 ?? '')) return false;
+      let handle;
+      try { handle = await open(join(root, artifact.path), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)); } catch { return false; }
+      try {
+        const stat = await handle.stat({ bigint: true });
+        if (!stat.isFile() || stat.nlink !== 1n) return false;
+        if (Number.isSafeInteger(artifact.bytes) && BigInt(artifact.bytes) !== stat.size) return false;
+        const hash = createHash('sha256');
+        for await (const chunk of handle.createReadStream({ autoClose: false, highWaterMark: 1024 * 1024 })) hash.update(chunk);
+        if (hash.digest('hex') !== artifact.sha256) return false;
+      } finally { await handle.close(); }
+    }
+    return true;
+  };
+  // The settings writer record of this very operation, in the member library: it binds the operation,
+  // the owner and the run root, and it must show a clean writer exit with no upper-level acceptance.
+  const writerRecord = async (root, requestFileSha256) => {
+    const recordPath = join(proof.recordsRoot, digest({ ownerKey, operationId: version.operationId, kind: 'settings' }));
+    const prepared = await load(recordPath, 'prepared.json');
+    if (!object(prepared) || prepared.protocolVersion !== 1 || !HASH.test(prepared.bindingSha256 ?? '') || !object(prepared.binding)) return false;
+    const binding = prepared.binding;
+    if (binding.operationId !== version.operationId || binding.ownerKey !== ownerKey || binding.runRoot !== root
+      || binding.worker?.kind !== 'settings' || binding.worker?.request?.path !== join(root, 'render-request.json')
+      || binding.worker?.request?.sha256 !== requestFileSha256) return false;
+    if (await present(recordPath, 'artifacts-accepted.json')) return false;
+    const outcome = await load(recordPath, 'outcome.json');
+    return object(outcome) && outcome.bindingSha256 === prepared.bindingSha256 && outcome.error === null
+      && outcome.signal === null && outcome.exitCode === 0 && outcome.readyAccepted === true;
+  };
+  let found = null;
+  // The run roots are shared by every failed version of this work; the version binds one of them.
+  for (const candidate of await runRootCandidates(outputDirectory, proof)) {
+    const root = candidate.root, frozen = candidate.frozen, snapshot = candidate.snapshot;
+    // The run root must be this version's own original operation under the same owner. The ledger's
+    // action snapshot carries no id/sha256/ownerKey, so the frozen snapshot and the writer
+    // publication binding are the linkage.
+    if (snapshot.operationId !== version.operationId || snapshot.workId !== work.workId || snapshot.version !== version.version
+      || snapshot.reservationId !== version.reservationId || snapshot.sessionId !== work.task.sessionId
+      || snapshot.taskId !== work.task.taskId || snapshot.ownerKey !== ownerKey) continue;
+    // Only the matched original is verified in full: its own snapshot digest and its request bytes.
+    const { sha256, ...unsigned } = snapshot;
+    if (digest(unsigned) !== sha256) continue;
+    const requestFileSha256 = createHash('sha256').update(candidate.requestBytes).digest('hex');
+
+    // Shape A: the current renderer recorded its own stop with per-stage evidence.
+    const renderFailure = await load(root, 'render-failure.json');
+    if (renderFailure) {
+      if (!object(renderFailure) || renderFailure.status !== 'FAILED_NOT_ACCEPTED' || typeof renderFailure.code !== 'string'
+        || typeof renderFailure.stage !== 'string' || renderFailure.snapshotId !== snapshot.id || renderFailure.snapshotSha256 !== snapshot.sha256
+        || renderFailure.requestSha256 !== frozen.requestSha256 || renderFailure.requestFileSha256 !== requestFileSha256
+        || await registered(root)) return null;
+      const stages = [];
+      for (const file of (await readdir(root)).filter(entry => /^render-stage-\d{2}\.json$/.test(entry)).sort()) {
+        const stage = await load(root, file);
+        if (!object(stage) || stage.schemaVersion !== 1 || stage.status !== 'RENDERED_LOCAL' || stage.mode !== 'final'
+          || stage.snapshotId !== snapshot.id || stage.snapshotSha256 !== snapshot.sha256 || stage.sourceSha256 !== frozen.source?.sha256
+          || stage.requestSha256 !== frozen.requestSha256 || stage.requestFileSha256 !== renderFailure.requestFileSha256
+          || stage.asrAccuracy !== 'UNVERIFIED' || !validRenderTarget(stage.target) || !Array.isArray(stage.artifacts)) return null;
+        stages.push(stage);
+      }
+      // A stop record without its stage evidence, or a second root for the same operation, proves nothing.
+      if (!stages.length || found) return null;
+      if (!await writerRecord(root, requestFileSha256) || !await verifyDeclared(root, stages.flatMap(stage => stage.artifacts))) return null;
+      found = { outputRoot: root, snapshot: { id: snapshot.id, sha256: snapshot.sha256 }, requestSha256: frozen.requestSha256,
+        requestFileSha256: renderFailure.requestFileSha256, failure: renderFailure, stages, stopSource: stopSourceOf(renderFailure.code) };
+      continue;
+    }
+
+    // Shape B: an original operation confirmed its artifacts but was never registered.
+    const confirmed = await load(root, join('.writer-control', 'artifacts-confirmed.json'));
+    if (!confirmed) continue;
+    if (confirmed.status !== 'ARTIFACTS_CONFIRMED' || !object(confirmed.publicationBinding) || await registered(root)) return null;
+    const binding = confirmed.publicationBinding;
+    if (binding.operationId !== version.operationId || binding.reservationId !== version.reservationId || binding.workId !== work.workId
+      || binding.version !== version.version || binding.sessionId !== work.task.sessionId || binding.taskId !== work.task.taskId
+      || binding.ownerKey !== ownerKey || binding.snapshotId !== snapshot.id || binding.snapshotSha256 !== snapshot.sha256
+      || binding.requestDigest !== version.requestDigest) return null;
+    const failure = await load(root, 'failure.json');
+    if (!failure || failure.status !== 'FAILED_NOT_ACCEPTED' || failure.snapshotId !== binding.snapshotId) return null;
+    const result = await load(root, 'render-result.json');
+    if (!object(result) || result.schemaVersion !== 1 || result.status !== 'RENDERED_LOCAL' || result.snapshotId !== binding.snapshotId
+      || result.snapshotSha256 !== binding.snapshotSha256 || result.requestSha256 !== binding.requestSha256
+      || result.requestFileSha256 !== requestFileSha256 || result.sourceSha256 !== frozen.source?.sha256
+      || result.asrAccuracy !== 'UNVERIFIED' || !object(result.measurements) || !Array.isArray(result.warnings)
+      || !Array.isArray(result.artifacts) || !result.artifacts.length) return null;
+    // Only the renderer's declared products count; process evidence is never listed.
+    const declared = new Set(result.artifacts.map(artifact => artifact?.path));
+    const delivery = (confirmed.files ?? []).filter(file => file?.capability === 'delivery' && declared.has(file.path));
+    if (delivery.length !== result.artifacts.length) return null;
+    if (!result.artifacts.every(artifact => delivery.some(file => file.path === artifact.path && file.sha256 === artifact.sha256
+      && (artifact.bytes === undefined || file.bytes === artifact.bytes)))) return null;
+    // Only targets this very result measured may be reported as completed.
+    const measured = result.measurements.targets;
+    if (!Array.isArray(measured) || !measured.length || measured.length > 32) return null;
+    const targets = measured.map(row => row?.target);
+    if (!targets.every(validRenderTarget) || new Set(targets.map(target => digest(target))).size !== targets.length) return null;
+    if (found) return null;
+    if (!await writerRecord(root, requestFileSha256) || !await verifyDeclared(root, result.artifacts)) return null;
+    const stages = targets.map(target => ({ schemaVersion: 1, status: 'RENDERED_LOCAL', mode: 'final', snapshotId: snapshot.id,
+      snapshotSha256: snapshot.sha256, sourceSha256: frozen.source?.sha256, requestSha256: binding.requestSha256,
+      requestFileSha256: result.requestFileSha256, asrAccuracy: 'UNVERIFIED', target, artifacts: result.artifacts,
+      measurements: result.measurements, warnings: result.warnings }));
+    // The run root's own recorded reason is never replaced by a derived stop.
+    const stageText = value => (text(value, 200) ? value : null);
+    const recordedCode = typeof failure.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(failure.code) ? failure.code : null;
+    const code = recordedCode ?? (hostStop ? 'RENDER_CANCELLED' : 'ARTIFACTS_NOT_ACCEPTED');
+    // A real recorded reason is presented as it is; only an unknown reason stays pending.
+    const stopSource = code === 'RENDER_CANCELLED' ? stopSourceOf(code) : recordedCode ? null : 'UNVERIFIED';
+    found = { outputRoot: root, snapshot: { id: snapshot.id, sha256: snapshot.sha256 }, requestSha256: binding.requestSha256,
+      requestFileSha256: result.requestFileSha256,
+      failure: { status: 'FAILED_NOT_ACCEPTED', code, stage: stageText(failure.stage) ?? stageText(failure.details?.stage) ?? 'registration',
+        snapshotId: snapshot.id, snapshotSha256: snapshot.sha256, requestSha256: binding.requestSha256, requestFileSha256: result.requestFileSha256 },
+      stages, stopSource };
+  }
+  return found;
+}
+function unacceptedRenderFiles(work,version,stopped=null) {
+  const partial=stopped?stoppedPartial(stopped):version.status==='FAILED'?version.partialMedia:undefined;
+  // Probe evidence proves the declared bytes and the missing acceptance; the ledger path keeps its own code.
+  if(!partial||!Array.isArray(partial.stages)||(!stopped&&partial.failure?.code!=='RENDER_CANCELLED'))return [];
+  const declarations=partial.stages.at(-1)?.artifacts;
+  if(!Array.isArray(declarations))return [];
+  try {
+    return declarations.filter(file=>object(file)&&HASH.test(file.sha256??'')).map(file=>({
+      path:deliveryArtifactPath(work.cwd,partial.outputRoot,file.path),sha256:file.sha256,
+    }));
+  } catch(error) {
+    if(!(error instanceof DeliveryResultError))throw error;
+    return [];
+  }
+}
+function withoutUnacceptedFiles(artifacts,files) {
+  return files.length?artifacts.filter(artifact=>!files.some(file=>file.path===artifact.path&&file.sha256===artifact.sha256)):artifacts;
+}
+function workOutcome(work,version,stopped=null) {
   const receipt=version.receipt;
-  const partial=version.status==='FAILED'?version.partialMedia:undefined,lastStage=partial?.stages?.at(-1);
+  const partial=stopped?stoppedPartial(stopped):version.status==='FAILED'?version.partialMedia:undefined,lastStage=partial?.stages?.at(-1);
   const artifactReceipt=receipt??(lastStage?{output_root:partial.outputRoot,artifacts:lastStage.artifacts}:undefined);
-  const artifacts=version.artifacts.map(file=>{
+  const unaccepted=unacceptedRenderFiles(work,version,stopped);
+  const artifacts=withoutUnacceptedFiles(version.artifacts,unaccepted).map(file=>{
     const value={relativePath:file.path,kind:file.kind,sha256:file.sha256,bytes:Number.isSafeInteger(file.size)?file.size:null,
       role:['video','master','subtitle','transcript','audio','receipt'].includes(file.kind)?file.kind:file.kind==='image'||file.kind==='cover'?'cover':'other'};
     const declaration=Array.isArray(artifactReceipt?.artifacts)&&artifactReceipt.artifacts.find(item=>object(item)&&item.sha256===file.sha256&&
@@ -255,6 +579,32 @@ function workOutcome(work,version) {
       (item.bytes===undefined||item.bytes===file.size))));
     value.verification={state:'verified_scoped',stage:facts.stage,checks:facts.checks.map(code=>({code,state:'passed',reason:null})),reason:null};
     value.measurements=structuredClone(facts.measurements);value.warnings=structuredClone(facts.warnings);
+    // Both witnesses belong to this video. The loudnorm receipt retains more precision
+    // than the one-decimal ebur128 summary, including for archived completed works.
+    const technical = receipt.editing?.qc?.technical;
+    const measured = value.measurements.renderer?.technicalQc;
+    if (measured?.state === 'MEASURED' && technical?.status === 'MEASURED' &&
+        technical.videoSha256 === measured.videoSha256 && version.artifacts.some(file => file.kind === 'video' && file.sha256 === measured.videoSha256) &&
+        technical.loudnessMeasurementStatus === 'FINITE' && technical.targets?.enabled === true &&
+        technical.targets.integratedLufs === measured.loudness?.targetLufs &&
+        Number.isFinite(technical.integratedLufs) && Number.isFinite(technical.truePeakDbtp) && Number.isFinite(technical.targets.truePeakDbtp)) {
+      measured.loudness = { ...measured.loudness, integratedLufs: technical.integratedLufs,
+        truePeakDbtp: technical.truePeakDbtp, truePeakLimitDbtp: technical.targets.truePeakDbtp };
+    }
+    const subtitle = receipt.editing?.integratedSubtitle;
+    const words = receipt.editing?.subtitleMap?.after;
+    if (measured?.state === 'MEASURED' && subtitle?.videoSha256 === measured.videoSha256 &&
+        subtitle.status === 'RENDERED_LOCAL' && Array.isArray(words) && Array.isArray(subtitle.cues)) {
+      value.subtitleReview = subtitle.cues.flatMap(cue => {
+        if (!Array.isArray(cue?.display?.sourceIndices) || !text(cue.text, 2048) ||
+            !finite(cue.start, 0, measured.durationSeconds) || !finite(cue.end, cue.start, measured.durationSeconds + 0.5)) return [];
+        const needsReview = cue.display.sourceIndices.some(index => {
+          const word = Number.isSafeInteger(index) && index >= 0 ? words[index] : null;
+          return word && (word.probability == null || (Number.isFinite(word.probability) && word.probability < 0.5));
+        });
+        return needsReview ? [{ text: cue.text, startSeconds: cue.start, endSeconds: cue.end }] : [];
+      });
+    }
     const qc=version.technicalQcObservations?.at(-1);
     if(qc?.originalReceiptSha256===digest(receipt)&&qc.measurement?.state==='MEASURED'&&
       version.artifacts.some(file=>file.kind==='video'&&file.sha256===qc.measurement.videoSha256)){
@@ -265,12 +615,17 @@ function workOutcome(work,version) {
     if (inferred?.count > 0) value.subtitleNotice = inferred.notice;
     if(facts.asr!==undefined)value.asr=structuredClone(facts.asr);
   } catch(error) {if(!(error instanceof VideoWorksError))throw error;value.verification.reason='FACTS_INVALID';}
-  if(version.status==='FAILED')try {
+  if(version.status==='FAILED'||partial)try {
     if(version.snapshot?.asr!==undefined) { asrReview(version.snapshot.asr);value.asr=structuredClone(version.snapshot.asr); }
     if(partial) {
       fact(Array.isArray(partial.stages)&&partial.stages.length<=32&&text(partial.failure?.stage,200));
       value.partialMedia={status:'FAILED_NOT_ACCEPTED',failedStage:partial.failure.stage,
         completedTargets:[...new Map(partial.stages.map(stage=>[digest(stage.target),structuredClone(stage.target)])).values()]};
+      // Only a read-only derivation carries its own reason and stop source; the ledger keeps its own fields.
+      // A pending stop source never states a reason of its own next to "reason pending".
+      if(stopped&&stopped.stopSource!=='UNVERIFIED'&&typeof stopped.failure.code==='string'&&/^[A-Z][A-Z0-9_]{1,63}$/.test(stopped.failure.code))value.partialMedia.failureCode=stopped.failure.code;
+      if(stopped&&stopped.stopSource)value.partialMedia.stopSource=stopped.stopSource;
+      if(unaccepted.length)value.partialMedia.files=unaccepted.map(file=>({relativePath:file.path,sha256:file.sha256}));
       if(lastStage) {
         value.measurements={renderer:structuredClone(lastStage.measurements)};
         fact(object(lastStage.measurements)&&Array.isArray(lastStage.warnings));
@@ -313,7 +668,9 @@ function postprocessFailed(version) {
   return version.kind==='generate'&&version.status==='COMPLETED'&&
     version.record?.status==='PRODUCTION_FAILED'&&version.record.production?.tool==='host_generation_delivery';
 }
-function displayedWorkState(version) {
+function displayedWorkState(version,stopped=null) {
+  // A proven stop is displayed as the stopped version it is; the ledger keeps its own status.
+  if(stopped)return 'FAILED';
   if(version.postprocessRecovery?.state==='WAITING_SELECTION')return 'WAITING_SELECTION';
   return postprocessFailed(version)?version.postprocessRecovery?.state==='RUNNING'?'POSTPROCESS_RECOVERY_UNKNOWN':'POSTPROCESS_FAILED':version.status;
 }
@@ -335,16 +692,17 @@ function postprocessView(work, selected) {
     durableJobId:selected.durableGeneration?.durableJobId??null,state,code:typeof reason==='string'&&/^[A-Z][A-Z0-9_:-]{0,99}$/.test(reason)?reason:null,
     resultVersion,retryAvailable:failed&&!claim};
 }
-function summary(work, available, selected) {
+function summary(work, available, selected, stoppedVersions = null) {
+  const stoppedState = v => displayedWorkState(v, stoppedVersions?.get(v.version) ?? null);
   const latest = work.versions.at(-1), good = work.versions.findLast(v => v.status === 'COMPLETED');
   const titleVersion=selected??good;
-  const title=titleVersion?.status==='COMPLETED'&&titleVersion.identities?.workActionRequest?.coverRevision
+  const title=titleVersion?.status==='COMPLETED'&&(titleVersion.identities?.workActionRequest?.coverRevision||titleVersion.identities?.workActionRequest?.coverTitles)
     &&text(titleVersion.snapshot?.content?.title,10000)?titleVersion.snapshot.content.title:work.title;
   return { workId: work.workId, displayId: work.displayId, title, createdAt: work.createdAt,updatedAt:work.updatedAt??null,
     localDate: work.localDate, timezoneOffsetMinutes: work.timezoneOffsetMinutes,
     sourceSessionId: work.task.sessionId, sourceSessionAvailable: available,
-    currentVersion: latest.versionKnown===false?null:latest.version, availableVersion: good?.versionKnown===false?null:good?.version ?? null, status: displayedWorkState(latest),
-    versions: work.versions.map(v => ({ version: v.versionKnown===false?null:v.version, status: displayedWorkState(v), startedAt: v.startedAt, completedAt: v.completedAt })) };
+    currentVersion: latest.versionKnown===false?null:latest.version, availableVersion: good?.versionKnown===false?null:good?.version ?? null, status: stoppedState(latest),
+    versions: work.versions.map(v => ({ version: v.versionKnown===false?null:v.version, status: stoppedState(v), startedAt: v.startedAt, completedAt: v.completedAt })) };
 }
 // A reservation is not the outcome of the original provider task. This is a
 // read-only view; only verified delivery may mark a work version COMPLETED.
@@ -367,39 +725,84 @@ function publicMetadata(value, recordMode=false) {
   }).map(([key,item])=>[key,recordMode&&key==='token'?'not-issued':publicMetadata(item,recordMode)]));
   return value;
 }
-function detail(work, version, available) {
+function publicationRows(work,selected) {
+  const pins = new Set((selected.identities?.publications ?? []).map(binding => digest(binding)));
+  const rows = (selected.publishing ?? []).map(p => {
+    const platform = p.platform ?? p.name ?? null, account = p.accountId ?? p.account_id ?? p.account ?? null;
+    const videoSha256 = HASH.test(p.artifactSha256 ?? '') ? p.artifactSha256 : null;
+    const b = p.publicationBinding;
+    const bound = b && pins.has(digest(b)) && b.workId === work.workId && b.taskId === work.task.taskId &&
+      b.version === selected.version && b.platform === platform && b.account === account && b.videoSha256 === videoSha256;
+    const reason = code(p.reason) ?? (account ? null : 'ACCOUNT_BINDING_UNAVAILABLE');
+    const verified = bound ? managementVerification(p) : null;
+    return {platform,account,status:p.status,at:Number.isFinite(Date.parse(p.at ?? p.observed_at)) ? p.at ?? p.observed_at : null,
+      visibility:['PUBLIC','ONLY_SELF'].includes(p.visibility) ? p.visibility : null,
+      intentId:bound ? b.intentId : null,rootIntentId:bound ? b.rootIntentId : null,videoSha256,
+      managementVerification:verified,evidenceId:p.evidence?.sha256 ?? p.eventId ?? p.evidence?.call_id ?? null,reason,
+      ...(bound&&p.archivedReport?{archivedReport:p.archivedReport}:{}),
+      ...(p.evidence?.reported_status?{reportedStatus:p.evidence.reported_status}:{}),
+      ...(bound && publicationRead(p) ? {read:{verified:verified !== null,reason}} : {})};
+  });
+  return summarizePublicationRows(rows);
+}
+
+const OBSERVATION_FIELDS = [
+  'schema_version', 'member_id', 'session_id', 'task_id', 'work_id', 'version', 'platform',
+  'root_intent_id', 'child_intent_id', 'original_receipt_sha256', 'evidence_message_id',
+  'evidence_source', 'attachment_sha256', 'shown_at', 'evidence_at', 'confirmation_form_id',
+  'confirmation_message_id', 'confirmed_at', 'status', 'public_verification', 'manual_completion',
+  'publication_or_retry_permission', 'external_writes_performed', 'idempotency_key'
+];
+const observationId = value => text(value, 200) && !value.includes('|');
+const observationTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
+
+function observationFits(row, work, version, memberId) {
+  return object(row) && Object.keys(row).length === OBSERVATION_FIELDS.length &&
+    OBSERVATION_FIELDS.every(field => Object.hasOwn(row, field)) &&
+    row.schema_version === 'huizuo-publish-user-observation.v1' && row.member_id === memberId &&
+    row.session_id === work.task.sessionId && row.task_id === work.task.taskId &&
+    row.work_id === work.workId && row.version === version.version &&
+    ['douyin', 'wechat_channels', 'kuaishou'].includes(row.platform) &&
+    [row.root_intent_id, row.child_intent_id, row.original_receipt_sha256, row.attachment_sha256]
+      .every(value => typeof value === 'string' && HASH.test(value)) &&
+    [row.member_id, row.session_id, row.work_id, row.evidence_message_id, row.confirmation_form_id,
+      row.confirmation_message_id].every(observationId) &&
+    row.evidence_message_id !== row.confirmation_message_id &&
+    [row.shown_at, row.evidence_at, row.confirmed_at].every(observationTime) &&
+    row.shown_at <= row.evidence_at && row.evidence_at <= row.confirmed_at &&
+    row.evidence_source === 'user' && row.status === 'USER_OBSERVED' && row.public_verification === 'UNKNOWN' &&
+    row.manual_completion === false && row.publication_or_retry_permission === false &&
+    row.external_writes_performed === false &&
+    row.idempotency_key === [memberId, row.session_id, row.work_id, row.version, row.child_intent_id, row.platform].join('|') &&
+    version.identities?.publications?.some(binding => binding.rootIntentId === row.root_intent_id &&
+      binding.intentId === row.child_intent_id && binding.originalReceiptSha256 === row.original_receipt_sha256 &&
+      binding.platform === row.platform);
+}
+
+function detail(work, version, available, stoppedVersions = null) {
   const selected = version === undefined ? work.versions.at(-1) : work.versions.find(v => v.version === version);
   if (!selected) fail('VERSION_NOT_FOUND', 404);
-  const outcome=workOutcome(work,selected), inherited=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
-  const carried=inheritedDelivery(work,inherited), reused=selected.status==='COMPLETED'?inheritedCopyCovers(work,selected):[];
-  const parentOutcome=inherited?workOutcome(work,inherited.version):null;
+  const stoppedFor = v => stoppedVersions?.get(v.version) ?? null;
+  const outcome=workOutcome(work,selected,stoppedFor(selected)), inherited=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
+  const carried=inheritedDelivery(work,inherited,selected), reused=selected.status==='COMPLETED'?inheritedCopyCovers(work,selected):[];
+  const parentOutcome=inherited?workOutcome(work,inherited.version,stoppedFor(inherited.version)):null;
   const knownArtifacts=new Map(outcome.artifacts.map(file=>[file.relativePath,file]));
-  const coverOwner=reused[0]?.version??selected;
-  if(reused.length){
-    const refs=reused.flatMap(({artifact,projectArtifact})=>projectArtifact?[artifact,projectArtifact]:[artifact]);
-    for(const file of workOutcome(work,coverOwner).artifacts)
+  const ownCovers=(selected.receipt?.artifacts??[]).filter(a=>a.kind==='cover');
+  const coverOwner=ownCovers.length?selected:reused[0]?.version??selected;
+  for(const owner of new Set(reused.map(row=>row.version))){
+    const refs=reused.filter(row=>row.version===owner).flatMap(({artifact,projectArtifact})=>projectArtifact?[artifact,projectArtifact]:[artifact]);
+    for(const file of workOutcome(work,owner,stoppedFor(owner)).artifacts)
       if(refs.some(ref=>ref.path===file.relativePath&&ref.sha256===file.sha256))knownArtifacts.set(file.relativePath,file);
   }
   for(const artifact of carried)
     knownArtifacts.set(artifact.path,parentOutcome.artifacts.find(file=>file.relativePath===artifact.path&&file.sha256===artifact.sha256));
-  const artifacts=[...deliveryArtifacts(work,selected),...carried].map(file=>knownArtifacts.get(file.path)??({
+  const artifacts=[...deliveryArtifacts(work,selected,stoppedFor(selected)),...carried].map(file=>knownArtifacts.get(file.path)??({
     relativePath:file.path,kind:file.kind,sha256:file.sha256,bytes:Number.isSafeInteger(file.size)?file.size:null,
     role:['video','master','subtitle','transcript','audio','receipt'].includes(file.kind)?file.kind:file.kind==='image'||file.kind==='cover'?'cover':'other'}));
   const master=artifacts.find(file=>file.role==='master')??null,transcripts=artifacts.filter(file=>['transcript','subtitle'].includes(file.role));
   const checks=(selected.record?.production?.checks??[]).map(c=>({code:c.name,state:c.status==='PASS'?'passed':c.status==='FAIL'?'failed':'unknown',reason:['PASS','FAIL'].includes(c.status)?null:c.status}));
-  const intents=new Map();
-  const publishing=(selected.publishing??[]).map(p=>{
-    const platform=p.platform??p.name??null,account=p.accountId??p.account_id??p.account??null;
-    const key=canonical([platform,account,p.artifactSha256??null]);
-    const intent=p.publicationBinding?.intentId;
-    if(HASH.test(intent??''))intents.set(key,intents.has(key)&&intents.get(key)!==intent?null:intent);
-    return {platform,account,status:p.status,at:Number.isFinite(Date.parse(p.at??p.observed_at))?p.at??p.observed_at:null,
-      visibility:['PUBLIC','ONLY_SELF'].includes(p.visibility)?p.visibility:null,
-      intentId:HASH.test(intent??'')?intent:intents.get(key)??null,
-      videoSha256:HASH.test(p.artifactSha256??'')?p.artifactSha256:null,
-      managementVerification:p.evidence&&['PUBLISHED_VERIFIED','SUBMITTED_PRESENT','SUBMITTED_PROCESSING','SUBMITTED_UNDER_REVIEW','PLATFORM_REJECTED'].includes(p.status)?p.status:null,
-      evidenceId:p.eventId??p.evidence?.call_id??p.evidence?.sha256??null,reason:code(p.reason)??(account?null:'ACCOUNT_BINDING_UNAVAILABLE')};
-  });
+  const publishing=publicationRows(work,selected);
   const plannedCopy=Object.fromEntries(['douyin','wechat_channels','kuaishou'].flatMap(platform=>{
     const copy=selected.snapshot?.content?.platformCopy?.[platform];
     return typeof copy?.title==='string'&&typeof copy.description==='string'?[[platform,{title:copy.title,description:copy.description,
@@ -409,20 +812,21 @@ function detail(work, version, available) {
     category:DIAGNOSTIC_CATEGORIES.includes(d.category)?d.category:d.kind==='environment'?'environment':
       ['failed','submission_unknown'].includes(d.kind)?'execution':'unknown',code:d.code,message:null,...(mediaFailureDetails(d.code,d.details)?{details:mediaFailureDetails(d.code,d.details)}:{})}));
   const {workActionRequest:_privateRequest,workOperations:_untrustedOperations,inputUploadBindings:_privateUploads,inputAuthorityDependencies:_privateDependencies,...identities}=selected.identities??{};
-  return { ...summary(work, available, selected), selectedVersion: selected.versionKnown===false?null:selected.version, snapshot: publicMetadata(selected.snapshot ?? null),
-    coverEditorSources:selected.status==='COMPLETED'?(coverOwner.receipt?.artifacts??[]).filter(a=>a.kind==='cover').map(a=>({
+  return { ...summary(work, available, selected, stoppedVersions), selectedVersion: selected.versionKnown===false?null:selected.version, snapshot: publicMetadata(selected.snapshot ?? null),
+    coverTitles:Object.fromEntries(['title','subtitle'].flatMap(key=>typeof coverOwner.snapshot?.content?.[key]==='string'?[[key,coverOwner.snapshot.content[key]]]:[])),
+    coverEditorSources:selected.status==='COMPLETED'?[...ownCovers.map(declared=>({declared,version:selected})),...reused].map(({declared:a,version:owner})=>({
       target:{platform:a.platform,orientation:a.orientation},canvas:{width:a.width,height:a.height},sha256:a.sha256,
-      projectSha256:(coverOwner.receipt.artifacts.find(p=>p.kind==='receipt'&&p.role==='cover-project'&&p.platform===a.platform&&p.orientation===a.orientation)?.sha256)??null})):[],
+      projectSha256:(owner.receipt.artifacts.find(p=>p.kind==='receipt'&&p.role==='cover-project'&&p.platform===a.platform&&p.orientation===a.orientation)?.sha256)??null})):[],
     outcome,
     ...(inherited?.version.snapshot?.targets?.some(t=>t.kind==='editing')&&inherited.version.snapshot.styles?.editing
       ?{inheritedMusicEditing:publicMetadata(inherited.version.snapshot.styles.editing)}:{}),
     ...(parentOutcome?.verification.state==='verified_scoped'&&parentOutcome.measurements?.renderer?.technicalQc?.videoSha256===inherited?.artifact.sha256
       ?{inheritedTechnicalQc:parentOutcome.measurements.renderer.technicalQc}:{}),
     sourceTaskId:work.task.taskId,
-    identities: {...publicMetadata(identities),workOperations:workOperations(work)},
+    identities: {...publicMetadata(identities),workOperations:workOperations(work,stoppedVersions)},
     readiness:{state:'unknown',checks:null,reason:'NO_VERIFIED_READINESS'},
     postprocess:postprocessView(work,selected),
-    progress:{state:displayedWorkState(selected),stage:text(selected.progress?.stage,100)?selected.progress.stage:
+    progress:{state:displayedWorkState(selected,stoppedFor(selected)),stage:text(selected.progress?.stage,100)?selected.progress.stage:
       selected.diagnostics?.findLast(item=>item.kind==='failed')?.details?.stage??outcome.verification.stage,
       providerTaskId:text(selected.identities?.providerTaskId)?selected.identities.providerTaskId:null,
       actions:[{action:'files',enabled:artifacts.length>0,reason:artifacts.length?null:'NO_RECORDED_ARTIFACTS'},
@@ -446,7 +850,12 @@ function validateActionRequest(request,withOwnerEpoch=true) {
   if(request.action==='readPublication')required.push('platform','account');
   if(request.action==='reviseSubtitle')required.push('operationId','replacements');
   if(request.action==='repair')required.push('operationId');
-  shape(request,required,request.action==='repair'?['draftRefs','targets','outputDirectory','coverRevision','musicOnly',...(withOwnerEpoch?['recoveryOnly']:[])]:request.action==='reviseSubtitle'?['outputDirectory',...(withOwnerEpoch?['recoveryOnly']:[])]:[]);
+  shape(request,required,request.action==='readPublication'?['intentId']:request.action==='repair'?['draftRefs','targets','outputDirectory','coverRevision','musicOnly',...(withOwnerEpoch?['recoveryOnly']:[])]:request.action==='reviseSubtitle'?['coverTitles','draftRefs','outputDirectory',...(withOwnerEpoch?['recoveryOnly']:[])]:request.action==='resumeGeneration'&&withOwnerEpoch?['coverFrame']:[]);
+  if(request.coverFrame!==undefined) {
+    shape(request.coverFrame,['sha256','seconds']);
+    if(!HASH.test(request.coverFrame.sha256??'')||!Number.isFinite(request.coverFrame.seconds)||request.coverFrame.seconds<0)
+      fail('COVER_FRAME_INVALID',400);
+  }
   if(request.recoveryOnly!==undefined&&request.recoveryOnly!==true)fail('INVALID_REQUEST',400);
   if(request.outputDirectory!==undefined) {
     try {if(!isAbsolute(canonicalDeliveryPath(request.outputDirectory)))fail('INVALID_REQUEST',400);} catch {fail('INVALID_REQUEST',400);}
@@ -454,18 +863,38 @@ function validateActionRequest(request,withOwnerEpoch=true) {
   if(!text(request.workId)||!Number.isSafeInteger(request.version)||request.version<1)fail('INVALID_REQUEST',400);
   if(request.operationId!==undefined&&!text(request.operationId))fail('INVALID_REQUEST',400);
   if(request.action==='readPublication'&&(!text(request.platform,64)||!text(request.account,256)))fail('INVALID_REQUEST',400);
+  if(request.intentId!==undefined&&!/^[0-9a-f]{64}$/.test(request.intentId))fail('INVALID_REQUEST',400);
   if(request.action==='reviseSubtitle') {
-    if(!Array.isArray(request.replacements)||!request.replacements.length||request.replacements.length>1000)fail('INVALID_REQUEST',400);
+    if(request.coverTitles!==undefined) {
+      shape(request.coverTitles,[],['title','subtitle']);
+      if(!Object.keys(request.coverTitles).length||Object.values(request.coverTitles).some(v=>typeof v!=='string'||!v.trim()||[...v].length>4096||/[\u0000-\u0009\u000b-\u001f\u007f\ud800-\udfff]/u.test(v)))fail('INVALID_REQUEST',400);
+    }
+    if(request.draftRefs!==undefined) {
+      if(!Array.isArray(request.draftRefs)||request.draftRefs.length!==1)fail('INVALID_REQUEST',400);
+      const [ref]=request.draftRefs;shape(ref,['draftId','version']);
+      if(!text(ref.draftId)||!Number.isSafeInteger(ref.version)||ref.version<1)fail('INVALID_REQUEST',400);
+    }
+    if(!Array.isArray(request.replacements)||!request.replacements.length&&!request.coverTitles&&!request.draftRefs||request.replacements.length>1000)fail('INVALID_REQUEST',400);
     const seen=new Set();
     const sentences=Object.hasOwn(request.replacements[0]??{},'endWordIndex');
     let last=-1;
     for(const replacement of request.replacements) {
-      shape(replacement,sentences?['wordIndex','endWordIndex','text']:['wordIndex','text']);
+      shape(replacement,sentences?['wordIndex','endWordIndex','text']:['wordIndex','text'],sentences?['split']:[]);
       if(!Number.isSafeInteger(replacement.wordIndex)||replacement.wordIndex<0||seen.has(replacement.wordIndex))fail('INVALID_REQUEST',400);
       if(sentences){
         if(replacement.wordIndex<=last||!Number.isSafeInteger(replacement.endWordIndex)||replacement.endWordIndex<replacement.wordIndex||
           typeof replacement.text!=='string'||[...replacement.text].length>SUBTITLE_LINE_LIMIT||replacement.text!==''&&!text(replacement.text,24)||
           /[\u0000-\u001f\u007f]/u.test(replacement.text))fail('INVALID_REQUEST',400);
+        if(replacement.split!==undefined){
+          // A split carries only the right-hand text and the source word the cut starts at. Whether that
+          // boundary is real is decided by the parent's sealed segments, never by the request.
+          // A split always repartitions exactly one sealed row, never a range across rows.
+          if(replacement.endWordIndex!==replacement.wordIndex)fail('INVALID_REQUEST',400);
+          shape(replacement.split,['rightText','sourceWordIndex']);
+          if(typeof replacement.split.rightText!=='string'||!text(replacement.split.rightText,24)||
+            [...replacement.split.rightText].length>SUBTITLE_LINE_LIMIT||/[\u0000-\u001f\u007f]/u.test(replacement.split.rightText)||
+            !Number.isSafeInteger(replacement.split.sourceWordIndex)||replacement.split.sourceWordIndex<0)fail('INVALID_REQUEST',400);
+        }
         last=replacement.endWordIndex;
       }else if(!text(replacement.text,1000))fail('INVALID_REQUEST',400);
       seen.add(replacement.wordIndex);
@@ -506,7 +935,7 @@ function validateActionRequest(request,withOwnerEpoch=true) {
     }
   }
 }
-function workOperations(work) {
+function workOperations(work, stoppedVersions = null) {
   const rows=[];
   for(const version of work.versions) {
     const request=version.identities?.workActionRequest;
@@ -516,9 +945,16 @@ function workOperations(work) {
       !work.versions.some(base=>base.version===version.baseVersion))continue;
     try {
       validateActionRequest(request,false);
+      // A failed local subtitle render can be explicitly remade from its parent.
+      // An uncertain commit has no terminal failed event and stays on its original ID.
+      const lastFailure = version.diagnostics?.findLast(item => item.kind === 'failed');
+      const failedLocalSubtitle = request.action === 'reviseSubtitle' && version.status === 'FAILED'
+        && lastFailure?.code === 'RENDER_FAILED' && !version.receipt && !version.record
+        && !version.partialMedia && !version.artifacts?.length && !version.publishing?.length;
       rows.push({operationId:version.operationId,baseVersion:version.baseVersion,resultVersion:version.version,
-        status:version.status,requestDigest:version.requestDigest,request:json(request),outcome:workOutcome(work,version),
-        ...(version.status==='FAILED'&&version.diagnostics?.some(d=>d.kind==='failed'&&d.code==='RENDER_CANCELLED')?{failureCode:'RENDER_CANCELLED'}:{})});
+        status:version.status,requestDigest:version.requestDigest,request:json(request),outcome:workOutcome(work,version,stoppedVersions?.get(version.version)??null),
+        ...(stoppedRender(version,stoppedVersions?.get(version.version)??null)?{failureCode:'RENDER_CANCELLED'}:
+          failedLocalSubtitle ? {failureCode:'RENDER_FAILED'} : {})});
     } catch(error) {
       if(!(error instanceof VideoWorksError))throw error;
       // Old/incomplete bindings cannot authorize reconstruction of a retry.
@@ -537,29 +973,50 @@ function executionWorkspace(work, version) {
   return version?.identities?.executionCwd ?? work.cwd;
 }
 // A cover-only revision reuses the same final picture and subtitle timeline.
-function inheritedDelivery(work,inherited){
+function inheritedDelivery(work,inherited,selected){
   if(!inherited)return [];
   const parent=inherited.version, receipt=parent.receipt;
+  // Older partial cover repairs registered the new targets only. For file reads, carry
+  // an untouched direct-parent target under its own receipt, never its publication binding.
+  const targets=selected.identities?.workActionRequest?.targets;
+  const ownReceipt=version=>version.receipt?.schema_version==='baishang-video-settings-render.v1'&&
+    version.receipt.work_id===work.workId&&version.receipt.session_id===work.task.sessionId&&version.receipt.task_id===work.task.taskId&&
+    version.receipt.version===version.version&&version.receipt.operation_id===version.operationId;
+  const partial=selected.baseVersion===parent.version&&selected.receipt?.redo_of_version===parent.version&&ownReceipt(parent)&&ownReceipt(selected)&&
+    !selected.snapshot.subtitleCoverPins&&!selected.snapshot.reusedCovers&&Array.isArray(targets)&&targets.length>0&&
+    canonical(targets)===canonical(selected.snapshot.targets)&&targets.every(t=>t.kind==='cover');
+  const retainedCover=item=>partial&&item.kind==='cover'&&item.platform&&item.orientation&&
+    !targets.some(t=>t.platform===item.platform&&t.orientation===item.orientation)&&
+    !selected.receipt.artifacts.some(a=>a.kind==='cover'&&a.platform===item.platform&&a.orientation===item.orientation)&&
+    receipt.artifacts.filter(a=>a.kind==='cover'&&a.platform===item.platform&&a.orientation===item.orientation).length===1;
   return parent.artifacts.filter(artifact=>receipt?.artifacts?.some(item=>item.sha256===artifact.sha256&&
-    (['subtitle','transcript','master'].includes(item.kind)||item.kind==='receipt'&&
+    (retainedCover(item)&&['image','cover'].includes(artifact.kind)||['subtitle','transcript','master'].includes(item.kind)||item.kind==='receipt'&&
       ['content-qc','technical-qc'].includes(item.role)||item.kind==='preview'&&item.role==='after-editing-video')&&
     deliveryArtifactPath(work.cwd,receipt.output_root,item.path)===artifact.path));
 }
-function deliveryArtifacts(work,version){
-  const own=version.artifacts.length?version.artifacts:work.legacy?version.record?.files??[]:[];
+function deliveryArtifacts(work,version,stopped=null){
+  const registered=version.artifacts.length?version.artifacts:work.legacy?version.record?.files??[]:[];
+  const own=withoutUnacceptedFiles(registered,unacceptedRenderFiles(work,version,stopped));
   const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
   const covers=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
   return [...own,...(inherited?[inherited.artifact]:[]),...covers.flatMap(cover=>cover.projectArtifact?[cover.artifact,cover.projectArtifact]:[cover.artifact])];
 }
 function privateBound(work,selected) {
+  const recovered=selected.receipt && work.versions.filter(v=>v.kind==='generate'&&v.version<selected.version&&
+    v.postprocessRecovery?.state==='COMPLETED'&&v.postprocessRecovery.resultVersion===selected.version);
   const timeline=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
   const covers=selected.status==='COMPLETED'?inheritedCopyCovers(work,selected):[];
   return structuredClone({task:work.task,cwd:executionWorkspace(work,selected),
-    ...(covers.length?{inheritedEditorCovers:covers.map(({declared,pin})=>({...declared,path:pin.path}))}:{}),
+    ...(recovered?.length===1?{recoveredGenerationVersion:recovered[0].version}:{}),
+    ...(covers.length?{coverSourceVersion:selected.receipt?.artifacts.some(a=>a.kind==='cover')?selected.version:covers[0].version.version,
+      inheritedEditorCovers:[...(selected.receipt?.artifacts??[]).filter(a=>a.kind==='cover').map(a=>({...a,path:resolve(selected.receipt.output_root,a.path)})),
+        ...covers.map(({declared,pin})=>({...declared,path:pin.path}))]}:{}),
     ...(timeline?{subtitleSourceVersion:timeline.version.version}:{}),
+    ...(selected.status==='FAILED'&&selected.kind==='repair'&&!selected.artifacts?.length&&!selected.partialMedia&&!selected.receipt
+      &&selected.diagnostics?.length===1&&selected.diagnostics[0].kind==='failed'&&selected.diagnostics[0].code==='RENDER_TIMEOUT'
+      &&selected.diagnostics[0].details?.stage==='ingest.memo'?{ingestMemoTimedOut:true}:{}),
     completedAt:selected.completedAt,latestVersion:work.versions.at(-1)?.version,
-    publicationStates:(selected.publishing??[]).filter(p=>typeof p.status==='string').map(p=>({
-      platform:p.platform??p.name??null,state:p.status,at:p.at??p.observed_at??null})),
+    publicationStates:publicationRows(work,selected).filter(row=>typeof row.status==='string').map(row=>({...row,state:row.status})),
     reservation:{workId:work.workId,displayId:work.displayId,version:selected.version,reservationId:selected.reservationId,
       operationId:selected.operationId,replayed:true,status:selected.status,...(failedPreparation(selected)?{preparationRetryable:true}:{}),...(selected.receipt?{receipt:selected.receipt}:{})},
     ...(selected.partialMedia?.failure?{failure:{status:selected.partialMedia.failure.status,code:selected.partialMedia.failure.code,stage:selected.partialMedia.failure.stage}}:{}),
@@ -579,6 +1036,127 @@ const tokenless = record => {
 };
 
 /** Host service; explicit bindings make the same implementation testable without an App. */
+/**
+ * Subtitle source a reader may state about one version, from that version's own sealed documents only.
+ * @param finalSubtitles - verified final subtitle document of the version
+ * @param transcripts - verified mapped transcript documents bound to that final subtitle document
+ * @returns the stated counts and source codes, or null when the documents do not establish them
+ */
+export function subtitleSourceFacts(finalSubtitles, transcripts) {
+  if (!object(finalSubtitles) || !Array.isArray(transcripts) || !transcripts.length || transcripts.length > 8) return null;
+  const cues = finalSubtitles.cues;
+  if (!Array.isArray(cues) || !cues.length || cues.length > 10000) return null;
+  const code = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(value);
+  let facts = null;
+  for (const transcript of transcripts) {
+    if (!object(transcript) || !Array.isArray(transcript.authored_cues) || !transcript.authored_cues.length
+      || transcript.authored_cues.length > 10000 || !code(transcript.provenance) || typeof transcript.asr_run !== 'boolean'
+      || !code(transcript.asr_accuracy)) return null;
+    const current = { authoredSegments: transcript.authored_cues.length, finalCues: cues.length,
+      provenance: transcript.provenance, asrRun: transcript.asr_run, asrAccuracy: transcript.asr_accuracy };
+    if (facts === null) facts = current;
+    else if (canonical(facts) !== canonical(current)) return null;
+  }
+  return facts;
+}
+
+/**
+ * Frame checks the original session actually read inside this work's own output roots.
+ * @param events - original session events owned by this work's member
+ * @param roots - absolute output roots this version may sample from
+ * @param limit - maximum number of distinct samples
+ * @returns the read frames in call order, each with its own attachment digest and read time
+ */
+const FRAME_COMMAND_TOOLS = new Set(['baishang_local_exec', 'bash', 'exec_command', 'run_command', 'terminal_exec']);
+/**
+ * Seconds and source file a frame sample's own extraction command proves.
+ * Only a command that renders this sample's exact path from its own loop states anything.
+ * @param events - original session events owned by this work's member
+ * @param samples - frame samples already read by the session
+ * @returns the same samples, each with seconds and sourceFile when its command proves them
+ */
+export function frameExtractionFacts(events, samples, media = {}) {
+  if (!Array.isArray(events) || !Array.isArray(samples) || !samples.length) return samples ?? [];
+  const facts = new Map(), calls = new Map();
+  for (const event of events) {
+    const data = event?.data;
+    if (event?.type === 'tool/call' && typeof data?.arguments === 'string' && FRAME_COMMAND_TOOLS.has(data.name)
+      && Number.isSafeInteger(event.seq) && typeof data.callId === 'string') {
+      if (!calls.has(data.callId)) calls.set(data.callId, { arguments: data.arguments, turn: data.turn, step: data.step, seq: event.seq });
+      continue;
+    }
+    if (event?.type !== 'tool/result' || data?.error || data?.message?.isError || data?.message?.source?.kind !== 'tool') continue;
+    const message = data.message, call = calls.get(message.source?.callId);
+    if (!call || message.toolCallId !== message.source?.callId || call.turn !== data.turn || call.step !== data.step
+      || call.seq >= event.seq || !Number.isSafeInteger(event.seq)) continue;
+    const block = Array.isArray(message.content) ? message.content.find(item => item?.type === 'text') : null;
+    let outcome = null;
+    try { outcome = JSON.parse(block?.text ?? ''); } catch { continue; }
+    // Only a command whose own result reports completion states anything about the frames it wrote.
+    if (!object(outcome) || outcome.status !== 'COMPLETED' || outcome.exit_code !== 0) continue;
+    let command = call.arguments;
+    try { const parsed = JSON.parse(call.arguments); if (typeof parsed?.command === 'string') command = parsed.command; } catch { /* raw command text */ }
+    if (!command.includes('-ss') || !command.includes('-frames')) continue;
+    const variables = new Map([...command.matchAll(/(\w+)="([^"]+)"/g)].map(match => [match[1], match[2]]));
+    const resolve = value => value.replace(/\$\{(\w+)\}|\$(\w+)/g, (whole, braced, plain) => variables.get(braced ?? plain) ?? whole);
+    const loop = /for\s+(\w+)\s+in\s+([0-9][0-9. ]*);\s*do/.exec(command);
+    // One ffmpeg invocation binds its own -ss seconds, -i media and -y frame file.
+    for (const match of command.matchAll(/-ss\s+(\S+)\s+-i\s+"?([^"\s]+)"?[\s\S]*?-y\s+"?([^"\s]+)"?/g)) {
+      const secondsText = match[1], inputPath = resolve(match[2]), outputTemplate = resolve(match[3]);
+      if (!isAbsolute(inputPath) || !isAbsolute(outputTemplate)) continue;
+      const loopVar = loop?.[1];
+      const times = loopVar && (secondsText === '$' + loopVar || secondsText === '${' + loopVar + '}')
+        ? loop[2].trim().split(/\s+/).map(Number).filter(Number.isFinite)
+        : /^[0-9]+(?:\.[0-9]+)?$/.test(secondsText) ? [Number(secondsText)] : [];
+      for (const seconds of times) {
+        const rendered = loopVar
+          ? outputTemplate.split('${' + loopVar + '}').join(String(seconds)).split('$' + loopVar).join(String(seconds))
+          : outputTemplate;
+        facts.set(rendered, { seconds, inputPath, provenSeq: event.seq });
+      }
+    }
+  }
+  const finalPath = typeof media.finalPath === 'string' && isAbsolute(media.finalPath) ? media.finalPath : null;
+  const sourcePaths = Array.isArray(media.sourcePaths) ? media.sourcePaths.filter(value => typeof value === 'string' && isAbsolute(value)) : [];
+  const sourceSha256 = typeof media.sourceSha256 === 'string' && HASH.test(media.sourceSha256) ? media.sourceSha256 : null;
+  const digests = media.digests !== null && typeof media.digests === 'object' ? media.digests : null;
+  return samples.map(sample => {
+    const fact = typeof sample?.path === 'string' ? facts.get(sample.path) : undefined;
+    // The frame must have been read after the command that wrote it reported completion.
+    if (!fact || !Number.isSafeInteger(sample?.seq) || sample.seq <= fact.provenSeq) return sample;
+    // Attribution is exact: this version's resolved final video, or a path proven to be this work's own source
+    // (its registered path, or content whose digest equals the registered source digest). Nothing else is attributed.
+    const mediaKind = finalPath !== null && fact.inputPath === finalPath ? 'final'
+      : sourcePaths.includes(fact.inputPath) || (sourceSha256 !== null && digests !== null && digests[fact.inputPath] === sourceSha256) ? 'source' : null;
+    return { ...sample, seconds: fact.seconds, sourceFile: basename(fact.inputPath), inputPath: fact.inputPath, ...(mediaKind ? { mediaKind } : {}) };
+  });
+}
+export function sessionFrameSamples(events, roots, limit = 8) {
+  if (!Array.isArray(events) || !Array.isArray(roots) || !roots.length || !Number.isSafeInteger(limit) || limit < 1 || limit > 32) return [];
+  const within = (root, path) => { const rel = relative(root, path); return rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel); };
+  const calls = new Map(), samples = [], seen = new Set();
+  for (const event of events) {
+    const data = event?.data;
+    if (event?.type === 'tool/call' && data?.name === 'read_image' && typeof data.arguments === 'string') {
+      let args; try { args = JSON.parse(data.arguments); } catch { continue; }
+      const path = args?.file_path;
+      if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || !roots.some(root => within(root, path))) continue;
+      if (typeof data.callId !== 'string' || !Number.isSafeInteger(event.seq) || !Number.isSafeInteger(event.time)) continue;
+      calls.set(data.callId, { path, turn: data.turn, step: data.step, seq: event.seq, time: event.time });
+      continue;
+    }
+    if (event?.type !== 'tool/result' || data?.error || data?.message?.isError || data?.message?.source?.kind !== 'tool') continue;
+    const message = data.message, call = calls.get(message.source.callId);
+    if (!call || call.turn !== data.turn || call.step !== data.step || call.seq >= event.seq || message.toolCallId !== message.source.callId) continue;
+    const image = (Array.isArray(message.content) ? message.content : []).find(block => block?.type === 'image');
+    const digest = typeof image?.attachment?.attachmentId === 'string' ? image.attachment.attachmentId.replace(/^sha256:/, '') : null;
+    if (!digest || !HASH.test(digest) || seen.has(digest)) continue;
+    seen.add(digest);
+    samples.push({ file: basename(call.path), path: call.path, sha256: digest, observedAt: new Date(call.time).toISOString(), seq: call.seq });
+    if (samples.length >= limit) break;
+  }
+  return samples;
+}
 export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegistration, sessionInstance, readRecoverySession, captureGenerationDelivery, onGenerationDelivered, getGenerationService, getGenerationServiceRegistration, getPostprocessService, recoverCardPresentation, registry, workspaceRoot, publishReceiptRoot, pathPolicy = createDeliveryPathPolicy({workspaceRoot}), now = Date.now } = {}) {
   const {resolveDeliveryFile, sha256File} = createDeliveryFileAccess(pathPolicy);
   const generationFiles = createDeliveryFileAccess(pathPolicy,true);
@@ -586,6 +1164,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   if (workspaceRoot !== undefined && (typeof workspaceRoot !== 'string' || !isAbsolute(workspaceRoot) || resolve(workspaceRoot) !== workspaceRoot || workspaceRoot.includes('\0'))) throw new TypeError('videoWorks workspaceRoot must be canonical');
   const listeners = new Set();
   const historyProjection=createDeliveryHistoryProjection();
+  // Publication byte proofs already earned for one binding. A later read keeps the proof while
+  // every leaf identity is unchanged and re-hashes only a leaf whose identity moved.
+  const publicationProofs=new Map();
+  const pendingSubtitleProofs=new Map();
   let historyScope;
   const grantChanges = new Map();
   const registrations = new WeakMap(), durableAuthorities = new WeakMap();
@@ -604,10 +1186,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if (!text(ownerEpoch) || (caller !== undefined && (!object(caller) || !text(caller.sessionId)))) fail('INVALID_AUTHORITY', 403);
     const check = () => { signal?.throwIfAborted(); if (closed || (generation ? getBindings()?.root !== bindings.root : getBindings() !== bindings)) fail('MEMBER_CHANGED', 403);
       try {captured.assertCurrent();}catch {fail('MEMBER_CHANGED',403);} };
-    const session = sessionId => {
+    const session = (sessionId, withTaskContext = includeTaskContext) => {
       check();
       let value;
-      try {value=bindings.session(sessionId,includeTaskContext);}catch {fail('SESSION_NOT_OWNED',403);}
+      try {value=bindings.session(sessionId,withTaskContext);}catch {fail('SESSION_NOT_OWNED',403);}
       if (!value || value.id !== sessionId || !sameOwner(value.accountOwner, captured.accountOwner) || !isAbsolute(value.cwd ?? '')) fail('SESSION_NOT_OWNED', 403);
       check();
       return value;
@@ -685,9 +1267,11 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     return result;
   }
   // Historical detail observes the exact owned source; execution keeps the live-only binding.
-  async function readOnlySourceAuthority(auth, work, version) {
-    const originalCwd=executionWorkspace(work,version);
-    const source = query(), sessionId = work.task.sessionId;
+  function readOnlySourceAuthority(auth, work, version) {
+    return readOnlySessionAuthority(auth, work.task.sessionId, executionWorkspace(work, version), historicalWorkspaceRead(work, auth));
+  }
+  async function readOnlySessionAuthority(auth, sessionId, originalCwd, retainOriginalCwd = false) {
+    const source = query();
     const sourceIdentity = source[Symbol.for('cordis.original')] ?? source;
     const sourceRegistration = sessionQueryRegistration?.();
     let loaded, headerPin, sourceCwd;
@@ -697,10 +1281,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       if ((current[Symbol.for('cordis.original')] ?? current) !== sourceIdentity ||
           sessionQueryRegistration?.() !== sourceRegistration) fail('SOURCE_CHANGED');
       let live;
-      try { live = auth.bindings.session(sessionId); } catch { fail('SESSION_NOT_OWNED', 403); }
+      try { live = auth.bindings.session(sessionId,false); } catch { fail('SESSION_NOT_OWNED', 403); }
       if (live) {
-        const current=auth.session(sessionId);
-        if(resolve(current.cwd)!==current.cwd || current.cwd!==originalCwd&&!historicalWorkspaceRead(work,auth)
+        const current=auth.session(sessionId,false);
+        if(resolve(current.cwd)!==current.cwd || current.cwd!==originalCwd&&!retainOriginalCwd
           || sourceCwd!==undefined&&sourceCwd!==current.cwd)fail('WORKSPACE_CHANGED',403);
         sourceCwd??=current.cwd;
       }
@@ -716,7 +1300,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       check();
       const header = current?.session;
       if (!header || header.id !== sessionId || !sameOwner(header.accountOwner, auth.captured.accountOwner)) fail('SESSION_NOT_OWNED', 403);
-      if (!isAbsolute(header.cwd ?? '') || resolve(header.cwd) !== header.cwd || header.cwd !== originalCwd&&!historicalWorkspaceRead(work,auth)
+      if (!isAbsolute(header.cwd ?? '') || resolve(header.cwd) !== header.cwd || header.cwd !== originalCwd&&!retainOriginalCwd
         || sourceCwd!==undefined&&sourceCwd!==header.cwd) fail('WORKSPACE_CHANGED', 403);
       sourceCwd??=header.cwd;
       const pin = digest(header);
@@ -729,7 +1313,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       check();
       // Resolve historical relative paths against the ledger's original cwd.
       // The real source header and its current cwd remain pinned above.
-      return historicalWorkspaceRead(work,auth)?{...loaded.session,cwd:originalCwd}:loaded.session;
+      return retainOriginalCwd?{...loaded.session,cwd:originalCwd}:loaded.session;
     } } };
   }
   // File authority only: the persisted work cwd remains its source conversation.
@@ -886,23 +1470,72 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     }
     return arkDeliveryAuthority(auth,auth.session(work.task.sessionId),work.task.taskId,work.legacy?undefined:version.version,recovery);
   }
-  function actions(work,version,auth,available) {
+  async function prepareColdLocalRepair(work,version,auth,state,activate) {
+    if(auth.caller||work.legacy||!['make','repair'].includes(version?.kind)||
+      typeof auth.bindings.prepareLocalRevisionSession!=='function'||typeof auth.bindings.executeWorkAction!=='function')return false;
+    const candidate=auth.bindings.workActionCapabilities?.(privateBound(work,version),recoverableSourceFrame(work,version,state));
+    if(!candidate?.some(row=>row.action==='repair'&&row.enabled===true))return false;
+    const ready=await auth.bindings.prepareLocalRevisionSession({sessionId:work.task.sessionId,cwd:executionWorkspace(work,version)},auth.captured,auth.signal,activate);
+    auth.check();return ready===true;
+  }
+  // A version whose ledger never recorded its stop is proven only by its own run root. This
+  // read-only derivation feeds the card projection; no ingest, registration or capability guard reads it.
+  // The Host stop of this very operation, or null when no binding can prove one. Only an unavailable
+  // stop source degrades to "unverified"; authority and binding failures still fail the read.
+  const STOP_EVIDENCE_UNAVAILABLE = new Set(['TASK_REPORT_UNAVAILABLE', 'TASK_CONTROL_UNAVAILABLE']);
+  async function operationStopEvidence(auth, read, work, version) {
+    if (typeof read !== 'function' || typeof version.operationId !== 'string' || !version.operationId) return null;
+    if (auth.bindings.readOperationStop !== read) fail('TASK_CONTROL_SERVICE_CHANGED', 409);
+    try {
+      const value = await read({ sessionId: work.task.sessionId, taskId: work.task.taskId, operationId: version.operationId },
+        { captured: auth.captured, caller: auth.caller, signal: auth.signal, assertCurrent: () => auth.check() });
+      auth.check();
+      return value ?? null;
+    } catch (error) {
+      auth.check();
+      if (!STOP_EVIDENCE_UNAVAILABLE.has(error?.code)) throw error;
+      return null;
+    }
+  }
+  async function readStoppedVersions(work, auth) {
+    const stopped = new Map();
+    if (!work.legacy) {
+      const recordsRoot = join(auth.bindings.root, 'members', auth.ownerKey, 'writer-records');
+      const readOperationStop = auth.bindings.readOperationStop;
+      // Every failed version of this work reads the same media-output run roots. The scan is shared
+      // so the directory is traversed once per request; each version keeps its own proofs.
+      const scan = new Map();
+      for (const version of work.versions) {
+        if (version.receipt || version.partialMedia || version.status === 'COMPLETED') continue;
+        const hostStop = await operationStopEvidence(auth, readOperationStop, work, version);
+        const evidence = await readStoppedRenderEvidence(work, version, auth.ownerKey, { recordsRoot, hostStop, scan });
+        if (evidence) stopped.set(version.version, evidence);
+      }
+    }
+    auth.check();
+    return stopped;
+  }
+  function actions(work,version,auth,available,state,coldLocalRepair=false) {
     let active=false;
     if(available)try {active=auth.session(work.task.sessionId).cwd===executionWorkspace(work,version);}catch(error) {if(error.code!=='SESSION_NOT_OWNED')throw error;}
     const bound=privateBound(work,version);
-    const declared=typeof auth.bindings.workActionCapabilities==='function'?auth.bindings.workActionCapabilities(bound):[];
+    const declared=typeof auth.bindings.workActionCapabilities==='function'?auth.bindings.workActionCapabilities(bound,recoverableSourceFrame(work,version,state)):[];
     if(!Array.isArray(declared))fail('ACTION_CAPABILITIES_INVALID');
     return EXECUTION_ACTIONS.map(action=>{
       const candidate=declared.find(row=>row.action===action);
       const evidence=action==='resumeGeneration'?Boolean(version.executionBinding||version.preparationBinding?.durableJobId):
         action==='readPublication'?Array.isArray(version.identities?.publications)&&version.identities.publications.length>0:true;
-      const sourceAvailable=action==='resumeGeneration'&&version.kind==='generate'?true:active;
+      const sourceAvailable=active||action==='resumeGeneration'&&version.kind==='generate'||action==='repair'&&coldLocalRepair;
       const enabled=!work.legacy&&sourceAvailable&&evidence&&candidate?.enabled===true&&typeof auth.bindings.executeWorkAction==='function';
-      return {action,enabled,reason:enabled?null:!sourceAvailable?'SOURCE_SESSION_UNAVAILABLE':!evidence?'EXECUTION_BINDING_UNAVAILABLE':
-        text(candidate?.reason,200)?candidate.reason:'CONSUMER_NOT_CONNECTED'};
+      const reason=enabled?null:!sourceAvailable?'SOURCE_SESSION_UNAVAILABLE':!evidence?'EXECUTION_BINDING_UNAVAILABLE':
+        text(candidate?.reason,200)?candidate.reason:'CONSUMER_NOT_CONNECTED';
+      return {action,enabled,reason,...(reason==='LOCAL_RENDER_BINDING_UNAVAILABLE'&&candidate?.missingBinding?{missingBinding:candidate.missingBinding}:{})};
     });
   }
   const HISTORY_FATAL_CODES = new Set(['SOURCE_CHANGED','MEMBER_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','OWNER_MISMATCH','SESSION_NOT_OWNED','INVALID_AUTHORITY','HISTORY_UNAVAILABLE']);
+  // A read that admitted an authority ends when that authority changed underneath it. These codes
+  // terminate the delivery instead of becoming a proofread reason on a card that keeps echoing.
+  const DELIVERY_FATAL_CODES = new Set(['MEMBER_CHANGED','MEMBERSHIP_LOGIN_REQUIRED','WORK_NOT_GRANTED','SESSION_NOT_OWNED','OWNER_MISMATCH','INVALID_AUTHORITY','SOURCE_CHANGED','WORKSPACE_CHANGED']);
   /** Classify one unreadable historical Session without retaining message text or credentials. */
   function historyFailure(error,sessionId){
     if(error?.name==='AbortError')return undefined;
@@ -1166,7 +1799,12 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   }
   // File redo inherits only the adopted original inputs, including their original operation and source grant.
   function sameAsrInputs(left,right) {
-    return sameIdentity([left?.source??null,left?.content?.transcripts??[],left?.content?.wav??null,left?.pauseAsr??null,left?.ingest??null,left?.composition??null],[right?.source??null,right?.content?.transcripts??[],right?.content?.wav??null,right?.pauseAsr??null,right?.ingest??null,right?.composition??null]);
+    // The cover frame is a presentation choice on the source, independent of the audio being transcribed.
+    const inputs=value=>[
+      object(value?.source)?{...value.source,frameSeconds:undefined}:value?.source??null,
+      value?.content?.transcripts??[],value?.content?.wav??null,value?.pauseAsr??null,value?.ingest??null,value?.composition??null,
+    ];
+    return sameIdentity(inputs(left),inputs(right));
   }
   function inheritedAsr(state,work,base,auth,inputs) {
     const evidence=base?.snapshot?.asr;
@@ -1233,6 +1871,40 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if(previous.processing)Object.assign(expected,{parent:previous.processing.parent,processingRevision:previous.processing.processingRevision,workerSha256:runtime.worker.sha256});
     if(!sameIdentity(request,expected))fail('ASR_RESULT_BINDING_MISMATCH');
   }
+  // The member ledger supplies the path. A cold read never creates an Agent or grants execution.
+  async function preparationRead(input, caller, signal) {
+    const sessionId = input.task.sessionId;
+    if (caller && caller.sessionId !== sessionId) fail('WORK_NOT_GRANTED', 403);
+    const auth = capture(caller, signal, false, false);
+    if (auth.bindings.session(sessionId, false)) {
+      const cwd = auth.session(sessionId).cwd;
+      const check = () => { if (auth.session(sessionId).cwd !== cwd) fail('WORKSPACE_CHANGED', 403); };
+      const state = await auth.store.readAuthority(auth.ownerKey, check);
+      check();
+      return { state, auth, assertCurrent: check };
+    }
+    const state = await auth.store.readAuthority(auth.ownerKey, auth.check);
+    const key = digest(input.operationId), record = state.preparations?.[key], ref = state.operations[key];
+    if (record && (record.ownerKey !== auth.ownerKey || record.operationId !== input.operationId || !sameTask(record.task, input.task)))
+      fail('ASR_PREPARATION_CONFLICT');
+    const work = ref && state.works[ref.workId], version = work?.versions.find(row => row.version === ref.version);
+    if (ref && (!work || work.legacy || !version || !['make','repair'].includes(version.kind) ||
+      !sameTask(work.task, input.task) || version.operationId !== input.operationId || !work.grants[sessionId]?.enabled))
+      fail('OPERATION_CONFLICT');
+    const cwd = version ? executionWorkspace(work, version) : record?.cwd;
+    if (!cwd) fail('SESSION_NOT_OWNED', 403);
+    if (record && record.cwd !== cwd) fail('WORKSPACE_CHANGED', 403);
+    const source = await readOnlySessionAuthority(auth, sessionId, cwd);
+    const assertCurrent = async () => {
+      await source.assertCurrent();
+      if (!ref) return;
+      const current = await auth.store.readAuthority(auth.ownerKey, source.check);
+      const grant = current.works[ref.workId]?.grants[sessionId];
+      if (!grant?.enabled || grant.revision !== work.grants[sessionId].revision) fail('WORK_NOT_GRANTED', 403);
+      if (!current.operations[key] || !sameIdentity(current.operations[key], ref)) fail('OPERATION_CONFLICT');
+    };
+    return { state, auth: source.auth, assertCurrent, archiveCwd: cwd };
+  }
   /** Internal preparation records never allocate a work or infer from a session's latest task. */
   async function asrPreparation(input, caller, signal) {
     if(input?.action==='list') {
@@ -1253,16 +1925,16 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     shape(input,['action','task','operationId',...fields[input.action]],optional[input.action]);
     shape(input.task,['sessionId','taskId']);
     if(![input.task.sessionId,input.task.taskId,input.operationId].every(v=>text(v)))fail('INVALID_REQUEST',400);
-    const auth=capture(caller,signal),subject=auth.session(input.task.sessionId),body=json(input),opKey=digest(input.operationId);
-    if(caller&&caller.sessionId!==input.task.sessionId)fail('WORK_NOT_GRANTED',403);
-    const check=()=>{auth.check();if(auth.session(input.task.sessionId).cwd!==subject.cwd)fail('WORKSPACE_CHANGED');};
-    const owned=(record,historical=false)=>{
-      if(record&&(record.ownerKey!==auth.ownerKey||!sameTask(record.task,input.task)||!historical&&record.cwd!==subject.cwd))fail('ASR_PREPARATION_CONFLICT');
-      return record;
-    };
     if(input.action==='read') {
-      const state=await auth.store.readAuthority(auth.ownerKey,check);check();
-      let record=owned(state.preparations?.[opKey],true);
+      const {state,auth,assertCurrent,archiveCwd}=await preparationRead(input,caller,signal);
+      const readRecord=operationId=>{
+        const record=state.preparations?.[digest(operationId)];
+        if(record&&(record.ownerKey!==auth.ownerKey||record.operationId!==operationId||!sameTask(record.task,input.task)))
+          fail('ASR_PREPARATION_CONFLICT');
+        if(record&&archiveCwd&&record.cwd!==archiveCwd)fail('WORKSPACE_CHANGED',403);
+        return record;
+      };
+      let record=readRecord(input.operationId);
       const seen=new Set(),recoveryHistory=[];
       while(record){
         if(seen.has(record.operationId)||seen.size>=1000)fail('ASR_PREPARATION_CONFLICT');
@@ -1271,12 +1943,20 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(!record.migratedTo)break;
         for(const item of record.attempts)recoveryHistory.push({attemptId:item.attemptId,operationId:record.operationId,
           status:item.result?.status??item.status,stage:item.stage,errorCode:item.result?.code??item.errorCode,processSettled:item.result?.processSettled===true});
-        const next=owned(state.preparations?.[digest(record.migratedTo)],true);
+        const next=readRecord(record.migratedTo);
         if(next?.migrationFrom?.operationId!==record.operationId)fail('ASR_PREPARATION_CONFLICT');
         record=next;
       }
+      await assertCurrent();
       return structuredClone(record?{...record,...(recoveryHistory.length?{recoveryHistory}:{})}:null);
     }
+    const auth=capture(caller,signal),subject=auth.session(input.task.sessionId),body=json(input),opKey=digest(input.operationId);
+    if(caller&&caller.sessionId!==input.task.sessionId)fail('WORK_NOT_GRANTED',403);
+    const check=()=>{auth.check();if(auth.session(input.task.sessionId).cwd!==subject.cwd)fail('WORKSPACE_CHANGED');};
+    const owned=(record,historical=false)=>{
+      if(record&&(record.ownerKey!==auth.ownerKey||!sameTask(record.task,input.task)||!historical&&record.cwd!==subject.cwd))fail('ASR_PREPARATION_CONFLICT');
+      return record;
+    };
     if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(input.attemptId??''))fail('INVALID_REQUEST',400);
     return auth.store.update(auth.ownerKey,check,async state=>{
       check();let record=owned(state.preparations?.[opKey],input.action==='cancel');
@@ -1318,7 +1998,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
               &&oldRuntime.runtimeManifest?.sha256!==newRuntime.runtimeManifest?.sha256
               &&sameIdentity(oldRuntime.worker,newRuntime.worker)&&sameIdentity(oldRuntime.producer,newRuntime.producer);
             if(!correctedManifest&&!['ASR_CHILD_START_FAILED','ASR_EXECUTABLE_MISSING','ASR_TIMEOUT','ASR_LOG_LIMIT',
-              'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT'].includes(migration.failureObservation.result.code))
+              'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT',
+              'ASR_WORKER_KILLED','ASR_WORKER_FAILED'].includes(migration.failureObservation.result.code))
               fail('ASR_MIGRATION_NOT_ALLOWED');
             const original=structuredClone(parent.selection.request),next=structuredClone(body.selection.request);
             delete original.operationId;delete next.operationId;
@@ -1410,11 +2091,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if(auth.session(input.task.sessionId).cwd!==cwd)fail('WORKSPACE_CHANGED',403);
     const previous=state.operations[opKey];
     if(!previous)return undefined;
-    const work=state.works[previous.workId],version=work?.versions.find(value=>value.version===previous.version);
-    if(!work||work.legacy||!version||!sameTask(work.task,input.task)||version.operationId!==input.operationId||
-      !['make','repair'].includes(version.kind)||version.identities?.renderRequestDigest!==input.renderRequestDigest)fail('OPERATION_CONFLICT');
-    authorize(work,auth);
-    if(executionWorkspace(work,version)!==cwd)fail('WORKSPACE_CHANGED',403);
+    const {work,version}=originalRenderVersion(state,previous,input,auth,cwd);
+    if(version.identities?.renderRequestDigest!==input.renderRequestDigest)fail('OPERATION_CONFLICT');
     if(version.status==='FAILED')fail('EXECUTION_BINDING_UNAVAILABLE',409);
     if(!object(version.snapshot)||digest(version.snapshot)!==version.requestDigest||
       !sameTask(version.snapshot.task??{},input.task))fail('SNAPSHOT_MISMATCH');
@@ -1463,7 +2141,31 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       ...(version.identities?.inputUploadBindings===undefined?{}:{inputUploadBindings:json(version.identities.inputUploadBindings)}),
       ...(version.identities?.inputAuthorityDependencies===undefined?{}:{inputAuthorityDependencies:json(version.identities.inputAuthorityDependencies)}),assertCurrent};
   }
-  async function reserveExecution(input, caller, signal) {
+  function originalRenderVersion(state,reference,input,auth,cwd) {
+    const work=state.works[reference.workId],version=work?.versions.find(row=>row.version===reference.version);
+    if(!work||work.legacy||!version||!sameTask(work.task,input.task)||version.operationId!==input.operationId||
+      !['make','repair'].includes(version.kind))fail('OPERATION_CONFLICT');
+    authorize(work,auth);
+    if(executionWorkspace(work,version)!==cwd)fail('WORKSPACE_CHANGED',403);
+    return {work,version};
+  }
+
+  // Public status contains no renderer inputs, file paths, or authority to retry.
+  async function readRenderOperation(input,caller,signal) {
+    shape(input,['task','operationId']);shape(input.task,['sessionId','taskId']);
+    if(![input.task.sessionId,input.task.taskId,input.operationId].every(value=>text(value)))fail('INVALID_REQUEST',400);
+    const {state,auth,assertCurrent}=await preparationRead(input,caller,signal);
+    const cwd=auth.session(input.task.sessionId).cwd;
+    await assertCurrent();
+    const reference=state.operations[digest(input.operationId)];
+    if(!reference)return null;
+    const {work,version}=originalRenderVersion(state,reference,input,{...auth,caller:caller??{sessionId:input.task.sessionId}},cwd);
+    const failureCode=version.status==='FAILED'&&code(version.diagnostics?.findLast(row=>row.kind==='failed')?.code);
+    return {task:{...work.task},operationId:version.operationId,workId:work.workId,version:version.version,
+      reservationId:version.reservationId,kind:version.kind,status:version.status,...(failureCode?{failureCode}:{})};
+  }
+
+  async function reserveExecution(input, caller, signal, authoredCueRevision) {
     shape(input, ['task','operationId','kind','title','requestDigest'], ['baseVersion','identities','snapshot']);
     shape(input.task, ['sessionId','taskId']);
     // Render titles may retain authored line breaks; identifiers and generated
@@ -1558,11 +2260,20 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
             authorize(work,auth);
             const request=body.identities?.workActionRequest;
             const sourceVersion=request?.action==='reviseSubtitle'||request?.musicOnly===true?inheritedCoverVideo(work,base)?.version:null;
+            // A cover-only version inherits its media from that ancestor; its own sealed request never produced this ingest.
+            const producerBase=sourceVersion??base;
             const inherited=inheritedAsr(state,work,sourceVersion??base,auth,body.snapshot);
             if(inherited){
               if(!sameIdentity(body.snapshot.asr??null,inherited.evidence))fail('ASR_EVIDENCE_CONFLICT');
               const original=state.preparations[digest(inherited.evidence.operationId)];
               historicalProducer={rendererIdentity:json(original.selection.rendererIdentity),runtime:json(original.selection.runtime)};
+            }
+            if(!historicalProducer&&producerBase?.receipt&&typeof producerBase.receipt.facts?.requestFileSha256==='string'){
+              const original=await readFactFile(work,producerBase.receipt,'render-request.json',producerBase.receipt.facts.requestFileSha256,auth);
+              if(original.requestSha256!==producerBase.receipt.request_sha256||
+                !sameIdentity(original.snapshot?.rendererIdentity,producerBase.snapshot.rendererIdentity)||
+                !sameIdentity(original.snapshot?.ingest??null,ingest))fail('RENDER_REQUEST_CHANGED');
+              historicalProducer={rendererIdentity:json(original.snapshot.rendererIdentity),runtime:json(original.runtime)};
             }
           }
         }
@@ -1666,8 +2377,14 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           ...(visual?{clip:visualFullSourceProjection(saved.request,saved.selected,preparation.selectionPlan)?.clip??saved.request.clip??null}:{})}))
           if(!sameIdentity(snapshot[key]??null,value))fail('ASR_SELECTION_CHANGED');
         // Installation paths may change; the runtime roles and chosen font bytes stay bound.
-        if(!sameIdentity(Object.fromEntries(Object.entries(snapshot.runtime??{}).map(([role,pin])=>[role,pin.sha256])),
-          Object.fromEntries(Object.entries(saved.runtime??{}).map(([role,pin])=>[role,pin.sha256])))||
+        const sameRuntime = sameIdentity(Object.fromEntries(Object.entries(snapshot.runtime??{}).map(([role,pin])=>[role,pin.sha256])),
+          Object.fromEntries(Object.entries(saved.runtime??{}).map(([role,pin])=>[role,pin.sha256])));
+        // A completed speech preparation may cross the audited desktop re-signing. Execute only
+        // the currently bound binaries, after the independent renderer and ingest checks above.
+        const signedRuntime = !sameRuntime && !visual && attempt.result?.processSettled===true &&
+          attempt.result.emptyResult===false && auth.bindings.canReadSealedSelection?.(saved)===true &&
+          sameIdentity(snapshot.runtime,auth.bindings.runtime);
+        if((!sameRuntime&&!signedRuntime)||
           !sameIdentity(snapshot.fonts?.map(({fontId,faceIndex,sha256})=>({fontId,faceIndex,sha256})),
             selected.fonts?.map(({fontId,faceIndex,sha256})=>({fontId,faceIndex,sha256}))))fail('ASR_SELECTION_CHANGED');
       } else {
@@ -1745,7 +2462,21 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const base=work.versions.find(v=>v.version===version.baseVersion);
       const media=(action?.action==='reviseSubtitle'||action?.musicOnly===true)&&base?inheritedCoverVideo(work,base)?.version??base:base;
       const lineChanges=action?.replacements?.filter(row=>Object.hasOwn(row,'endWordIndex'))??[];
-      if(version.snapshot?.cueEdits!==undefined||lineChanges.length||(action?.action==='reviseSubtitle'||action?.musicOnly===true)&&media?.snapshot?.cueEdits){
+      const authoredRevision=action?.action==='reviseSubtitle'&&lineChanges.length>0
+        &&media?.snapshot?.subtitleDisplay?.basis==='AUTHORED_CUES';
+      if(authoredRevision){
+        validateActionRequest(action,false);
+        const cues=version.snapshot?.content?.subtitleCues;
+        if(version.kind!=='repair'||action.workId!==work.workId||action.version!==version.baseVersion||
+          action.operationId!==version.operationId||media.status!=='COMPLETED'||!media.receipt||
+          media.snapshot.cueEdits!==undefined||version.snapshot?.cueEdits!==undefined||
+          version.snapshot?.subtitleDisplay?.basis!=='AUTHORED_CUES'||!Array.isArray(cues)||!cues.length||
+          !sameIdentity(authoredCueRevision??null,{
+            baseReservationId:media.reservationId,baseRequestDigest:media.requestDigest,
+            actionSha256:digest(action),cuesSha256:digest(cues),
+          }))fail('SUBTITLE_CUE_BINDING_INVALID');
+      }else if(authoredCueRevision!==undefined)fail('SUBTITLE_CUE_BINDING_INVALID');
+      else if(version.snapshot?.cueEdits!==undefined||lineChanges.length||(action?.action==='reviseSubtitle'||action?.musicOnly===true)&&media?.snapshot?.cueEdits){
         if(!media||version.kind!=='repair'||!action||action.coverRevision!==undefined||action.workId!==work.workId||
           action.version!==version.baseVersion||action.operationId!==version.operationId)fail('SUBTITLE_CUE_BINDING_INVALID');
         validateActionRequest(action,false);
@@ -1761,16 +2492,57 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return reservation(work, version, false);
     });
   }
+  // T6-PRELOAD-01 (r6): one read proves a published leaf.
+  // The publication has already proved this leaf's physical identity and the hash that belongs to
+  // it. The bytes are read once and the hash is computed from the very buffer that is parsed, so
+  // the leaf is no longer read a second time only to hash it again. The identity is proved before
+  // and after the read, the file is still opened without following links, and the content still
+  // has to match the recorded hash. Nothing is skipped: only the repeated read is gone.
+  async function readProvenLeaf(file,pin,auth) {
+    // T6-PRELOAD-01 (r6): the original pin's complete identity is proved before the file descriptor
+    // is opened, and the opened descriptor's own physical identity is proved again before a single
+    // byte is read. The size limit stays in force, so nothing is skipped to save time.
+    const info=lstatSync(file.realPath,{bigint:true});auth.check();
+    fact(info.isFile()&&info.nlink===1n&&file.size<=32*1024*1024
+      &&deliveryFileIdentityMatches(pin.identity,deliveryFileIdentity(info)));
+    const handle=await open(file.realPath,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+    try {
+      const before=await handle.stat({bigint:true});auth.check();
+      // Every field of the original pin is checked against the opened descriptor before the read.
+      fact(before.isFile()&&before.nlink===1n&&BigInt(file.size)===before.size
+        &&deliveryFileIdentityMatches(pin.identity,deliveryFileIdentity(before)));
+      const bytes=await handle.readFile();auth.check();
+      const after=await handle.stat({bigint:true});auth.check();
+      fact(deliveryFileIdentityMatches(pin.identity,deliveryFileIdentity(after))&&
+        deliveryFileIdentityMatches(pin.identity,deliveryFileIdentity(lstatSync(file.realPath,{bigint:true}))));
+      fact(bytes.length===file.size&&createHash('sha256').update(bytes).digest('hex')===pin.sha256);
+      return bytes;
+    } finally {await handle.close();auth.check();}
+  }
   async function readFactFile(work,receipt,path,expected,auth,expectedBytes,format='json') {
     fact(text(path,1024)&&!isAbsolute(path)&&!path.split(/[\\/]/).includes('..')&&
       (HASH.test(expected??'')||expected===null&&path==='host-request.json'));
     const published=auth.publications?.get(receipt.output_root);
+    // T6-PRELOAD-01 (r6): the reuse of the verified original registration is allowed only for a
+    // recorded identity read of the subtitle evidence. Every other read keeps the original proof.
+    const reuse=auth.reuseProvenRegistration===true;
     const publishedPin=published?.assertFile(join(receipt.output_root,path),expected??published.files.get(join(receipt.output_root,path))?.sha256,'evidence');
     const file=await resolveDeliveryFile(work.cwd,deliveryArtifactPath(work.cwd,receipt.output_root,path),'data','本地渲染证据');auth.check();
     if(publishedPin&&!deliveryFileIdentityMatches(publishedPin.identity,file.identity))fail('FILE_IDENTITY_CHANGED');
     if(format!=='json'){
       fact(HASH.test(expected??'')&&(format==='pin'||format==='text')&&(expectedBytes===undefined||file.size===expectedBytes)
         &&(format!=='text'||file.size<=32*1024*1024));
+      // T6-PRELOAD-01 (r6): the reuse of the verified original registration is limited to the real
+      // cue measurement images: a pin whose publication leaf carries the evidence capability and is
+      // an image. Every other pin, and any leaf with a different capability, keeps the original
+      // verification. A reused pin needs no content, so its bytes are not read again at all. The
+      // recorded hash still has to be the one the caller asked for, and every leaf is still proved
+      // on its own.
+      if(reuse&&publishedPin&&format==='pin'&&publishedPin.sha256===expected
+        &&publishedPin.capability==='evidence'&&path.endsWith('.png')){
+        published.assertFile(file.realPath,expected,'evidence');auth.check();
+        return undefined;
+      }
       const reader=await openVerifiedDeliveryFile({...file,sha256:expected,...(publishedPin?{identity:publishedPin.identity}:{})},pathPolicy,
         async()=>auth.check());
       try{const bytes=format==='text'?await reader.handle.readFile():undefined;await reader.assertCurrent();published?.assertFile(file.realPath,expected,'evidence');
@@ -1779,6 +2551,15 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       }finally{await reader.close();auth.check();}
     }
     if(publishedPin){
+      if(reuse){
+        // T6-PRELOAD-01 (r6): the bytes are read once and proved from the very buffer that is parsed,
+        // so the leaf is not read a second time only to hash it again. The original identity is proved
+        // before the read, the recorded hash is proved from the read bytes, and the path is proved again.
+        fact(file.size<=32*1024*1024&&(expectedBytes===undefined||file.size===expectedBytes));
+        const bytes=await readProvenLeaf(file,publishedPin,auth);
+        published.assertFile(file.realPath,publishedPin.sha256,'evidence');
+        let value;try{value=JSON.parse(bytes.toString('utf8'));}catch{fail('INVALID_RENDER_FACTS',400);}fact(object(value));return value;
+      }
       const reader=await openVerifiedDeliveryFile({...file,sha256:publishedPin.sha256,identity:publishedPin.identity},pathPolicy,async()=>auth.check());
       try{fact(file.size<=32*1024*1024&&(expectedBytes===undefined||file.size===expectedBytes));const bytes=await reader.handle.readFile();await reader.assertCurrent();published.assertFile(file.realPath,publishedPin.sha256,'evidence');
         let value;try{value=JSON.parse(bytes.toString('utf8'));}catch{fail('INVALID_RENDER_FACTS',400);}fact(object(value));return value;
@@ -1793,6 +2574,63 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       let value;try{value=JSON.parse(bytes.toString('utf8'));}catch{fail('INVALID_RENDER_FACTS',400);}
       fact(object(value));return value;
     } finally {await handle.close();auth.check();}
+  }
+
+  // T6-PRELOAD-01 (r5): the cut points of an authored-cue version are derived from the upstream
+  // authored-word transcription of this work's own version chain root. The cheap freshness read
+  // proves that source with the same pins the real derivation uses: the chain itself, the root
+  // transcription and the two small sealed JSONs of this version. Nothing is derived here, so the
+  // expensive authored derivation never runs on a freshness read.
+  async function cutSourceProof(work,version,receipt,check) {
+    const chain=[version.version],seen=new Set(chain);
+    let current=version;
+    for(;;){
+      const snapshot=current.snapshot??{};
+      const declared=typeof snapshot.redoOfVersion==='number'?snapshot.redoOfVersion:current.receipt?.redo_of_version;
+      if(declared===null||declared===undefined)break;
+      if(!Number.isSafeInteger(declared)||declared<1||declared>=current.version||seen.has(declared))
+        return {ok:false,code:'SUBTITLE_SPLIT_EVIDENCE_VERSION_MISMATCH',chain,witness:null};
+      const prior=work.versions.find(item=>item.version===declared);
+      if(!prior)return {ok:false,code:'SUBTITLE_SPLIT_EVIDENCE_VERSION_MISMATCH',chain,witness:null};
+      seen.add(declared);chain.push(declared);current=prior;
+    }
+    const root=current.snapshot??{},rootContent=root.content??{};
+    const transcripts=rootContent.transcripts,wav=rootContent.wav;
+    const sourceFile=item=>!!item&&typeof item.path==='string'&&isAbsolute(item.path)&&HASH.test(item.sha256??'');
+    // A root without an upstream transcription never had cut points: nothing is revoked by it.
+    if(!Array.isArray(transcripts)||!transcripts.length||!transcripts.every(sourceFile)||!sourceFile(wav))
+      return {ok:false,code:'SUBTITLE_SPLIT_EVIDENCE_UNAVAILABLE',absent:true,chain,witness:null};
+    // The upstream transcription is pinned by its own bytes: a missing or replaced file is not this source.
+    for(const ref of transcripts){
+      let pinned;
+      try{await check();pinned=await sha256File(ref.path,pathPolicy);await check();}
+      catch(error){return {ok:false,code:error?.code==='FILE_MISSING'?'ENOENT':'SOURCE_CHANGED',chain,witness:null};}
+      if(pinned!==ref.sha256)return {ok:false,code:'SOURCE_CHANGED',chain,witness:null};
+    }
+    // The two small sealed JSONs of this version are the other half of the cut source.
+    const documents=[];
+    for(const role of ['mapped-transcript','editing']){
+      const matches=(receipt?.artifacts??[]).filter(item=>item.role===role);
+      if(matches.length!==1)return {ok:false,code:'TIMELINE_NOT_VERIFIED',chain,witness:null};
+      const artifact=matches[0];
+      let pinned;
+      try{
+        await check();
+        pinned=await sha256File(resolve(work.cwd,deliveryArtifactPath(work.cwd,receipt.output_root,artifact.path)),pathPolicy);
+        await check();
+      }catch(error){return {ok:false,code:'SOURCE_CHANGED',chain,witness:null};}
+      if(pinned!==artifact.sha256)return {ok:false,code:'SOURCE_CHANGED',chain,witness:null};
+      documents.push([role,artifact.sha256]);
+    }
+    // The frame rate of this version is sealed with the request revision. Without it the real
+    // derivation has no cut point either, so the cheap read must not confirm one.
+    const rate=version.snapshot?.ingest?.clock?.frameRate;
+    if(!Number.isFinite(rate?.numerator)||!Number.isFinite(rate?.denominator)||rate.denominator<=0)
+      return {ok:false,code:'NO_WORD_EVIDENCE',chain,witness:null};
+    return {ok:true,code:null,chain,witness:digest({
+      chain,source:version.snapshot?.source?.sha256??null,wav:wav.sha256,
+      transcripts:transcripts.map(item=>item.sha256),documents,
+      frameRate:version.snapshot?.ingest?.clock?.frameRate??null,snapshot:receipt?.snapshot?.sha256??null})};
   }
 
   async function boundRenderInput(work,version,receipt,auth,requireHost=false) {
@@ -1824,15 +2662,59 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     else runs.assertOwned(receipt.output_root,{allowFinished:true});
     return {request,snapshot};
   }
-  async function verifyRenderFacts(work,version,receipt,auth) {
+  // T6-PRELOAD-01 (r5): the registered publication is proved by the identity it already carries.
+  // The confirmation receipt, its five writer records, the manifest and the whole parent chain are
+  // still read and checked, and every leaf keeps its own identity. Only the repeated content read of
+  // the registered media is left out. A replaced leaf keeps a different identity and stays refused.
+  // A device number that changed across boots is accepted only through the one-to-one old/new
+  // mapping the byte proof uses, so a real renumbering passes and a split or merged device refuses.
+  async function verifyPublicationIdentity(value,work,version,ownerKey,check,receipt) {
+    const invalid=()=>{throw Object.assign(new Error('ARTIFACT_PUBLICATION_INVALID'),{code:'ARTIFACT_PUBLICATION_INVALID'});};
+    const {access,identityAt}=await publicationIdentityAccess(value,work,version,ownerKey,check,receipt);
+    const readReceipt=async pin=>{
+      const identity=identityAt(pin.path);
+      if(!identity)invalid();
+      const bytes=await readPublicationBytes(pin.path,{...pin,identity},check);
+      if(createHash('sha256').update(bytes).digest('hex')!==pin.sha256)invalid();
+      return bytes;
+    };
+    for(const record of value.confirmation.records)await readReceipt(record);
+    const proof=await readReceipt(value.confirmation.proof);
+    let parsed;try{parsed=JSON.parse(proof.toString('utf8'));}catch{invalid();}
+    if(canonical(parsed)!==canonical(value.confirmation.result))invalid();
+    await readReceipt(value.manifest);
+    access.assertFiles();
+    return access;
+  }
+  async function verifyRenderFacts(work,version,receipt,auth,{replacingCovers=[],recorded=false,contentProof='full'}={}) {
     // All per-file accesses from this request share the completed byte proof,
     // not their token/file checks. A fresh capture has a fresh publications map.
+    // The proof scope is part of the binding: an identity proof never serves a byte proof.
     const binding=version.artifactPublication?digest([auth.ownerKey,work.workId,version.version,version.requestDigest,
-      version.snapshot,receipt,version.artifactPublication]):null;
+      version.snapshot,receipt,version.artifactPublication,replacingCovers,recorded,contentProof]):null;
+    const verify=()=>readRenderFacts(work,version,receipt,auth,{replacingCovers,recorded,contentProof},binding);
+    if(!binding||!recorded||contentProof!=='identity'||replacingCovers.length)return verify();
+    const scope=canonical([binding,auth.ownerEpoch,auth.bindings.root,auth.caller?.sessionId??null]);
+    while(pendingSubtitleProofs.has(scope)){
+      await pendingSubtitleProofs.get(scope);
+      authorize(work,auth);
+      if(publicationProofs.has(binding))return verify();
+    }
+    const result=verify();
+    // Peers wait only for completion, never receive this caller's result or error.
+    pendingSubtitleProofs.set(scope,result.then(()=>{},()=>{}));
+    try{return await result;}finally{pendingSubtitleProofs.delete(scope);}
+  }
+  async function readRenderFacts(work,version,receipt,auth,{replacingCovers,recorded,contentProof},binding) {
+    let physicalAccess;
     const previous=binding&&auth.publications?.get(receipt.output_root)?.renderFacts;
     if(previous?.binding===binding){previous.check();return previous.value;}
     const inputPins=new Map();
-    auth={...auth,renderInputPins:inputPins};
+    // T6-PRELOAD-01 (r6): only a recorded version that is read under the identity content proof may
+    // reuse the verified original registration. A full proof, a write and an export keep the original
+    // verification, and no reuse may skip a check that the original verification performed.
+    auth={...auth,renderInputPins:inputPins,reuseProvenRegistration:recorded===true&&contentProof==='identity'};
+    const pinScope=pinProofScope(auth);
     const retain=value=>{
       if(binding){
         const published=auth.publications.get(receipt.output_root);
@@ -1848,14 +2730,42 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return value;
     };
     if(version.artifactPublication){
-      const access=await verifyPublicationFiles(version.artifactPublication,work,version,auth.ownerKey,async()=>authorize(work,auth),receipt);
-      (auth.publications??=new Map()).set(receipt.output_root,access);
+      // A publication already proven for this exact binding keeps its byte proof while every leaf
+      // identity is unchanged. Any moved identity falls back to the full byte proof below.
+      const proven=binding&&publicationProofs.get(binding);
+      if(proven){
+        try {
+          proven.access.assertFiles();
+          for(const [path,identity] of proven.inputPins)
+            fact(realpathSync(path)===path&&deliveryFileIdentityMatches(identity,deliveryFileIdentity(lstatSync(path,{bigint:true}))));
+          for(const [path,identity] of proven.inputPins)inputPins.set(path,identity);
+          (auth.publications??=new Map()).set(receipt.output_root,{...proven.access});
+          return retain(proven.value);
+        } catch { publicationProofs.delete(binding); }
+      }
+      // T6-PRELOAD-01 (r5): the first screen proves the registered tree by its recorded identity.
+      // The full byte proof stays the rule for the whole delivery set and for every write path.
+      const access=contentProof==='identity'&&!replacingCovers.length
+        ?await verifyPublicationIdentity(version.artifactPublication,work,version,auth.ownerKey,async()=>authorize(work,auth),receipt)
+        :await verifyPublicationFiles(version.artifactPublication,work,version,auth.ownerKey,async()=>authorize(work,auth),receipt,replacingCovers);
+      physicalAccess=access;
+      (auth.publications??=new Map()).set(receipt.output_root,{...access});
     }
+    const keepProof=value=>{
+      if(binding&&version.artifactPublication){
+        if(physicalAccess){
+          publicationProofs.delete(binding);
+          publicationProofs.set(binding,{access:physicalAccess,value,inputPins:new Map(inputPins)});
+          while(publicationProofs.size>8)publicationProofs.delete(publicationProofs.keys().next().value);
+        }
+      }
+      return value;
+    };
     if(receipt?.facts===undefined) {
       fact(!receipt?.artifacts?.some(artifact=>Object.hasOwn(artifact,'renderGraphVersion')));
       fact(version.snapshot?.asr===undefined);
       fact(!(version.snapshot?.targets??[]).some(target=>target?.kind==='subtitle'&&Object.hasOwn(target,'ratio')));
-      return retain(undefined);
+      return keepProof(retain(undefined));
     }
     const facts=renderFacts(work,version,receipt);
     const manifest=await readFactFile(work,receipt,receipt.manifest_path,receipt.manifest_sha256,auth);
@@ -1866,10 +2776,13 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const {request,snapshot}=await boundRenderInput(work,version,receipt,auth,Boolean(facts.rendererResult));
     if(version.snapshot?.subtitleCoverPins!==undefined){
       const pins=inheritedCopyCovers(work,version).map(c=>c.pin);
-      const final=receipt.artifacts.find(isSingleFinalArtifact)??receipt.artifacts.find(a=>a.kind==='video');
+      const parent=inheritedCoverVideo(work,version,{pending:true})?.artifact;
+      const final=parent?{path:relative(receipt.output_root,resolve(work.cwd,parent.path)),sha256:parent.sha256}
+        :receipt.artifacts.find(isSingleFinalArtifact)??receipt.artifacts.find(a=>a.kind==='video');
       fact(final&&manifest.video?.path===final.path&&manifest.video.sha256===final.sha256
-        &&matchesReusedCoverMappings(manifest.platforms,receipt.output_root,pins));
-      for(const pin of pins)await verifyInputPin(pin,auth);
+        &&!receipt.artifacts.some(a=>a.kind===(parent?'video':'cover'))
+        &&matchesReusedCoverMappings(manifest.platforms,receipt.output_root,pins,receipt.artifacts,receipt.snapshot.sha256));
+      for(const pin of pins)await verifyInputPin(pin,auth,false,pinScope);
     }
     if(request.reusedCovers!==undefined){
       const {artifact}=inheritedCoverVideo(work,version,{pending:true});
@@ -1877,7 +2790,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       fact(digest(request.reusedCovers)===digest(pins)&&matchesReusedCoverMappings(manifest.platforms,receipt.output_root,pins)
         &&manifest.video?.path===relative(receipt.output_root,resolve(work.cwd,artifact.path))&&manifest.video.sha256===artifact.sha256
         &&receipt.artifacts.every(file=>file.kind==='receipt'&&file.role==='platform-copy'));
-      for(const pin of pins)await verifyInputPin(pin,auth);
+      for(const pin of pins)await verifyInputPin(pin,auth,false,pinScope);
     }
     if(facts.rendererResult) {
       if(request.reusedCovers===undefined)for(const target of version.snapshot.targets??[])factTarget(target,version,receipt);
@@ -1886,10 +2799,11 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         &&renderer.sourceSha256===request.source?.sha256&&renderer.requestSha256===receipt.request_sha256&&renderer.requestFileSha256===facts.requestFileSha256);
       fact(digest(renderer.artifacts)===digest(receipt.artifacts)&&digest(renderer.editing??null)===digest(receipt.editing??null)
         &&digest(renderer.measurements)===digest(facts.measurements.renderer)&&digest(renderer.warnings)===digest(facts.rendererWarnings));
-      await verifyRendererObservations(work,receipt,renderer,request,snapshot,auth);
+      await verifyRendererObservations(work,receipt,renderer,request,snapshot,auth,recorded,
+        version.artifactPublication?auth.publications.get(receipt.output_root):undefined);
     }
     authorize(work,auth);
-    return retain({request,snapshot});
+    return keepProof(retain({request,snapshot}));
   }
   function renderBinding(snapshot,target,requestSha256) {
     return {snapshot:Object.fromEntries(['id','sha256','version','defaultsRevision','ownerKey','sessionId','taskId','workId','displayId','operationId','reservationId']
@@ -1903,32 +2817,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     fact(request.snapshot.targets.some(item=>digest(item)===digest(target))||
       target.kind==='editing'&&Boolean(request.editing||request.clip||request.subtitleRevision));
   }
-  async function verifyInputPin(pin,auth,readJson=false) {
-    fact(object(pin)&&text(pin.path,4096)&&isAbsolute(pin.path)&&HASH.test(pin.sha256??''));
-    fact(await realpath(pin.path)===pin.path);auth.check();
-    const handle=await open(pin.path,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
-    try {
-      const before=await handle.stat({bigint:true});fact(before.isFile()&&before.nlink===1n);
-      if(readJson)fact(before.size<=32*1024*1024);
-      const hash=createHash('sha256'),chunks=[];let collected=0;
-      for await(const chunk of handle.createReadStream({autoClose:false,highWaterMark:1024*1024})){
-        auth.check();
-        hash.update(chunk);
-        if(readJson){collected+=chunk.length;fact(collected<=32*1024*1024);chunks.push(chunk);}
-      }
-      const after=await handle.stat({bigint:true});auth.check();
-      const identity=deliveryFileIdentity(after);
-      fact(deliveryFileIdentityMatches(deliveryFileIdentity(before),identity)&&hash.digest('hex')===pin.sha256);
-      if(pin.bytes!==undefined)fact(Number.isSafeInteger(pin.bytes)&&pin.bytes>=0&&BigInt(pin.bytes)===after.size);
-      auth.renderInputPins?.set(pin.path,identity);
-      if(readJson){
-        fact(BigInt(collected)===after.size);
-        const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
-        fact(object(parsed));return parsed;
-      }
-    } finally {await handle.close();auth.check();}
-  }
-  async function verifyRendererObservations(work,receipt,renderer,request,snapshot,auth) {
+  async function verifyRendererObservations(work,receipt,renderer,request,snapshot,auth,recorded=false,verifiedPublication) {
+    const pinScope=pinProofScope(auth);
     fact(Array.isArray(renderer.artifacts)&&renderer.artifacts.length>0&&renderer.artifacts.length<=48&&object(renderer.measurements)
       &&Array.isArray(renderer.warnings)&&renderer.warnings.length<=32&&renderer.warnings.every(value=>{
         if(text(value,200))return true;
@@ -1987,7 +2877,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       fact(request.snapshot.targets.length===1&&request.snapshot.targets[0].kind==='cover'
         &&renderer.artifacts.filter(a=>a.kind==='cover'&&a.sha256===edited.image?.sha256).length===1
         &&renderer.artifacts.filter(a=>a.kind==='receipt'&&a.role==='cover-project'&&a.sha256===edited.project?.sha256).length===1);
-      await verifyInputPin(edited.image,auth);const document=await verifyInputPin(edited.project,auth,true);
+      await verifyInputPin(edited.image,auth,false,pinScope);const document=await verifyInputPin(edited.project,auth,true);
       fact(document.schemaVersion===1&&document.imageSha256===edited.image.sha256&&digest(document.binding)===digest(edited.binding));
       const row=renderer.measurements.targets.find(item=>item.target.kind==='cover');
       fact(row&&digest(row.editedCover)===digest(edited)&&row.boxes?.length===0&&row.text?.length===0);
@@ -1998,21 +2888,40 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       :undefined;
     const inputPins=[request.source,...(coverSource?[coverSource]:[]),...(snapshot.fonts??[]),...(request.content?.transcripts??[]),...(request.content?.wav?[request.content.wav]:[])];
     let boundAnalysisSamples;
-    for(const pin of inputPins){
-      const originalTranscript=declarations.some(isSingleFinalArtifact)&&(request.content?.transcripts??[]).some(ref=>ref.path===pin.path&&ref.sha256===pin.sha256);
-      const document=await verifyInputPin(pin,auth,originalTranscript);
-      if(originalTranscript){
-        fact(object(document?.source)&&document.source.sha256===request.content?.wav?.sha256
-          &&Number.isSafeInteger(document.source.samples)&&document.source.samples>0&&document.source.samples<=19200001
-          &&(boundAnalysisSamples===undefined||document.source.samples===boundAnalysisSamples));
-        boundAnalysisSamples=document.source.samples;
-      }
+    const originalTranscriptOf=pin=>declarations.some(isSingleFinalArtifact)&&(request.content?.transcripts??[]).some(ref=>ref.path===pin.path&&ref.sha256===pin.sha256);
+    // T6-PRELOAD-01 (r5): the pins are independent leaves of one authority scope, so they are read
+    // together. The first failure is still reported in declaration order, exactly as before.
+    const pinned=await Promise.allSettled(inputPins.map(pin=>recorded&&snapshot.fonts?.includes(pin)
+      ?verifyRecordedFont(pin,auth)
+      :verifyInputPin(pin,auth,originalTranscriptOf(pin),pinScope)));
+    for(let index=0;index<inputPins.length;index+=1){
+      const outcome=pinned[index];
+      if(outcome.status==='rejected')throw outcome.reason;
+      if(!originalTranscriptOf(inputPins[index]))continue;
+      const document=outcome.value;
+      fact(object(document?.source)&&document.source.sha256===request.content?.wav?.sha256
+        &&Number.isSafeInteger(document.source.samples)&&document.source.samples>0&&document.source.samples<=19200001
+        &&(boundAnalysisSamples===undefined||document.source.samples===boundAnalysisSamples));
+      boundAnalysisSamples=document.source.samples;
     }
     const derived=renderer.editing?.artifacts??[];
     fact(Array.isArray(derived)&&derived.length<=48);
     for(const artifact of derived) {
       fact(text(artifact.path,1024)&&!isAbsolute(artifact.path)&&!artifact.path.split(/[\\/]/).includes('..'));
-      await verifyInputPin({...artifact,path:join(receipt.output_root,artifact.path)},auth);
+      const path=join(receipt.output_root,artifact.path);
+      if(verifiedPublication?.files.has(path)&&HASH.test(artifact.sha256??'')){
+        auth.check();
+        let current;
+        try{current=verifiedPublication.assertFile(path,artifact.sha256,'evidence');}
+        catch(error){
+          auth.check();
+          if(error?.code==='ARTIFACT_PUBLICATION_INVALID')fact(false);
+          throw error;
+        }
+        if(artifact.bytes!==undefined)fact(Number.isSafeInteger(artifact.bytes)&&artifact.bytes>=0&&String(artifact.bytes)===current.identity.size);
+        auth.renderInputPins?.set(path,current.identity);
+        auth.check();
+      }else await verifyInputPin({...artifact,path},auth,false,pinScope);
     }
     if(declarations.some(isSingleFinalArtifact)) {
       let evidence;
@@ -2044,7 +2953,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       fact(knownPins.some(pin=>pin.path===timeline.video?.path&&pin.sha256===timeline.video.sha256));
       fact(knownPins.some(pin=>pin.sha256===timeline.wav_sha256&&extname(pin.path)==='.wav'));
       fact(Array.isArray(timeline.transcripts)&&timeline.transcripts.every(pin=>knownPins.some(p=>p.path===pin.path&&p.sha256===pin.sha256)));
-      for(const pin of [timeline.video,...timeline.transcripts])await verifyInputPin(pin,auth);
+      for(const pin of [timeline.video,...timeline.transcripts])await verifyInputPin(pin,auth,false,pinScope);
       const final=timeline.finalSubtitles;fact(object(final)&&final.kind==='transcript'&&final.role==='final-subtitle'
         &&text(final.path,1024)&&!isAbsolute(final.path)&&!final.path.split(/[\\/]/).includes('..'));
       const finalPath=join(dirname(artifact.path),final.path);
@@ -2134,6 +3043,10 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     }
     throw error;
   }
+  // T6-PRELOAD-01 (r5): the scope one completed file proof belongs to. The preview proof and the opened
+  // leaf proof of the same read share it, so neither is inherited by another binding, authority generation,
+  // private root or session.
+  const proofScope=(auth,work,version)=>canonical([auth.ownerKey??null,auth.ownerEpoch??null,auth.bindings?.root??null,auth.caller?.sessionId??null,work.workId,version.version,version.requestDigest??null,version.artifactPublication?digest(version.artifactPublication):null]);
   async function verifyArtifact(work,item,auth,version,cwd,receipt,managed,keepIdentity=false,reuseProof=false) {
     const path = receipt ? deliveryArtifactPath(cwd, receipt.output_root, item.path) : item.path;
     managed?.assertFiles([{path,sha256:item.sha256}]);
@@ -2142,13 +3055,24 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     auth.check();
     if(version.artifactPublication)(auth.publications?.get((receipt??version.receipt).output_root)??publicationAccess(version.artifactPublication,work,version,auth.ownerKey,receipt??version.receipt)).assertFile(file.realPath,item.sha256);
     let sha256;
-    const proof=reuseProof&&playbackProofs.get(file.realPath);
-    try {sha256=proof&&proof.sha256===item.sha256&&deliveryFileIdentityMatches(proof.identity,file.identity)
-      ?proof.sha256:await reader.sha256File(file.realPath);}catch(error){rethrowFileError(error,file.realPath);}
+    // T6-PRELOAD-01 (r5): a completed per-file proof belongs to one binding, authority generation,
+    // private root and session. Another scope never inherits it, and the identity is still compared.
+    const proofKey=reuseProof?canonical([proofScope(auth,work,version),file.realPath]):null;
+    // T6-PRELOAD-01 (r5): a peer of the same scope that is still proving this very leaf is joined
+    // instead of reading the same bytes a second time. A peer's failure never becomes this result.
+    const pendingProof=reuseProof?pendingPlaybackProofs.get(proofKey):undefined;
+    if(pendingProof){try{await pendingProof;}catch{/* not this caller's result */}auth.check();}
+    const proof=reuseProof&&playbackProofs.get(proofKey);
+    if(proof&&proof.sha256===item.sha256&&deliveryFileIdentityMatches(proof.identity,file.identity))sha256=proof.sha256;
+    else{
+      const proving=(async()=>{try{return await reader.sha256File(file.realPath);}catch(error){rethrowFileError(error,file.realPath);}})();
+      if(reuseProof)pendingPlaybackProofs.set(proofKey,proving.then(()=>{},()=>{}));
+      try{sha256=await proving;}finally{if(reuseProof)pendingPlaybackProofs.delete(proofKey);}
+    }
     auth.check();
     if (sha256 !== item.sha256) fail('ARTIFACT_CHANGED');
     if(item.bytes!==undefined&&item.bytes!==file.size)fail('ARTIFACT_CHANGED');
-    if(reuseProof){if(playbackProofs.size>=128)playbackProofs.delete(playbackProofs.keys().next().value);playbackProofs.set(file.realPath,{sha256,identity:file.identity});}
+    if(reuseProof){if(playbackProofs.size>=128)playbackProofs.delete(playbackProofs.keys().next().value);playbackProofs.set(proofKey,{sha256,identity:file.identity});}
     return { path: file.relativePath, kind: file.kind, label: file.label, sha256, size: file.size, mime: file.mime, ...((keepIdentity||version.artifactPublication)?{identity:file.identity}:{}) };
   }
   async function verifiedArtifacts(work, payload, auth, version, {finished=true}={}) {
@@ -2164,6 +3088,91 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     await managed?.assertCurrent();
     checkRun?.();
     return files;
+  }
+  async function originalSessionEvents(work, auth) {
+    let events = [], live = sessionInstance?.(work.task.sessionId);
+    if (live && typeof live.snapshotEvents === 'function' && typeof live.isOwnSeq === 'function') {
+      if (live.header?.id !== work.task.sessionId || !sameOwner(live.header.accountOwner, auth.captured.accountOwner)) fail('SESSION_NOT_OWNED', 403);
+      events = live.snapshotEvents().filter(event => live.isOwnSeq(event.seq));
+    } else {
+      if (!sessionQuery) return [];
+      let loaded;
+      try { loaded = await query().readSession(work.task.sessionId); }
+      catch (error) { auth.check(); if (error.status === 403 || error.name === 'AbortError') throw error; return []; }
+      auth.check();
+      if (!loaded?.session || !Array.isArray(loaded.events) || !Number.isSafeInteger(loaded.inheritedEventCount) || loaded.inheritedEventCount < 0) return [];
+      if (loaded.session?.id !== work.task.sessionId || !sameOwner(loaded.session.accountOwner, auth.captured.accountOwner)) fail('SESSION_NOT_OWNED', 403);
+      events = loaded.events.filter(event => event.seq >= loaded.inheritedEventCount);
+    }
+    return events;
+  }
+  async function withOriginalManagementReads(work,version,auth) {
+    if(!version?.identities?.publications?.length||!publishReceiptRoot)return version;
+    let events=[],live=sessionInstance?.(work.task.sessionId);
+    if(live&&typeof live.snapshotEvents==='function'&&typeof live.isOwnSeq==='function'){
+      if(live.header?.id!==work.task.sessionId||!sameOwner(live.header.accountOwner,auth.captured.accountOwner))fail('SESSION_NOT_OWNED',403);
+      events=live.snapshotEvents().filter(event=>live.isOwnSeq(event.seq));
+    }
+    else {
+      if(!sessionQuery)return version;
+      let loaded;try{loaded=await query().readSession(work.task.sessionId);}catch(error){auth.check();if(error.status===403||error.name==='AbortError')throw error;return version;}
+      auth.check();if(!loaded?.session||!Array.isArray(loaded.events)||!Number.isSafeInteger(loaded.inheritedEventCount)||loaded.inheritedEventCount<0)return version;
+      if(loaded.session?.id!==work.task.sessionId||!sameOwner(loaded.session.accountOwner,auth.captured.accountOwner))fail('SESSION_NOT_OWNED',403);
+      events=loaded.events.filter(event=>event.seq>=loaded.inheritedEventCount);
+    }
+    const attempts=new Map(),rows=[],seen=new Set((version.publishing??[]).map(p=>p.evidence?.sha256).filter(Boolean));
+    async function archive(input) {
+      try {
+        const row=await archivedKuaishouReport({work,version,root:publishReceiptRoot,check:auth.check,...input});
+        if(row&&!seen.has(row.evidence.sha256)){seen.add(row.evidence.sha256);rows.push(row);}
+      } catch(error){auth.check();if(error?.status===403||error?.name==='AbortError')throw error;}
+    }
+    for(const event of events){
+      const data=event.data;
+      if(event.type==='user/message'&&data?.source?.kind==='publish-followup'&&data.source.platform==='kuaishou'){
+        await archive({followup:data.source});continue;
+      }
+      if(event.type==='tool/call'&&['platform_publish_status_read','task_status'].includes(data?.name)){
+        let args;try{args=typeof data.arguments==='string'?JSON.parse(data.arguments):data.arguments;}catch{continue;}
+        if(data.name==='task_status'){
+          if(args?.refresh===true&&args.version===version.version&&[work.workId,work.displayId].includes(args.workId))
+            attempts.set(data.callId,{args,turn:data.turn,step:data.step,seq:event.seq,taskStatus:true});
+          continue;
+        }
+        const rootOnly=args?.platform==='kuaishou'&&typeof args.manifestPath==='string'&&Object.keys(args).every(k=>k==='platform'||k==='manifestPath');
+        if(rootOnly||args?.intentId&&version.identities.publications.some(b=>b.intentId===args.intentId&&b.platform===args.platform))
+          attempts.set(data.callId,{args,turn:data.turn,step:data.step,seq:event.seq});
+        continue;
+      }
+      if(event.type!=='tool/result'||data?.error||data?.message?.isError||data?.message?.source?.kind!=='tool')continue;
+      const msg=data.message,call=attempts.get(msg.source.callId);
+      if(!call||call.turn!==data.turn||call.step!==data.step||call.seq>=event.seq||msg.toolCallId!==msg.source.callId)continue;
+      const block=msg.content?.[0];if(block?.type!=='text')continue;
+      let value;try{value=JSON.parse(block.text);}catch{continue;}
+      if(call.taskStatus){
+        try {
+          const row=await archivedWechatTaskRead({work,version,root:publishReceiptRoot,check:auth.check,args:call.args,value,resultTime:event.time});
+          if(row&&!seen.has(row.evidence.sha256)){seen.add(row.evidence.sha256);rows.push(row);}
+        } catch(error){auth.check();if(error?.status===403||error?.name==='AbortError')throw error;}
+        continue;
+      }
+      if(!object(value)||value.intent_id!==call.args.intentId||value.platform!==call.args.platform||value.manifest_path!==call.args.manifestPath||
+        (value.schema_version!=='baishang-management-status-read.v1'&&!object(value._shortened))||seen.has(value.receipt?.sha256))continue;
+      if(!call.args.intentId){
+        if(text(msg.source.callId)&&Number.isSafeInteger(call.turn)&&Number.isSafeInteger(call.step))await archive({value});
+        continue;
+      }
+      let verified;
+      try{verified=await harvestPinnedManagementRead({works:[{...work,versions:[version]}],value,check:auth.check,publishReceiptRoot});}
+      catch(error){auth.check();if(error?.status===403||error?.name==='AbortError')throw error;continue;}
+      for(const obs of verified){
+        seen.add(obs.sourceReceiptSha256);
+        rows.push({...obs.payload,at:obs.observedAt,eventId:obs.sourceReceiptSha256});
+      }
+    }
+    auth.check();
+    if(!rows.length)return version;
+    return {...version,publishing:[...(version.publishing??[]),...rows].sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0))};
   }
   // R71 D1/D2: the ledger version, its verified files and the native presentation are separate evidence.
   // Only the original receipt may be replayed for presentation; no model turn or new media operation is created here.
@@ -2196,7 +3205,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if(matches.length>1)fail('DELIVERY_CARD_BINDING_AMBIGUOUS');
     if(!matches.length)return null;
     const {work,version:selected}=matches[0];
-    const declared=selected.receipt?.artifacts??selected.artifacts??[];
+    const stopped=await readStoppedRenderEvidence(work,selected,auth.ownerKey,{recordsRoot:join(auth.bindings.root,'members',auth.ownerKey,'writer-records'),
+      hostStop:await operationStopEvidence(auth,auth.bindings.readOperationStop,work,selected)});auth.check();
+    const declared=selected.receipt?.artifacts??withoutUnacceptedFiles(selected.artifacts,unacceptedRenderFiles(work,selected,stopped));
     const missing=[],files=[];
     for(const declaration of declared) {
       const descriptor=selected.receipt?{...declaration,path:deliveryArtifactPath(work.cwd,selected.receipt.output_root,declaration.path)}:declaration;
@@ -2210,7 +3221,17 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         else throw error;
       }
     }
-    const video=files.find(file=>file.kind==='video')??null;
+    let video=files.find(file=>file.kind==='video')??null;
+    if(!video&&selected.status==='COMPLETED'){
+      const inherited=inheritedCoverVideo(work,selected);
+      if(inherited){
+        const replacingCovers=declared.filter(item=>item.kind==='cover');
+        const source=makeAccess(auth,work,inherited.version,{replacingCovers});
+        await source.assertCurrent();
+        [video]=await verifiedArtifacts(work,{artifacts:[inherited.artifact]},auth,inherited.version);
+        source.assertFiles([video]);await source.assertCurrent();files.push(video);
+      }
+    }
     if(selected.status==='COMPLETED'&&!video&&selected.kind!=='generate')fail('DELIVERY_VIDEO_UNAVAILABLE');
     if(!video&&selected.kind!=='generate')missing.push('video');
     for(const target of selected.snapshot?.targets??[]) {
@@ -2221,7 +3242,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const record=await deliveryPresentationRecord(auth,work,selected);auth.check();
     const linked=record&&files.every(file=>record.files.some(item=>item.path===file.path&&item.sha256===file.sha256&&
       (item.kind===file.kind||item.kind==='image'&&file.kind==='cover')));
-    const complete=Boolean(record&&linked&&!missing.length&&['PRODUCED_LOCAL','PRODUCED_LOCAL_ASSETS','COMPLETED_LOCAL','PUBLISHED_VERIFIED'].includes(record.status));
+    const complete=Boolean(!stopped&&!stoppedRender(selected)&&record&&linked&&!missing.length&&
+      ['PRODUCED_LOCAL','PRODUCED_LOCAL_ASSETS','COMPLETED_LOCAL','PUBLISHED_VERIFIED'].includes(record.status));
     return {complete,revision:state.revision,workId:work.workId,taskId:work.task.taskId,sessionId:work.task.sessionId,version:selected.version,
       latestVersion:Math.max(...work.versions.map(item=>item.version)),title:work.title,
       kind:selected.kind,cwd:work.cwd,operationId:selected.operationId,requestDigest:selected.requestDigest,receipt:selected.receipt??null,
@@ -2286,7 +3308,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     for(const work of Object.values(state.works)) {
       if(work.legacy)continue;
       for(const version of work.versions) {
-        if(!['COMPLETED','FAILED','PROCESSING'].includes(version.status))continue;
+        if(!['COMPLETED','FAILED','PROCESSING'].includes(version.status)||stoppedRender(version))continue;
         const declared=version.receipt?.artifacts??version.artifacts??[];
         const linked=version.record&&declared.every(file=>version.record.files?.some(item=>item.sha256===file.sha256));
         if(linked&&version.kind!=='generate')continue;
@@ -2356,7 +3378,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return {state:'unknown',checks:null,reason:code(error.code)??'READINESS_UNAVAILABLE'};
     }
   }
-  async function publicationPreview(work,selected,publication,auth,access) {
+  async function publicationPreview(work,selected,publication,auth,access,statusAccess=access) {
     const platform=publication.platform??publication.name??null,account=publication.accountId??publication.account_id??publication.account??null;
     const empty={state:'unavailable',workId:work.workId,version:selected.versionKnown===false?null:selected.version,platform,account,manifestSha256:null,
       video:null,portraitCover:null,landscapeCover:null,copy:null,
@@ -2384,9 +3406,42 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       }
       return {...empty,...preview,...media,source:'package-manifest'};
     } catch(error) {
+      // An unavailable file cannot invalidate the status receipt or issue a token.
+      // Fail closed on access/identity changes and on any other proof failure.
+      if(statusAccess!==access&&['ENOENT','FILE_MISSING'].includes(error.code)) {
+        await statusAccess.assertCurrent();
+        return {...empty,reason:'FILE_MISSING'};
+      }
       await access.assertCurrent();
+      if(error.status===403||error.name==='AbortError'||error.code==='PUBLICATION_BINDING_CHANGED')throw error;
       return {...empty,reason:code(error.code)??'PUBLICATION_PREVIEW_UNAVAILABLE'};
     }
+  }
+  // T6-PRELOAD-01 (r7): a registered media result is prepared in the background for the very member,
+  // work and version that registered it. The preparation is read-only: it grants nothing, issues no
+  // link and never delays the registration receipt. One preparation runs per member, work and
+  // version, so a repeated delivery of the same registration never prepares it twice.
+  const backgroundPreparations=new Map();
+  const backgroundPreparationKey=(auth,workId,version)=>canonical([auth.ownerKey,auth.ownerEpoch,workId,version]);
+  function startBackgroundPreparation(auth,caller,workId,version) {
+    const key=backgroundPreparationKey(auth,workId,version);
+    if(backgroundPreparations.has(key))return;
+    // The sealed projection is published first. The complete derivation continues separately,
+    // so opening a card never waits for the optional word-level evidence before it can read.
+    const sealed=(async()=>{
+      await call({action:'detail',projection:'proofreading',derivationMode:'deferred',ownerEpoch:auth.ownerEpoch,workId,version},
+        caller,undefined,{backgroundPreparation:true});
+    })().catch(()=>{});
+    const full=sealed.then(()=>call({action:'detail',projection:'proofreading',ownerEpoch:auth.ownerEpoch,workId,version},
+      caller,undefined,{backgroundPreparation:true})).catch(()=>{});
+    if(backgroundPreparations.size>=64)backgroundPreparations.delete(backgroundPreparations.keys().next().value);
+    backgroundPreparations.set(key,{sealed,full});
+  }
+  async function pendingBackgroundPreparation(auth,workId,version,deferred=false) {
+    const running=backgroundPreparations.get(backgroundPreparationKey(auth,workId,version));
+    // A deferred open joins only the sealed preparation. A default full read joins the
+    // corresponding derivation instead of repeating the same native evidence work.
+    if(running)await (deferred?running.sealed:running.full);
   }
   async function ingestExecution(input, caller, signal, commitAuthority) {
     const auth=capture(caller,signal);
@@ -2402,15 +3457,25 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       auth.check();
     }
     const trigger=async failed=>{
-      if(input?.kind!=='media_completed')return;
+      if(input?.kind!=='media_completed')return null;
       const state=await auth.store.read(auth.ownerKey,auth.check),work=state.works[input.workId],version=work?.versions.find(item=>item.version===input.version);
-      if(!work||!version)return;
+      if(!work||!version)return null;
       await queueDeliveryTrigger(auth,{kind:failed?'CARD_WRITE_FAILED':version.kind==='generate'?'ORDER_RECEIPT':'RENDER_WRITTEN',
         taskId:work.task.taskId,sessionId:work.task.sessionId,workId:work.workId,version:version.version,
         durableJobId:version.preparationBinding?.durableJobId??version.durableGeneration?.durableJobId??null});
+      return version;
     };
-    try {const result=await ingestCapturedExecution(input,auth);await trigger(false);return result;}
-    catch(error) {await trigger(true).catch(()=>{});throw error;}
+    try {
+      const result=await ingestCapturedExecution(input,auth);
+      const registered=await trigger(false);
+      // T6-PRELOAD-01 (r7): the registered media result is prepared in the background for the very
+      // member, work and version that registered it. The receipt is never delayed by it, a repeated
+      // delivery never prepares the same version again and the preparation grants nothing.
+      if(result.replayed!==true&&registered?.status==='COMPLETED'&&registered.kind!=='generate')
+        startBackgroundPreparation(auth,caller,input.workId,input.version);
+      return result;
+    }
+    catch(error) {if(error?.code!=='RENDER_CANCELLED')await trigger(true).catch(()=>{});throw error;}
   }
   async function ingestCapturedExecution(input, auth, expected) {
     shape(input, ['eventId','operationId','workId','version','kind','at','requestDigest','payload']);
@@ -2429,6 +3494,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const work = state.works[input.workId], version = work?.versions.find(v => v.version === input.version);
       if (!version || version.operationId !== input.operationId || version.requestDigest !== input.requestDigest) fail('RESERVATION_MISMATCH');
       authorize(work,auth);
+      if(stoppedRender(version)&&(input.kind==='media_completed'||
+        input.kind==='failed'&&body.payload.code!=='RENDER_CANCELLED'))fail('RENDER_CANCELLED');
       if(expected?.durable) {
         if(input.kind!=='media_completed'||body.payload.durableGeneration===undefined)fail('GENERATION_DELIVERY_AUTHORITY_REQUIRED',403);
         expected.durable.assertWork(work,version);
@@ -2468,7 +3535,18 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           await verifyRenderFacts(work,version,body.payload.receipt,auth);
           const artifacts=await verifiedArtifacts(work,body.payload,auth,version,{finished:false});
           authorize(work,auth);
-          if(digest(version.artifacts)!==digest(artifacts))fail('COMPLETION_CONFLICT');
+          if(digest(version.artifacts)!==digest(artifacts)){
+            // Only a reverified original writer publication can account for a delivery file's
+            // changed device number or ctime. Keep all stored artifacts and operation identity.
+            const published=auth.publications.get(body.payload.receipt?.output_root);
+            if(!published||version.artifacts.length!==artifacts.length)fail('COMPLETION_CONFLICT');
+            for(const [index,current] of artifacts.entries()){
+              const stored=version.artifacts[index],path=resolve(work.cwd,current.path);
+              const identity=published.assertFile(path,current.sha256).identity;
+              if(!stored.identity||!deliveryFileIdentityMatches(identity,current.identity)
+                ||digest({...stored,identity:{...stored.identity,dev:identity.dev,ctimeNs:identity.ctimeNs}})!==digest(current))fail('COMPLETION_CONFLICT');
+            }
+          }
           if((version.receipt?.facts!==undefined||body.payload.receipt?.facts!==undefined)&&digest(version.receipt??null)!==digest(body.payload.receipt??null))fail('COMPLETION_CONFLICT');
         }
         await expected?.assertHistoryCurrent();authorize(work,auth);
@@ -2568,7 +3646,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
               fact(previous.length<=body.payload.mediaFailure.stages.length&&previous.every((stage,index)=>digest(stage)===digest(body.payload.mediaFailure.stages[index])));
             }
             version.partialMedia=body.payload.mediaFailure;
-            version.artifacts=partial.files;
+            version.artifacts=body.payload.code==='RENDER_CANCELLED'
+              ?withoutUnacceptedFiles(version.artifacts,partial.files):partial.files;
           } catch(error) {
             authorize(work,auth);
             version.diagnostics.push({eventId:input.eventId,at:input.at,kind:'diagnostic',category:'execution',code:'PARTIAL_MEDIA_INVALID'});
@@ -2594,7 +3673,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         version.diagnostics.push({ eventId: input.eventId, at: input.at, kind: input.kind,category:body.payload.category??'unknown',
           code: /^[A-Z0-9_:-]{1,100}$/.test(body.payload.code ?? '') ? body.payload.code : 'OBSERVATION_RECORDED' });
       }
-      version.diagnostics = version.diagnostics.slice(-100);
+      const cancellation=renderCancellation(version),recent=version.diagnostics.slice(-100);
+      if(stoppedRender(version)&&cancellation&&!recent.includes(cancellation))recent[0]=cancellation;
+      version.diagnostics=recent;
       await expected?.assertHistoryCurrent();authorize(work,auth);
       state.events[eventKey] = { workId: work.workId, version: version.version, digest: eventDigest, at:input.at };
       work.updatedAt=new Date(now()).toISOString();
@@ -2717,7 +3798,75 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     }
   }
 
-  const playbackProofs=new Map();
+  const playbackProofs=new Map(),pendingPlaybackProofs=new Map();
+  // T6-PRELOAD-01 (r5): a completed pin proof of one binding, authority generation, private root and
+  // session. Another scope never inherits it, and a peer reading the same bytes is joined instead of
+  // reading them a second time.
+  const pinProofs=new Map(),pendingPinProofs=new Map();
+  // T6-PRELOAD-01 (r5): the other scope never competes with the first screen. It starts only when no
+  // foreground read of this work started inside the quiet window, and it waits at most the cap.
+  const lastForegroundRead=new Map();
+  // T6-PRELOAD-01 (r5): a repeated trigger of the same remembered target joins the running preparation
+  // instead of reading the same bytes again.
+  const pendingPreparations=new Map();
+  // T6-PRELOAD-01 (r5): the complete source proof of one version runs in the background for the binding
+  // of this round and stays joinable. It is never skipped: every capability action still asserts it, and
+  // a later identity read of the same version reports its completion.
+  const backgroundSourceProofs=new Map();
+  // T6-PRELOAD-01 (r5): the registered publication of one version is proved by its recorded identity,
+  // and a proof this service already completed for the same binding is reused after every leaf identity
+  // is checked again. Only a binding without a completed proof reads the small receipts again.
+  const publicationLightProofs=new Map();
+  const installProvenPublication=async(auth,work,version,receipt)=>{
+    if(!version.artifactPublication)return;
+    const binding=digest([auth.ownerKey,work.workId,version.version,version.requestDigest,version.snapshot,receipt,version.artifactPublication,[],true,'identity']);
+    const proven=publicationLightProofs.get(binding)??publicationProofs.get(binding);
+    let access=proven?.access??null;
+    if(access){
+      try{
+        access.assertFiles();
+        for(const [path,identity] of proven.inputPins)
+          fact(realpathSync(path)===path&&deliveryFileIdentityMatches(identity,deliveryFileIdentity(lstatSync(path,{bigint:true}))));
+      }catch{publicationLightProofs.delete(binding);publicationProofs.delete(binding);access=null;}
+    }
+    if(!access){
+      access=await verifyPublicationIdentity(version.artifactPublication,work,version,auth.ownerKey,async()=>authorize(work,auth),receipt);
+      publicationLightProofs.set(binding,{access,inputPins:new Map()});
+      while(publicationLightProofs.size>8)publicationLightProofs.delete(publicationLightProofs.keys().next().value);
+    }
+    (auth.publications??=new Map()).set(receipt.output_root,{...access});
+  };
+  const sourceProofKey=(work,version,auth)=>canonical([auth.ownerKey??null,auth.ownerEpoch??null,auth.bindings?.root??null,auth.caller?.sessionId??null,work.workId,version.version,version.requestDigest??null]);
+  const sourceProofState=(work,version,receipt,auth)=>backgroundSourceProofs.get(sourceProofKey(work,version,auth))??{state:'pending',reason:'SOURCE_PROOF_RUNNING'};
+  const backgroundSourceProof=(work,version,receipt,auth)=>{
+    const key=sourceProofKey(work,version,auth);
+    const existing=backgroundSourceProofs.get(key);
+    if(existing)return existing;
+    const entry={state:'pending',reason:'SOURCE_PROOF_RUNNING'};
+    backgroundSourceProofs.set(key,entry);
+    while(backgroundSourceProofs.size>16)backgroundSourceProofs.delete(backgroundSourceProofs.keys().next().value);
+    // The background proof runs on its own publications map: a half-built publication of this proof
+    // must never be read by the foreground of the same request.
+    const isolated={...auth,publications:new Map()};
+    void verifyRenderFacts(work,version,receipt,isolated,{recorded:true,contentProof:'identity'})
+      .then(()=>{entry.state='ready';entry.reason=null;},
+        error=>{entry.state='failed';entry.reason=/^[A-Z][A-Z0-9_]{0,99}$/.test(error?.code??'')?error.code:'SOURCE_PROOF_FAILED';});
+    return entry;
+  };
+  const QUIET_WINDOW_MS=400,QUIET_STEP_MS=50,QUIET_MAX_MS=20000;
+  const quiet=async workId=>{
+    const deadline=now()+QUIET_MAX_MS;
+    while(now()<deadline){
+      const last=lastForegroundRead.get(workId);
+      if(last===undefined||now()-last>=QUIET_WINDOW_MS)return;
+      await new Promise(resolve=>{const timer=setTimeout(resolve,QUIET_STEP_MS);timer.unref?.();});
+    }
+  };
+  const pinProofScope=auth=>({key:pin=>canonical([auth.ownerKey??null,auth.ownerEpoch??null,auth.bindings?.root??null,auth.caller?.sessionId??null,pin.path,pin.sha256]),completed:pinProofs,pending:pendingPinProofs});
+  // T6-PRELOAD-01: paging slices one sealed proofread projection. The same sealed evidence is prepared once per
+  // authority generation instead of being re-read and re-derived for every page; the four authority checks still
+  // decide on every request, and every sealed digest is part of the key.
+  const proofreadProjections=new Map();
   // D7-VC (chat D, D7-2): chat C's task snapshot reads one work's card plan here (SNAPSHOT-CONTRACT §1
   // generationPlan, source 'video-card'). Read-only; the caller is the generating session, checked like any work read.
   async function workPlanSnapshot(workId, caller, signal) {
@@ -2937,28 +4086,52 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
 
   async function call(request, caller, signal, control={}) {
     let generation=['readGeneration','cancelGeneration','resumeGeneration'].includes(request?.action);
-    let auth = capture(caller, signal, generation || ['detail','files'].includes(request?.action)), selectedWorks;
+    let auth = capture(caller, signal, generation || ['detail','files','rememberTarget'].includes(request?.action)), selectedWorks;
     if(['detail','files','resumeGeneration','repair'].includes(request?.action)) {
-      const state=await auth.store.read(auth.ownerKey,auth.check),work=state.works[request.workId];
+      if(request.workId&&!control.backgroundPreparation)lastForegroundRead.set(request.workId,now());
+      // The detail path only reads this ledger. Borrowing the validated state keeps the whole-book
+      // copy out of every read; every mutation still goes through the store's own update path.
+      const state=await auth.store.readAuthority(auth.ownerKey,auth.check),work=state.works[request.workId];
       const selected=request.version===undefined?work?.versions.at(-1):work?.versions.find(v=>v.version===request.version);
       if(request.action!=='repair'&&work&&!work.legacy&&selected?.kind==='generate') {
         generation=true;control.onGenerationScope?.();authorize(work,auth);
         let available=false;
         try {available=Boolean(auth.session(work.task.sessionId));}catch(error){if(error.code!=='SESSION_NOT_OWNED')throw error;}
-        selectedWorks={works:new Map([[work.workId,work]]),available:new Set(available?[work.task.sessionId]:[]),revision:state.revision};
+        selectedWorks={works:new Map([[work.workId,work]]),available:new Set(available?[work.task.sessionId]:[]),revision:state.revision,state};
       } else {
         generation=false;auth=capture(caller,signal);
         if(state.ownerKey!==auth.ownerKey)fail('MEMBER_CHANGED',403);
         if(work&&(!work.legacy||control.playbackOnly)){
           authorize(work,auth);let available=false;
           try{available=Boolean(auth.session(work.task.sessionId));}catch(error){if(error.code!=='SESSION_NOT_OWNED')throw error;}
-          selectedWorks={works:new Map([[work.workId,work]]),available:new Set(available?[work.task.sessionId]:[]),revision:state.revision};
+          selectedWorks={works:new Map([[work.workId,work]]),available:new Set(available?[work.task.sessionId]:[]),revision:state.revision,state};
         } else if(request.action==='repair') selectedWorks={works:new Map()};
       }
     }
     if (!object(request) || !generation && request.ownerEpoch !== auth.ownerEpoch) fail('MEMBER_CHANGED',403);
     auth.workspaceRead=!generation&&['list','detail','files'].includes(request.action);
     const result = (action, payload) => ({ ok:true, action, ownerKey:auth.ownerKey, ownerEpoch:auth.ownerEpoch, ...payload });
+    if(request.action==='rememberTarget') {
+      // T6-PRELOAD-01 (r5): the member's own note of the card this member really opened. Only a
+      // real foreground selection of an authorized card may write it. The note carries a location
+      // only: no permission, no token and no access link is kept or handed over.
+      shape(request,['action','ownerEpoch','workId','version','sessionId']);
+      if(!text(request.sessionId,256))fail('INVALID_REQUEST',400);
+      if(request.ownerEpoch!==auth.ownerEpoch)fail('MEMBER_CHANGED',403);
+      const state=await auth.store.readAuthority(auth.ownerKey,auth.check);
+      const work=state.works[request.workId];
+      if(!work)fail('WORK_NOT_FOUND',404);
+      if(work.task.sessionId!==request.sessionId)fail('WORK_NOT_GRANTED',403);
+      if(!work.grants[request.sessionId]?.enabled)fail('WORK_NOT_GRANTED',403);
+      const version=work.versions.find(item=>item.version===request.version);
+      if(!version||version.status!=='COMPLETED'||!version.receipt)fail('VERSION_NOT_FOUND',404);
+      if(!version.receipt.artifacts?.some(isSingleFinalArtifact))fail('VERSION_NOT_FOUND',404);
+      const hint={workId:work.workId,version:version.version,sessionId:request.sessionId};
+      const previous=await readWorkHint(auth);
+      if(previous?.workId!==hint.workId||previous?.version!==hint.version||previous?.sessionId!==hint.sessionId)
+        await writeWorkHint(auth,hint);
+      return result('rememberTarget',hint);
+    }
     if(request.action?.startsWith('deliveryCheck.')) {
       if(caller!==undefined)fail('UI_ONLY',403);
       const action=request.action,queue=deliveryQueueFor(auth);
@@ -3201,19 +4374,34 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const work=current.works.get(request.workId),version=work?.versions.find(v=>v.version===request.version);
       if(!version||work.legacy)fail('EXECUTION_BINDING_UNAVAILABLE',409);
       authorize(work,auth);
-      const capability=actions(work,version,auth,current.available.has(work.task.sessionId)).find(item=>item.action===request.action);
-      if(!capability?.enabled)fail(capability?.reason??'ACTION_UNAVAILABLE');
-      if(request.action==='reviseSubtitle'&&request.replacements[0].endWordIndex!==undefined){
+      let available=current.available.has(work.task.sessionId);
+      if(!available&&request.action==='repair'&&!request.recoveryOnly)
+        available=await prepareColdLocalRepair(work,version,auth,current.state,true);
+      const capability=actions(work,version,auth,available,current.state).find(item=>item.action===request.action);
+      if(!capability?.enabled){
+        if(capability?.missingBinding)throw Object.assign(new VideoWorksError(capability.reason),{missingBinding:capability.missingBinding});
+        fail(capability?.reason??'ACTION_UNAVAILABLE');
+      }
+      if(request.coverFrame!==undefined&&(caller||!postprocessFailed(version)))fail('COVER_FRAME_UNAVAILABLE');
+      if(request.action==='reviseSubtitle'&&request.replacements[0]?.endWordIndex!==undefined){
         const timeline=version.status==='COMPLETED'?inheritedCoverVideo(work,version)?.version:null;
         const limit=subtitleLineLimit(timeline??version);
         if(request.replacements.some(row=>[...row.text].length>limit))fail('SUBTITLE_CUE_TEXT_TOO_LONG',400);
       }
-      const access=makeAccess(auth,work,version,{artifacts:request.action!=='resumeGeneration',generationContinuation:request.action==='resumeGeneration'});
+      const replacingCovers=request.action==='repair'&&request.coverRevision&&request.targets?.every(target=>target.kind==='cover')?request.targets:[];
+      const access=makeAccess(auth,work,version,{artifacts:request.action!=='resumeGeneration',generationContinuation:request.action==='resumeGeneration',replacingCovers});
       await access.assertCurrent();
       const bound=await getBoundExecution(work.workId,version.version,caller,signal);
       await access.assertCurrent();
       if(request.action==='readPublication') {
-        let publications=bound.identities.publications.filter(item=>item.platform===request.platform&&item.account===request.account);
+        // F11: two independently signed original operations of one platform stay selectable. Without an explicit
+        // intent the read is refused instead of silently taking the newest registered binding.
+        const selectedIntentId=request.intentId??control.publicationIntentId;
+        let publications=bound.identities.publications.filter(item=>item.platform===request.platform&&item.account===request.account&&
+          (selectedIntentId===undefined||item.intentId===selectedIntentId));
+        // F11: only independently signed original operations (distinct roots) require an explicit choice.
+        if(publications.length>1&&selectedIntentId===undefined&&new Set(publications.map(item=>item.rootIntentId??item.intentId)).size>1)
+          fail('PUBLICATION_BINDING_AMBIGUOUS');
         if(publications.length>1) {
           const current=(version.publishing??[]).findLast(item=>item.platform===request.platform&&item.accountId===request.account&&item.publicationBinding)?.publicationBinding;
           publications=publications.filter(item=>current&&digest(item)===digest(current));
@@ -3237,6 +4425,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const unwatch=access.subscribe(check),timer=setInterval(check,100);timer.unref?.();
       try {
         const returned=await auth.bindings.executeWorkAction(json(request),bound,{captured:auth.captured,caller,
+          proofreadStartedAt:caller?.sessionId===bound.task.sessionId?control.proofreadStartedAt:undefined,
           signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,assertCurrent:()=>access.assertCurrent()});
         await access.assertCurrent();
         const owned=json(returned);
@@ -3249,12 +4438,14 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         return result(request.action,{result:publicMetadata(owned,true)});
       } finally {stopped=true;clearInterval(timer);unwatch();}
     }
-    shape(request,['action','ownerEpoch','workId'],request.action==='detail'?['version','projection','proofreadOffset','proofreadLimit']:['version']);
-    if(request.action==='detail'&&request.projection!==undefined&&!['basic','readiness','progress','proofreading','publishing'].includes(request.projection))fail('INVALID_REQUEST',400);
+    shape(request,['action','ownerEpoch','workId'],request.action==='detail'?['version','projection','proofreadOffset','proofreadLimit','derivationMode']:
+      request.action==='files'?['version','preview']:['version']);
+    if(request.action==='detail'&&request.projection!==undefined&&!['basic','readiness','progress','proofreading','proofreadingIdentity','publishing'].includes(request.projection))fail('INVALID_REQUEST',400);
     if(request.proofreadOffset!==undefined||request.proofreadLimit!==undefined){
       if(request.action!=='detail'||request.projection!=='proofreading'||!Number.isSafeInteger(request.proofreadOffset??0)||(request.proofreadOffset??0)<0||
         !Number.isSafeInteger(request.proofreadLimit??200)||(request.proofreadLimit??200)<1||(request.proofreadLimit??200)>200)fail('INVALID_REQUEST',400);
     }
+    if(request.derivationMode!==undefined&&(request.action!=='detail'||request.projection!=='proofreading'||request.derivationMode!=='deferred'))fail('INVALID_REQUEST',400);
     let work=current.works.get(request.workId);
     if(!work)fail('WORK_NOT_FOUND',404);
     authorize(work,auth);
@@ -3264,20 +4455,85 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         const version=work.versions.find(item=>item.version===request.version);
         if(version&&!version.preparationBinding?.durableJobId&&!version.durableGeneration)work=await recoverGenerationResult(work,version,auth)??work;
       }
-      const value=detail(work,request.version,current.available.has(work.task.sessionId));
+      const persistedVersion=request.version===undefined?work.versions.at(-1):work.versions.find(v=>v.version===request.version);
+      if(includes('publishing')||request.projection==='basic'){
+        const version=await withOriginalManagementReads(work,persistedVersion,auth);
+        if(version!==persistedVersion)work={...work,versions:work.versions.map(v=>v===persistedVersion?version:v)};
+      }
+      const available=current.available.has(work.task.sessionId);
+      const coldLocalRepair=!available&&await prepareColdLocalRepair(work,persistedVersion,auth,current.state,false);
+      const stoppedVersions=await readStoppedVersions(work,auth);
+      const value=detail(work,request.version,available||coldLocalRepair,stoppedVersions);
+      const selected=request.version===undefined?work.versions.at(-1):work.versions.find(v=>v.version===request.version);
+      if (Array.isArray(selected.userObservations)) {
+        const memberId = auth.captured.accountOwner.memberId;
+        const observations = selected.userObservations.filter(row => observationFits(row, work, selected, memberId));
+        if (observations.length) value.user_observations = observations.map(({
+          work_id, version, platform, root_intent_id, child_intent_id, status, public_verification, manual_completion, attachment_sha256,
+          shown_at, evidence_at, evidence_message_id, confirmation_form_id, confirmation_message_id, confirmed_at
+        }) => ({work_id, version, platform, root_intent_id, child_intent_id, status, public_verification, manual_completion, attachment_sha256,
+          shown_at, evidence_at, evidence_message_id, confirmation_form_id, confirmation_message_id, confirmed_at}));
+      }
       // D7-VC: the card offers its 生成方案 tab only on generation works (the plan itself is read with readPlan).
       if(!work.legacy)value.planAvailable=isGenerationWork(work);
-      const selected=request.version===undefined?work.versions.at(-1):work.versions.find(v=>v.version===request.version);
+      // F05: display-only subtitle source and original-session frame checks. An input that cannot be
+      // verified states nothing; the card keeps its existing sync status.
+      if (selected?.status === 'COMPLETED' && selected.receipt?.schema_version === 'baishang-video-settings-render.v1'
+        && (full || request.projection === 'basic')) {
+        try {
+          const receipt = selected.receipt;
+          const final = receipt.artifacts?.find(isSingleFinalArtifact);
+          const subtitle = receipt.artifacts?.find(item => item.kind === 'transcript' && item.role === 'final-subtitle');
+          const mapped = (receipt.artifacts ?? []).filter(item => item.kind === 'transcript' && item.role === 'mapped-transcript');
+          if (final && subtitle && mapped.length) {
+            const documents = await readFactFile(work, receipt, subtitle.path, subtitle.sha256, auth, subtitle.bytes);
+            if (documents.schemaVersion === 1 && documents.status === 'SUBTITLE_DATA_NOT_QC' && documents.videoSha256 === final.sha256) {
+              const transcripts = [];
+              for (const item of mapped) transcripts.push(await readFactFile(work, receipt, item.path, item.sha256, auth, item.bytes));
+              const source = subtitleSourceFacts(documents, transcripts);
+              if (source) value.outcome.subtitleSource = { ...source, subtitleSha256: subtitle.sha256, transcriptSha256s: mapped.map(item => item.sha256) };
+            }
+          }
+          const roots = [receipt.output_root, selected.snapshot?.outputDirectory].filter(root => typeof root === 'string' && isAbsolute(root));
+          // One sequential read of the existing events; attribution uses only this version's two canonical
+          // registered paths. No path claimed by a historical command is opened for display.
+          const sessionEvents = await originalSessionEvents(work, auth);
+          const readSamples = sessionFrameSamples(sessionEvents, roots);
+          const registeredSource = selected.snapshot?.ingest?.originalSource ?? null;
+          const media = {
+            finalPath: final ? resolve(work.cwd, deliveryArtifactPath(work.cwd, receipt.output_root, final.path)) : null,
+            sourcePaths: typeof registeredSource?.path === 'string' && isAbsolute(registeredSource.path) ? [resolve(registeredSource.path)] : [],
+            sourceSha256: typeof registeredSource?.sha256 === 'string' ? registeredSource.sha256 : null,
+          };
+          const samples = frameExtractionFacts(sessionEvents, readSamples, media).map(({ inputPath, ...rest }) => rest);
+          if (samples.length) value.outcome.subtitleSamples = samples;
+        } catch (error) {
+          auth.check();
+          if (['MEMBER_CHANGED', 'MEMBERSHIP_LOGIN_REQUIRED', 'WORK_NOT_GRANTED', 'SESSION_NOT_OWNED'].includes(error?.code)) throw error;
+        }
+      }
+      if(value.postprocess&&recoverableSourceFrame(work,selected,current.state)){
+        value.postprocess.retryAvailable=true;value.postprocess.coverFrame=structuredClone(selected.postprocessRecovery.coverFrame);
+      }
       value.sections={basic:'ready',readiness:includes('readiness')?'loading':'unknown',progress:includes('progress')?'loading':'unknown',
         proofreading:includes('proofreading')?'loading':'unknown',publishing:includes('publishing')?'loading':'unknown'};
       value.progress.actions=[...value.progress.actions.filter(item=>!EXECUTION_ACTIONS.includes(item.action)),
-        ...actions(work,selected,auth,current.available.has(work.task.sessionId))];
+        ...actions(work,selected,auth,available,current.state,coldLocalRepair)];
       if(request.projection==='basic'){
         const access=makeAccess(auth,work,selected,{artifacts:false,metadataOnly:true});await access.assertCurrent();
         value.thumbnail=await thumbnail(work,value.selectedVersion,auth);
         return result('detail',{work:value});
       }
-      const detailAccess=makeAccess(auth,work,selected,{readOnlySource:!generation,artifacts:!generation||selected.artifacts.length>0});
+      const publishingOnly=request.projection==='publishing';
+      // T6-PRELOAD-01 (r5): only the explicit subtitle entry proves the registered tree by its
+      // recorded identity. Every other entry keeps the byte proof of the whole tree.
+      const subtitleEntry=request.projection==='proofreading'||request.projection==='proofreadingIdentity';
+      // T6-PRELOAD-01 (r5): the first screen of a cold open confirms the member, the authority and this
+      // version now, and proves the whole source in the background. The complete source proof is never
+      // skipped: it runs for this binding, stays joinable, and every capability action still asserts it.
+      const mediaAccess=makeAccess(auth,work,selected,{readOnlySource:!generation,artifacts:!generation||selected.artifacts.length>0,contentProof:subtitleEntry?'identity':'full',metadataOnly:request.projection==='proofreadingIdentity'});
+      const detailAccess=publishingOnly?makeAccess(auth,work,selected,{artifacts:false,metadataOnly:true,
+        readOnlySource:!generation&&Boolean(selected.publicationPreviews?.length),publicationHistory:true}):mediaAccess;
       if((includes('progress')||includes('readiness'))&&(selected?.preparationBinding?.durableJobId||selected?.progress?.durableJobId===legacyDurableJobId(selected)&&legacyDurableJobId(selected))) {
         value.generation=(await generationState(work,selected,auth,'readGeneration',{},signal)).generation;
         projectGenerationSummary(value,selected,value.generation.status);
@@ -3347,30 +4603,87 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       }
       if(includes('readiness'))value.readiness=await readiness(work,selected,auth,detailAccess,current.available.has(work.task.sessionId));
       if(includes('publishing'))for(let i=0;i<value.publishing.items.length;i++)value.publishing.items[i].preview=
-        await publicationPreview(work,selected,selected.publishing[i],auth,detailAccess);
+        await publicationPreview(work,selected,selected.publishing[i],auth,mediaAccess,detailAccess);
+      if(includes('publishing')&&!work.legacy&&auth.bindings.readPublicationBindings){
+        const videoHashes=value.delivery.artifacts.filter(f=>f.kind==='video').map(f=>f.sha256);
+        const target={task:work.task,workId:work.workId,version:selected.version,videoHashes};
+        let refs;
+        try {refs=await auth.bindings.readPublicationBindings(target,{captured:auth.captured,caller,signal,assertCurrent:()=>detailAccess.assertCurrent()});}
+        catch(error) {
+          if(!publishingOnly||error.code!=='TASK_REPORT_UNAVAILABLE'||!selected.publicationPreviews?.length)throw error;
+          await detailAccess.assertCurrent();
+          const source=await auth.bindings.readSourceConversation?.({sessionId:work.task.sessionId,cwd:work.cwd},auth.captured,signal);
+          if(source?.status!=='archived')throw error;
+          refs=await readArchivedPublicationBindings({work,version:selected,pathPolicy,publishReceiptRoot,check:()=>detailAccess.check()});
+        }
+        for(const binding of refs){
+          let receipt;
+          try {receipt=await readPublicationReceipt(publishReceiptRoot,'publish-task-results',binding.intentId,()=>detailAccess.check());}
+          catch(error){if(error.code!=='FILE_MISSING')throw error;}
+          const project=binding.archivedChild?applyArchivedPublicationReceipt:applyPublicationReceipt;
+          if(receipt)await project(value.publishing.items,receipt.value,binding,async (folder,id)=>{
+            try {return (await readPublicationReceipt(publishReceiptRoot,folder,id,()=>detailAccess.check())).value;}
+            catch(error){
+              await detailAccess.assertCurrent();
+              if(error.status===403||error.name==='AbortError')throw error;
+              // History is optional; a missing or unreadable old receipt must not hide the current attempt.
+              return null;
+            }
+          });
+          for(const attempt of binding.submitAttempts??[]){
+            let record;
+            try {record=await readPublicationReceipt(publishReceiptRoot,'publish-task-state',binding.intentId+'/'+attempt.platform,()=>detailAccess.check());}
+            catch(error){if(error.code==='FILE_MISSING')continue;throw error;}
+            applyPublicationSubmitAttempt(value.publishing.items,binding,attempt,record.value);
+          }
+        }
+        if(value.publishing.items.length){summarizePublicationRows(value.publishing.items);Object.assign(value.publishing,{state:'known',reason:null});}
+      }
       await detailAccess.assertCurrent();
       value.progress.actions=[...value.progress.actions.filter(item=>!EXECUTION_ACTIONS.includes(item.action)),
-        ...actions(work,selected,auth,current.available.has(work.task.sessionId))];
+        ...actions(work,selected,auth,available,current.state,coldLocalRepair)];
       if(!current.available.has(work.task.sessionId))value.proofread.reason='SOURCE_SESSION_UNAVAILABLE';
-      else if(includes('proofreading')&&!work.legacy&&selected.kind!=='generate') {
+      else if((includes('proofreading')||includes('proofreadingIdentity'))&&!work.legacy&&selected.kind!=='generate') {
         const access=detailAccess;await access.assertCurrent();
+        // T6-PRELOAD-01: the cheap freshness read asks for the identity alone. It never derives the
+        // projection, so the optional authored derivation never runs and no word is produced.
+        const identityOnly=includes('proofreadingIdentity')&&!includes('proofreading');
         try {
           const inherited=selected.status==='COMPLETED'?inheritedCoverVideo(work,selected):null;
           const timelineOwner=inherited?.version??selected;
           const source=await readOnlySourceAuthority(auth,work,timelineOwner);
-          const timelineAccess=timelineOwner===selected?access:makeAccess(auth,work,timelineOwner,{readOnlySource:true});
-          await timelineAccess.assertCurrent();
+          const timelineAccess=timelineOwner===selected?access:makeAccess(auth,work,timelineOwner,{readOnlySource:true,metadataOnly:identityOnly});
+          // The same access object is never asserted twice for one reason: the timeline of this very
+          // version is the detail access itself. An inherited timeline keeps its own access.
+          if(timelineAccess!==access)await timelineAccess.assertCurrent();
+          // T6-PRELOAD-01 (r5): the light first screen proves the registered publication by its recorded
+          // identity, with the device migration the byte proof uses, so the run check below never falls
+          // back to an unproven publication access.
+          if(identityOnly&&timelineOwner.artifactPublication)await installProvenPublication(source.auth,work,timelineOwner,timelineOwner.receipt);
           const checkRun=mediaArtifactAuthority(work,timelineOwner,timelineOwner.receipt,true,source.auth);
           checkRun?.();
-          const assertTimelineCurrent=()=>{access.check();timelineAccess.check();source.check();checkRun?.();};
+          const assertTimelineCurrent=()=>{access.check();if(timelineAccess!==access)timelineAccess.check();source.check();checkRun?.();};
+          // The optional read runs after the base timeline. Before any sealed sentence is delivered the same
+          // four checks must still hold, and a failure here ends the delivery: it is marked so the outer
+          // handler can never echo it back as an ordinary proofread reason.
+          const recheckTimelineCurrent=async()=>{
+            try {
+              await access.assertCurrent();
+              if(timelineAccess!==access)await timelineAccess.assertCurrent();
+              await source.assertCurrent();
+              assertTimelineCurrent();
+            }
+            catch(error){ if(error&&typeof error==='object')error.timelineAuthorityChanged=true; throw error; }
+          };
           const receipt=timelineOwner.receipt;
           const final=receipt?.artifacts?.find(isSingleFinalArtifact);
           const subtitle=receipt?.artifacts?.find(item=>item.kind==='transcript'&&item.role==='final-subtitle');
           const mapped=receipt?.artifacts?.filter(item=>item.kind==='transcript'&&item.role==='mapped-transcript')??[];
-          let timeline,cues;
-          if(final&&subtitle&&mapped.length){
-            // The renderer's final subtitle document already binds the edited clock to the final video.
-            // Read the sealed evidence; a read never replays a render, an ASR or a technical probe.
+          // T6-PRELOAD-01: the sealed subtitle evidence is always read from the file itself. Its digest is
+          // the identity of the subtitle revision, so a replaced file is refused even when its length is
+          // the same as the length of the file it replaces.
+          const sealedSubtitle=async()=>{
+            if(!final||!subtitle||!mapped.length)fail('TIMELINE_NOT_VERIFIED');
             const data=await readFactFile(work,receipt,subtitle.path,subtitle.sha256,
               {...source.auth,check:assertTimelineCurrent},subtitle.bytes);
             const pin=data.binding?.snapshot;
@@ -3381,7 +4694,99 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
               pin?.workId!==work.workId||pin?.version!==timelineOwner.version||
               !Array.isArray(data.words)||!data.words.length||data.words.length>100000||
               canonical(data.transcripts?.map(item=>item.sha256)??[])!==canonical(mapped.map(item=>item.sha256)))fail('TIMELINE_NOT_VERIFIED');
+            return data;
+          };
+          // T6-PRELOAD-01: the cheap freshness read confirms the permission, the authority epoch, the media
+          // identity and the sealed subtitle identity of the current revision, and then it stops there. The
+          // projection is never derived, so the expensive authored derivation never runs. A replaced final
+          // video, a changed request revision, a replaced sealed subtitle file and a withdrawn grant are
+          // all refused here, and a refused read never confirms a prepared page.
+          if(identityOnly){
+            await sealedSubtitle();
+            await access.assertCurrent();if(timelineAccess!==access)await timelineAccess.assertCurrent();await source.assertCurrent();checkRun?.();
+            // The complete source proof of this binding continues in the background and stays joinable.
+            // A later read of the same version only supplements this answer; it never rewrites it.
+            // The complete source proof is not started here: it would compete with this very first
+            // screen. It starts when the card's own preview and opened-leaf proofs are prepared, and
+            // every capability action still asserts it on its own. Nothing is skipped.
+            const sourceProof=sourceProofState(work,timelineOwner,receipt,source.auth);
+            // T6-PRELOAD-01 (r5): a prepared projection may only be confirmed while the cut source it was
+            // derived from is still this source. The proof is the cheap pin of that source: the chain,
+            // the root transcription and the two small sealed JSONs of this version. It never derives.
+            const cutSource=timelineOwner.snapshot?.subtitleDisplay?.basis==='AUTHORED_CUES'
+              ?await cutSourceProof(work,timelineOwner,receipt,assertTimelineCurrent):null;
+            if(cutSource)value.proofread.splitSource=
+              {state:cutSource.ok?'available':'unavailable',reason:cutSource.code,chain:cutSource.chain,witness:cutSource.witness};
+            // The split availability of this round is the availability the full read would report for
+            // the same cut source, so both paths describe one source.
+            if(cutSource)value.proofread.splitEvidence=
+              {available:cutSource.ok,reason:cutSource.ok?null:cutSource.code};
+            // The identity read answers whether this round still confirms the projection. A cut source that
+            // is gone or replaced revokes the old cut points, so nothing is confirmed here and the current
+            // projection is read from the Host again; the sealed sentences stay readable either way. A root
+            // that never declared a cut source has no cut points to revoke and still confirms it.
+            const cutRevoked=Boolean(cutSource)&&!cutSource.ok&&cutSource.absent!==true;
+            Object.assign(value.proofread,{state:cutRevoked?'unavailable':'available',
+              reason:cutRevoked?cutSource.code:null,
+              sourceSha256:timelineOwner.snapshot?.source?.sha256??null,
+              playbackSha256:final.sha256,subtitleSha256:subtitle.sha256,
+              revisionSha256:receipt.request_sha256??null,
+              transcriptSha256s:mapped.map(item=>item.sha256),
+              basis:timelineOwner.snapshot?.subtitleDisplay?.basis??null,
+              timelineVersion:timelineOwner.version,maxCharsPerLine:subtitleLineLimit(timelineOwner),
+              sourceProof:{state:sourceProof.state,reason:sourceProof.reason}});
+            value.sections.proofreading='ready';
+            return result('detail',{work:value});
+          }
+          const projectionKey=canonical([auth.ownerKey,auth.captured?.ownerEpoch??null,work.workId,timelineOwner.version,
+            receipt?.request_sha256??null,receipt?.snapshot?.sha256??null,timelineOwner.snapshot?.source?.sha256??null,
+            timelineOwner.snapshot?.subtitleDisplay?.basis??null,final?.sha256??null,subtitle?.sha256??null,
+            mapped.map(item=>item.sha256),work.grants??null]);
+          // T6-PRELOAD-01: a shared projection is only usable when it carries the whole identity it was
+          // prepared under. A partial entry is dropped and the page is read from the Host again.
+          const preparedIdentity = entry => {
+            const binding=entry?.binding;
+            return !!binding&&binding.ownerKey===auth.ownerKey&&
+              (binding.ownerEpoch??null)===(auth.captured?.ownerEpoch??null)&&binding.workId===work.workId&&
+              binding.version===timelineOwner.version&&
+              (binding.requestSha256??null)===(receipt?.request_sha256??null)&&
+              (binding.snapshotSha256??null)===(receipt?.snapshot?.sha256??null)&&
+              (binding.sourceSha256??null)===(timelineOwner.snapshot?.source?.sha256??null)&&
+              (binding.basis??null)===(timelineOwner.snapshot?.subtitleDisplay?.basis??null)&&
+              binding.finalSha256===final?.sha256&&binding.subtitleSha256===subtitle?.sha256&&
+              canonical(binding.mappedSha256s??[])===canonical(mapped.map(item=>item.sha256))&&
+              canonical(binding.grants??null)===canonical(work.grants??null)&&
+              entry.timeline?.playbackSha256===final?.sha256&&entry.timeline?.subtitleSha256===subtitle?.sha256&&
+              entry.timeline?.revisionSha256===receipt?.request_sha256;
+          };
+          // T6-PRELOAD-01 (r7): a background preparation of this very version that is still running is
+          // joined here, so this read continues the prepared proof instead of reading the same sealed
+          // file a second time. It grants nothing, it proves nothing new and it never fails this read.
+          if(!control.backgroundPreparation)await pendingBackgroundPreparation(auth,work.workId,timelineOwner.version,request.derivationMode==='deferred');
+          let prepared=proofreadProjections.get(projectionKey)??null;
+          if(prepared){
+            // A shared projection must still stand on the same sealed file. Identity is re-checked on every request:
+            // a missing path or a replaced file drops the entry, and the full read then rejects on the sealed
+            // sha256 exactly as before. A cached entry never replaces that verification.
+            try{
+              const file=await resolveDeliveryFile(work.cwd,deliveryArtifactPath(work.cwd,receipt.output_root,subtitle.path),'data','本地渲染证据');
+              assertTimelineCurrent();
+              const publishedPin=source.auth.publications?.get(receipt.output_root)?.assertFile(join(receipt.output_root,subtitle.path),subtitle.sha256,'evidence');
+              if(prepared.sealed!==true||!deliveryFileIdentityMatches(prepared.identity,file.identity)||
+                (publishedPin&&!deliveryFileIdentityMatches(publishedPin.identity,file.identity))||
+                !preparedIdentity(prepared)){prepared=null;proofreadProjections.delete(projectionKey);}
+            }catch(error){prepared=null;proofreadProjections.delete(projectionKey);}
+          }
+          let timeline,cues;
+          if(prepared){timeline=json(prepared.timeline);cues=prepared.cues===null?undefined:json(prepared.cues);}
+          else if(final&&subtitle&&mapped.length){
+            // The renderer's final subtitle document already binds the edited clock to the final video.
+            // Read the sealed evidence; a read never replays a render, an ASR or a technical probe.
+            const data=await sealedSubtitle();
+            // T6-PRELOAD-01: the projection carries the identity of the final video and of the sealed subtitle
+            // revision it was read from, so a prepared page can never be reused for another one.
             timeline={sourceSha256:timelineOwner.snapshot?.source?.sha256,playbackSha256:final.sha256,
+              subtitleSha256:subtitle.sha256,revisionSha256:receipt.request_sha256,
               transcriptSha256s:mapped.map(item=>item.sha256),words:data.words.map((word,wordIndex)=>
                 ({wordIndex,text:word.word,startSeconds:word.start,endSeconds:word.end}))};
             if(Array.isArray(data.cues)&&data.cues.length&&data.cues.length<=data.words.length){
@@ -3404,23 +4809,86 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
               readSourceSession:()=>({...source.auth.session(work.task.sessionId),currentTask:null}),
               assertCurrent:async()=>assertTimelineCurrent()});
           }
-          await access.assertCurrent();await timelineAccess.assertCurrent();await source.assertCurrent();checkRun?.();
-          shape(timeline,['sourceSha256','transcriptSha256s','words'],['playbackSha256']);
+          await access.assertCurrent();if(timelineAccess!==access)await timelineAccess.assertCurrent();await source.assertCurrent();checkRun?.();
+          shape(timeline,['sourceSha256','transcriptSha256s','words'],['playbackSha256','subtitleSha256','revisionSha256']);
           if(timeline.playbackSha256!==undefined&&(!HASH.test(timeline.playbackSha256)||
             !timelineOwner.artifacts.some(item=>item.kind==='video'&&item.sha256===timeline.playbackSha256)))fail('TIMELINE_NOT_VERIFIED');
           if(!HASH.test(timeline.sourceSha256??'')||!Array.isArray(timeline.transcriptSha256s)||!timeline.transcriptSha256s.length||
             timeline.transcriptSha256s.some(hash=>!HASH.test(hash))||!Array.isArray(timeline.words)||timeline.words.length>100000)fail('TIMELINE_NOT_VERIFIED');
           const seen=new Set();
           for(const word of timeline.words) {
-            shape(word,['wordIndex','text','startSeconds','endSeconds']);
+            shape(word,['wordIndex','text','startSeconds','endSeconds'],['sourceWordIndex','cutBefore']);
             if(!Number.isSafeInteger(word.wordIndex)||word.wordIndex<0||seen.has(word.wordIndex)||!text(word.text,1000)||
-              !Number.isFinite(word.startSeconds)||word.startSeconds<0||!Number.isFinite(word.endSeconds)||word.endSeconds<word.startSeconds)fail('TIMELINE_NOT_VERIFIED');
+              !Number.isFinite(word.startSeconds)||word.startSeconds<0||!Number.isFinite(word.endSeconds)||word.endSeconds<word.startSeconds||
+              word.sourceWordIndex!==undefined&&word.sourceWordIndex!==null&&(!Number.isSafeInteger(word.sourceWordIndex)||word.sourceWordIndex<0)||
+              word.cutBefore!==undefined&&typeof word.cutBefore!=='boolean')fail('TIMELINE_NOT_VERIFIED');
             seen.add(word.wordIndex);
           }
+          // Only the sealed base projection is shared. The optional authored derivation still runs on every
+          // request, because its availability is not part of any sealed digest and must never be assumed.
+          if(!prepared&&final&&subtitle&&mapped.length){
+            try{
+              const file=await resolveDeliveryFile(work.cwd,deliveryArtifactPath(work.cwd,receipt.output_root,subtitle.path),'data','本地渲染证据');
+              assertTimelineCurrent();
+              if(proofreadProjections.size>=128)proofreadProjections.delete(proofreadProjections.keys().next().value);
+              proofreadProjections.set(projectionKey,json({timeline,cues:cues??null,sealed:true,identity:file.identity,
+                binding:{ownerKey:auth.ownerKey,ownerEpoch:auth.captured?.ownerEpoch??null,workId:work.workId,
+                  version:timelineOwner.version,requestSha256:receipt?.request_sha256??null,
+                  snapshotSha256:receipt?.snapshot?.sha256??null,sourceSha256:timelineOwner.snapshot?.source?.sha256??null,
+                  basis:timelineOwner.snapshot?.subtitleDisplay?.basis??null,finalSha256:final.sha256,
+                  subtitleSha256:subtitle.sha256,mappedSha256s:mapped.map(item=>item.sha256),grants:work.grants??null}}));
+            }catch(error){proofreadProjections.delete(projectionKey);}
+          }
+          // A version sealed as authored whole sentences always submits by parent row index, so the basis
+          // is stated even when no word boundary could be derived.
+          const authoredSealed=Boolean(cues)&&timelineOwner.snapshot?.subtitleDisplay?.basis==='AUTHORED_CUES';
+          const deferredAuthored=authoredSealed&&request.derivationMode==='deferred';
+          // The optional authored derivation is never cached. Its word boundaries come from mutable
+          // sources this read does not own — the original upstream transcription and the service that
+          // owns it — so a cached derivation could echo boundaries whose source is already gone.
+          if(authoredSealed&&!deferredAuthored&&typeof auth.bindings.authoredCueTimeline==='function'){
+            // The renderer's final subtitle document carries one synthetic word per sealed sentence, so this
+            // read alone can never offer an intra-sentence cut. Derive real boundaries from this work's own
+            // sealed evidence. A failure here must never take text editing down with it.
+            try{
+              const projected=await auth.bindings.authoredCueTimeline(privateBound(work,timelineOwner),{captured:auth.captured,caller,signal,
+                readSourceSession:()=>({...source.auth.session(work.task.sessionId),currentTask:null}),
+                assertCurrent:async()=>assertTimelineCurrent()});
+              await recheckTimelineCurrent();
+              if(projected?.ok===true){
+                timeline.words=projected.words;cues=projected.cues;
+                value.proofread.splitEvidence=projected.evidence;
+              }else{
+                value.proofread.splitEvidence={available:false,reason:projected?.code??'SUBTITLE_SPLIT_EVIDENCE_UNAVAILABLE'};
+              }
+            }catch(error){
+              // An authority change during this read ends the delivery; it is never an unavailable reason.
+              if(error?.timelineAuthorityChanged||DELIVERY_FATAL_CODES.has(error?.code))throw error;
+              // Only unreadable optional evidence with all four authorities intact keeps the 46 sentences.
+              await recheckTimelineCurrent();
+              value.proofread.splitEvidence={available:false,reason:/^[A-Z0-9_:-]{1,100}$/.test(error?.code??'')?error.code:'SUBTITLE_SPLIT_EVIDENCE_UNAVAILABLE'};
+            }
+          }
+          // T6-PRELOAD-01 (r5): the full read reports the same cut source the cheap freshness read
+          // proves, so both paths describe one source. A source that is gone only revokes the cut points:
+          // the sealed sentences stay readable and the delivery is never ended by this proof.
+          if(authoredSealed){
+            const cutSource=await cutSourceProof(work,timelineOwner,receipt,assertTimelineCurrent);
+            value.proofread.splitSource=
+              {state:cutSource.ok?'available':'unavailable',reason:cutSource.code,chain:cutSource.chain,witness:cutSource.witness};
+          }
           Object.assign(value.proofread,json(timeline),{state:'available',reason:null,timelineVersion:timelineOwner.version});
+          if(deferredAuthored)Object.assign(value.proofread,{
+            authoredDerivation:{state:'pending',reason:null},
+            splitEvidence:{available:false,reason:'SPLIT_DERIVATION_PENDING'}
+          });
+          if(authoredSealed)value.proofread.basis='AUTHORED_CUES';
           if(cues)Object.assign(value.proofread,{cues,maxCharsPerLine:subtitleLineLimit(timelineOwner)});
         } catch(error) {
           await access.assertCurrent();
+          // A changed original session, inherited timeline or media authority must never be echoed
+          // back as an ordinary proofread reason.
+          if(error?.timelineAuthorityChanged||DELIVERY_FATAL_CODES.has(error?.code))throw error;
           value.proofread.reason=/^[A-Z0-9_:-]{1,100}$/.test(error.code??'')?error.code:'TIMELINE_NOT_VERIFIED';
         }
       }
@@ -3440,63 +4908,201 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const version=work.versions.find(v=>v.version===request.version);
       if(!version)fail('VERSION_NOT_FOUND',404);
       if(control.playbackOnly&&work.legacy&&!legacyVersionKnown(version))fail('VERSION_NOT_FOUND',404);
-      const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
-      const reused=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
-      const carried=inheritedDelivery(work,inherited);
-      const declarations=control.playbackOnly?[inherited?.artifact??selectPlaybackArtifact(version)]:[...deliveryArtifacts(work,version),...carried];
-      if(!declarations.length)return result('files',{files:[]});
-      // Authority and record failures are request-wide; only the file checks below
-      // can become per-file rejections. Retained tokens each own their file checks.
-      validateArtifactDeclarations(declarations);
-      // Every file token retains its source identity, including ordinary render results.
-      const readOnlySource = version.kind !== 'generate' || !version.durableGeneration;
-      const sourceAuthority = readOnlySource ? await readOnlySourceAuthority(auth, work, version) : null;
-      const managed=await artifactAuthority(work,version,sourceAuthority?.auth??auth), cwd=managed?.workspaceRoot??work.cwd;
-      const requestAccess=makeAccess(auth,work,version,{initialManaged:managed,readOnlySource}), accesses=new Map();
-      await requestAccess.assertCurrent();
-      const checkRun=mediaArtifactAuthority(work,version,version.receipt,true,auth);checkRun?.();
-      for(const item of declarations) {
-        const owner=inherited?.artifact===item||carried.includes(item)?inherited.version:reused.find(cover=>cover.artifact===item||cover.projectArtifact===item)?.version??version;
-        const ownerManaged=owner===version?managed:await artifactAuthority(work,owner,sourceAuthority?.auth??auth);
-        const parent=makeAccess(auth,work,owner,{initialManaged:ownerManaged,readOnlySource});
-        const access=owner===version?parent:{...parent,
-          check(){requestAccess.check();parent.check();},
-          async assertCurrent(){await requestAccess.assertCurrent();await parent.assertCurrent();},
-          assertFiles(files){requestAccess.check();parent.assertFiles(files);},
-          subscribe(listener){const a=requestAccess.subscribe(listener),b=parent.subscribe(listener);return()=>{a();b();};}};
-        await access.assertCurrent();
-        accesses.set(item,{access,owner,managed:ownerManaged,cwd:ownerManaged?.workspaceRoot??work.cwd});
+      // T6-PRELOAD-01 (r5): the chosen preview asks for an explicit file range of this very version.
+      const preview=request.preview===true;
+      const finalVideos=deliveryArtifacts(work,version).filter(item=>item.kind==='video');
+      const final=version.status==='COMPLETED'&&finalVideos.length===1?finalVideos[0]:null;
+      const binding=!caller&&final&&HASH.test(final.sha256)&&(!work.legacy||legacyVersionKnown(version))
+        ?join(dirname(await auth.store.path(auth.ownerKey,Boolean(control.relocate))),
+          'final-location-'+digest([work.workId,version.version,final.path,final.sha256])+'.json'):null;
+      if(control.relocate){
+        if(!binding||control.relocate.sha256!==final.sha256)fail('FILE_VERSION_BINDING_MISMATCH');
+        const entry=await verifiedFinalCopy(auth,work,version,final,control.relocate.path);
+        await writeFileAtomic(binding,JSON.stringify({path:entry.realPath})+'\n',{mode:0o600,dirMode:0o700,assertCurrent:()=>{
+          entry.access.check();
+          if(realpathSync(entry.realPath)!==entry.realPath||!deliveryFileIdentityMatches(entry.identity,deliveryFileIdentity(lstatSync(entry.realPath,{bigint:true}))))fail('FILE_IDENTITY_CHANGED');
+        }});
+        auth.check();return result('relocate',{workId:work.workId,version:version.version,sha256:final.sha256});
       }
-      const verified=await verifyEachDeclaredFile(declarations,async item=>{
-        const context=accesses.get(item),owner=context.owner;
-        const file=await verifyArtifact(work,item,auth,owner,context.cwd,undefined,context.managed,true,control.playbackOnly);
-        const actual=await (owner.kind==='generate'?generationFiles.resolveDeliveryFile:resolveDeliveryFile)(context.cwd,file.path,file.kind,file.label);
-        authorize(work,auth);
-        if(owner.kind!=='generate'&&!deliveryFileIdentityMatches(file.identity,actual.identity))fail('FILE_IDENTITY_CHANGED');
-        const access=context.access, files=[file];
-        try {access.assertFiles(files);}catch(error){rethrowFileError(error,actual.realPath);}
-        return [{...item,file,entry:{...actual,sha256:file.sha256},access}];
-      },()=>auth.check(),fail);
-      if(new Set(verified.files.map(item=>item.file.path)).size!==verified.files.length)fail('ARTIFACT_DUPLICATE');
-      await managed?.assertCurrent();checkRun?.();await requestAccess.assertCurrent();
-      if(control.playbackOnly){
-        if(verified.files.length!==1)fail(verified.rejected[0]?.code??'FILE_MISSING');
-        const selected=verified.files[0];await selected.access.assertCurrent();selected.access.assertFiles([selected.file]);
-        return {...selected.entry,access:selected.access};
+      const saved=binding?await readFinalLocation(binding):null;
+      // A missing parent directory also removes its recorded delivery leaf.
+      const originalMissing=error=>{
+        const origin=final&&resolve(work.cwd,final.path);
+        return origin&&error.path&&['ENOENT','ENOTDIR'].includes(error.code)&&
+          (error.path===origin||origin.startsWith(error.path+sep));
+      };
+      const fileScope=preview?{preview:true,contentProof:'identity',reuseProof:true}:control;
+      if(!saved){
+        try{
+          // T6-PRELOAD-01 (r5): the preview scope serves the parent final film and the one registered
+          // full-length derivative. It never stands for the whole delivery set and it never rejects
+          // the files it does not carry.
+          const original=await originalDeliveryFiles(work,version,auth,fileScope);
+          if(control.playbackOnly)return original;
+          return result('files',preview?{...original,preview:true}:original);
+        }catch(error){
+          if(originalMissing(error))fail('FILE_MISSING');
+          throw error;
+        }
       }
-      const tokens=await verifyEachDeclaredFile(verified.files,item=>{
-        const files=[item.file],access=item.access;
-        try {
-          access.assertFiles(files);
-          return Promise.resolve(registry.registerMany([item.entry],access));
-        }catch(error){rethrowFileError(error,item.entry.realPath);}
-      },()=>auth.check(),fail);
-      await requestAccess.assertCurrent();checkRun?.();
-      const issued=tokens.files.map(({token,name,kind,mime,sha256,size,relativePath,realPath})=>({token,name,kind,mime,sha256,bytes:size,relativePath,absolutePath:realPath,downloadUrl:'/api/baishang/delivery-results/download/'+token}));
-      const rejected=[...verified.rejected,...tokens.rejected];
-      return result('files',{files:issued,rejected});
+      const verifyCopy=()=>verifiedFinalCopy(auth,work,version,final,saved);
+      if(control.playbackOnly)return verifyCopy();
+      const previewSet=preview?previewDeclarations(work,version):null;
+      if(previewSet&&!previewSet.some(item=>item.kind==='video'&&item.sha256===final.sha256&&item.path===final.path))
+        return result('files',{preview:true,files:[],rejected:[]});
+      const copied=await verifyEachDeclaredFile([final],async()=>{
+        const entry=await verifyCopy(),[file]=registry.registerMany([entry],entry.access);
+        return [{token:file.token,name:file.name,kind:file.kind,mime:file.mime,sha256:file.sha256,bytes:file.size,
+          relativePath:file.relativePath,absolutePath:file.realPath,downloadUrl:'/api/baishang/delivery-results/download/'+file.token}];
+      },auth.check,fail);
+      let others;
+      try{others=await originalDeliveryFiles(work,version,auth,fileScope,true);}
+      catch(error){
+        // The original render proof may still name the missing video. No sibling gets a token without its proof.
+        if(!originalMissing(error)&&error.code!=='FILE_MISSING')throw error;
+        others={files:[],rejected:(previewSet??deliveryArtifacts(work,version)).filter(item=>item.kind!=='video').map(item=>({
+          relativePath:item.path,kind:item.kind,sha256:item.sha256,code:'ORIGINAL_DELIVERY_UNVERIFIED'}))};
+      }
+      auth.check();
+      return result('files',{...(preview?{preview:true}:{}),files:[...copied.files,...others.files],rejected:[...copied.rejected,...others.rejected]});
     }
     fail('INVALID_ACTION',400);
+  }
+  async function readFinalLocation(binding){
+    let handle;
+    try{handle=await open(binding,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}
+    catch(error){if(error.code==='ENOENT')return null;throw error;}
+    try{
+      const stat=await handle.stat();
+      if(!stat.isFile()||stat.nlink!==1||stat.size>16384||(stat.mode&0o077))fail('STORAGE_UNSAFE');
+      const saved=JSON.parse(await handle.readFile('utf8'));
+      if(typeof saved?.path!=='string'||!isAbsolute(saved.path))fail('STORAGE_UNSAFE');
+      return saved.path;
+    }finally{await handle.close();}
+  }
+  async function verifiedFinalCopy(auth,work,version,final,path){
+    // The member's delivery record is the content pin. A presentation copy has its own file identity.
+    const access=makeAccess(auth,work,version,{artifacts:false,metadataOnly:true,readOnlySource:!auth.generation});
+    await access.assertCurrent();
+    const actual=await resolveDeliveryFile(work.cwd,path,'video',final.label??'video');
+    const sha256=await sha256File(actual.realPath);
+    if(sha256!==final.sha256)fail('ARTIFACT_CHANGED');
+    await access.assertCurrent();
+    return {...actual,name:basename(final.path),mime:mimeForPath(final.path),presentationName:basename(final.path),sha256,access};
+  }
+  // T6-PRELOAD-01 (r5): the member's private note of the last card this member really opened.
+  // It is a location only (work, version, session) inside the member's own private directory.
+  // It grants nothing: the permission and the access link are always obtained in the current round.
+  const WORK_HINT_FILE='work-hint.json';
+  async function workHintPath(auth) {
+    const ledger=await auth.store.path(auth.ownerKey,true);
+    return join(dirname(ledger),WORK_HINT_FILE);
+  }
+  async function readWorkHint(auth) {
+    const path=await workHintPath(auth);
+    let handle;
+    try{handle=await open(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));}
+    catch(error){if(error.code==='ENOENT')return null;throw error;}
+    try{
+      const stat=await handle.stat();auth.check();
+      if(!stat.isFile()||stat.nlink!==1||stat.size>4096||(stat.mode&0o077))return null;
+      const value=JSON.parse(await handle.readFile('utf8'));
+      if(!object(value)||!text(value.workId,128)||!/^[\w-]{1,128}$/u.test(value.workId)||
+        !Number.isSafeInteger(value.version)||value.version<1||!text(value.sessionId,256))return null;
+      return {workId:value.workId,version:value.version,sessionId:value.sessionId};
+    }catch{return null;}finally{await handle.close();}
+  }
+  async function writeWorkHint(auth,hint) {
+    const path=await workHintPath(auth);
+    await writeFileAtomic(path,canonical(hint)+'\n',{mode:0o600,dirMode:0o700,assertCurrent:()=>auth.check()});
+  }
+  // The chosen preview of a version is its own parent final film and the one registered full-length
+  // derivative of that final film. Anything else stays in the whole delivery set.
+  function previewDeclarations(work,version,inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null,carried=inheritedDelivery(work,inherited,version)) {
+    const owner=inherited?.version??version;
+    const receipt=owner.receipt;
+    const final=receipt?.artifacts?.filter(isSingleFinalArtifact)??[];
+    if(final.length!==1)return [];
+    const declarations=[...deliveryArtifacts(work,version),...carried];
+    const registered=item=>declarations.filter(file=>file.kind===item.kind&&file.sha256===item.sha256&&
+      resolve(work.cwd,file.path)===resolve(receipt.output_root,item.path));
+    const parents=registered(final[0]);
+    if(parents.length!==1)return [];
+    const previews=receipt.artifacts.filter(item=>item.kind==='preview'&&item.role==='after-editing-video'&&
+      item.parentSha256===final[0].sha256&&item.startSeconds===undefined&&item.endSeconds===undefined);
+    if(previews.length>1)return [];
+    if(!previews.length)return parents;
+    const child=registered(previews[0]);
+    return child.length===1?[parents[0],child[0]]:[];
+  }
+  async function originalDeliveryFiles(work,version,auth,control,omitVideo=false){
+    const inherited=version.status==='COMPLETED'?inheritedCoverVideo(work,version):null;
+    const reused=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
+    const carried=inheritedDelivery(work,inherited,version);
+    const allDeclarations=control.preview?previewDeclarations(work,version,inherited,carried):
+      control.playbackOnly?[inherited?.artifact??selectPlaybackArtifact(version)]:[...deliveryArtifacts(work,version),...carried];
+    const declarations=omitVideo?allDeclarations.filter(item=>item.kind!=='video'):allDeclarations;
+    if(!declarations.length)return {files:[],rejected:[]};
+    // Authority and record failures are request-wide; only the file checks below
+    // can become per-file rejections. Retained tokens each own their file checks.
+    validateArtifactDeclarations(declarations);
+    // Every file token retains its source identity, including ordinary render results.
+    const readOnlySource = version.kind !== 'generate' || !version.durableGeneration;
+    const sourceAuthority = readOnlySource ? await readOnlySourceAuthority(auth, work, version) : null;
+    const managed=await artifactAuthority(work,version,sourceAuthority?.auth??auth), cwd=managed?.workspaceRoot??work.cwd;
+    // T6-PRELOAD-01 (r5): the preview scope proves its own leaves and the publication identity; the
+    // complete source proof of the original film is scheduled separately by the capability that needs it.
+    const light=control.preview===true;
+    if(light)await installProvenPublication(auth,work,version,version.receipt);
+    const requestAccess=makeAccess(auth,work,version,{initialManaged:managed,readOnlySource,contentProof:control.contentProof??'full',metadataOnly:light}), accesses=new Map();
+    await requestAccess.assertCurrent();
+    const checkRun=mediaArtifactAuthority(work,version,version.receipt,true,auth);checkRun?.();
+    for(const item of declarations) {
+      const owner=inherited?.artifact===item||carried.includes(item)?inherited.version:reused.find(cover=>cover.artifact===item||cover.projectArtifact===item)?.version??version;
+      const ownerManaged=owner===version?managed:await artifactAuthority(work,owner,sourceAuthority?.auth??auth);
+      // An inherited file is accessible through the child's verified cover revision.
+      // Only cover images actually superseded by this child's receipt can be absent upstream.
+      const replacingCovers=owner===inherited?.version?version.receipt.artifacts.filter(a=>a.kind==='cover'):[];
+      if(light)await installProvenPublication(auth,work,owner,owner.receipt);
+      const parent=makeAccess(auth,work,owner,{initialManaged:ownerManaged,readOnlySource,replacingCovers,contentProof:control.contentProof??'full',metadataOnly:light});
+      const access=owner===version?parent:{...parent,
+        check(){requestAccess.check();parent.check();},
+        async assertCurrent(){await requestAccess.assertCurrent();await parent.assertCurrent();},
+        assertFiles(files){requestAccess.check();parent.assertFiles(files);},
+        subscribe(listener){const a=requestAccess.subscribe(listener),b=parent.subscribe(listener);return()=>{a();b();};}};
+      await access.assertCurrent();
+      accesses.set(item,{access,owner,managed:ownerManaged,cwd:ownerManaged?.workspaceRoot??work.cwd});
+    }
+    const verified=await verifyEachDeclaredFile(declarations,async item=>{
+      const context=accesses.get(item),owner=context.owner;
+      const file=await verifyArtifact(work,item,auth,owner,context.cwd,undefined,context.managed,true,control.playbackOnly||control.reuseProof===true);
+      const actual=await (owner.kind==='generate'?generationFiles.resolveDeliveryFile:resolveDeliveryFile)(context.cwd,file.path,file.kind,file.label);
+      authorize(work,auth);
+      if(owner.kind!=='generate'&&!deliveryFileIdentityMatches(file.identity,actual.identity))fail('FILE_IDENTITY_CHANGED');
+      const access=context.access, files=[file];
+      try {access.assertFiles(files);}catch(error){rethrowFileError(error,actual.realPath);}
+      return [{...item,file,entry:{...actual,sha256:file.sha256,proofScope:proofScope(auth,work,owner)},access}];
+    },()=>auth.check(),fail);
+    if(new Set(verified.files.map(item=>item.file.path)).size!==verified.files.length)fail('ARTIFACT_DUPLICATE');
+    await managed?.assertCurrent();checkRun?.();await requestAccess.assertCurrent();
+    // A preparation verifies the leaves and remembers their proof; it grants nothing and issues no link.
+    if(control.verifyOnly)return {files:verified.files.map(item=>({path:item.file.path,sha256:item.file.sha256,identity:item.file.identity,realPath:item.entry.realPath,kind:item.file.kind,entry:item.entry,access:item.access})),rejected:verified.rejected};
+    if(control.playbackOnly){
+      if(verified.files.length!==1)fail(verified.rejected[0]?.code??'FILE_MISSING');
+      const selected=verified.files[0];await selected.access.assertCurrent();selected.access.assertFiles([selected.file]);
+      return {...selected.entry,access:selected.access};
+    }
+    const tokens=await verifyEachDeclaredFile(verified.files,item=>{
+      const files=[item.file],access=item.access;
+      try {
+        access.assertFiles(files);
+        return Promise.resolve(registry.registerMany([item.entry],access));
+      }catch(error){rethrowFileError(error,item.entry.realPath);}
+    },()=>auth.check(),fail);
+    await requestAccess.assertCurrent();checkRun?.();
+    const issued=tokens.files.map(({token,name,kind,mime,sha256,size,relativePath,realPath})=>({token,name,kind,mime,sha256,bytes:size,relativePath,absolutePath:realPath,downloadUrl:'/api/baishang/delivery-results/download/'+token}));
+    const rejected=[...verified.rejected,...tokens.rejected];
+    return {files:issued,rejected};
   }
   async function thumbnail(work,number,auth){
     const version=work.versions.find(item=>item.version===number);
@@ -3528,7 +5134,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return {state:'unavailable',version:number};
     }
   }
-  function makeAccess(auth, work, version, { artifacts = true, initialManaged, readOnlySource = false, generationContinuation = false, metadataOnly=false } = {}) {
+  function makeAccess(auth, work, version, { artifacts = true, initialManaged, readOnlySource = false, generationContinuation = false, metadataOnly=false, publicationHistory=false, replacingCovers=[], contentProof='full' } = {}) {
     const sessionId=auth.caller?.sessionId, grantRevision=sessionId?work.grants[sessionId]?.revision:null;
     const key=canonical([auth.ownerKey,work.workId,sessionId??null]),change=grantChanges.get(key)??0;
     const callerCwd=sessionId?auth.session(sessionId).cwd:null;
@@ -3537,7 +5143,8 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const fileChecks=new Map();
     // A generation continuation spans its own completion commit; result readers still pin status.
     const versionBinding=value=>digest({executionCwd:executionWorkspace(work,value),status:generationContinuation?null:value.status??null,requestDigest:value.requestDigest??null,
-      snapshot:value.snapshot??null,receipt:value.receipt??null,partialMedia:value.partialMedia??null,artifactPublication:value.artifactPublication??null});
+      snapshot:value.snapshot??null,receipt:value.receipt??null,partialMedia:value.partialMedia??null,artifactPublication:value.artifactPublication??null,
+      ...(publicationHistory?{publicationPreviews:value.publicationPreviews??null,publications:value.identities?.publications??null}:{} )});
     const versionPin=versionBinding(version);
     const mediaRun=value=>value.receipt?.schema_version==='baishang-video-settings-render.v1'
       ?value.receipt.output_root:value.partialMedia?.outputRoot;
@@ -3556,7 +5163,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         file.identity!==undefined&&!deliveryFileIdentityMatches(file.identity,identity))fail('FILE_IDENTITY_CHANGED');
       let checkRun;
       const reused=version.status==='COMPLETED'?inheritedCopyCovers(work,version):[];
-      const inherited=version.status==='COMPLETED'&&version.snapshot?.reusedCovers!==undefined?inheritedCoverVideo(work,version):null;
+      const inherited=version.status==='COMPLETED'&&(version.snapshot?.reusedCovers!==undefined||version.snapshot?.subtitleCoverPins!==undefined)?inheritedCoverVideo(work,version):null;
       const owner=reused.find(cover=>cover.pin.path===path&&cover.pin.sha256===file.sha256)?.version??
         (inherited?.artifact.sha256===file.sha256&&resolve(work.cwd,inherited.artifact.path)===path?inherited.version:version);
       const original=mediaRun(owner);
@@ -3633,7 +5240,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           if(!publicationVerified){
             // The foreground read and existing watcher share byte verification,
             // while each waiter retains its own live grant and source checks.
-            publicationVerification??=verifyRenderFacts(work,version,version.receipt,sourceAuthority?.auth??auth);
+            publicationVerification??=verifyRenderFacts(work,version,version.receipt,sourceAuthority?.auth??auth,{replacingCovers,recorded:true,contentProof});
             try{const verified=await publicationVerification;this.check();publicationInput=verified?.request;
               publicationCheck=auth.publications?.get(version.receipt.output_root)?.renderFacts?.check;publicationVerified=true;
             }catch(error){publicationVerification=undefined;throw error;}
@@ -3652,7 +5259,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         if(!version.artifactPublication)return null;
         if(version.status!=='COMPLETED'||digest(receipt)!==digest(version.receipt))fail('RECEIPT_MISMATCH');
         await this.assertCurrent();const access=auth.publications?.get(version.receipt.output_root)??publicationAccess(version.artifactPublication,work,version,auth.ownerKey);
-        const inherited=version.snapshot?.reusedCovers===undefined?null:inheritedCoverVideo(work,version);
+        const inherited=version.snapshot?.reusedCovers===undefined&&version.snapshot?.subtitleCoverPins===undefined?null:inheritedCoverVideo(work,version);
         return {check:()=>{this.check();access.check();},assertCurrent:()=>this.assertCurrent(),assertFile:(path,hash,capability)=>access.assertFile(path,hash,capability),
           ...(inherited||version.snapshot?.subtitleCoverPins!==undefined?{reusedCovers:inheritedCopyCovers(work,version).map(cover=>cover.pin)}:{}),...(inherited?{inheritedVideo:inherited.artifact}:{})};
       },
@@ -3715,7 +5322,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       authorize(current,auth);
     };
     await baseAssertCurrent();
-    const verified=await verifyRenderFacts(work,selected,receipt,auth);
+    const verified=await verifyRenderFacts(work,selected,receipt,auth,{recorded:true});
     const request=verified?.request,ingest=request?.snapshot?.ingest;
     let reportSource;
     if(ingest&&ingest.normalization?.mode!=='none') {
@@ -3784,7 +5391,21 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         checkHeader();return {work,bindings};
       }
       const initial=await resolve(),pin=digest(initial.bindings),access=makeAccess(auth,initial.work,initial.work.versions.at(-1));
-      return {...access,preparation:renderer?.preparation,assertArtifact:renderer?.assertArtifact,filterDeliveryFiles:renderer?.filterDeliveryFiles,reportArtifacts:renderer?.reportArtifacts,reportSource:renderer?.reportSource,assertFiles(files){managed?.assertFiles(files.map(file=>({...file,path:deliveryLocator(managed.workspaceRoot,file.path)})));},async assertCurrent(){
+      return {...access,async publicationFactsForReport(){
+        await this.assertCurrent();
+        const {work,bindings}=await resolve(),rows=[],versions=new Map();
+        for(const b of bindings){
+          if(sourceInput.version!=='V'+b.version)continue;
+          if(!versions.has(b.version)){
+            const selected=work.versions.find(v=>v.version===b.version);
+            versions.set(b.version,publicationRows(work,await withOriginalManagementReads(work,selected,auth)));
+          }
+          const row=versions.get(b.version).findLast(r=>r.platform===b.platform&&r.account===b.account&&r.intentId===b.intentId&&
+            r.rootIntentId===b.rootIntentId&&r.videoSha256===b.videoSha256);
+          if(row)rows.push({...row,workId:work.workId,taskId:b.taskId,version:b.version});
+        }
+        await this.assertCurrent();return rows;
+      },preparation:renderer?.preparation,assertArtifact:renderer?.assertArtifact,filterDeliveryFiles:renderer?.filterDeliveryFiles,reportArtifacts:renderer?.reportArtifacts,reportSource:renderer?.reportSource,assertFiles(files){managed?.assertFiles(files.map(file=>({...file,path:deliveryLocator(managed.workspaceRoot,file.path)})));},async assertCurrent(){
         await access.assertCurrent();
         const current=await resolve();
         if(current.work.workId!==initial.work.workId||digest(current.bindings)!==pin)fail('PUBLICATION_BINDING_CHANGED',403);
@@ -3815,6 +5436,17 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     return digest({workId:work.workId,task:work.task,cwd:work.cwd,version:version.version,kind:version.kind,
       operationId:version.operationId,reservationId:version.reservationId??null,requestDigest:version.requestDigest,
       preparation:version.preparation??null,preparationBinding:version.preparationBinding??null});
+  }
+  // The engine independently verifies its own render admission and completed ingest.
+  // This ledger permits only the unchanged rejected frame, before a render reservation.
+  function recoverableSourceFrame(work,version,state) {
+    const claim=version.postprocessRecovery,b=version.preparationBinding;
+    if(!state||!postprocessFailed(version)||!claim?.coverFrame||claim.state!=='FAILED'||claim.code!=='TASK_EXECUTION_UNTRUSTED'||
+      claim.previousRefusal||claim.resultVersion!==null||claim.selection||claim.humanSource||claim.sourcePin!==generationSourcePin(work,version)||
+      !b?.durableJobId||!HASH.test(version.preparation?.job_digest??'')||work.versions.some(v=>v.version>version.version)||
+      !version.artifacts.some(a=>a.kind==='video'&&a.sha256===claim.coverFrame.sha256))return false;
+    const operation='generation-postprocess-'+digest([b.durableJobId,version.preparation.job_digest]);
+    return [operation,operation+'-recovery-1'].every(id=>!state.preparations?.[digest(id)]&&!state.operations?.[digest(id)]);
   }
   function checkedGenerationSnapshot(work,version) {
     const value=version?.generationSnapshot;if(value===undefined)return null;
@@ -4027,9 +5659,9 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       const observations=await harvestPublicationResults({pathPolicy,publishReceiptRoot,works,value,check:auth.check});
       if(observations.some(other=>other.workId!==observations[0].workId||other.version!==observations[0].version))fail('PUBLICATION_BINDING_AMBIGUOUS');
       for(const observation of observations) {
-        const {payload,...identity}=observation;
-        await ingestExecution({...identity,eventId:'publication-'+digest([session.id,exec.callId,payload]),kind:'publishing_observed',
-          at,payload},auth.caller);
+        const {payload,observedAt,sourceReceiptSha256,...identity}=observation;
+        await ingestExecution({...identity,eventId:'publication-'+digest([session.id,sourceReceiptSha256??exec.callId,payload]),kind:'publishing_observed',
+          at:observedAt??at,payload},auth.caller);
         auth.check();
         const work=current.works[observation.workId];
         observed={workId:work.workId,version:observation.version};
@@ -4087,6 +5719,112 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       return linked;
     });
   }
+  // Resolve a prior work by exact ID or display number within the same member
+  // and source session. No task switch, execution grant or refresh is returned.
+  async function readHistoricalPublication(id,number,caller,signal) {
+    const auth=capture(caller,signal);
+    const state=await auth.store.readAuthority(auth.ownerKey,auth.check);
+    const matches=Object.values(state.works).filter(work=>!work.legacy&&work.task.sessionId===caller.sessionId&&
+      (work.workId===id||work.displayId===id));
+    if(matches.length!==1)return null;
+    const [work]=matches,selected=work.versions.find(v=>v.version===number),receipt=selected?.receipt;
+    if(receipt?.work_id!==work.workId||receipt.display_id!==work.displayId||receipt.session_id!==caller.sessionId||
+      receipt.task_id!==work.task.taskId||receipt.version!==number||receipt.operation_id!==selected.operationId||
+      !receipt.output_root||!receipt.manifest_path)return null;
+    authorize(work,auth);
+    const version=await withOriginalManagementReads(work,selected,auth);
+    await makeAccess(auth,work,selected,{artifacts:false,metadataOnly:true,publicationHistory:true}).assertCurrent();
+    return {workId:work.workId,displayId:work.displayId,taskId:work.task.taskId,latestVersion:work.versions.at(-1).version,
+      manifestPath:join(receipt.output_root,receipt.manifest_path),publicationStates:publicationRows(work,version)};
+  }
+  // This metadata check reads the owned ledger and the exact original receipts.
+  // The media preview and the current platform session are independent of these pins.
+  async function userObservationOperation(state, workId, number, rootIntentId, auth, check) {
+    const work = state.works[workId];
+    if (!work || work.legacy || work.task.sessionId !== auth.caller.sessionId) fail('OBSERVATION_WORK_NOT_OWNED', 403);
+    authorize(work, auth);
+    const version = work.versions.find(row => row.version === number);
+    const render = version?.receipt;
+    const bindings = version?.identities?.publications?.filter(pin => pin.rootIntentId === rootIntentId);
+    if (!publishReceiptRoot || !bindings?.length || version.status !== 'COMPLETED' ||
+        render?.work_id !== workId || render.session_id !== work.task.sessionId ||
+        render.task_id !== work.task.taskId || render.version !== number || render.operation_id !== version.operationId)
+      fail('OBSERVATION_ORIGINAL_OPERATION_MISMATCH');
+    const {value: aggregate} = await readPublicationReceipt(publishReceiptRoot, 'publish-task-results', rootIntentId, check);
+    const intents = [];
+    for (const binding of bindings) {
+      const {platform, intentId, originalReceiptSha256, packageId, manifestSha256, videoSha256} = binding;
+      const slot = aggregate.child_intents?.[platform];
+      if (intents.some(row => row.platform === platform) || aggregate.schema_version !== 'baishang-publish-task-result.v1' ||
+          aggregate.intent_id !== rootIntentId || slot?.intent_id !== intentId ||
+          aggregate.package_id !== packageId || aggregate.manifest_sha256 !== manifestSha256 ||
+          aggregate.source_video_sha256 !== videoSha256 || binding.workId !== workId ||
+          binding.taskId !== work.task.taskId || binding.version !== number || render.manifest_sha256 !== manifestSha256 ||
+          !version.artifacts.some(artifact => artifact.kind === 'video' && artifact.sha256 === videoSha256))
+        fail('OBSERVATION_ORIGINAL_OPERATION_MISMATCH');
+      const {value: original, sha256} = await readPublicationReceipt(publishReceiptRoot, 'direct-human-receipts', intentId, check);
+      const child = original.task_child;
+      if (sha256 !== originalReceiptSha256 || original.schema_version !== 'baishang-direct-human-publish-receipt.v3' ||
+          original.intent_id !== intentId || original.requested_platforms?.length !== 1 || original.requested_platforms[0] !== platform ||
+          child?.root_id !== rootIntentId || child.intent_id !== intentId || child.platform !== platform ||
+          child.attempt !== slot.attempt || child.input_digest !== slot.input_digest ||
+          ['package_id', 'manifest_path', 'manifest_sha256', 'source_video_sha256']
+            .some(field => original[field] !== aggregate[field] || child[field] !== aggregate[field]))
+        fail('OBSERVATION_ORIGINAL_OPERATION_MISMATCH');
+      intents.push({platform, rootIntentId, childIntentId: intentId, originalReceiptSha256,
+        workId, version: number, sessionId: work.task.sessionId, taskId: work.task.taskId});
+    }
+    check();
+    return {work, version, intents};
+  }
+  async function getUserObservationOperation(workId, number, rootIntentId, caller, signal) {
+    if (!observationId(workId) || !Number.isSafeInteger(number) || number < 1 ||
+        typeof rootIntentId !== 'string' || !HASH.test(rootIntentId)) fail('OBSERVATION_INPUT_INVALID', 400);
+    const auth = capture(caller, signal);
+    const state = await auth.store.readAuthority(auth.ownerKey, auth.check);
+    const matches = Object.values(state.works).filter(work => work.task.sessionId === caller.sessionId &&
+      (work.workId === workId || work.displayId === workId));
+    if (matches.length !== 1) fail('OBSERVATION_WORK_NOT_OWNED', 403);
+    const {work, version, intents} = await userObservationOperation(state, matches[0].workId, number, rootIntentId, auth, auth.check);
+    const copies = version.snapshot?.content?.platformCopy;
+    const platformCopy = Object.fromEntries(intents.flatMap(({platform}) => {
+      const copy = copies?.[platform];
+      return typeof copy?.title === 'string' && typeof copy.description === 'string'
+        ? [[platform, {title: copy.title, description: copy.description}]] : [];
+    }));
+    return {workId: work.workId, version: number, title: summary(work, true, version).title, sessionId: work.task.sessionId,
+      taskId: work.task.taskId, memberId: auth.captured.accountOwner.memberId, intents, platformCopy};
+  }
+  async function registerUserObservations(input, caller, signal, assertCurrent) {
+    if (!Array.isArray(input) || input.length < 1 || input.length > 3 || typeof assertCurrent !== 'function')
+      fail('OBSERVATION_INPUT_INVALID', 400);
+    const records = json(input, 16 * 1024);
+    const [first] = records;
+    if (!observationId(first?.work_id) || !Number.isSafeInteger(first.version) || first.version < 1 ||
+        typeof first.root_intent_id !== 'string' || !HASH.test(first.root_intent_id)) fail('OBSERVATION_INPUT_INVALID', 400);
+    const auth = capture(caller, signal);
+    const check = () => { auth.check(); assertCurrent(); auth.check(); };
+    const result = await auth.store.update(auth.ownerKey, check, async state => {
+      const {work, version} = await userObservationOperation(state, first.work_id, first.version, first.root_intent_id, auth, check);
+      const memberId = auth.captured.accountOwner.memberId;
+      if (!records.every(row => observationFits(row, work, version, memberId) &&
+          row.root_intent_id === first.root_intent_id && row.evidence_message_id === first.evidence_message_id &&
+          row.confirmation_message_id === first.confirmation_message_id && row.confirmation_form_id === first.confirmation_form_id) ||
+          new Set(records.map(row => row.platform)).size !== records.length ||
+          new Set(records.map(row => row.attachment_sha256)).size !== records.length)
+        fail('OBSERVATION_RECORD_INVALID', 400);
+      const saved = version.userObservations ?? [];
+      const confirmed = records.map(row => saved.find(existing => existing.idempotency_key === row.idempotency_key) ?? row);
+      const added = confirmed.filter(row => !saved.includes(row));
+      if (confirmed.some((row, index) => row.attachment_sha256 !== records[index].attachment_sha256 ||
+          row.shown_at !== records[index].shown_at)) fail('OBSERVATION_CONFLICT');
+      if (added.length) version.userObservations = [...saved, ...added];
+      return {registered: added.length, records: confirmed.map(row => ({...row}))};
+    });
+    check();
+    if (result.registered) for (const notify of listeners) notify();
+    return result;
+  }
   async function getBoundExecution(workId,version,caller,signal) {
     const selector=object(workId)?json(workId):null;
     if(selector) {
@@ -4105,7 +5843,13 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     if(!work)fail('WORK_NOT_FOUND',404);
     const selected=work.versions.find(v=>v.version===version);
     if(!selected)fail('VERSION_NOT_FOUND',404);
-    if(selected.kind!=='generate'){auth=capture(caller,signal);authorize(work,auth);if(!selector)return privateBound(work,selected);}
+    if(selected.kind!=='generate'){auth=capture(caller,signal);authorize(work,auth);}
+    const boundView=async()=>{
+      const version=caller?.sessionId===work.task.sessionId?await withOriginalManagementReads(work,selected,auth):selected;
+      if(version!==selected)await makeAccess(auth,work,selected,{artifacts:false,metadataOnly:true,publicationHistory:true}).assertCurrent();
+      auth.check();return privateBound(work,version);
+    };
+    if(selected.kind!=='generate'&&!selector)return boundView();
     const access=makeAccess(auth,work,selected,{artifacts:false,
       generationContinuation:selected.kind==='generate'&&Boolean(selected.preparationBinding?.durableJobId||selected.executionBinding)});
     const fingerprint=(current,entry)=>digest({task:current.task,cwd:current.cwd,version:entry.version,kind:entry.kind,operationId:entry.operationId,
@@ -4123,7 +5867,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       }
     };
     await authority.assertCurrent();
-    return {...privateBound(work,selected),authority};
+    const view=await boundView();await authority.assertCurrent();return {...view,authority};
   }
   async function resolveToolResult(workId,version,caller,value) {
     const auth=capture(caller),state=await auth.store.read(auth.ownerKey,auth.check),work=state.works[workId];
@@ -4215,7 +5959,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       ||digest(selection.request)!==expected.requestDigest)fail('SELECTION_PREPARATION_CHANGED');
     return {ok:true,action:'selectionPrepared',selection};
   }
-  async function presentRegisteredGeneration(managed,work,version,auth,retryPostprocess=false,selectionRequest) {
+  async function presentRegisteredGeneration(managed,work,version,auth,retryPostprocess=false,selectionRequest,restoreCoverFrameAdmission=false) {
     if(typeof onGenerationDelivered!=='function')fail('GENERATION_DELIVERY_UNAVAILABLE');
     managed.assertWork(work,version);
     if(version.status!=='COMPLETED'||digest(version.durableGeneration)!==digest(managed.binding))
@@ -4225,7 +5969,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     const result=await resolveToolResult(work.workId,version.version,{sessionId:work.task.sessionId},managed.receipt.value);
     await assertCurrent();
     const delivered=await onGenerationDelivered({durableJobId:managed.record.durableJobId,originalOperationId:version.operationId,
-      work:result,value:structuredClone(managed.receipt.value),signal:auth.signal,assertCurrent,retryPostprocess,...(selectionRequest?{selectionRequest}:{})});
+      work:result,value:structuredClone(managed.receipt.value),signal:auth.signal,assertCurrent,retryPostprocess,...(restoreCoverFrameAdmission?{restoreCoverFrameAdmission:true}:{}),...(selectionRequest?{selectionRequest}:{})});
     await assertCurrent();
     if(delivered?.ok===true&&delivered.action==='selectionPrepared') {
       if(selectionRequest)fail('SELECTION_RENDER_UNVERIFIED');
@@ -4246,14 +5990,14 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
   }
   // One explicit local recovery uses the original delivered source. The durable
   // claim survives a double click or process exit; it never dispatches Create.
-  async function resumeGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource) {
+  async function resumeGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource,coverFrame) {
     const key=canonical([workId,number]);
     if(activeGenerationPostprocess.has(key))fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
     activeGenerationPostprocess.add(key);
-    try{return await continueGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource);}
+    try{return await continueGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource,coverFrame);}
     finally{activeGenerationPostprocess.delete(key);}
   }
-  async function continueGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource) {
+  async function continueGenerationPostprocess(workId,number,caller,signal,selectionPlan,humanSource,coverFrame) {
     const auth=capture(caller,signal,true),state=await auth.store.read(auth.ownerKey,auth.check);
     const work=state.works[workId],version=work?.versions.find(v=>v.version===number);
     if(!version||version.kind!=='generate'||version.status!=='COMPLETED'||!version.preparationBinding?.durableJobId)fail('GENERATION_POSTPROCESS_UNAVAILABLE');
@@ -4263,6 +6007,18 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     durableAuthorities.set(auth,managed);managed.assertWork(work,version);
     await managed.assertCurrent();auth.check();
     const sourcePin=generationSourcePin(work,version);
+    const restoreFrame=coverFrame!==undefined&&recoverableSourceFrame(work,version,state);
+    if(restoreFrame&&version.preparation.job_digest!==managed.record.jobDigest)fail('EXECUTION_BINDING_CHANGED');
+    if(coverFrame!==undefined) {
+      const claim=version.postprocessRecovery;
+      if(caller||!postprocessFailed(version)||selectionPlan||humanSource)fail('COVER_FRAME_UNAVAILABLE');
+      if(claim&&((claim.state!=='RUNNING'&&!restoreFrame)||digest(coverFrame)!==digest(claim.coverFrame??null)))fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+      const plan=await auth.bindings.prepareGenerationPostprocess(version.preparationBinding.durableJobId,
+        {sessionId:work.task.sessionId,signal,coverFrame});
+      auth.check();await managed.assertCurrent();auth.check();
+      if(plan.workId!==workId||plan.sourceVersion!==number||plan.request?.selectionGoal||
+        plan.request?.source?.sha256!==coverFrame.sha256||plan.request.source.frameSeconds!==coverFrame.seconds)fail('COVER_FRAME_UNAVAILABLE');
+    }
     const followup=humanSource||version.postprocessRecovery?.humanSource?structuredClone(humanSource??version.postprocessRecovery.humanSource):undefined;
     if(humanSource&&version.postprocessRecovery&&digest(followup)!==digest(version.postprocessRecovery.humanSource??null))
       fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
@@ -4366,11 +6122,14 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
           // engine. The engine records its preparation before starting ASR.
           // Continue only that unstarted operation, retaining the same claim.
           const operationId='generation-postprocess-'+digest([managed.record.durableJobId,managed.record.jobDigest])+'-recovery-1';
-          if(claim.state!=='RUNNING'||claim.sourcePin!==sourcePin||claim.selection||
+          if(restoreFrame){
+            if(!recoverableSourceFrame(live,selected,current)||digest(claim)!==digest(version.postprocessRecovery))fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+            selected.postprocessRecovery={...claim,state:'RUNNING',code:null,previousRefusal:claim.code};
+          }else if(claim.state!=='RUNNING'||claim.sourcePin!==sourcePin||claim.selection||
             digest(claim)!==digest(version.postprocessRecovery??null)||current.preparations?.[digest(operationId)]||
             current.operations?.[digest(operationId)])fail('GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
         }else selected.postprocessRecovery={attempt:1,sourcePin,state:'RUNNING',startedAt:new Date(now()).toISOString(),code:null,resultVersion:null,
-          ...(followup?{humanSource:structuredClone(followup)}:{})};
+          ...(followup?{humanSource:structuredClone(followup)}:{}),...(coverFrame?{coverFrame:structuredClone(coverFrame)}:{})};
       }
     });
     // The claim is our own authorised write. Re-capture the work capability at
@@ -4378,7 +6137,7 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
     managed=await captureDurableDelivery(version.preparationBinding.durableJobId,{...auth,check:originalCheck});
     durableAuthorities.set(auth,managed);managed.assertWork(work,version);
     try {
-      const returned=await presentRegisteredGeneration(managed,work,version,auth,true,selectionRequest);
+      const returned=await presentRegisteredGeneration(managed,work,version,auth,true,selectionRequest,restoreFrame||Boolean(coverFrame&&version.postprocessRecovery?.previousRefusal));
       if(returned?.ok===true&&returned.action==='selectionPrepared')return {...returned,...(followup?{humanSource:structuredClone(followup)}:{})};
       if(returned?.schema_version!=='baishang-video-settings-render.v1'||returned.work_id!==workId||
         !Number.isSafeInteger(returned.version)||returned.version<=number)fail('POSTPROCESS_RESULT_UNVERIFIED');
@@ -4466,7 +6225,12 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
       proof.managed.check();proof.auth.check();return true;
     } catch {return false;}
   }
-  return { async playbackFile(request,signal){
+  return { async relocateFile(request,signal){
+      const current=capture(undefined,signal);
+      if(request.ownerEpoch!==current.ownerEpoch)fail('MEMBER_CHANGED',403);
+      const result=await call({action:'files',ownerEpoch:request.ownerEpoch,workId:request.workId,version:request.version},undefined,signal,{relocate:request});
+      current.check();return result;
+    },async playbackFile(request,signal){
       const current=capture(undefined,signal);
       if(request.ownerEpoch!==current.ownerEpoch)fail('MEMBER_CHANGED',403);
       const target=await call({action:'files',ownerEpoch:request.ownerEpoch,workId:request.workId,version:request.version},undefined,signal,{playbackOnly:true});
@@ -4479,9 +6243,115 @@ export function createVideoWorks({ getBindings, sessionQuery, sessionQueryRegist
         const {traceId,...input}=request;return call(input,...args);
       }
       return call(request,...args);
-    },request?.traceId), asrPreparation, lookupExecution, reserveExecution, readTaskSettings, ingestExecution, accessForSession, captureReadAuthority, linkPresentation,
+    },request?.traceId), asrPreparation, readRenderOperation, lookupExecution, reserveExecution, readTaskSettings, ingestExecution, accessForSession, captureReadAuthority, linkPresentation,
     registerGenerationCompletion,verifyGenerationRegistration,observeGenerationProgress,resumeGenerationPostprocess,
-    getBoundExecution,resolveToolResult,observeToolResult,refreshTechnicalQc,readDeliveryCard,notifyCardDelivered,recoverDeliveryCard,sweepDeliveryChecks,
-    workPlanSnapshot, assertPreparationPlanCurrent, registerPreSubmitPlanCheck, close() { closed=true;playbackProofs.clear();historyProjection.clear();for(const notify of listeners)notify();listeners.clear();
+    readHistoricalPublication,getUserObservationOperation,registerUserObservations,getBoundExecution,resolveToolResult,observeToolResult,refreshTechnicalQc,readDeliveryCard,notifyCardDelivered,recoverDeliveryCard,sweepDeliveryChecks,
+    workPlanSnapshot, assertPreparationPlanCurrent, registerPreSubmitPlanCheck,
+    async prepareSelectedTarget() {
+      // T6-PRELOAD-01 (r5): one authorized target is prepared before the member asks for it.
+      // The note is re-checked here: the member, the session's own work, the version and its
+      // completed receipt must still be this member's. Nothing is granted and no link is issued;
+      // the heavy read-only verification is only started, and the later real read continues it.
+      const hintAuth=capture(undefined,undefined,true);
+      const hint=await readWorkHint(hintAuth);
+      if(!hint)return null;
+      const pendingKey=canonical([hintAuth.ownerKey,hint.workId,hint.version,hint.sessionId]);
+      const running=pendingPreparations.get(pendingKey);
+      if(running)return running;
+      // T6-PRELOAD-01 (r5): this preparation is registered before the ledger is read, so a repeated
+      // trigger joins it at once instead of reading the ledger and the leaves a second time.
+      let settleReady;
+      const earlyReady=new Promise(resolve=>{settleReady=resolve;});
+      const phases=[];
+      const mark=(phase,extra)=>{phases.push({phase,at:Math.round(performance.now()*10)/10,...extra});};
+      const target={workId:hint.workId,version:hint.version,sessionId:hint.sessionId,ready:earlyReady,phases};
+      pendingPreparations.set(pendingKey,target);
+      const release=value=>{if(pendingPreparations.get(pendingKey)===target)pendingPreparations.delete(pendingKey);settleReady(value);};
+      mark('prewarm.start');
+      // The first screen is prepared as early as the hint allows: the identity read reads the ledger and
+      // authorizes on its own, so starting it here skips no ownership or authorization check.
+      const prepareIdentity=async caller=>{
+        const started=performance.now();
+        mark('prewarm.identity-start');
+        try{await call({action:'detail',projection:'proofreadingIdentity',workId:hint.workId,version:hint.version,ownerEpoch:hintAuth.ownerEpoch},caller,undefined,{backgroundPreparation:true});}
+        catch{/* a preparation never decides the outcome of the member's own read */}
+        mark('prewarm.identity-end',{elapsedMs:Math.round((performance.now()-started)*10)/10});
+      };
+      const identityRun=prepareIdentity(undefined);
+      const state=await hintAuth.store.readAuthority(hintAuth.ownerKey,hintAuth.check);
+      mark('prewarm.ledger-ready');
+      const work=state.works[hint.workId];
+      if(!work||work.task.sessionId!==hint.sessionId){release(null);return null;}
+      const version=work.versions.find(item=>item.version===hint.version);
+      if(!version||version.status!=='COMPLETED'||!version.receipt){release(null);return null;}
+      if(!version.receipt.artifacts?.some(isSingleFinalArtifact)){release(null);return null;}
+      if(!work.grants[hint.sessionId]?.enabled){release(null);return null;}
+      // The member's own 'files' read keeps the generation scope only for a generated version of a
+      // current work, and it reads as a historical workspace only outside that scope. The preparation
+      // uses the same scope, so a proof belongs to the generation and the session its own read carries.
+      const generation=!work.legacy&&version.kind==='generate';
+      // The window-less capture above only read the note. Every preparation below then runs under the
+      // exact scope its own later read will carry: the card itself reads with no caller, a conversation
+      // reads with this session. No scope inherits another scope's proof, and nothing is granted.
+      const prepare=async auth=>{
+        const started=performance.now();
+        auth.workspaceRead=!generation;
+        const current=await auth.store.readAuthority(auth.ownerKey,auth.check);
+        const own=current.works[hint.workId],ownVersion=own?.versions.find(item=>item.version===hint.version);
+        if(!own||own.task.sessionId!==hint.sessionId||!ownVersion||ownVersion.status!=='COMPLETED'||!ownVersion.receipt)return null;
+        if(!ownVersion.receipt.artifacts?.some(isSingleFinalArtifact)||!own.grants[hint.sessionId]?.enabled)return null;
+        authorize(own,auth);
+        const access=makeAccess(auth,own,ownVersion,{readOnlySource:true,contentProof:'identity'});
+        // The identity proof comes first; the preview files of the same identity and generation follow
+        // it. Nothing is granted and no link is issued: the leaves are only verified and remembered, and
+        // the member's own later read re-checks their identity before it reuses the completed proof.
+        await access.assertCurrent();
+        recordPerformance('prewarm.authority',performance.now()-started);
+        const previewStarted=performance.now();
+        mark('prewarm.preview-start');
+        const prepared=await originalDeliveryFiles(own,ownVersion,auth,{preview:true,contentProof:'identity',reuseProof:true,verifyOnly:true});
+        mark('prewarm.preview-end',{elapsedMs:Math.round((performance.now()-previewStarted)*10)/10});
+        const openStarted=performance.now();
+        // T6-PRELOAD-01 (r5): the first frame of the chosen preview is opened once here, under the same
+        // scope the member's own later read carries. The leaf is opened, checked and hashed in full and
+        // closed again: only its proof stays. No token, no link and no handle is issued or kept.
+        // The full-length derivative is the leaf the first frame streams, so its opened-leaf proof is
+        // prepared before the parent film's.
+        const leaves=[...(prepared?.files??[])].sort((left,right)=>(left.kind==='preview'?0:1)-(right.kind==='preview'?0:1));
+        for(const item of leaves){
+          if(!['video','preview'].includes(item.kind)||typeof registry?.prepareFile!=='function')continue;
+          // The same bounded access cadence the download route uses: the full assertion runs at every
+          // boundary and at least once per interval, and the cheap check still runs on every chunk.
+          // The preview content proof of this very leaf, scope and identity was completed above, so the
+          // opened-leaf proof accepts it instead of reading the same bytes a second time.
+          const completed=playbackProofs.get(canonical([item.entry.proofScope,item.entry.realPath]));
+          mark('prewarm.open-proof-start',{kind:item.kind});
+          await registry.prepareFile(item.entry,()=>item.access.assertCurrent(),
+            {accessIntervalMs:DOWNLOAD_ACCESS_RECHECK_MS,quickCheck:()=>item.access.check(),
+             knownProof:completed?{sha256:completed.sha256,identity:completed.identity,scope:item.entry.proofScope}:null});
+          mark('prewarm.open-proof-end',{kind:item.kind});
+        }
+        recordPerformance('prewarm.open-proof',performance.now()-openStarted);
+        // The complete source proof of this version starts only now, when the first screen, the preview
+        // proofs and the opened-leaf proofs of this scope no longer compete with it.
+        void quiet(own.workId).then(()=>backgroundSourceProof(own,ownVersion,ownVersion.receipt,auth));
+        return prepared;
+      };
+      let sessionAuth=null;
+      try{sessionAuth=capture({sessionId:hint.sessionId},undefined,generation);}catch{sessionAuth=null;}
+      void (async()=>{
+        try{
+          // The card's own first screen comes first, then its delivery proofs. The conversation's own
+          // scope follows only when it no longer competes with a foreground read of this work.
+          await identityRun;
+          const own=await prepare(hintAuth).catch(()=>null);mark('prewarm.card-scope');
+          const session=sessionAuth?await quiet(hint.workId).then(()=>prepare(sessionAuth)).catch(()=>null):null;
+          mark('prewarm.session-scope');
+          release(session??own);
+        }catch{release(null);}
+      })();
+      return target;
+    },
+    close() { closed=true;playbackProofs.clear();pendingPlaybackProofs.clear();backgroundSourceProofs.clear();publicationLightProofs.clear();pinProofs.clear();pendingPinProofs.clear();lastForegroundRead.clear();pendingPreparations.clear();registry?.clearOpenProofs?.();proofreadProjections.clear();backgroundPreparations.clear();historyProjection.clear();for(const notify of listeners)notify();listeners.clear();
       return Promise.allSettled([...deliveryQueues.values()].map(queue=>queue.close())); } };
 }

@@ -124,6 +124,48 @@ for (const path of ['app/input/packages/dsh-bridge-browser/src/client.js', 'app/
     assert.equal(text(tree.children[1]).includes('扩展文件已准备，请按指引手动加载；连接尚未验证'), true)
   })
 
+  test(`${path}: prepared files, distribution and the Chrome connection are shown separately`, async () => {
+    const desktop = { protocolVersion: 1, extensionSetup: { install: async () => ({
+      status: 'PENDING_MANUAL_LOAD_UNPACKED', chromeAvailable: true, opened: true,
+      extensionVersion: '0.1.4', treeSha256: 'f'.repeat(64), distributionChannel: 'PENDING_VERIFICATION',
+      packagedChannel: 'BUNDLED_DESKTOP_PACKAGE', bundleMatch: 'MATCH', connection: 'UNVERIFIED',
+      loaded: 'UNVERIFIED', connected: 'UNVERIFIED', bridgePort: 19387,
+    }) } }
+    const page = mountPage(path, { fetch: okFetch, desktop })
+    const initial = await page.settle()
+    assert.ok(!text(initial.children[1]).includes('0.1.4'))
+    buttons(initial)[0].props.onClick()
+    const install = text((await page.settle()).children[1])
+    for (const value of ['随桌面包提供', 'Chrome 安装来源待核验', '准备目录与随包文件一致', '0.1.4', 'Chrome 加载待核验', 'Host 连接待核验']) {
+      assert.ok(install.includes(value), value)
+    }
+    assert.ok(!install.includes('已连接'))
+    assert.ok(!text((await mountPage(path, { fetch: okFetch, desktop }).settle()).children[1]).includes('0.1.4'))
+  })
+
+  test(`${path}: reopening settings rechecks prepared files without opening Chrome`, async () => {
+    let calls = 0
+    const fetch = async url => {
+      if (url === '/ext/bridge-config') return okFetch()
+      assert.equal(url, '/api/baishangBrowserExtension/status')
+      calls++
+      return { ok: true, json: async () => ({
+        status: 'PREPARED_DIRECTORY_FOUND', bundledVersion: '0.1.4', bundledTreeSha256: 'f'.repeat(64),
+        packagedChannel: 'BUNDLED_DESKTOP_PACKAGE', bundleMatch: 'CONTENT_DIFFERENCE',
+        bundleMatchEvidence: { differing: ['content.js'] }, connection: 'UNVERIFIED',
+      }) }
+    }
+    for (let opens = 0; opens < 2; opens++) {
+      const desktop = { protocolVersion: 1, extensionSetup: { install: () => assert.fail('no setup on open') } }
+      const tree = await mountPage(path, { fetch, desktop }).settle()
+      const install = text(tree.children[1])
+      assert.ok(install.includes('准备目录与随包内容不同'))
+      assert.ok(install.includes('content.js'))
+      assert.ok(install.includes('Host 连接待核验'))
+    }
+    assert.equal(calls, 2)
+  })
+
   test(`${path}: a client without the setup entry keeps the install button disabled`, async () => {
     const tree = await mountPage(path, { fetch: okFetch, desktop: undefined }).settle()
     assert.equal(buttons(tree)[0].props.disabled, true)

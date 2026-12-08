@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-membership",
   "description": "Native member account and task cost presentation",
-  "version": "0.1.7-rc.2-huizuo.nohold.1",
+  "version": "0.2.2-rc.1",
   "publishConfig": {
     "access": "public"
   },
@@ -83,8 +83,8 @@
   "files": [
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.d.ts",
     "lib/types/types.js",
+    "lib/types/**/*.d.ts",
     "lib/typert.host.js",
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",

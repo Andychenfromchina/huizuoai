@@ -9,20 +9,35 @@
   en: 5b3f635c5c1b0661
   zh: e0882c0edb77ac31
 /deepseek-ai-dsh-client-ui-settings-video/summary:
-  en: dfa97239c1a36e08
-  zh: 857306ad34a3ae37
+  en: 0be7fec56b8b73d7
+  zh: 3a7a105d67400559
+/deepseek-ai-dsh-client-ui-settings-video/table-of-contents:
+  en: 122f0d41696980b1
+  zh: f366d2759fbb78b1
 /deepseek-ai-dsh-client-ui-settings-video/use-this-package:
-  en: 365de7423e3080d8
-  zh: 5417aa3c58a6756d
+  en: aa1361d71db1af14
+  zh: 94ec197780c662e8
 /deepseek-ai-dsh-client-ui-settings-video/understand-the-implementation:
-  en: 6c274a62cac7ea09
-  zh: 38fa9c3d07b80b88
+  en: 6a58bbd39a8ad7ec
+  zh: 12e2f320f57d135d
 /deepseek-ai-dsh-client-ui-settings-video/model-experience:
-  en: 9a0946148df449e8
-  zh: 51c57c4123da1b76
-/deepseek-ai-dsh-client-ui-settings-video/model-experience/kv-cache-effect:
-  en: e58df9058c862b58
-  zh: 823e50784368dab7
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-settings-video/model-experience/browser-previews:
+  en: 5eb9deceaca3c3e8
+  zh: 4a5b12ec58f55cf0
+/deepseek-ai-dsh-client-ui-settings-video/model-experience/browser-previews/what-the-model-sees:
+  en: 1da79df289c109a8
+  zh: 10a93cae598949c3
+/deepseek-ai-dsh-client-ui-settings-video/model-experience/browser-previews/token-effect:
+  en: 340fbef314334d4c
+  zh: b4e7f17e88413eed
+/deepseek-ai-dsh-client-ui-settings-video/model-experience/browser-previews/kv-cache-effect:
+  en: fc0918cdfc8e7265
+  zh: 29e6368e1731d77b
 /deepseek-ai-dsh-client-ui-settings-video/known-limitations-and-deferred-work:
-  en: 0b5c213fe8bc2201
-  zh: 6574d73b2fa72864
+  en: 1041420c5c9206fb
+  zh: de49e07a23568969
+/deepseek-ai-dsh-client-ui-settings-video/known-limitations-and-deferred-work/dev-note:
+  en: 0a1253c6f7b5e8b9
+  zh: 9f56528562c7c914

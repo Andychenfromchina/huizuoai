@@ -113,6 +113,8 @@ export interface SubmitEnvelope {
 /** Candidate request passed to a source. The signal is superseded on query change / menu close. */
 export interface CandidateRequest {
   readonly query: string
+  /** A composer control opened the menu rather than a typed token. */
+  readonly fromLauncher?: true
   /** Whether the active @file token is an open quoted path. */
   readonly quoted?: boolean
   readonly position: TriggerPosition

@@ -54,6 +54,27 @@ async function visualGeneration(t,clockRefusal=false){
  return {...f,service,postprocess,workId,history,inherited,durableJobId,rendered:()=>rendered,mutateState:fn=>f.store.update(f.begun.ownerKey,()=>{},fn)};
 }
 
+test('basic detail returns the saved original frame and its local resume action together',async t=>{
+ const f=await visualGeneration(t),frame={sha256:f.selection.selected.source.sha256,seconds:3.08};
+ await f.mutateState(state=>{
+  const work=state.works[f.workId],v=work.versions[0];
+  v.record={status:'PRODUCTION_FAILED',production:{tool:'host_generation_delivery'}};
+  v.preparation.job_digest=v.preparationBinding.generationDigest;
+  v.postprocessRecovery={attempt:1,state:'FAILED',code:'TASK_EXECUTION_UNTRUSTED',resultVersion:null,startedAt:v.postprocessRecovery.startedAt,
+   coverFrame:frame,sourcePin:f.digest({workId:work.workId,task:work.task,cwd:work.cwd,version:v.version,kind:v.kind,operationId:v.operationId,
+    reservationId:v.reservationId,requestDigest:v.requestDigest,preparation:v.preparation,preparationBinding:v.preparationBinding})};
+ });
+ f.bindings.workActionCapabilities=(bound,restorable)=>[{action:'resumeGeneration',enabled:restorable}];
+ f.bindings.executeWorkAction=()=>assert.fail('reading the card must not run the action');
+ const read=async()=>{
+  const {work}=await f.service.call({action:'detail',projection:'basic',ownerEpoch:f.begun.ownerEpoch,workId:f.workId,version:1});
+  return [work.postprocess.retryAvailable,work.postprocess.coverFrame,work.progress.actions.find(a=>a.action==='resumeGeneration').enabled];
+ };
+ assert.deepEqual(await read(),[true,frame,true]);
+ await f.mutateState(state=>{state.works[f.workId].versions[0].postprocessRecovery.previousRefusal='TASK_EXECUTION_UNTRUSTED';});
+ assert.deepEqual(await read(),[false,undefined,false]);
+});
+
 test('original unconsumed preparation resumes without a duplicate native refusal sequence',async t=>{
  const f=await visualGeneration(t);
  await f.mutateState(s=>{s.works[f.workId].versions[0].postprocessRecovery.code='SELECTION_PREPARATION_UNAVAILABLE';});

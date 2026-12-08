@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-ui-copy/README.md
+/baishang-ai-employee-ui-release-0-8-152-hrc-beta-2-chrome-1:
+  en: 9ef58932a9e32e39
+  zh: c86423343b5e7f6b
+/baishang-ai-employee-ui-release-0-8-152-hrc-beta-2:
+  en: 6d0e8201bcccc511
+  zh: 863108166ee80085
+/baishang-ai-employee-ui-release-0-8-148:
+  en: 2bd5928aff4d014d
+  zh: 5f0ffaeb11c42636
+/baishang-ai-0-8-144-ui-0-2-20-rc-1-main-auth:
+  en: fdb2f815159f5a9d
+  zh: d5675e920de84699
+/baishang-ai-employee-ui-release-0-8-143:
+  en: dc5cbad703c3649c
+  zh: f813ba9ebe394755
+/baishang-ai-employee-ui-release-0-8-143/ui-copy-0-2-19-rc-1-main-auth-single-use-local-authentication-handoff-inside-the-host:
+  en: e7eb79fa743494c9
+  zh: 0b8fb6a3d22e99a9
+/baishang-ai-employee-ui-release-0-8-143/ui-copy-0-2-18-rc-1-main-first-install-the-browser-extension-on-demand-from-settings:
+  en: 9def08fc92062199
+  zh: 530be4704330c601
+/baishang-ai-employee-ui-release-0-8-143/ui-copy-0-2-17-rc-2-tech1-fixed-poststart-observation-commands:
+  en: 7847b24fab89a645
+  zh: 956167272ea21778
+/baishang-ai-employee-ui-release-0-8-143/retained-rc-1-frontend-notes:
+  en: 33d32f13840882f6
+  zh: 781d3b9c206f14db
+/baishang-ai-employee-ui-release-0-8-142-browser15-skill2:
+  en: ba286be33fab2d0a
+  zh: 8c3add5a647642bf
+/baishang-ai-employee-ui-release-0-8-140:
+  en: a93989dad05b4931
+  zh: b59de105a947c886
+/baishang-ai-employee-settings-extension:
+  en: 22b95bb0fafad8f6
+  zh: 7b72c2f3d2d40877
+/baishang-ai-employee-settings-extension/local-material-directory:
+  en: f4568961ac3b99c0
+  zh: 126d57635f4c10fd

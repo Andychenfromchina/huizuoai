@@ -439,9 +439,9 @@ describe('native review request', () => {
     expect(session.eventAt(origin!.rootCallSeq)).toMatchObject({ type: 'tool/call', data: { callId: currentCallId } })
     expect(session.eventAt(origin!.ownerTurn.turnStartSeq)).toMatchObject({ type: 'turn/start', data: { turn: 1 } })
     expect(session.eventAt(origin!.ownerTurn.stepStartSeq)).toMatchObject({ type: 'step/start', data: { turn: 1, step: 1 } })
-    expect(() => assertAutoReviewRequestCurrent(request)).not.toThrow()
+    expect(() =>{  assertAutoReviewRequestCurrent(request) }).not.toThrow()
     session.append('step/end', { turn: 1, step: 1 })
-    expect(() => assertAutoReviewRequestCurrent(request)).toThrow(/no longer current/u)
+    expect(() =>{  assertAutoReviewRequestCurrent(request) }).toThrow(/no longer current/u)
 
     const sections = requestSections(request)
     expect(sections.ENVIRONMENT).toEqual({ cwd: '/workspace/project' })

@@ -114,19 +114,27 @@ function account() {
 async function membershipWorld(incompleteUsage = false) {
   const ctx = new Context()
   contexts.push(ctx)
-  for (const plugin of [SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, WebRuntime]) await ctx.plugin(plugin)
+  for (const plugin of [
+    SessionStore,
+    SessionProjectionRegistry,
+    SystemPrompt,
+    ToolRuntime,
+    NativeToolExecutor,
+    AgentRegistry,
+    WebRuntime,
+  ]) await ctx.plugin(plugin)
   await ctx.plugin(ToolWeb)
   const store = memoryStore()
   const owner = { memberId: randomUUID(), accessToken: 'synthetic-member-session' }
   const authorizationId = randomUUID()
   const userId = 'hzm_' + 'a'.repeat(64)
   // HTTP fixture bodies are intentionally open wire JSON; the real SDK validates them.
-  const calls: Array<{ path: string; body: any; headers: Headers }> = []
+  const calls: Array<{ path: string; body: unknown; headers: Headers }> = []
   const platformFetch = async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     expect(url.origin).toBe('https://membership.invalid')
     const headers = new Headers(init.headers)
-    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+    const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
     calls.push({ path: url.pathname, body, headers })
     if (url.pathname === '/v1/harness/account-state') return Response.json(account())
     if (url.pathname === '/v1/harness/proxy/capabilities') return Response.json({
@@ -141,8 +149,8 @@ async function membershipWorld(incompleteUsage = false) {
     if (url.pathname === '/v1/harness/proxy/messages') {
       const state = store.states.get(headers.get('x-horizon-request-id')!)
       if (!state?.expectedFinalRequestDigest) throw new Error('SDK request was not persisted before sending')
-      expect(body.stream).toBe(false)
-      expect(body.metadata.user_id).toBe(userId)
+      expect(body).toHaveProperty('stream', false)
+      expect(body).toHaveProperty(['metadata', 'user_id'], userId)
       expect(headers.has('x-api-key')).toBe(false)
       expect(state.nativeContext?.auxiliaryWebSearch?.callId).toBe('search-call')
       const upstream = incompleteUsage
@@ -175,9 +183,9 @@ async function membershipWorld(incompleteUsage = false) {
     accountOwner: { memberId: owner.memberId, platformOrigin: 'https://membership.invalid' } } })
   const inbox = createInboxStub()
   const agent: Agent = { id: session.id, session, ctx, options: {}, status: 'idle', isQuiescent: true, model: unsupportedModel(), inbox,
-    send: (message, target) => inbox.append(target, message), followup: message => inbox.append('next-turn', message),
-    steer: message => inbox.append('next-step', message), inject: message => inbox.append('next-step', message),
-    cancel: () => inbox.clear(), whenIdle: async () => {}, runMaintenance: task => task(new AbortController().signal) }
+    send: (message, target) =>{  inbox.append(target, message) }, followup: (message) =>{  inbox.append('next-turn', message) },
+    steer: (message) =>{  inbox.append('next-step', message) }, inject: (message) =>{  inbox.append('next-step', message) },
+    cancel: () =>{  inbox.clear() }, whenIdle: async () => {}, runMaintenance: task => task(new AbortController().signal) }
   ctx.agents.register(agent)
   await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
   session.append('turn/start', { turn: 1 })

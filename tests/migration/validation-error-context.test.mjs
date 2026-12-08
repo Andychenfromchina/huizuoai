@@ -1,8 +1,4 @@
-// stage2-r61 migration note: adapted from the R71 source tree
-// (tests/migration/validation-error-context.test.mjs, sha256 bcbc41d9…).
-// The only change is the three video-settings source locations: the R71 tree keeps
-// them under core/packages/, the candidate keeps them at packages/ (no core/ layer).
-// All assertions and the tool-errors import are byte-identical to the R71 test.
+// Adapted from the R71 validation context suite (bcbc41d9…).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -16,13 +12,13 @@ test('returned validation errors preserve typed context without claiming safe re
  const result=normalizeToolResult({tool:'video_settings',args:{},result:{isError:false,value,text:JSON.stringify(value)}});
  const error=JSON.parse(result.text).error;
  for(const key of ['field','expected','received_type','stage','operationId','execution'])assert.deepEqual(error[key],failure[key]);
- assert.equal(error.retryable,false);
+ assert.equal(error.retryable,false);assert.match(error.hint,/只读核对原操作/);
 });
 test('native thrown validation errors retain the same owner context',()=>{
  const result=normalizeToolResult({tool:'video_settings',args:{},result:{isError:true,text:'Error: INVALID_REQUEST',error:{info:failure}}});
  const error=JSON.parse(result.text).error;
  for(const key of ['field','expected','received_type','stage','operationId','execution'])assert.deepEqual(error[key],failure[key]);
- assert.equal(error.retryable,false);assert.doesNotMatch(error.hint,/重新调用/);
+ assert.equal(error.retryable,false);assert.match(error.hint,/只读核对原操作/);assert.doesNotMatch(error.hint,/重新调用/);
 });
 test('pre-execution schema corrections and successful results retain their existing behavior',()=>{
  const result=normalizeToolResult({tool:'video_settings',args:{},parameters:{type:'object',required:['action'],properties:{action:{type:'string'}}},result:{isError:false,value:{ok:false,error:{code:'INVALID_REQUEST',execution:{state:'NOT_STARTED'}}}}});
@@ -44,7 +40,7 @@ test('schema diagnostics cannot turn an unknown execution into a retryable valid
  const result=normalizeToolResult({tool:'video_settings',args:{},parameters:{type:'object',required:['action'],properties:{action:{type:'string'}}},result:{isError:false,value:{ok:false,error:{...failure,retryable:true}}}});
  const error=JSON.parse(result.text).error;
  assert.equal(error.execution.state,'UNKNOWN');assert.equal(error.retryable,false);
- assert.doesNotMatch(error.hint,/重新调用/);
+ assert.match(error.hint,/只读核对原操作/);assert.doesNotMatch(error.hint,/重新调用/);
 });
 test('pipeline attention persists validation context and remains NEEDS_ATTENTION',()=>{
  const source=readFileSync(new URL('../../app/agent-host/lib/pipelines.mjs',import.meta.url),'utf8');
@@ -53,7 +49,10 @@ test('pipeline attention persists validation context and remains NEEDS_ATTENTION
  let saved;
  const planStart=source.indexOf('  const PLAN_INPUT_CODES =');
  assert.ok(planStart>=0&&planStart<start,'the actual plan-field guard must be included with attention');
- const attention=vm.runInNewContext(source.slice(planStart,start)+'\n('+source.slice(start,end).trim()+')',{errorContext,INGEST_HINTS,SEEDANCE_ERROR_FIELDS:{},structuredClone,unfinished:()=>[],finish:(sid,rec,p,status,data)=>{saved={status,data};}});
+ const commitStart=source.indexOf('  const UNKNOWN_RETRY =');
+ const commitEnd=source.indexOf('  const commitRecoveryAttempted =',commitStart);
+ assert.ok(commitStart>=0&&commitEnd>commitStart&&commitEnd<planStart);
+ const attention=vm.runInNewContext(source.slice(commitStart,commitEnd)+source.slice(planStart,start)+'\n('+source.slice(start,end).trim()+')',{errorContext,INGEST_HINTS,SEEDANCE_ERROR_FIELDS:{},structuredClone,unfinished:()=>[],finish:(sid,rec,p,status,data)=>{saved={status,data};}});
  const result=attention('session',{}, {id:'original',kind:'produce',stage:'render',steps:[],data:{}},failure);
  assert.equal(result.pipeline,'original');assert.equal(result.status,'NEEDS_ATTENTION');assert.equal(result.error.retryable,false);
  for(const key of ['field','expected','received_type','stage'])assert.equal(result.error[key],failure[key]);
@@ -88,4 +87,8 @@ test('the actual dispatch boundary attaches the original operation and suppresse
  const result=await instance.perform({action:'render',ownerEpoch:'epoch',operationId:'original-123'});
  assert.equal(result.error.operationId,'original-123');assert.equal(result.error.stage,'render');assert.equal(result.error.retryable,false);assert.equal(result.error.execution.state,'UNKNOWN');
  assert.equal(result.error.field,'content.title');assert.doesNotMatch(result.error.hint,/重新调用/);
+ const exposed=normalizeToolResult({tool:'video_settings_render',args:{},result:{isError:false,value:result}});
+ const error=JSON.parse(exposed.text).error;
+ assert.equal(error.retryable,false);assert.equal(error.operationId,'original-123');assert.equal(error.execution.state,'UNKNOWN');
+ assert.match(error.hint,/只读核对原操作/);
 });

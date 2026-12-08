@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -38,6 +38,19 @@ function productLayout(): {
   const root = temporaryRoot()
   const resourcesRoot = join(root, 'resources')
   cpSync(FIXTURE, resourcesRoot, { recursive: true })
+  const helper = 'app/agent-host/lib/profile-paths.mjs'
+  const entryRoot = join(resourcesRoot, 'baishang-entry')
+  mkdirSync(join(entryRoot, 'app/agent-host/lib'), { recursive: true })
+  cpSync(join(__dirname, '../../..', helper), join(entryRoot, helper))
+  const browser = 'browser-use/browser-use'
+  const scope = join(entryRoot, 'core/node_modules/@deepseek-ai')
+  const browserRoot = join(scope, 'dsh-browser-use')
+  mkdirSync(join(browserRoot, 'lib'), { recursive: true })
+  for (const file of ['package.json', 'lib/index.js']) {
+    cpSync(join(__dirname, '../../../packages', browser, file), join(browserRoot, file))
+  }
+  const cordisRoot = join(__dirname, '../../../vendor/cordis')
+  symlinkSync(cordisRoot, join(entryRoot, 'core/node_modules/@deepseek-ai/cordis'), 'junction')
   const dataRoot = join(root, 'user-data')
   const dshHome = join(dataRoot, 'harness')
   const workspaceRoot = join(dataRoot, 'workspace')
@@ -50,6 +63,13 @@ function productLayout(): {
 }
 
 describe('desktop product profile preparation', () => {
+  it('rejects a non-callable path filler before writing a product patch', async () => {
+    const { profileDir, paths } = productLayout()
+    writeFileSync(join(paths.entryRoot, 'app/agent-host/lib/profile-paths.mjs'), 'export const fillProfilePlaceholders = null')
+    await expect(prepareDesktopProductProfile(profileDir, paths)).rejects.toThrow('packaged profile path export is unavailable')
+    expect(existsSync(join(profileDir, 'baishang-product.patch.yml'))).toBe(false)
+  })
+
   it('applies the real materials registration before saved preferences while keeping product policy last', async () => {
     const { profileDir, paths } = productLayout()
     cpSync(join(__dirname, '../resources/profile-templates/profile-cordis.patch.yml'),
@@ -78,6 +98,15 @@ describe('desktop product profile preparation', () => {
     expect(JSON.stringify(defaults)).not.toContain('membership')
     expect(JSON.stringify(overlays)).not.toContain('baishang-local-materials-settings')
     expect(JSON.stringify(overlays)).toContain('membership')
+    for (const [id, directory] of [
+      ['video-settings', 'settings/video-settings'],
+      ['ui-settings-video', 'client/ui-settings-video'],
+    ] as const) {
+      const rows = composeEntries([readProfilePatches('test', context, profile)])
+      expect(rows.filter(row => row.id === id).map(row => row.name)).toEqual([
+        join(paths.resourcesRoot, 'baishang-entry', 'core', 'packages', directory, 'lib/index.js'),
+      ])
+    }
     expect(readFileSync(join(profileDir, 'cordis.patch.yml'), 'utf8')).toBe(user)
     expect(lstatSync(join(profileDir, 'baishang-product-defaults.patch.yml')).mode & 0o777).toBe(0o600)
     // A later user edit remains effective after another normal profile preparation.
@@ -161,14 +190,17 @@ describe('desktop product profile preparation', () => {
     if (typeof browser?.name !== 'string') throw new Error('browser registry entry has no module URL')
     const { default: plugin } = await import(browser.name) as { default: { name: string } }
     expect(plugin.name).toBe('BrowserUseRegistry')
-    expect(JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')).dependencies).toEqual({})
+    expect(JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8'))).toHaveProperty('dependencies', {})
   })
 
   it.skipIf(process.platform !== 'darwin')('uses one native package spelling across case aliases', async () => {
     const { profileDir, paths } = productLayout()
     const alias = (path: string) => path.replace('dsh-desktop-product-', 'DSH-desktop-product-')
     if (lstatSync(alias(paths.entryRoot), { throwIfNoEntry: false }) === undefined) return
-    await prepareDesktopProductProfile(profileDir, { ...paths, resourcesRoot: alias(paths.resourcesRoot), entryRoot: alias(paths.entryRoot) })
+    await prepareDesktopProductProfile(
+      profileDir,
+      { ...paths, resourcesRoot: alias(paths.resourcesRoot), entryRoot: alias(paths.entryRoot) },
+    )
     const patch = load(readFileSync(join(profileDir, 'baishang-product.patch.yml'), 'utf8')) as Record<string, unknown>[]
     const browser = patch.flatMap(row => Array.isArray(row.insert) ? row.insert as Record<string, unknown>[] : [])
       .find(row => row.id === 'browser-use')

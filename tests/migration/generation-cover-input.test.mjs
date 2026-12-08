@@ -20,11 +20,12 @@ import {fileURLToPath} from 'node:url';
 import {projectDialoguePlan} from '../../packages/settings/video-settings/src/dialogue.ts';
 import vm from 'node:vm';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {generationScope,isOriginalTaskContinuation} from '../../app/input/packages/dsh-delivery-results/lib/task-language.js';
 import {readScheduledTaskSource} from '../../app/input/packages/dsh-delivery-results/lib/schedule-task-source.js';
 import {taskQuestionAnswers,taskQuestionText} from '../../app/input/packages/dsh-delivery-results/lib/task-question-source.js';
 import {registerHooks,stripTypeScriptTypes} from 'node:module';
 registerHooks({resolve(s,c,n){
- const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/types/index.js','@deepseek-ai/dsh-tools':'packages/core/tools/src/json-schema.ts','@deepseek-ai/dsh-llm':'packages/llm/llm/src/error.ts','@deepseek-ai/dsh-util-values':'packages/util/values/src/index.ts','@deepseek-ai/cordis':'vendor/cordis/src/index.ts','@deepseek-ai/cosmokit':'vendor/cosmokit/src/index.ts'};
+ const aliases={'@deepseek-ai/dsh-atomic-write':'packages/util/atomic-write/lib/types/index.js','@deepseek-ai/dsh-tools':'packages/core/tools/src/json-schema.ts','@deepseek-ai/dsh-llm':'packages/llm/llm/lib/index.js','@deepseek-ai/dsh-util-values':'packages/util/values/src/index.ts','@deepseek-ai/cordis':'vendor/cordis/src/index.ts','@deepseek-ai/cosmokit':'vendor/cosmokit/src/index.ts'};
  if(aliases[s])return {url:new URL('../../'+aliases[s],import.meta.url).href,shortCircuit:true};
  const emittedSources={'../../packages/settings/video-settings/lib/types/engine.js':'../../packages/settings/video-settings/src/engine.ts','../../packages/settings/video-settings/lib/types/style.js':'../../packages/settings/video-settings/src/style.ts','../../packages/settings/video-settings/lib/types/tool-schema.js':'../../packages/settings/video-settings/src/tool-schema.js'};
  if(emittedSources[s])return {url:new URL(emittedSources[s],import.meta.url).href,shortCircuit:true};
@@ -206,6 +207,9 @@ export async function cardScopeFixture(t,action='repair',taskId='task',subtitleC
  reserveEnv.validateActionRequest=vm.runInNewContext('('+ws.slice(ws.indexOf('function validateActionRequest('),ws.indexOf('\nfunction workOperations('))+')',reserveEnv);
  const {inheritedCoverVideo,inheritedCopyCovers}=await import('../../app/input/packages/dsh-delivery-results/lib/cover-revision.js');
  Object.assign(reserveEnv,{inheritedCoverVideo,inheritedCopyCovers});
+ // 收据型修订要从封存 render-request.json 回补原 producer；切片里补上按摘要钉住的读取。
+ reserveEnv.readFactFile=async(work,receipt,path,expected)=>{const bytes=await f.fs.readFile(join(receipt.output_root,path));
+  if(f.hash(bytes)!==expected)fail('FILE_IDENTITY_CHANGED');return JSON.parse(bytes.toString('utf8'));};
  const reserve=vm.runInNewContext(helpers+ws.slice(sb,se)+';reserveExecution',reserveEnv);
  let reserveInput,reserveSignal;
  bindings.reserveExecution=async(input,_owner,caller,signal)=>{reserveInput=structuredClone(input);reserveSignal=signal;await hook('reserve');return reserve(input,caller,signal);};
@@ -219,13 +223,13 @@ export async function cardScopeFixture(t,action='repair',taskId='task',subtitleC
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const serviceCall=new AsyncFunction('request','caller','signal','control','EXECUTION_ACTIONS','validateActionRequest','current','authorize','actions','makeAccess','getBoundExecution','auth','json','digest','fail','result','publicMetadata',ws.slice(start,end));
  const access={check(){captured.assertCurrent();f.signal.signal.throwIfAborted();},async assertCurrent(){this.check();await hook('access');this.check();},subscribe:()=>()=>{}};
- services.videoWorks={call:(r,caller,signal,options)=>serviceCall(r,caller,signal,options,['repair','reviseSubtitle'],()=>{},
+ services.videoWorks={call:(r,caller,signal,options={})=>serviceCall(r,caller,signal,options,['repair','reviseSubtitle'],()=>{},
   {works:new Map([['work',work]]),available:new Set([task.sessionId])},()=>{},()=>[{action:r.action,enabled:true}],
   ()=>access,async()=>bound,auth,structuredClone,digest,fail,(_action,v)=>v,v=>v)};
  const worksAPI=vm.runInNewContext('({'+take('    async works(','    async taskHistory(')+'})',env);
  const run=()=>worksAPI.works(request,undefined,f.signal.signal);
  t.after(async()=>{await engine.close();if(process.env.P1_EVIDENCE_DIR)await f.fs.cp(directory,join(process.env.P1_EVIDENCE_DIR,directory.split('/').at(-1)),{recursive:true});await f.cleanup();});
- return {run,f,settings,settingsScope,rec,pipeline,control,controls,env,hostEnv,services,adapter,header,session,defaults,bound,request,engine,engineState,originalInput,state,reserve,
+ return {run,f,settings,settingsScope,rec,pipeline,control,controls,env,hostEnv,services,adapter,header,session,defaults,bound,request,engine,engineState,originalInput,state,reserve,reserveEnv,auth,
   get reserveInput(){return reserveInput;},
   get reserveSignal(){return reserveSignal;},
   makeSnapshot,execution,get activeRequest(){return activeRequest;},hook:fn=>{hook=fn;},stats:()=>({displayReads,allocations}),setSnapshot:value=>{snapshot=value;rec.settingsSnapshots[pipelineId]=value;pipeline.data.settingsSnapshot.sha256=value.sha256;}};
@@ -546,13 +550,14 @@ test('the postprocess request uses frozen cover text and frame and never adds a 
  const authority={assertCurrent:async()=>{}},record={ownerKey:'owner',binding,jobDigest:'digest'};
  let frozen={...job,schema_version:'ark-human-video-job.v7',settings:{ratio:'9:16',generate_audio:false},cover:{title:'机器人巡检现场',subtitle:'逐段查看车间',frameSeconds:0}};
  const video={path:'final.mp4',sha256:hash};const delivery={...authority,assertFiles:async()=>{},record,receipt:{value:{video,qc:{duration_seconds:10}}}};
+ let recovery;
  const obj=vm.runInNewContext('({'+code.slice(start,end)+'})',{sameIdentity,
-  captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>({authority,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
+  captureGenerationOwner:()=>({assertCurrent(){},accountOwner:{}}),ctx:{get:name=>name==='videoWorks'?{getBoundExecution:async()=>({authority,status:'COMPLETED',record:{status:'PRODUCTION_FAILED',production:{tool:'host_generation_delivery'}},postprocessRecovery:recovery,task:{taskId:'task',sessionId:'session'},reservation:{workId:'work',operationId:'op',reservationId:'reserve'}})}:{captureDelivery:async()=>delivery}},
   controller:new AbortController(),outputPolicy:{workspace:'/fixture'},digest:value=>value===frozen?'digest':'owner',
   fail:code=>{throw Object.assign(Error(code),{code})},readPreparationFile:()=>({sha256:hash,value:frozen,sourcePath:'/fixture/job'}),resolve:(a,b)=>a+'/'+b,
   resolvePresentation:v=>v,generationPostprocessSpec,captureOwner:()=>({ownerEpoch:'epoch',assertCurrent(){}}),dirname:()=>'/fixture',
  });
- const get=()=>obj.prepareGenerationPostprocess('durable',{sessionId:'session',signal:new AbortController().signal});
+ const get=coverFrame=>obj.prepareGenerationPostprocess('durable',{coverFrame,sessionId:'session',signal:new AbortController().signal});
  const result=await get();assert.equal(result.request.content.title,frozen.cover.title);assert.equal(result.request.content.subtitle,frozen.cover.subtitle);assert.equal(result.request.source.frameSeconds,0);
  const topic='大陈与助理苏菲：深夜加班到清晨，15秒电影感竖版短片';
  for(const cover of [null,undefined,{subtitle:'两个人的清晨从两杯咖啡开始',frameSeconds:8}]){
@@ -567,6 +572,30 @@ test('the postprocess request uses frozen cover text and frame and never adds a 
  frozen={...frozen,cover:{title:topic,subtitle:'两个人的清晨从两杯咖啡开始',frameSeconds:8}};
  const explicit=await get();assert.equal(explicit.request.content.title,topic);assert.equal(explicit.request.selectionGoal,undefined);
  frozen={...frozen,cover:{title:''}};await assert.rejects(get(),e=>e.code==='COVER_TITLE_REQUIRED');
+ frozen={...frozen,cover:{title:'客户到了',subtitle:'大陈马上来'}};
+ const saved=JSON.stringify(frozen),frame={sha256:hash,seconds:3.45};
+ const picked=await get(frame);
+ assert.equal(picked.request.source.frameSeconds,3.45);
+ assert.equal(picked.request.selectionGoal,undefined);
+ assert.equal(picked.request.content.title,'客户到了');
+ assert.equal(picked.request.content.subtitle,'大陈马上来');
+ assert.equal(JSON.stringify(frozen),saved);
+ for(const presentation of [{},undefined]){
+  frozen={...frozen,presentation};
+  assert.equal((await get(frame)).request.source.frameSeconds,frame.seconds);
+ }
+ frozen={...frozen,presentation:{localCover:false}};
+ await assert.rejects(get(frame),e=>e.code==='COVER_FRAME_UNAVAILABLE');
+ frozen={...frozen,presentation:{localCover:true}};
+ for(const invalid of [{...frame,sha256:'b'.repeat(64)},{...frame,seconds:10},{...frame,seconds:-1}]){
+  await assert.rejects(get(invalid),e=>e.code==='COVER_FRAME_INVALID');
+ }
+ recovery={coverFrame:frame};
+ assert.equal((await get()).request.source.frameSeconds,3.45);
+ await assert.rejects(get({...frame,seconds:2}),e=>e.code==='GENERATION_POSTPROCESS_RECOVERY_CONSUMED');
+ recovery=undefined;
+ frozen={...frozen,cover:{title:'客户到了'}};
+ await assert.rejects(get(frame),e=>e.code==='COVER_FRAME_UNAVAILABLE');
 });
 
 
@@ -627,7 +656,7 @@ function displayHumanFixture(){
  const start=app.indexOf('    async readDisplayHumanSource('),end=app.indexOf('\n    async readSourceConversation(',start);
  assert.ok(start>=0&&end>start,'original App display human binding exists');
  const original=readFileSync(new URL('../../app/input/packages/dsh-ark-generation/lib/tools.js',import.meta.url),'utf8');
- const from=original.indexOf('const DIRECT_HUMAN_SOURCE_KEYS ='),to=original.indexOf('\n/**\n * The model has already selected this execution tool',from);
+ const from=original.indexOf('const DIRECT_HUMAN_SOURCE_KEYS ='),to=original.indexOf('\nexport function readArkTaskIntent(',from);
  assert.ok(from>=0&&to>from&&original.slice(from,to).includes('export function readArkTaskSource'));
  const h='a'.repeat(64),expected={sessionId:'session',cwd:'/workspace',humanMessageId:'human',contentSha256:h};
  const header={id:'session',cwd:'/workspace',accountOwner:{memberId:'member',platformOrigin:'https://fixture.invalid'}};
@@ -641,7 +670,7 @@ function displayHumanFixture(){
  const currentBindings={captureOwner:()=>captured};
  const services={sessionQuery:query,workspaceRegistry:registry,goals,videoSettingsBindings:currentBindings};
  const controller=new AbortController(),signal=new AbortController();
- const scope={AsyncLocalStorage,readScheduledTaskSource,taskQuestionAnswers,taskQuestionText,sameIdentity,ctx:{get:n=>services[n]},closed:false,sourceRegistration:0,controller,structuredClone,Symbol,
+ const scope={AsyncLocalStorage,generationScope,isOriginalTaskContinuation,readScheduledTaskSource,taskQuestionAnswers,taskQuestionText,sameIdentity,ctx:{get:n=>services[n]},closed:false,sourceRegistration:0,controller,structuredClone,Symbol,
   absolute:p=>typeof p==='string'&&p.startsWith('/'),hash:v=>/^[a-f0-9]{64}$/.test(v??''),
   serviceIdentity:v=>v,ownerMatches:(a,b)=>JSON.stringify(a)===JSON.stringify(b),digest:v=>JSON.stringify(v),
   fail:code=>{throw Object.assign(Error(code),{code});},
@@ -1513,4 +1542,45 @@ test('durable request intent keeps each plan kind\'s own revision identity on fi
  for(const malformed of [{...schedule,planRevision:3},{...schedule,planRevision:'B'.repeat(64)},{...schedule,planRevision:'b'.repeat(63)},
   {...goal,planRevision:'b'.repeat(64)},{...goal,planRevision:0},{...goal,planRevision:'3'},{planId:'goal-1'},{planRevision:3}])
   assert.throws(()=>requestIntent(intent(malformed)),{code:'DURABLE_INPUT_INVALID'},JSON.stringify(malformed));
+});
+
+test('cold publication reads pin Cordis implementations while honoring archive and source changes',async t=>{
+ const {Context,Service,symbols}=await import('../../vendor/cordis/src/index.ts');
+ const source=readFileSync(new URL('../../app/video-settings.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('  async function taskControlAccess('),end=source.indexOf('\n  // original post-process operation',start);
+ assert.ok(start>=0&&end>start);
+ const id='qa-original',cwd='/qa',accountOwner={memberId:'qa-member',platformOrigin:'qa'};
+ for(const mode of ['active','archived','changed-query-method','changed-registry-method','changed-registration','foreign-owner','ambiguous-workspace'])
+  await t.test(mode,async()=>{
+   const ctx=new Context(),header={id,cwd,accountOwner:mode==='foreign-owner'?{...accountOwner,memberId:'foreign'}:accountOwner};
+   ctx.provide('sessions',{get:()=>null});
+   let reads=0,disposals=0,controls=0;
+   class Query extends Service{constructor(){super(ctx,'sessionQuery');}
+    async observeSession(source,options){
+      assert.equal(source,id);assert.equal(options.projectionMode,'none');reads++;
+      if(mode==='changed-query-method')query.observeSession=async()=>null;
+      if(mode==='changed-registry-method')registry.list=()=>[];
+      if(mode==='changed-registration')env.sourceRegistration++;
+      return {header,[Symbol.dispose](){disposals++;}};
+    }}
+   class Workspaces extends Service{constructor(){super(ctx,'workspaceRegistry');}
+    get archivedSessionIds(){return mode==='archived'?[id]:[];}
+    list(){const rows=[{id:'original',path:cwd,sessionIds:[id]}];return mode==='ambiguous-workspace'?[...rows,...rows]:rows;}}
+   const query=new Query(),registry=new Workspaces();
+   assert.notEqual(ctx.get('sessionQuery').observeSession,ctx.get('sessionQuery').observeSession);
+   const env={ctx,controller:new AbortController(),closed:false,taskControlEpoch:0,sourceRegistration:0,Symbol,
+     absolute:v=>typeof v==='string'&&v.startsWith('/'),ownerMatches:(a,b)=>a?.memberId===b?.memberId&&a?.platformOrigin===b?.platformOrigin,
+     fail:code=>{throw Object.assign(Error(code),{code});},serviceIdentity:v=>v?.[symbols.original]??v,
+     taskControls:new Set([{publicationReceipts:()=>{controls++;return ['owned-receipt'];}}])};
+   const access=vm.runInNewContext(source.slice(start,end)+';taskControlAccess',env);
+   const read=()=>access({task:{sessionId:id,taskId:'task'},workId:'work',version:4,publicationReceipts:true},
+     {captured:{accountOwner,assertCurrent(){}},assertCurrent(){}},true);
+   if(mode==='active'){
+     const current=await read();assert.deepEqual(current.selected.report,['owned-receipt']);current.check();current.dispose();
+   }else{
+     const code=mode.startsWith('changed-')?'SOURCE_SERVICE_CHANGED':mode==='foreign-owner'?'TASK_NOT_OWNED':'TASK_REPORT_UNAVAILABLE';
+     await assert.rejects(read(),{code});
+   }
+   assert.equal(reads,1);assert.equal(disposals,1);assert.equal(controls,mode==='active'?1:0);
+  });
 });

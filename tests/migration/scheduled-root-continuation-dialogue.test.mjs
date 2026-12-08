@@ -168,7 +168,7 @@ const timeline = [
 const factOf = (id, turn) => ({ platform: 'douyin', kind: 'DRAFT_ABSENT', human_message_id: id, turn, text_sha256: hex('text-' + id), reported_at: '2026-11-22T0' + turn + ':00:00.000Z' });
 function gate({ upTo, pending = null, taskRef, facts, select = true }) {
   const events = timeline.slice(0, timeline.findIndex(e => e.data?.id === upTo) + 1);
-  // Provenance only, as currentTurnDirectHumanPublishAuthorization: the named origin message, else this turn's human.
+  // Select the same originating message as currentTurnDirectHumanPublishAuthorization: the named origin message, else this turn's human.
   const authorize = request => {
     const source = request.originHumanMessageId ? events.findIndex(e => e.data?.id === request.originHumanMessageId) : events.length - 1;
     const dialogue = resolve(events, source, isHuman, { platforms: ['douyin'], taskIntentId: request.taskIntentId }, session);

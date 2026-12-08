@@ -2,12 +2,13 @@
 import { z } from 'zod';
 /** Correlation id after wire validation. */
 export const rpcIdSchema = z.string();
-/** Generic endpoint failure carried in a response envelope. */
-export const rpcErrorSchema = z.object({
+const rpcErrorShape = {
     code: z.string(),
     message: z.string(),
     details: z.record(z.string(), z.unknown()),
-});
+};
+/** Generic endpoint failure carried in a response envelope. */
+export const rpcErrorSchema = z.object(rpcErrorShape);
 /**
  * Build the result parser for one endpoint value parser.
  * @param value - endpoint-owned success-value parser.

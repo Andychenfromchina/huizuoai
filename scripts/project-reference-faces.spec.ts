@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collectProjectReferenceFaceViolations } from './project-reference-faces.ts'
+import { collectProjectReferenceFaceViolations, sharedTypeRuntimeFile } from './project-reference-faces.ts'
 
 const roots: string[] = []
 
@@ -55,6 +55,41 @@ describe('Project Reference compiler faces', () => {
     })
 
     expect(collectProjectReferenceFaceViolations(root)).toEqual([])
+  })
+
+  it('admits a shared declaration leaf in both graphs and rejects runtime or face-specific dependencies', () => {
+    const shared = './packages/api/split/tsconfig.shared.json'
+    const root = workspaceFixture({ host: [shared], client: [shared] })
+    const directory = join(root, 'packages/api/split')
+    mkdirSync(join(directory, 'src'), { recursive: true })
+    const config = join(directory, 'tsconfig.shared.json')
+    const file = join(directory, 'src/types.ts')
+    writeJson(config, { files: ['src/types.ts'] })
+    writeFileSync(file, 'export interface Notice { id: string }')
+    expect(collectProjectReferenceFaceViolations(root)).toEqual([])
+    for (const source of ["import './side-effect.ts'; export type Notice = string",
+      'export const trigger = 1', "export type Notice = import('node:fs').Stats"]) {
+      writeFileSync(file, source)
+      expect(collectProjectReferenceFaceViolations(root)).toHaveLength(2)
+    }
+    writeFileSync(file, 'export interface Notice { id: string }')
+    writeJson(config, { files: ['src/types.ts'], references: [{ path: './tsconfig.host.json' }] })
+    expect(collectProjectReferenceFaceViolations(root)).toHaveLength(2)
+  })
+
+  it('derives the sole empty runtime export from the effective shared compiler project', () => {
+    const root = workspaceFixture({ host: [], client: [] })
+    const directory = join(root, 'packages/api/split')
+    const config = join(directory, 'tsconfig.shared.json')
+    mkdirSync(join(directory, 'src'), { recursive: true })
+    const file = join(directory, 'src/types.ts')
+    writeJson(config, { compilerOptions: { rootDir: 'src', outDir: 'lib/types' }, files: ['src/types.ts'] })
+    writeFileSync(file, 'export interface Contract { value: number }')
+    expect(sharedTypeRuntimeFile(root, directory)).toBe('lib/types/types.js')
+    writeFileSync(file, 'export const value = 1')
+    expect(sharedTypeRuntimeFile(root, directory)).toBeUndefined()
+    writeFileSync(file, "import './side-effect.js'; export interface Contract {}")
+    expect(sharedTypeRuntimeFile(root, directory)).toBeUndefined()
   })
 
   it('rejects the opposite leaf and the solution root of a split project', () => {

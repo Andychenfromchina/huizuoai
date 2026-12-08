@@ -1,0 +1,52 @@
+{
+  "provenance": {
+    "recordSha256": "ead12abc2940d61ae9fb11b0b4215a93ce7f9f69a716337fb807a5f95abcb87a",
+    "recordBytes": 24000,
+    "projection": "Necessary safe fields observed in the saved record; ownerKey is an explicit test placeholder. No credentials, source paths, or task execution are included."
+  },
+  "record": {
+    "identity": {
+      "sessionId": "session-ea63e257-2bee-4ecf-911e-f99dd4dbbd02",
+      "taskId": "local-34ee7c437ba0d9dfaca8b691"
+    },
+    "pipelines": {
+      "produce:b255331d0d10": {
+        "kind": "produce",
+        "status": "NEEDS_ATTENTION",
+        "stage": "recovery-read",
+        "data": {
+          "operationId": "produce-d52cdce6c988",
+          "lastError": {
+            "code": "LOCK_BUSY",
+            "message": "作品或配置的写入锁尚未释放。",
+            "execution": { "state": "UNKNOWN" },
+            "retryable": false
+          }
+        }
+      }
+    },
+    "taskRuns": {
+      "ced4873dc755beccb797ff7f0395972dce5c388a74403bdcc73a6456b3360c51": {
+        "id": "ced4873dc755beccb797ff7f0395972dce5c388a74403bdcc73a6456b3360c51",
+        "ownerKey": "fixture-owner-not-a-live-member",
+        "sessionId": "session-ea63e257-2bee-4ecf-911e-f99dd4dbbd02",
+        "sentence": { "text": "根据大陈人设，剪辑20260804文件夹的视频素材" },
+        "plan": { "items": [{ "id": "produce:b255331d0d10", "kind": "produce" }] },
+        "result": {
+          "status": "RUNNING",
+          "items": [{ "id": "produce:b255331d0d10", "kind": "edit", "state": "UNKNOWN", "reasonCode": "LOCK_BUSY" }]
+        },
+        "time": {
+          "startedAt": "2026-11-13T15:25:06.765Z",
+          "updatedAt": "2026-11-13T15:26:05.172Z",
+          "finishedAt": null
+        },
+        "steps": [
+          { "pipelineId": "produce:b255331d0d10", "state": "DONE", "startedAt": "2026-11-13T15:25:06.765Z", "endedAt": "2026-11-13T15:25:06.765Z" },
+          { "pipelineId": "produce:b255331d0d10", "state": "STARTED", "startedAt": "2026-11-13T15:25:07.695Z", "endedAt": "2026-11-13T15:25:42.095Z" },
+          { "pipelineId": "produce:b255331d0d10", "state": "DONE", "startedAt": "2026-11-13T15:25:42.101Z", "endedAt": "2026-11-13T15:25:42.135Z" }
+        ]
+      }
+    }
+  }
+}

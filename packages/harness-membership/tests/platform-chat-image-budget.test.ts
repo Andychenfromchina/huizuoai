@@ -31,7 +31,17 @@ test('server-owned Chat preserves inline frame bytes while enforcing independent
   await send(frame)
   assert.deepEqual(received, [frame])
   assert.ok(states[0]!.inputTokensEstimate >= 384 && states[0]!.inputTokensEstimate < 10_000)
-  await assert.rejects(send('文'.repeat(340_000)), MembershipRequestBudgetError)
-  await assert.rejects(send([{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + 'AAAA'.repeat(4_194_304) } }]), e => (e as {status?: number}).status === 413)
+  const savedBeforeRejection = states.length
+  await assert.rejects(send('文'.repeat(340_000)), (error) => {
+    assert.ok(error instanceof MembershipRequestBudgetError)
+    assert.equal(error.parts?.historyBytes, Buffer.byteLength(JSON.stringify({ role: 'user', content: '文'.repeat(340_000) })))
+    assert.equal(error.parts?.systemBytes, 0)
+    assert.equal(error.parts?.toolsBytes, 0)
+    assert.equal(error.parts?.otherBytes, error.serializedBytes! - error.parts!.historyBytes)
+    assert.deepEqual(Object.keys(error.parts!).sort(), ['historyBytes', 'otherBytes', 'systemBytes', 'toolsBytes'])
+    assert.equal(states.length, savedBeforeRejection, 'budget rejection does not write another request')
+    return true
+  })
+  await assert.rejects(send([{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + 'AAAA'.repeat(4_194_304) } }]), e => (e as { status?: number }).status === 413)
   assert.equal(received.length, 1)
 })

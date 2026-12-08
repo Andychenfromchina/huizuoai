@@ -23,7 +23,7 @@ export class SessionControlController {
       }
     }
     ctx.on('membership-session/display-updated', invalidate)
-    ctx.on('internal/service', name => {
+    ctx.on('internal/service', (name) => {
       if (name === 'sessionPersistence' || name === 'membershipSession') invalidate()
     })
     ctx.effect(() => () => {
@@ -32,7 +32,11 @@ export class SessionControlController {
     }, 'session-controller.control')
   }
 
-  /** @param signal - Remote cancellation. @returns baseline and frames bound at invocation, before first iteration. */
+  /**
+   * Stream control frames while the captured session access remains valid.
+   * @param signal - Remote cancellation.
+   * @returns baseline and frames bound at invocation, before first iteration.
+   */
   control(signal: AbortSignal): AsyncIterable<SessionControlFrame> {
     const access = this.accessScope.capture(signal, { drainOnDispose: true })
     return this.iterate(signal, access)
@@ -67,7 +71,11 @@ export class SessionControlController {
     return { projections }
   }
 
-  /** @param frame - committed local event projection. @param header - original source owner, never looked up by reused id. */
+  /**
+   * Send a control frame to the observers allowed to see the associated session.
+   * @param frame - committed local event projection.
+   * @param header - original source owner, never looked up by reused id.
+   */
   broadcast(frame: SessionControlFrame, header: SessionHeader): void {
     for (const [stream, access] of this.streams) {
       try {
@@ -106,7 +114,7 @@ class ControlQueue {
         const frame = this.buffer.popFront()
         if (frame !== undefined) { yield frame; continue }
         if (this.done) return
-        await new Promise<void>(resolve => { this.wake = resolve })
+        await new Promise<void>((resolve) => { this.wake = resolve })
       }
     } finally {
       signal.removeEventListener('abort', onAbort)

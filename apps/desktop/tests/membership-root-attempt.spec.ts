@@ -89,16 +89,16 @@ it('dispatch writes a durable 0600 receipt and the permit consumes exactly once'
   const permit = await dispatch()
   const raw = await readFile(marker, 'utf8')
   expect(raw.endsWith('\n')).toBe(true)
-  const receipt = JSON.parse(raw)
-  expect(receipt.schemaVersion).toBe(1)
-  expect(receipt.recordKind).toBe('root.g4.controlled_question.dispatch_attempt')
-  expect(receipt.state).toBe('ATTEMPTED')
-  expect(receipt.retryAllowed).toBe(false)
-  expect(receipt.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
-  expect(receipt.intent).toEqual(validIntent())
+  const receipt: unknown = JSON.parse(raw)
+  expect(receipt).toHaveProperty('schemaVersion', 1)
+  expect(receipt).toHaveProperty('recordKind', 'root.g4.controlled_question.dispatch_attempt')
+  expect(receipt).toHaveProperty('state', 'ATTEMPTED')
+  expect(receipt).toHaveProperty('retryAllowed', false)
+  expect(receipt).toHaveProperty('startedAt', expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/))
+  expect(receipt).toHaveProperty('intent', validIntent())
   expect((await stat(marker)).mode & 0o777).toBe(0o600)
   consumeRootDispatchPermit(permit)
-  expect(() => consumeRootDispatchPermit(permit)).toThrow('permit unavailable')
+  expect(() =>{  consumeRootDispatchPermit(permit) }).toThrow('permit unavailable')
 })
 
 it('denies replay from the same closure, from a fresh closure, and over a pre-existing marker', async () => {
@@ -117,7 +117,7 @@ it('denies replay from the same closure, from a fresh closure, and over a pre-ex
 })
 
 it('rejects forged permits and invalid attempt paths', async () => {
-  expect(() => consumeRootDispatchPermit(Object.create(null) as RootDispatchPermit)).toThrow('permit unavailable')
+  expect(() =>{  consumeRootDispatchPermit(Object.create(null) as RootDispatchPermit) }).toThrow('permit unavailable')
   expect(() => createRootDispatchAttempt('relative/attempt.receipt', validIntent())).toThrow('invalid attempt path')
   await expect(readRootDispatchAttempt('relative/attempt.receipt', validIntent())).rejects.toThrow('invalid attempt path')
 })

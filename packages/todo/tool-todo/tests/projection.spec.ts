@@ -99,6 +99,21 @@ describe('todos projection provider', () => {
     expect(cleared?.asOfSeq).toBe(session.seq - 1)
   })
 
+  it('keeps the last recorded checklist and exposes the actual end of its turn', async () => {
+    const bench = await harness(true)
+    seedMessage(bench.session)
+    const list: TodoItem[] = [{ content: '取得带时间转写', status: 'in_progress' }]
+    bench.session.append('turn/start', { turn: 1 })
+    bench.session.append('todo/write', { todos: list })
+    bench.session.append('turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } })
+    expect((await bench.tailProjections())?.values).toMatchObject({ todos: list, todoTurnEnd: 'interrupted' })
+    bench.session.append('turn/start', { turn: 2 })
+    expect((await bench.tailProjections())?.values).toMatchObject({ todos: null, todoTurnEnd: null })
+    bench.session.append('todo/write', { todos: list })
+    bench.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    expect((await bench.tailProjections())?.values).toMatchObject({ todos: list, todoTurnEnd: 'ended' })
+  })
+
   it('has no todos key when tool-todo is not composed', async () => {
     const bench = await harness(false)
     seedMessage(bench.session)

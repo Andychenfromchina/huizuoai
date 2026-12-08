@@ -10,6 +10,8 @@ import { WorkspaceTypertGenerator } from '../../packages/typert/generator/lib/ty
 import { stripR71VideoWire as stripR71 } from '../../tools/r71-video-wire.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const archiveDirectory = 'provenance';
+const history = process.env.VIDEO_WIRE_HISTORY_ROOT || resolve(root, archiveDirectory);
 const names = ['typert.host.js', 'typert.remote-client.js'];
 const marker = "import { z } from 'zod'\n";
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -41,18 +43,24 @@ test('normal workspace video wire finalization retains strict two-face failure a
   assert.ok(artifact?.remote);
   const generated = [artifact.js, artifact.remote.js];
   for (const text of generated) assert.match(text, /videoWorks(?:Request|Result)/u);
-  const finalizationInput = await Promise.all(names.map(name => readFile(resolve(root, 'provenance/r71-wire-base', name), 'utf8')));
+  const finalizationInput = await Promise.all(names.map(name => readFile(resolve(history, 'r71-wire-base', name), 'utf8')));
+  assert.deepEqual(finalizationInput.map(sha), [
+    'cfcf5c0d743561d5a6b3fd1e21cbb04f79f37e6823cdce062f5fbd7ea4a19cee',
+    '7edf40b1eb5b3332a17a68441402370a28f631b1c2eba8d05c4168887751b2b6',
+  ]);
   assert.deepEqual(finalizationInput.map(text => sha(split(text).body)), [currentBaseSha, currentBaseSha]);
   const script = await readFile(resolve(root, 'tools/finalize-video-wire.mjs'));
 
   // Bind both already-committed R69 rebases, then retain every older history check below.
-  const currentDelta = JSON.parse(await readFile(resolve(root, 'provenance/video-wire-delta.json'), 'utf8'));
+  const deltaBytes = await readFile(resolve(history, 'video-wire-delta.json'));
+  assert.equal(sha(deltaBytes), '95c7571cd75c3b73d0140e1a6a9338fab7ccfc6194474dcd71fdf9b243bbb0fd');
+  const currentDelta = JSON.parse(deltaBytes);
   assert.equal(currentDelta.baseBodySha256, currentBaseSha);
   assert.equal(currentDelta.finalBodySha256, currentFinalSha);
   assert.equal(currentDelta.edits.length, 408);
   const continuationRebase=currentDelta.build90ContinuationRebase;
   assert.equal(continuationRebase.previousRef.path,'provenance/build90-wire-continuation-previous.json');
-  const previousBytes=await readFile(resolve(root,continuationRebase.previousRef.path));
+  const previousBytes=await readFile(resolve(history, 'build90-wire-continuation-previous.json'));
   assert.equal(previousBytes.length,continuationRebase.previousRef.bytes);
   assert.equal(sha(previousBytes),continuationRebase.previousRef.sha256);
   const copyDelta={...currentDelta,...JSON.parse(previousBytes)};delete copyDelta.build90ContinuationRebase;
@@ -217,20 +225,20 @@ test('normal workspace video wire finalization retains strict two-face failure a
     const parent = process.env.VIDEO_WIRE_FIXTURE_ROOT || tmpdir();
     await mkdir(parent, { recursive: true });
     const dir = await mkdtemp(join(parent, 'video-wire-' + name + '-'));
-    const lib = join(dir, 'core/packages/settings/video-settings/lib');
+    const lib = join(dir, 'packages/settings/video-settings/lib');
     await mkdir(lib, { recursive: true });
     await mkdir(join(dir, 'tools'));
-    await mkdir(join(dir, 'provenance'));
-    await mkdir(join(dir, 'provenance/r71-wire-base'), { recursive: true });
+    const fixtureHistory = join(dir, archiveDirectory);
+    await mkdir(join(fixtureHistory, 'r71-wire-base'), { recursive: true });
     const state = { files: finalizationInput.map(value => structuredClone(value)), delta: structuredClone(currentDelta) };
     mutate?.(state);
     for (let i = 0; i < names.length; i++) {
       await writeFile(join(lib, names[i]), state.files[i]);
-      await writeFile(join(dir, 'provenance/r71-wire-base', names[i]), state.files[i]);
+      await writeFile(join(fixtureHistory, 'r71-wire-base', names[i]), state.files[i]);
     }
     await writeFile(join(dir, 'tools/finalize-video-wire.mjs'), script);
     await writeFile(join(dir, 'tools/r71-video-wire.mjs'), await readFile(resolve(root, 'tools/r71-video-wire.mjs')));
-    await writeFile(join(dir, 'provenance/video-wire-delta.json'), JSON.stringify(state.delta));
+    await writeFile(join(fixtureHistory, 'video-wire-delta.json'), JSON.stringify(state.delta));
     const run = spawnSync(process.execPath, [join(dir, 'tools/finalize-video-wire.mjs')], { encoding: 'utf8' });
     const after = await Promise.all(names.map(name => readFile(join(lib, name), 'utf8')));
     try {

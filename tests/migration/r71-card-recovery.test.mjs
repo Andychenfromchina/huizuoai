@@ -55,7 +55,7 @@ async function fixture(t,{originalCall=true}={}) {
   t.after(async()=>{await automatic.close();await service.close();});
   const input={eventId:'delivery-'+'1'.repeat(40),accountKey,taskId:'task',workId:'work',version:1,operationId:'render-operation',
     kind:'media_completed',at:new Date().toISOString(),requestDigest:'a'.repeat(64)};
-  return {...f,service,automatic,session,history,accountKey,input,marks,controlCalls,cards:()=>history.filter(event=>event.type==='deliverables/presented'),revoke:()=>{revoked=true;}};
+  return {...f,service,automatic,session,history,accountKey,input,bindings,marks,controlCalls,cards:()=>history.filter(event=>event.type==='deliverables/presented'),revoke:()=>{revoked=true;}};
 }
 
 test('P0 the production delivery adapter forwards cancellation to the task control boundary',async t=>{
@@ -72,7 +72,9 @@ test('R71 D1: a persisted render receipt restores one real native card, and repl
   const result=await f.service.recoverDeliveryCard(f.input);
   assert.equal(result.status,'COMPLETED');
   assert.equal(f.cards().length,1);
-  assert.equal(f.cards()[0].data.record.production.tool,'host_delivery_repair');
+  // The merged card names the tool the model actually called; the Host repair substep keeps its outer tool.
+  assert.equal(f.cards()[0].data.record.production.tool,'video_settings_render');
+  assert.equal(f.cards()[0].data.record.production.call_id,f.input.eventId);
   assert.equal(f.cards()[0].data.record.work_ref.version,1);
   assert.equal(f.marks.length,1);
   assert.equal((await f.service.readDeliveryCard(f.input)).complete,true);
@@ -160,4 +162,77 @@ test('R71 R3: workId and version alone do not prove a delivered card',()=>{
   const delivered=stepOutcomes(record,pipeline.id);
   assert.equal(delivered.steps.find(step=>step.step==='card').state,'DONE');
   assert.equal(delivered.resumeAction,'NONE');
+});
+
+test('an explicit local card repair can acquire its cold source, but viewing it never activates a conversation',async t=>{
+  const {service,session,bindings}=await fixture(t);
+  let loaded=false,eligible=true;const promotions=[];
+  bindings.session=()=>loaded?session.header:undefined;
+  bindings.workActionCapabilities=()=>[{action:'repair',enabled:true},{action:'readPublication',enabled:true}];
+  bindings.prepareLocalRevisionSession=async(target,captured,signal,activate)=>{
+    assert.deepEqual(target,{sessionId:session.id,cwd:session.header.cwd});captured.assertCurrent();
+    if(eligible&&activate){promotions.push(target.sessionId);loaded=true;}
+    return eligible;
+  };
+  bindings.executeWorkAction=async()=>{throw Object.assign(new Error('reached bound local action'),{code:'TEST_BOUND_LOCAL_ACTION'});};
+  const base={ownerEpoch:'epoch',workId:'work',version:1};
+  const detail=async()=> (await service.call({...base,action:'detail',projection:'basic'})).work;
+  const card=await detail();
+  assert.equal(card.progress.actions.find(x=>x.action==='repair').enabled,true);
+  assert.equal(card.progress.actions.find(x=>x.action==='openSourceSession').enabled,true);
+  assert.equal(card.progress.actions.find(x=>x.action==='readPublication').enabled,false);
+  assert.deepEqual(promotions,[]);
+  eligible=false;
+  assert.equal((await detail()).progress.actions.find(x=>x.action==='repair').enabled,false);
+  await assert.rejects(service.call({...base,action:'repair',operationId:'repair-local'}),{code:'SOURCE_SESSION_UNAVAILABLE'});
+  assert.deepEqual(promotions,[]);
+  eligible=true;
+  await assert.rejects(service.call({...base,action:'repair',operationId:'repair-local'}),{code:'TEST_BOUND_LOCAL_ACTION'});
+  assert.deepEqual(promotions,[session.id]);
+});
+
+test('cold local repair matches the member, workspace and an idle ordinary Session through promotion',async t=>{
+  const {apply}=await import('../../app/video-settings.mjs');
+  const owner={platformOrigin:'https://r71-recovery.invalid',memberId:'owner'};
+  for(const scenario of ['available','other member','moved','archived','ambiguous workspace','subagent','inherited','open turn','pending next turn','pending next step','active goal','changed owner','different promoted Session','claimed during promotion'])await t.test(scenario,async()=>{
+    const id='source',cwd='/ws',header={id,cwd,accountOwner:owner},session={id,header};
+    const member={accountOwner:owner,assertCurrent(){if(stale)throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}};
+    const inbox={'next-turn':[],'next-step':[]},values={inbox,goal:null},events=[];
+    const workspace={id:'ws',path:cwd,sessionIds:[id]},registry={list:()=>[workspace],archivedSessionIds:[]};
+    const agents=new Map(),sessions=new Map(),services=new Map();
+    agents.turnBoundaryOf=()=>({openTurnStartSeq:null});
+    let stale=false,calls=0,disposals=0;const cleanups=[];
+    const query={async observeSession(){return {header,events,projections:{values},[Symbol.dispose](){disposals++;}};}};
+    services.set('sessionQuery',query);services.set('workspaceRegistry',registry);
+    services.set('sessionController',{async resolveAgent(){
+      calls++;
+      if(scenario==='changed owner')stale=true;
+      const other=scenario==='different promoted Session';
+      const agent={id,session:other?{id,header}:session,isQuiescent:scenario!=='claimed during promotion',inbox:{nextTurn:[],nextStep:[]}};
+      agents.set(id,agent);sessions.set(id,session);return {agent};
+    }});
+    if(scenario==='other member')header.accountOwner={...owner,memberId:'other'};
+    if(scenario==='moved')header.cwd='/elsewhere';
+    if(scenario==='archived')registry.archivedSessionIds.push(id);
+    if(scenario==='ambiguous workspace')registry.list=()=>[workspace,{...workspace,id:'ws2'}];
+    if(scenario==='subagent')header.origin='subagent';
+    if(scenario==='inherited')header.delegationDepth=1;
+    if(scenario==='open turn')events.push({type:'turn/start',data:{turn:1}});
+    if(scenario==='pending next turn')inbox['next-turn'].push({id:'real-input'});
+    if(scenario==='pending next step')inbox['next-step'].push({id:'real-input'});
+    if(scenario==='active goal')values.goal={goal:{phase:'active'}};
+    const ctx={sessions,agents,get:name=>services.get(name),provide:(name,value)=>services.set(name,value),
+      on(){},inject(){},effect(f){const cleanup=f();if(typeof cleanup==='function')cleanups.push(cleanup);},
+      fileUploads:{registerMediaPreflight:()=>()=>{}}};
+    const pin={path:'/unused',sha256:'a'.repeat(64)};apply(ctx,{root:'/private/unused',runtime:{ffmpeg:pin,ffprobe:pin}});
+    try{
+      const assess=activate=>services.get('videoSettingsBindings').prepareLocalRevisionSession({sessionId:id,cwd},member,undefined,activate);
+      const initial=['available','changed owner','different promoted Session','claimed during promotion'].includes(scenario);
+      assert.equal(await assess(false),initial);assert.equal(calls,0);
+      if(scenario==='changed owner')await assert.rejects(assess(true),{code:'MEMBER_CHANGED'});
+      else if(scenario==='different promoted Session')await assert.rejects(assess(true),{code:'SOURCE_BINDING_MISMATCH'});
+      else assert.equal(await assess(true),scenario==='available');
+      assert.equal(calls,Number(initial));assert(disposals>=2);
+    }finally{for(const cleanup of cleanups.reverse())await cleanup();}
+  });
 });

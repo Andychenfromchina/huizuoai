@@ -12,6 +12,18 @@ from render_settings import sha
 
 
 class AuthoredPauseAsrTests(unittest.TestCase):
+    def test_saved_pace_controls_safe_cuts_and_keeps_requested_range_reachable(self):
+        proposed = [[39, 62], [104, 125]]  # Safe cuts of the original five-second authored clip at 25 fps.
+        for pace, frames in [('soothing', 119), ('natural', 113), ('tight', 109)]:
+            settings = {'pace': pace, 'pause': 'moderate', 'targetDuration': {'mode': 'smart'}}
+            cuts, segments = render_editing.plan_cuts(None, [], 25, 125, settings, candidate_cuts=proposed)
+            self.assertEqual(segments[-1]['outputEndFrame'], frames)
+            self.assertTrue(all(any(a <= start < end <= b for a, b in proposed) for start, end in cuts))
+            settings['targetDuration'] = {'mode': 'range', 'minSeconds': 3.3, 'maxSeconds': 3.4}
+            cuts, segments = render_editing.plan_cuts(None, [], 25, 125, settings, candidate_cuts=proposed)
+            self.assertEqual(segments[-1]['outputEndFrame'], 85)
+            self.assertTrue(all(any(a <= start < end <= b for a, b in proposed) for start, end in cuts))
+
     def test_safe_cuts_keep_recognized_words_and_overlapping_script_cues(self):
         with tempfile.TemporaryDirectory() as folder:
             video = Path(folder) / 'sample.mp4'

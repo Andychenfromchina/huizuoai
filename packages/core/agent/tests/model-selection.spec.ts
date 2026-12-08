@@ -161,7 +161,7 @@ describe('Session model selection', () => {
     h.record({ provider: 'beta', model: 'b2', reasoningEffort: ReasoningEffortId('high') })
     expect(h.current()).toEqual({ provider: 'beta', model: 'b2', reasoningEffort: 'high' })
     expect(h.state().explicit).toBeNull()
-    expect(() => h.record({ provider: 'beta', model: 'b2', reasoningEffortSource: 'user' })).toThrow('requires a reasoning effort')
+    expect(() =>{  h.record({ provider: 'beta', model: 'b2', reasoningEffortSource: 'user' }) }).toThrow('requires a reasoning effort')
   })
 })
 

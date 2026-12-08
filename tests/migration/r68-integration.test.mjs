@@ -173,6 +173,9 @@ test('R68 Host releases only the original zero-write ingest rejection and retain
       estimateIngestDisk:()=>({destinations:[]}),
       allDiskPlans:()=>[estimateMediaImport({sourceBytes:2**50,storagePath:directory})],
       isIngestInitialPreflightRejection,
+      // The Host settlement boundary: proof is only consulted after a returned failure.
+      proveIngestDiskSettlement:async()=>false,
+      diskSettlementAuthority:()=>({signal:controller.signal,check:async()=>{}}),
       mediaIngest:original?realIngest:{prepare:async()=>{throw Object.assign(Error('writer unknown'),{code:'EDIT_DISK_SPACE_LOW',stage:'HOST_DISK_PREFLIGHT'});}},
     });
     await assert.rejects(binding.prepareIngest(source,{signal:controller.signal,durationSeconds:1,assertCurrent:async()=>{}}),{code:'EDIT_DISK_SPACE_LOW'});
@@ -559,9 +562,11 @@ test('original cover frame does not require internal image and assistant sequenc
 
 function selectionRenderBoundary() {
  const source=readFileSync(new URL('packages/settings/video-settings/src/engine.ts',root),'utf8');
- const start=source.indexOf('  private async render(request: RenderRequest,'),end=source.indexOf('\n  private async publicationReceipt(',start);
- assert.ok(start>=0&&end>start);
- const exports={},code=ts.transpileModule('export class Boundary { '+source.slice(start,end)+'\n}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const tree=ts.createSourceFile('engine.ts',source,ts.ScriptTarget.ES2022,true);
+ const engine=tree.statements.find(node=>ts.isClassDeclaration(node)&&node.name?.text==='VideoSettingsEngine');
+ const method=engine?.members.find(node=>ts.isMethodDeclaration(node)&&node.name.getText(tree)==='render'&&node.body);
+ assert.ok(method,'VideoSettingsEngine.render must have an implementation');
+ const exports={},code=ts.transpileModule('export class Boundary { '+method.getText(tree)+'\n}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  new Function('exports','safeText','fail','canonicalJson',code)(exports,v=>typeof v==='string'&&!!v,code=>{throw Object.assign(Error(code),{code});},JSON.stringify);
  return new exports.Boundary();
 }
@@ -570,12 +575,17 @@ test('shared settled failed speech operation opens visual analysis only after it
  const result={status:'FAILED',processSettled:true,code:'NO_AUDIO'},record={task,selection:{request},operationId:'op',currentAttemptId:'attempt',attempts:[{attemptId:'attempt',status:'FAILED',errorCode:'NO_AUDIO',result}]};
  const before=structuredClone(record),context={basis:'VISUAL_FRAMES',speechEvidence:'FAILED',attemptId:'attempt'};
  engine.asrOperations=new Map();engine.asrKey=()=> 'key';
- let renders=0,reads=0;
+ let renders=0,reads=0,preparations=0;
+ const preparation={operationId:'op',status:'FAILED',errorCode:'NO_AUDIO'};
  engine.renderInternal=async()=>{renders++;await Promise.resolve();throw Object.assign(Error('NO_AUDIO'),{code:'NO_AUDIO'});};
  engine.asrRecord=async()=>{reads++;return record;};
  engine.preparedSelectionContext=async input=>{assert.equal(engine.asrOperations.size,0);assert.equal(input,record);return context;};
- assert.deepEqual(await engine.render(request,{check(){}},undefined,new AbortController().signal),{action:'selectionPrepared',selection:context});
- assert.equal(renders,1);assert.equal(reads,1);assert.deepEqual(record,before);
+ // The merged visual fallback carries the failed preparation in this very response, so the extracted
+ // render boundary needs the engine's own preparation view collaborator.
+ engine.preparationView=input=>{preparations++;assert.equal(input,record);return preparation;};
+ assert.deepEqual(await engine.render(request,{check(){}},undefined,new AbortController().signal),
+  {action:'selectionPrepared',selection:context,preparation,warnings:[{code:'NO_AUDIO'}]});
+ assert.equal(renders,1);assert.equal(reads,1);assert.equal(preparations,1);assert.deepEqual(record,before);
 });
 test('shared visual continuation cannot hide unsettled worker, member drift, or a choosing-plan failure',async()=>{
  for(const variant of ['unsettled','member','choosing']){
@@ -597,8 +607,14 @@ test('shared empty settled recognition permits visual inspection without changin
  engine.asrOperations=new Map();engine.asrKey=()=> 'key';engine.asrRecord=async()=>record;
  engine.renderInternal=async()=>{await Promise.resolve();throw Object.assign(Error('empty'),{code:'ASR_EMPTY_RESULT'});};
  engine.preparedSelectionContext=async()=>{assert.equal(engine.asrOperations.size,0);return context;};
- assert.deepEqual(await engine.render(request,{check(){}},undefined,new AbortController().signal),{action:'selectionPrepared',selection:context});
- assert.deepEqual(record,before);
+ // The merged visual fallback carries the failed preparation in this very response, so the extracted
+ // render boundary needs the engine's own preparation view collaborator.
+ let preparations=0;
+ const preparation={operationId:'op',status:'FAILED',errorCode:'ASR_EMPTY_RESULT'};
+ engine.preparationView=input=>{preparations++;assert.equal(input,record);return preparation;};
+ assert.deepEqual(await engine.render(request,{check(){}},undefined,new AbortController().signal),
+  {action:'selectionPrepared',selection:context,preparation,warnings:[{code:'ASR_EMPTY_RESULT'}]});
+ assert.equal(preparations,1);assert.deepEqual(record,before);
 });
 
 
@@ -725,8 +741,9 @@ with tempfile.TemporaryDirectory(prefix='task3-host-pixels-') as tmp:
 test('display preview consumer: task material is projected before snapshot and stale draft is rejected',async t=>{
  const sourceText=readFileSync(new URL('../../packages/settings/video-settings/src/engine.ts',import.meta.url),'utf8');
  const start=sourceText.indexOf('    const readPreviewDisplay ='),end=sourceText.indexOf('    const fonts =',start);
- assert.ok(start>=0&&end>start);
- const code=ts.transpileModule('async function body(){'+sourceText.slice(start,end)+'\nreturn {content,previewDisplay,assertPreviewDisplay};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
+ const bindingStart=sourceText.indexOf('    const verifyPreviewBinding ='),bindingEnd=sourceText.indexOf('    const sourceInspection =',bindingStart);
+ assert.ok(bindingStart>=0&&bindingEnd>bindingStart&&start>bindingEnd&&end>start);
+ const code=ts.transpileModule('async function body(){'+sourceText.slice(bindingStart,bindingEnd)+sourceText.slice(start,end)+'\nreturn {content,previewDisplay,assertPreviewDisplay};}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText.replace(/^(?:"use strict";\n)?async function body\(\) \{\n/u,'').replace(/\n\}\s*$/u,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  const run=new AsyncFunction('selected','source','originalPreviewSource','sourceRequest','content','id','signal','caller','request','requestId','previewId','clone','canonicalJson','fail','ingest',code);
  for(const kind of ['task','legacy','stale'])await t.test(kind,async()=>{
@@ -797,6 +814,10 @@ test('Gate2 generated wire preserves visual selection and original cover referen
     const image={frameId:'frame',requestedSeconds:1,observedFrameIndex:30,observedSeconds:1,png:{path:'/actual/frame.png',sha256:'f'.repeat(64),bytes:100,width:10,height:10},readImage:{callId:'child',parentCallId:'parent',attachment:{attachmentId:'image',mediaType:'image/png',bytes:100,width:10,height:10}},presentation:{parentResultSeq:3,imageIndex:0}};
     const frames={...envelope,action:'selectionFramesPrepared',selectionFrames:{task,operationId:'operation',attemptId:'attempt',ingest,coordinateSystem:'WORKING_SOURCE_SECONDS',frames:[image],speechEvidence:'UNKNOWN'}};
     assert.deepEqual(response.parse(frames),frames);
+    const silentFrames={...frames,selectionFrames:{...frames.selectionFrames,speechEvidence:'DIGITAL_SILENCE'}};
+    assert.deepEqual(response.parse(silentFrames),silentFrames);
+    const silentSelection={...value,selection:{...context,speechEvidence:'DIGITAL_SILENCE'}};
+    assert.deepEqual(response.parse(silentSelection),silentSelection);
     assert.equal(response.safeParse({...frames,selectionFrames:{...frames.selectionFrames,speechEvidence:'TRANSCRIBED'}}).success,false);
     const fail={ok:false,action:'prepareSelectionFrames',error:{code:'SELECTION_PREPARATION_UNAVAILABLE',message:'unavailable',retryable:false}};
     assert.deepEqual(response.parse(fail),fail);
@@ -1247,6 +1268,7 @@ test('D Remote read selects exact run or turn through original live and cold own
   let reads=0,stops=0;
   f.binding.registerTaskControl({read:()=>null,stop:()=>{stops++;},readRunReport(target,source){
    reads++;assert.equal(source.header,f.header);assert.equal(target.sessionId,'session');
+   assert.equal(source.workspace, f.header.cwd, 'read the run from the verified session workspace');
    assert.equal(Object.hasOwn(target,'ownerEpoch'),false);
    return [{sessionId:'session',ownerKey:'b'.repeat(64),origin,report:{runId,revision:2}}];
   }});
@@ -1357,4 +1379,60 @@ test('visual store reservation uses the exact frame plan without adopting empty 
   else await assert.rejects(f.service.reserveExecution(input,f.caller));
   const after=await f.read();assert.deepEqual(after.attempts,before.attempts);assert.deepEqual(after.selection,before.selection);
  });
+});
+
+test('cold original preparation and render receipts require the same account, directory, task and operation', async t => {
+  const f=await gate2SelectionChain(t);
+  const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
+  const auth=f.bindings.captureOwner(), task=f.task, operationId=f.operationId;
+  const input={task,operationId}, header={id:task.sessionId,cwd:f.cwd,accountOwner:auth.accountOwner};
+  let stored=header, observations=0, releases=0, duringObservation;
+  const bindings={...f.bindings,session:()=>undefined};
+  const service=createVideoWorks({getBindings:()=>bindings, sessionQuery:{
+    async listSessions(){return [stored];},
+    async readSession(){throw Error('use scoped observation');},
+    async observeSession(id) {
+      assert.equal(id,task.sessionId); observations++;
+      await duringObservation?.();
+      return {header:structuredClone(stored),[Symbol.dispose](){releases++;}};
+    }
+  }});
+  t.after(()=>service.close());
+  const read=()=>service.asrPreparation({action:'read',...input});
+  const pending=await read();
+  assert.equal(pending.currentAttemptId,f.attemptId);
+  assert.equal(await service.readRenderOperation(input),null);
+  const ref={workId:'example-work',version:1,digest:'a'.repeat(64)};
+  await f.store.update(f.begun.ownerKey,()=>{},state=>{
+    state.works[ref.workId]={workId:ref.workId,displayId:'work-1',task,cwd:f.cwd,
+      grants:{[task.sessionId]:{enabled:true,revision:1}},versions:[{
+        version:1,kind:'make',status:'PROCESSING',operationId,requestDigest:ref.digest,reservationId:'original-reservation',artifacts:[]
+      }]};
+    state.operations[f.digest(operationId)]=ref;
+  });
+  const op=await service.readRenderOperation(input);
+  assert.equal(op.status,'PROCESSING');assert.equal(op.workId,ref.workId);assert.equal(op.operationId,operationId);
+  assert.equal((await read()).currentAttemptId,f.attemptId);
+  stored={...header,accountOwner:{...header.accountOwner,memberId:'a-different-member'}};
+  await assert.rejects(read(),{code:'SESSION_NOT_OWNED'});
+  await assert.rejects(service.readRenderOperation(input),{code:'SESSION_NOT_OWNED'});
+  stored={...header,cwd:join(f.cwd,'changed')};
+  await assert.rejects(read(),{code:'WORKSPACE_CHANGED'});
+  await assert.rejects(service.readRenderOperation(input),{code:'WORKSPACE_CHANGED'});
+  stored=header;
+  await assert.rejects(service.asrPreparation({action:'read',...input,task:{...task,taskId:'other-task'}}),{code:'ASR_PREPARATION_CONFLICT'});
+  await assert.rejects(service.readRenderOperation({...input,operationId:'other-operation'}),{code:'SESSION_NOT_OWNED'});
+  await assert.rejects(service.readRenderOperation(input,{sessionId:'other-session'}),{code:'WORK_NOT_GRANTED'});
+  const before=observations;
+  await assert.rejects(service.asrPreparation({action:'cancel',...input,attemptId:f.attemptId}),{code:'SESSION_NOT_OWNED'});
+  assert.equal(observations,before);
+  let n=0;
+  duringObservation=async()=>{
+    if (++n===2) await f.store.update(f.begun.ownerKey,()=>{},state=>{
+      state.works[ref.workId].grants[task.sessionId]={enabled:false,revision:2};
+    });
+  };
+  await assert.rejects(service.readRenderOperation(input),{code:'WORK_NOT_GRANTED'});
+  assert.equal(observations,releases);
+  assert.deepEqual(await f.read(),pending);
 });

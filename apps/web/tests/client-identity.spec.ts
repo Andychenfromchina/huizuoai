@@ -14,8 +14,13 @@ it('projects the product name into the emitted Web manifest', async () => {
   const plugin = (loaded.config.plugins ?? []).flat().find(entry => entry && typeof entry === 'object'
     && 'name' in entry && entry.name === 'dsh-client-manifest-identity')
   if (!plugin || typeof plugin !== 'object' || !('generateBundle' in plugin) || typeof plugin.generateBundle !== 'function') throw new Error('Expected the manifest projection')
-  const emitted: { type: string, fileName: string, source: string }[] = []
-  await plugin.generateBundle.call({ emitFile: (asset: { type: string, fileName: string, source: string }) => { emitted.push(asset) } } as never, {} as never, {} as never, true)
+  const emitted: { type: string; fileName: string; source: string }[] = []
+  await plugin.generateBundle.call(
+    { emitFile: (asset: { type: string; fileName: string; source: string }) => { emitted.push(asset) } } as never,
+    {} as never,
+    {} as never,
+    true,
+  )
   expect(emitted).toHaveLength(1)
   expect(JSON.parse(emitted[0]!.source)).toMatchObject({ name: '汇作AI', short_name: '汇作AI' })
 })

@@ -1,6 +1,7 @@
 function fail() { throw Object.assign(new Error('INVALID_RENDER_FACTS'), { code: 'INVALID_RENDER_FACTS' }); }
-const need = (value) => { if (!value)
-    fail(); };
+function need(value) { if (!value)
+    fail(); }
+function required(value) { return value === undefined ? fail() : value; }
 function row(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value))
         fail();
@@ -54,18 +55,22 @@ function derived(value, expected) {
 export function audioTailClockPolicy(identity) {
     const value = row(identity);
     need(value.schemaVersion === 1);
-    const files = list(value.files).map(row), editing = files.filter(file => file.path === 'render_editing.py');
-    need(editing.length === 1);
-    const file = editing[0];
+    const files = list(value.files).map(row);
+    const producer = (path) => {
+        const matches = files.filter(file => file.path === path);
+        if (matches.length !== 1 || !matches[0])
+            return fail();
+        return matches[0];
+    };
+    const file = producer('render_editing.py');
     if (value.receiptPolicy !== undefined) {
         // Identity is frozen by the Host and every file pin is checked by the existing render/commit path.
         // Receipt semantics should survive unrelated producer changes such as source geometry handling.
         need(value.receiptPolicy === 'codec-peak-v1');
-        const subtitle = files.filter(item => item.path === 'render_subtitle_png.py');
-        need(subtitle.length === 1);
-        for (const producer of [file, subtitle[0]]) {
-            int(producer.bytes, 1);
-            hash(producer.sha256);
+        const subtitle = producer('render_subtitle_png.py');
+        for (const pin of [file, subtitle]) {
+            int(pin.bytes, 1);
+            hash(pin.sha256);
         }
         return 'codec-peak-v1';
     }
@@ -74,22 +79,22 @@ export function audioTailClockPolicy(identity) {
     if (file.bytes === 51536 && file.sha256 === '1286dc6f48655da6942c3e01817b82503044cb45b1878e402fad7861fca98911')
         return 'eof-clock-v1';
     if (file.bytes === 51596 && file.sha256 === 'dbcacadda6325ff2d0ba1a149a4e748b9b3317eab51131d38386da1f1008c935') {
-        const subtitle = files.filter(item => item.path === 'render_subtitle_png.py');
-        need(subtitle.length === 1 && subtitle[0].bytes === 74538
-            && subtitle[0].sha256 === '7df0a03a6e1b2de1cf4dbf2ac06d8d3b7e847330417e32527048b2fb7f472939');
+        const subtitle = producer('render_subtitle_png.py');
+        need(subtitle.bytes === 74538
+            && subtitle.sha256 === '7df0a03a6e1b2de1cf4dbf2ac06d8d3b7e847330417e32527048b2fb7f472939');
         return 'dynamic-loudness-v1';
     }
     if (file.bytes === 52086 && file.sha256 === 'bf4ce5df528da2b04bf317978b6a6217bd3743f01730a75aabc2abc4cebb519b'
         || file.bytes === 53057 && file.sha256 === 'c52214f34d9d34f81f893caec5eb72eb56d20c985dd287e6af0881ba36b9833c') {
-        const subtitle = files.filter(item => item.path === 'render_subtitle_png.py');
-        need(subtitle.length === 1 && subtitle[0].bytes === 79564
-            && subtitle[0].sha256 === 'df24a3187876232cba5e23f5befb9c177e2f0394db6f8fd89cfebf0d3238dd3c');
+        const subtitle = producer('render_subtitle_png.py');
+        need(subtitle.bytes === 79564
+            && subtitle.sha256 === 'df24a3187876232cba5e23f5befb9c177e2f0394db6f8fd89cfebf0d3238dd3c');
         return 'codec-peak-v1';
     }
     if (file.bytes === 51956 && file.sha256 === '8b26a8af8601c388ba981c34839f3615d86612f634ea1a4a61522c42ad2f566f') {
-        const subtitle = files.filter(item => item.path === 'render_subtitle_png.py');
-        need(subtitle.length === 1 && (subtitle[0].bytes === 79105 && subtitle[0].sha256 === '13d213ade99779fca6ab2b0237f7124a2cbe8662704ab94af8bfb119c72ae32e'
-            || subtitle[0].bytes === 79410 && subtitle[0].sha256 === 'd5a7471e954a66e98168e8c1eb5f64ba4c247d1ec9ed7c4fae30e657688fb71b'));
+        const subtitle = producer('render_subtitle_png.py');
+        need((subtitle.bytes === 79105 && subtitle.sha256 === '13d213ade99779fca6ab2b0237f7124a2cbe8662704ab94af8bfb119c72ae32e'
+            || subtitle.bytes === 79410 && subtitle.sha256 === 'd5a7471e954a66e98168e8c1eb5f64ba4c247d1ec9ed7c4fae30e657688fb71b'));
         return 'codec-peak-v1';
     }
     return fail();
@@ -132,8 +137,8 @@ export function editingOutputAudio(requestValue) {
     if (!pcm)
         return { pcm: false, codec: 'aac', rate: 48000, width: 2, label: 'AAC_48000_192K' };
     const parameters = row(row(row(row(request.snapshot).ingest).normalization).parameters), codec = parameters.nativePcmCodec ?? 'pcm_s16le';
-    need(['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'].includes(String(codec)));
-    return { pcm: true, codec: String(codec), rate: int(parameters.nativeAudioRate, 8000, 192000), channels: int(parameters.nativeAudioChannels, 1, 8), width: codec === 'pcm_s16le' ? 2 : codec === 'pcm_s24le' ? 3 : 4, label: 'SOURCE_PCM' };
+    need(typeof codec === 'string' && ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'].includes(codec));
+    return { pcm: true, codec, rate: int(parameters.nativeAudioRate, 8000, 192000), channels: int(parameters.nativeAudioChannels, 1, 8), width: codec === 'pcm_s16le' ? 2 : codec === 'pcm_s24le' ? 3 : 4, label: 'SOURCE_PCM' };
 }
 function verifyNormalization(data, policy, request) {
     const encoding = row(data.encoding), sound = row(row(data.settings).audio), audio = row(data.audio);
@@ -147,7 +152,9 @@ function verifyNormalization(data, policy, request) {
         return;
     }
     exact(targets, ['enabled', 'integratedLufs', 'truePeakDbtp', 'lra']);
-    const targetI = finite(targets.integratedLufs, -70, -5), targetTP = finite(targets.truePeakDbtp, -9, 0), targetLRA = finite(targets.lra, 1, 50);
+    const targetI = finite(targets.integratedLufs, -70, -5);
+    const targetTP = finite(targets.truePeakDbtp, -9, 0);
+    const targetLRA = finite(targets.lra, 1, 50);
     const loudness = row(audio.loudness), technical = row(row(data.qc).technical), music = row(sound.music);
     need(canonical(loudness) === canonical(technical.normalization) && canonical(targets) === canonical(technical.targets));
     // These final-AAC values are projected from its separate loudnorm input_i/input_tp, not apply output_tp.
@@ -212,7 +219,7 @@ function verifyNormalization(data, policy, request) {
         need(codec.status === (editingOutputAudio(request).pcm ? 'MEASURED_PCM_PRECHECK' : 'MEASURED_AAC_PRECHECK') && codec.requestedTruePeakDbtp === targetTP
             && codec.hardCeilingDbtp === -1 && codec.roundingGuardDb === .02 && codec.probeEncodeCount === 1);
         need(typeof request.outputRoot === 'string' && request.outputRoot.startsWith('/') && !request.outputRoot.endsWith('/')
-            && codec.probePath === `${request.outputRoot}/editing/loudness-codec-probe.${editingOutputAudio(request).pcm ? "mov" : "mp4"}`);
+            && codec.probePath === `${request.outputRoot}/editing/loudness-codec-probe.${editingOutputAudio(request).pcm ? 'mov' : 'mp4'}`);
         hash(codec.probeSha256); // The caller independently reads and pins this retained, non-delivery probe.
         adjusted = peak > targetTP || peak >= -1;
         need(codec.ceilingAdjusted === adjusted && hasHeadroomMeasurement === adjusted);
@@ -232,7 +239,7 @@ function verifyNormalization(data, policy, request) {
     const fields = filter.split(':');
     need(fields.length === 10 && fields[8] === 'linear=true' && fields[9] === 'print_format=json');
     const field = (index, prefix) => {
-        const text = fields[index];
+        const text = required(fields[index]);
         need(text.startsWith(prefix));
         return text.slice(prefix.length);
     };
@@ -280,7 +287,7 @@ export function verifySourceCopy(dataValue, requestValue) {
     need(copy.videoStreamIndex === params.videoStreamIndex && params.appliedRotationDegrees === 0);
     const segments = list(data.segments).map(row);
     need(segments.length === 1);
-    const segment = segments[0];
+    const segment = required(segments[0]);
     need(copy.sourceStartFrame === segment.sourceStartFrame && copy.sourceEndFrame === segment.sourceEndFrame
         && copy.startSeconds === segment.sourceStartSeconds && copy.endSeconds === segment.sourceEndSeconds);
     hash(copy.originalClockSha256);
@@ -289,7 +296,8 @@ export function verifySourceCopy(dataValue, requestValue) {
     int(packets.payloadBytes, 1);
     need(int(packets.packets, 1) === int(segment.outputEndFrame, 1)
         && canonical(copy.outputPackets) === canonical(packets));
-    const original = row(copy.originalVideo), final = row(copy.outputVideo), video = row(row(data.singleFinal).video), technical = row(row(data.qc).technical);
+    const original = row(copy.originalVideo), final = row(copy.outputVideo);
+    const video = row(row(data.singleFinal).video), technical = row(row(data.qc).technical);
     need(['h264', 'hevc'].includes(String(original.codec_name)) && original.index === copy.videoStreamIndex
         && typeof original.profile === 'string' && typeof original.pix_fmt === 'string'
         && typeof original.extradata_hash === 'string' && /^SHA256:[a-f0-9]{64}$/.test(original.extradata_hash));
@@ -303,8 +311,8 @@ export function verifySourceCopy(dataValue, requestValue) {
         && technical.videoCodec === original.codec_name && technical.videoProfile === original.profile && technical.pixelFormat === original.pix_fmt);
     const pixels = exact(copy.originalPixels, ['sha256', 'bytes', 'pixelFormat']);
     hash(pixels.sha256);
-    need(['yuv420p', 'yuv420p10le'].includes(String(original.pix_fmt)) && pixels.pixelFormat === original.pix_fmt
-        && int(pixels.bytes, 1) === Number(original.width) * Number(original.height) * Number(packets.packets) * (original.pix_fmt === 'yuv420p10le' ? 3 : 1.5)
+    need(['yuv420p', 'yuv420p10le'].includes(original.pix_fmt) && pixels.pixelFormat === original.pix_fmt
+        && int(pixels.bytes, 1) === Number(original.width) * Number(original.height) * packets.packets * (original.pix_fmt === 'yuv420p10le' ? 3 : 1.5)
         && canonical(copy.outputPixels) === canonical(pixels));
     const tags = (v) => Object.fromEntries(['color_primaries', 'color_transfer', 'color_space', 'color_range'].map(k => [k, v[k] ?? 'unknown']));
     need(canonical(tags(original)) === canonical(tags(final)) && canonical(row(data.color).output) === canonical(tags(original))
@@ -317,7 +325,7 @@ export function verifySourceCopy(dataValue, requestValue) {
 /** Fixed r4 graph/command templates only; callers supply authenticated text and command records. */
 function selectionAudioGraph(item, selection, rate, source, target) {
     const start = int(item.sourceStartSample), end = int(item.sourceEndSample, start + 1);
-    const cut = (a, b, label, silent = false) => '[' + source + ']atrim=start_sample=' + a + ':end_sample=' + b
+    const cut = (a, b, label, silent = false) => `[${source}]atrim=start_sample=${a}:end_sample=${b}`
         + ',asetpts=PTS-STARTPTS' + (silent ? ',volume=0:precision=double' : '') + '[' + label + ']';
     if (selection === undefined || row(selection).mode !== 'keep-words') {
         need(!Object.hasOwn(item, 'selectionRanges'));
@@ -327,7 +335,7 @@ function selectionAudioGraph(item, selection, rate, source, target) {
         const [n, d] = decimal(finite(value, 0, Number.MAX_SAFE_INTEGER));
         return int(Number(roundEven(n * BigInt(rate), d)));
     };
-    const expected = list(row(selection).ranges).map(value => {
+    const expected = list(row(selection).ranges).map((value) => {
         const range = row(value);
         return [Math.max(start, sample(range.startSeconds)), Math.min(end, sample(range.endSeconds))];
     }).filter(([a, b]) => a < b);
@@ -342,12 +350,11 @@ function selectionAudioGraph(item, selection, rate, source, target) {
     }
     if (cursor < end)
         pieces.push([cursor, end, true]);
-    if (pieces.length === 1) {
-        const [a, b, silent] = pieces[0];
-        return [cut(a, b, target, silent)];
-    }
-    const graph = pieces.map(([a, b, silent], i) => cut(a, b, target + 'w' + i, silent));
-    graph.push(pieces.map((_, i) => '[' + target + 'w' + i + ']').join('') + 'concat=n=' + pieces.length + ':v=0:a=1[' + target + ']');
+    const [first] = pieces;
+    if (pieces.length === 1 && first)
+        return [cut(first[0], first[1], target, first[2])];
+    const graph = pieces.map(([a, b, silent], i) => cut(a, b, `${target}w${i}`, silent));
+    graph.push(pieces.map((_, i) => `[${target}w${i}]`).join('') + `concat=n=${pieces.length}:v=0:a=1[${target}]`);
     return graph;
 }
 export function verifyAudioTailGraph(dataValue, requestValue, graphText, commands, boundPauseWords) {
@@ -366,8 +373,9 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         return result;
     };
     const graph = parts(graphText), normalized = loudness.status === 'MEASURED_FIRST_PASS';
-    const requestedSize = row(data.settings).outputSize, requestedCrop = row(data.settings).crop;
-    if (requestedSize !== undefined || requestedCrop !== undefined) {
+    const { outputSize: requestedSize, crop: requestedCrop, outputAspectRatio: aspect } = row(data.settings);
+    need(aspect === row(request.editing ?? {}).outputAspectRatio);
+    if (requestedSize !== undefined || requestedCrop !== undefined || aspect !== undefined) {
         const source = row(row(row(row(request.snapshot).ingest).normalization).parameters);
         let sw = int(source.width, 1, 4096), sh = int(source.height, 1, 4096), suffix = '';
         if (requestedCrop !== undefined) {
@@ -382,17 +390,30 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
             need(sw >= 2 && sh >= 2);
             suffix += `,crop=${sw}:${sh}:${left}:${top}`;
         }
-        let fitted = [sw, sh];
+        let fitted = [sw, sh], width = Math.max(sw, sh), height = width;
         if (requestedSize !== undefined) {
-            const size = exact(requestedSize, ['width', 'height']), width = int(size.width, 160, 4096), height = int(size.height, 120, 4096);
+            const size = exact(requestedSize, ['width', 'height']);
+            width = int(size.width, 160, 4096);
+            height = int(size.height, 120, 4096);
             need(width % 2 === 0 && height % 2 === 0);
+        }
+        if (aspect !== undefined) {
+            need(aspect === '4:3' || aspect === '9:16');
+            const [rw, rh] = aspect === '4:3' ? [4, 3] : [9, 16];
+            let unit = 2 * Math.floor(Math.min(width / (2 * rw), height / (2 * rh)));
+            if (requestedSize === undefined)
+                unit = Math.max(unit, 2 * Math.ceil(Math.max(160 / (2 * rw), 120 / (2 * rh))));
+            fitted = [rw * unit, rh * unit];
+            suffix += `,scale=${fitted[0]}:${fitted[1]}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad=${fitted[0]}:${fitted[1]}:(ow-iw)/2:(oh-ih)/2:black`;
+        }
+        else if (requestedSize !== undefined) {
             const w = BigInt(width), h = BigInt(height), bw = BigInt(sw), bh = BigInt(sh);
             fitted = w * bh <= h * bw ? [width, 2 * Number(bh * w / (2n * bw))] : [2 * Number(bw * h / (2n * bh)), height];
             suffix += `,scale=${fitted[0]}:${fitted[1]}:reset_sar=1`;
         }
         need(fitted[0] >= 160 && fitted[1] >= 120);
         const video = row(row(data.singleFinal).video), visual = graph.filter(line => line.startsWith('[vcut]'));
-        need(video.width === fitted[0] && video.height === fitted[1] && visual.length === 1 && visual[0].endsWith(suffix + '[visual]'));
+        need(video.width === fitted[0] && video.height === fitted[1] && visual.length === 1 && visual[0]?.endsWith(suffix + '[visual]'));
     }
     const spec = editingOutputAudio(request), pcmInput = spec.pcm ? sourcePcmInput(audio, request, spec.codec) : undefined;
     const apply = normalized ? loudness.applyFilter : 'anull';
@@ -400,20 +421,24 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
     need(graph.join(';').split('[mixed]').length === 3 && graph.join(';').split('[aout]').length === 2);
     const speed = finite(row(data.settings).speed ?? 1, .25, 4), stretched = speed !== 1;
     const mapping = list(audio.sampleMapping).map(row), selection = row(request.editing ?? {}).selection;
-    const cut = stretched ? ['[1:a:0]anull[acut]'] : mapping.flatMap((item, i) => selectionAudioGraph(item, selection, int(audio.sampleRate, 8000, 192000), '1:a:0', 'a' + i));
+    const cut = stretched ? ['[1:a:0]anull[acut]'] : mapping.flatMap((item, i) => selectionAudioGraph(item, selection, int(audio.sampleRate, 8000, 192000), '1:a:0', `a${i}`));
     if (!stretched)
         cut.push(mapping.map((_, i) => `[a${i}]`).join('') + `concat=n=${mapping.length}:v=0:a=1[acut]`);
     const mixLength = cut.length + (music.mode === 'selected' ? 3 : 2);
     need(graph.length > mixLength);
     const mix = graph.slice(-mixLength - 1, -1);
-    need((stretched ? mix[0] === '[1:a:0]anull[acut]' : mix[0].startsWith(`[1:a:0]atrim=start_sample=`)) && mix.at(-1) === (music.mode === 'selected'
+    need((stretched ? mix[0] === '[1:a:0]anull[acut]' : mix[0]?.startsWith('[1:a:0]atrim=start_sample=')) && mix.at(-1) === (music.mode === 'selected'
         ? '[original][music]amix=inputs=2:normalize=0:duration=first:dropout_transition=0[mixed]' : '[original]anull[mixed]'));
     if (spec.pcm) {
-        const gain = (line, prefix, suffix, value) => { need(line.startsWith(prefix) && line.endsWith(suffix)); const measured = Number(line.slice(prefix.length, -suffix.length)); need(Number.isFinite(measured) && measured === value); };
+        const gain = (line, prefix, suffix, value) => {
+            need(line.startsWith(prefix) && line.endsWith(suffix));
+            const measured = Number(line.slice(prefix.length, -suffix.length));
+            need(Number.isFinite(measured) && measured === value);
+        };
         const offset = cut.length;
-        gain(mix[offset], '[acut]volume=', ':precision=double[original]', audio.originalGain);
+        gain(required(mix[offset]), '[acut]volume=', ':precision=double[original]', audio.originalGain);
         if (music.mode === 'selected')
-            gain(mix[offset + 1], '[2:a:0]volume=', ':precision=double[music]', audio.musicGain);
+            gain(required(mix[offset + 1]), '[2:a:0]volume=', ':precision=double[music]', audio.musicGain);
     }
     if ((spec.pcm || row(row(request.editing ?? {}).selection ?? {}).mode === 'keep-words') && !stretched) {
         need(canonical(mix.slice(0, cut.length)) === canonical(cut));
@@ -422,12 +447,12 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         return; // Internal receipt views have no result; public consumers pass its actual commands.
     const records = list(commands).map(row), ffmpeg = row(row(data.runtime).ffmpeg).path;
     need(typeof ffmpeg === 'string' && ffmpeg.startsWith('/'));
-    const stage = (name, required) => {
+    function stage(name, mandatory) {
         const found = records.filter(item => item.stage === `editing-${name}`);
-        need(found.length === Number(required));
-        if (!required)
+        need(found.length === Number(mandatory));
+        if (!mandatory)
             return undefined;
-        const record = found[0];
+        const record = required(found[0]);
         let argv = list(record.argv);
         if (row(request.execution ?? {}).progressTimeoutMs !== undefined) {
             need(canonical(argv.slice(1, 4)) === canonical(['-progress', 'pipe:2', '-nostats']));
@@ -437,17 +462,20 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         if (!argv.every(value => typeof value === 'string' && !value.includes('\0')))
             fail();
         return argv;
-    };
-    const values = (argv, flag) => argv.flatMap((value, index) => value === flag ? [argv[index + 1]] : []);
+    }
+    const values = (argv, flag) => argv.flatMap((value, index) => value === flag ? [required(argv[index + 1])] : []);
     const one = (argv, flag, expected) => { need(canonical(values(argv, flag)) === canonical([expected])); };
     const outputEncoding = row(data.settings).outputEncoding === undefined ? undefined : row(row(data.settings).outputEncoding);
     const videoCodec = outputEncoding?.codec ?? 'h264', depth = outputEncoding?.bitDepth ?? 8, copy = verifySourceCopy(data, request);
     need(copy ? encoding.encoder === 'copy' : videoCodec === 'hevc' ? encoding.encoder === 'hevc_videotoolbox' : encoding.encoder === 'h264_videotoolbox' || encoding.encoder === 'libopenh264');
-    const final = stage(copy ? 'final-copy' : `final-encode-${encoding.encoder}`, true);
+    const encoder = encoding.encoder;
+    need(typeof encoder === 'string');
+    const videoIndex = copy ? int(copy.videoStreamIndex) : undefined;
+    const final = stage(copy ? 'final-copy' : `final-encode-${encoder}`, true);
     need(records.filter(item => typeof item.stage === 'string' && item.stage.startsWith('editing-final-encode-') && item.exitCode === 0).length === (copy ? 0 : 1));
     one(final, '-filter_complex_script', row(row(data.singleFinal).graph).path);
     need(!['-filter_complex', '-af', '-filter:a', '-an', '-vn'].some(flag => final.includes(flag)));
-    need(canonical(values(final, '-map')) === canonical([copy ? `2:${copy.videoStreamIndex}` : '[vout]', '[aout]']));
+    need(canonical(values(final, '-map')) === canonical([copy ? `2:${videoIndex}` : '[vout]', '[aout]']));
     one(final, '-c:a', spec.codec);
     one(final, '-ar', String(spec.rate));
     if (spec.pcm) {
@@ -465,7 +493,7 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         if (outputEncoding.maxFileBytes !== undefined) {
             need(outputEncoding.videoBitrateBps === undefined);
             const maximum = int(outputEncoding.maxFileBytes, 1), duration = finite(row(list(data.segments).at(-1)).outputEndSeconds, Number.MIN_VALUE, Number.MAX_SAFE_INTEGER);
-            const audioBps = spec.pcm ? spec.rate * spec.channels * spec.width * 8 : 192000;
+            const audioBps = spec.pcm ? spec.rate * required(spec.channels) * spec.width * 8 : 192000;
             const bps = Math.min(200000000, Math.floor((maximum - 16384) * 8 * .9 / duration - audioBps));
             need(bps >= 100000);
             const budget = exact(encoding.fileSizeBudget, ['policy', 'maxFileBytes', 'durationSeconds', 'containerReserveBytes', 'headroomFraction', 'audioBitrateBps', 'videoBitrateBps', 'actualFileBytes']);
@@ -496,8 +524,8 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         one(final, '-avoid_negative_ts', 'disabled');
         one(final, '-movflags', '+faststart');
         need(canonical(final) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-filter_complex_threads', '1',
-            '-i', row(request.source).path, '-i', pcmInput.path, '-ss', values(final, '-ss')[0], '-i', row(copy.originalSource).path,
-            '-filter_complex_script', row(row(data.singleFinal).graph).path, '-map', '2:' + copy.videoStreamIndex, '-map', '[aout]',
+            '-i', row(request.source).path, '-i', required(pcmInput).path, '-ss', values(final, '-ss')[0], '-i', row(copy.originalSource).path,
+            '-filter_complex_script', row(row(data.singleFinal).graph).path, '-map', `2:${videoIndex}`, '-map', '[aout]',
             '-c:v', 'copy', '-c:a', spec.codec, '-ar', String(spec.rate), '-ac', String(spec.channels), '-t', values(final, '-t')[0],
             '-avoid_negative_ts', 'disabled', '-movflags', '+faststart', encoding.outputPath]));
         need(!['-r', '-fps_mode', '-frames:v', '-pix_fmt', '-profile:v', '-b:v', '-bsf:v'].some(flag => final.includes(flag)));
@@ -505,12 +533,12 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         for (const [name, path] of [['copy-original-probe', row(copy.originalSource).path], ['copy-original-clock', row(copy.originalSource).path], ['copy-original-packets', row(copy.originalSource).path], ['copy-output-packets', encoding.outputPath]]) {
             const matches = records.filter(item => item.stage === 'editing-' + name);
             need(matches.length === 1);
-            const item = matches[0], args = list(item.argv);
+            const item = required(matches[0]), args = list(item.argv);
             need(item.exitCode === 0 && item.timedOut === false && args[0] === ffprobe && args.at(-1) === path);
-            if (String(name).endsWith('packets'))
+            if (name.endsWith('packets'))
                 need(args.includes('-show_packets') && args.includes('-show_data_hash') && args.includes('sha256'));
         }
-        for (const [name, path, map] of [['copy-original-pixels', row(copy.originalSource).path, `0:${copy.videoStreamIndex}`], ['copy-output-pixels', encoding.outputPath, '0:v:0']]) {
+        for (const [name, path, map] of [['copy-original-pixels', row(copy.originalSource).path, `0:${videoIndex}`], ['copy-output-pixels', encoding.outputPath, '0:v:0']]) {
             const args = stage(name, true);
             one(args, '-i', path);
             one(args, '-map', map);
@@ -519,7 +547,7 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
             one(args, '-fps_mode', 'passthrough');
             need(args.at(-1) === '-' && args.includes('-xerror'));
             if (name === 'copy-original-pixels')
-                one(args, '-vf', `trim=start_frame=${copy.sourceStartFrame}:end_frame=${copy.sourceEndFrame},setpts=PTS-STARTPTS`);
+                one(args, '-vf', `trim=start_frame=${int(copy.sourceStartFrame)}:end_frame=${int(copy.sourceEndFrame)},setpts=PTS-STARTPTS`);
             else
                 need(values(args, '-vf').length === 0);
         }
@@ -535,14 +563,14 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         const visual = graph.filter(line => line.startsWith('[vcut]'));
         const framePts = `N*${d}/${n}/TB`;
         // Retained revisions use the original expression.
-        need(visual.length === 1 && [`ceil(${framePts})`, framePts].some(pts => visual[0].startsWith(`[vcut]setpts=${pts},`)));
+        need(visual.length === 1 && [`ceil(${framePts})`, framePts].some(pts => visual[0]?.startsWith(`[vcut]setpts=${pts},`)));
         const native = stage('native-audio', true);
         one(native, '-i', row(request.source).path);
         one(native, '-c:a', 'pcm_s16le');
-        const expectedInput = spec.pcm ? pcmInput.path : audio.sourceTailPadding === null ? native.at(-1) : String(native.at(-1)).replace(/source-audio\.wav$/u, 'source-audio-completed.wav');
+        const expectedInput = spec.pcm ? required(pcmInput).path : audio.sourceTailPadding === null ? native.at(-1) : String(native.at(-1)).replace(/source-audio\.wav$/u, 'source-audio-completed.wav');
         need(input.path === expectedInput);
         if (spec.pcm)
-            need(input.sha256 === pcmInput.sha256);
+            need(input.sha256 === required(pcmInput).sha256);
         else if (audio.sourceTailPadding !== null)
             need(input.sha256 === row(audio.sourceTailPadding).completedWavSha256);
         need(canonical(speedCommand) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-filter_complex_threads', '1',
@@ -551,12 +579,12 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
     }
     if (spec.pcm) {
         if (!stretched)
-            need(finalInputs[1] === pcmInput.path);
+            need(finalInputs[1] === required(pcmInput).path);
         const completionCommand = stage('native-source-audio', audio.sourceTailPadding !== null);
         if (completionCommand) {
             const completion = row(row(audio.sourceTailPadding).nativeCompletion), native = stage('native-audio', true), base = String(native.at(-1));
             need(base.endsWith('/source-audio.wav') && row(completion.inputWav).path === base.replace(/source-audio\.wav$/u, 'source-audio-native.wav')
-                && pcmInput.path === base.replace(/source-audio\.wav$/u, 'source-audio-native-completed.wav'));
+                && required(pcmInput).path === base.replace(/source-audio\.wav$/u, 'source-audio-native-completed.wav'));
             need(canonical(completionCommand) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-i', row(request.source).path,
                 '-map', '0:a:0', '-vn', '-c:a', spec.codec, row(completion.inputWav).path]));
         }
@@ -583,10 +611,14 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
     const preview = stage('after-browser-preview', true), previews = list(data.artifacts).map(row);
     const afters = previews.filter(item => item.role === 'after-editing-video'), befores = previews.filter(item => item.role === 'before-editing-video');
     need(afters.length === 1 && befores.length === 1);
-    const after = afters[0], before = befores[0], finalVideo = row(row(data.singleFinal).video);
+    const after = required(afters[0]), before = required(befores[0]), finalVideo = row(row(data.singleFinal).video);
     need(after.parentSha256 === finalVideo.sha256 && before.parentSha256 === row(request.source).sha256);
-    for (const item of [before, after])
-        need(typeof item.path === 'string' && !item.path.startsWith('/') && !item.path.split('/').some(part => !part || part === '.' || part === '..'));
+    function previewPath(item) {
+        const path = item.path;
+        need(typeof path === 'string' && !path.startsWith('/') && !path.split('/').some(part => !part || part === '.' || part === '..'));
+        need(typeof request.outputRoot === 'string');
+        return request.outputRoot + '/' + path;
+    }
     const color = row(row(data.color).output), colorFlags = [];
     if (hevc) {
         for (const [key, flag] of [['color_primaries', '-color_primaries'], ['color_transfer', '-color_trc'], ['color_space', '-colorspace'], ['color_range', '-color_range']]) {
@@ -601,19 +633,19 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
     }
     need(canonical(preview) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-i', encoding.outputPath,
         '-map', '0:v:0', '-map', '0:a:0', ...(hevc ? ['-c:v', 'libopenh264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-b:v', '8M', ...colorFlags] : ['-c:v', 'copy']),
-        ...(spec.pcm ? ['-c:a', 'aac', '-ar', '48000', '-b:a', '192k'] : ['-c:a', 'copy']), '-movflags', '+faststart', `${request.outputRoot}/${after.path}`]));
+        ...(spec.pcm ? ['-c:a', 'aac', '-ar', '48000', '-b:a', '192k'] : ['-c:a', 'copy']), '-movflags', '+faststart', previewPath(after)]));
     for (const [name, item] of [['before', before], ['after', after]])
         need(canonical(stage(name + '-preview-full-decode', true)) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
-            '-i', `${request.outputRoot}/${item.path}`, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-']));
+            '-i', previewPath(item), '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-']));
     const inputs = finalInputs.slice(0, inputCount).flatMap(path => ['-i', path]);
     const base = [ffmpeg, '-hide_banner', '-nostdin', '-v', 'info', ...inputs];
     const inline = (argv) => {
         const text = values(argv, '-filter_complex');
         need(text.length === 1);
-        return text[0];
+        return required(text[0]);
     };
     const sameMix = (text, suffix) => {
-        const segments = parts(text), last = segments.at(-1);
+        const segments = parts(text), last = required(segments.at(-1));
         need(canonical(segments.slice(0, -1)) === canonical(mix) && last.startsWith('[mixed]') && last.endsWith(suffix));
         return last.slice('[mixed]'.length, -suffix.length);
     };
@@ -635,21 +667,24 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
         const fields = text.split(':');
         need(fields.length === 4 && fields[3] === 'print_format=json');
         for (const [index, prefix, target] of [[0, 'loudnorm=I=', targets.integratedLufs], [1, 'TP=', targets.truePeakDbtp], [2, 'LRA=', targets.lra]]) {
-            need(fields[index].startsWith(prefix) && measurement(fields[index].slice(prefix.length)) === target);
+            const field = required(fields[index]);
+            need(field.startsWith(prefix) && measurement(field.slice(prefix.length)) === target);
         }
     };
     if (measure)
         userOptions(analysis(measure));
     if (!normalized)
         return;
+    need(probe && codecMeasure && codec);
     const measured = row(loudness.measured), finalFields = apply.split(':');
-    const firstOffset = measurement(measured.target_offset), calibration = loudness.dynamicCalibration ? row(loudness.dynamicCalibration) : undefined;
+    const firstOffset = measurement(measured.target_offset);
+    const calibration = loudness.dynamicCalibration ? row(loudness.dynamicCalibration) : undefined;
     const initialOffset = calibration ? calibration.appliedOffsetDb : firstOffset;
     const matchesApply = (text, tp, fixedTP, offset, fixedOffset) => {
-        const fields = text.split(':');
+        const fields = text.split(':'), peak = required(fields[1]), adjustment = required(fields[7]);
         need(fields.length === finalFields.length && fields.every((value, index) => index === 1 || index === 7 || value === finalFields[index])
-            && fields[1].startsWith('TP=') && fields[7].startsWith('offset='));
-        const peakText = fields[1].slice(3), offsetText = fields[7].slice('offset='.length);
+            && peak.startsWith('TP=') && adjustment.startsWith('offset='));
+        const peakText = peak.slice(3), offsetText = adjustment.slice('offset='.length);
         need(fixedTP ? sixDecimals(peakText, tp) : measurement(peakText) === tp);
         need(fixedOffset ? sixDecimals(offsetText, offset) : offsetText === measured.target_offset);
     };
@@ -662,7 +697,7 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
     matchesApply(sameMix(probeGraph, `,aresample=${spec.rate},asetpts=N/SR/TB[codecprobe]`), targets.truePeakDbtp, false, initialOffset, calibration?.offsetCorrected === true);
     const options = values(codecMeasure, '-af');
     need(options.length === 1);
-    userOptions(options[0]);
+    userOptions(required(options[0]));
     need(canonical(codecMeasure) === canonical([ffmpeg, '-hide_banner', '-nostdin', '-v', 'info', '-i', codec.probePath,
         '-map', '0:a:0', '-af', options[0], '-f', 'null', '-']));
     if (headroom)
@@ -671,8 +706,23 @@ export function verifyAudioTailGraph(dataValue, requestValue, graphText, command
 export function editingSelectionFrames(value, fps, first, last) {
     if (value === undefined)
         return [[first, last]];
-    const selection = exact(value, ['mode', 'ranges']), ranges = list(selection.ranges);
-    need((selection.mode === 'keep' || selection.mode === 'remove' || selection.mode === 'keep-words') && ranges.length > 0 && ranges.length <= 10000);
+    const selection = exact(value, Object.hasOwn(row(value), 'frameRanges') ? ['frameRanges', 'mode', 'ranges'] : ['mode', 'ranges']);
+    need(selection.mode === 'keep' || selection.mode === 'remove' || selection.mode === 'keep-words');
+    if (selection.frameRanges !== undefined) {
+        // A revision of a delivered version inherits that version's sealed integer half-open source frames;
+        // re-deriving them from seconds would drift with the rounding rule. Same admission as the renderer.
+        const sealed = list(selection.frameRanges), inherited = [];
+        need(sealed.length > 0 && sealed.length <= 10000);
+        for (const pair of sealed) {
+            need(Array.isArray(pair) && pair.length === 2);
+            const left = int(pair[0]), right = int(pair[1]), previous = inherited.at(-1);
+            need(left >= first && right <= last && left < right && (previous === undefined || left > previous[1]));
+            inherited.push([left, right]);
+        }
+        return inherited;
+    }
+    const ranges = list(selection.ranges);
+    need(ranges.length > 0 && ranges.length <= 10000);
     let previous = first / fps;
     let selected = [];
     for (const value of ranges) {
@@ -691,11 +741,13 @@ export function editingSelectionFrames(value, fps, first, last) {
     if (selection.mode === 'remove') {
         const kept = [];
         let end = first;
-        for (const [a, b] of [...selected, [last, last]]) {
-            if (a > end)
-                kept.push([end, a]);
-            end = b;
+        for (const [from, to] of selected) {
+            if (from > end)
+                kept.push([end, from]);
+            end = to;
         }
+        if (last > end)
+            kept.push([end, last]);
         selected = kept;
     }
     need(selected.length > 0);
@@ -733,11 +785,12 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
     need(row(row(data.settings).outputEncoding ?? {}).audioCodec === row(row(request.editing ?? {}).outputEncoding ?? {}).audioCodec);
     need(audio.sampleCutRounding === 'nearest native sample ties to even' && audio.encoding === spec.label);
     if (spec.pcm)
-        need(rate === spec.rate && channels === spec.channels && technical.audioCodec === spec.codec && technical.audioSampleRate === spec.rate && row(data.encoding).audio === spec.label);
+        need(rate === spec.rate && channels === spec.channels && technical.audioCodec === spec.codec
+            && technical.audioSampleRate === spec.rate && row(data.encoding).audio === spec.label);
     const rateText = comparison.frameRate;
     if (typeof rateText !== 'string' || rateText.length > 64 || !/^[1-9]\d*(?:\/[1-9]\d*)?$/u.test(rateText))
         fail();
-    const [n, d = '1'] = rateText.split('/'), numerator = BigInt(n), denominator = BigInt(d);
+    const [n, d = '1'] = rateText.split('/'), numerator = BigInt(required(n)), denominator = BigInt(d);
     need(numerator >= denominator && numerator <= 120n * denominator);
     const fps = Number(numerator) / Number(denominator);
     finite(fps, 1, 120);
@@ -745,25 +798,36 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
     need(speed === (row(request.editing ?? {}).speed ?? 1));
     if (typeof outputText !== 'string' || outputText.length > 64 || !/^[1-9]\d*(?:\/[1-9]\d*)?$/u.test(outputText))
         fail();
-    const [on, od = '1'] = outputText.split('/'), outputN = BigInt(on), outputD = BigInt(od), [speedN, speedD] = decimal(speed);
+    const [on, od = '1'] = outputText.split('/'), outputN = BigInt(required(on)), outputD = BigInt(od), [speedN, speedD] = decimal(speed);
     need(outputN * denominator * speedD === numerator * outputD * speedN);
     const outputFps = Number(outputN) / Number(outputD);
     const at = (frame) => int(Number(roundEven(BigInt(frame) * BigInt(rate) * denominator, numerator)));
     const segments = list(data.segments).map(row), mapping = list(audio.sampleMapping).map(row);
     if (row(data.settings).selection !== undefined) {
         const frames = int(row(row(row(row(snapshot.ingest).normalization).receipt).workingClockEvidence).frameCount, 1, Number.MAX_SAFE_INTEGER);
-        const clip = request.clip === undefined ? undefined : row(request.clip), first = clip ? Math.ceil(finite(clip.startSeconds, 0, frames / fps) * fps - 1e-8) : 0, last = clip ? Math.floor(finite(clip.endSeconds, first / fps, frames / fps) * fps + 1e-8) : frames;
+        const clip = request.clip === undefined ? undefined : row(request.clip);
+        const first = clip ? Math.ceil(finite(clip.startSeconds, 0, frames / fps) * fps - 1e-8) : 0, last = clip ? Math.floor(finite(clip.endSeconds, first / fps, frames / fps) * fps + 1e-8) : frames;
         const kept = editingSelectionFrames(row(data.settings).selection, fps, first, last);
-        const spans = [...segments.map(s => [int(s.sourceStartFrame), int(s.sourceEndFrame)]), ...list(data.cuts).map(value => { const c = row(value); return [Math.round(finite(c.sourceStartSeconds, 0, frames / fps) * fps), Math.round(finite(c.sourceEndSeconds, 0, frames / fps) * fps)]; })].sort((a, b) => a[0] - b[0]);
+        const spans = [
+            ...segments.map((s) => [int(s.sourceStartFrame), int(s.sourceEndFrame)]),
+            ...list(data.cuts).map((value) => {
+                const c = row(value);
+                return [
+                    Math.round(finite(c.sourceStartSeconds, 0, frames / fps) * fps),
+                    Math.round(finite(c.sourceEndSeconds, 0, frames / fps) * fps),
+                ];
+            }),
+        ].sort(([left], [right]) => left - right);
         let index = 0;
-        for (const [a, b] of kept) {
-            let end = a;
-            while (index < spans.length && spans[index][0] < b) {
-                const span = spans[index++];
-                need(span[0] === end && span[1] > span[0] && span[1] <= b);
+        for (const [from, to] of kept) {
+            let end = from;
+            let span = spans[index];
+            while (span && span[0] < to) {
+                need(span[0] === end && span[1] > span[0] && span[1] <= to);
                 end = span[1];
+                span = spans[++index];
             }
-            need(end === b);
+            need(end === to);
         }
         need(index === spans.length);
         if (row(data.settings).pause === 'preserve')
@@ -778,11 +842,11 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
         need(a >= sourceFrame && a < b && c === outputFrame && e - c === b - a);
         for (const [key, frame] of [['sourceStartSeconds', a], ['sourceEndSeconds', b], ['outputStartSeconds', c], ['outputEndSeconds', e]])
             need(Math.abs(finite(segment[key], 0, Number.MAX_SAFE_INTEGER) - frame / (key.startsWith('output') ? outputFps : fps)) <= 1e-8);
-        const start = at(a), end = at(b), next = outputSample + end - start, item = mapping[index];
+        const start = at(a), end = at(b), next = outputSample + end - start, item = required(mapping[index]);
         need(start < end && item.sourceStartSample === start && item.sourceEndSample === end
             && item.outputStartSample === outputSample && item.outputEndSample === next
             && item.expectedOutputStartSample === at(c) && item.expectedOutputEndSample === at(e));
-        selectionAudioGraph(item, row(request.editing ?? {}).selection, rate, '0:a:0', 's' + index);
+        selectionAudioGraph(item, row(request.editing ?? {}).selection, rate, '0:a:0', `s${index}`);
         const startNumerator = BigInt(outputSample) * numerator - BigInt(c) * denominator * BigInt(rate);
         const endNumerator = BigInt(next) * numerator - BigInt(e) * denominator * BigInt(rate);
         const abs = (v) => v < 0n ? -v : v;
@@ -797,7 +861,8 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
     const drift = BigInt(outputSample) * numerator - BigInt(outputFrame) * denominator * BigInt(rate);
     need((drift < 0n ? -drift : drift) * 50n <= BigInt(rate) * numerator);
     need((drift < 0n ? -drift : drift) * 50n * speedD <= BigInt(rate) * numerator * speedN);
-    need(technical.frameCount === outputFrame && Math.abs(finite(row(data.after).durationSeconds, .001, Number.MAX_SAFE_INTEGER) - outputFrame / outputFps) <= .0201);
+    need(technical.frameCount === outputFrame
+        && Math.abs(finite(row(data.after).durationSeconds, .001, Number.MAX_SAFE_INTEGER) - outputFrame / outputFps) <= .0201);
     if (speed === 1)
         need(audio.timeStretch === undefined);
     else {
@@ -830,15 +895,15 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
         need(canonical(stretch.factors) === canonical(factors));
         const text = stretch.filter;
         need(typeof text === 'string');
-        const prefix = mapping.flatMap((item, i) => selectionAudioGraph(item, row(request.editing ?? {}).selection, rate, '0:a:0', 's' + i));
+        const prefix = mapping.flatMap((item, i) => selectionAudioGraph(item, row(request.editing ?? {}).selection, rate, '0:a:0', `s${i}`));
         prefix.push(mapping.map((_, i) => `[s${i}]`).join('') + `[1:a:0]concat=n=${mapping.length + 1}:v=0:a=1[flush]`);
         const parts = text.split(';');
         need(parts.length === prefix.length + 1 && canonical(parts.slice(0, -1)) === canonical(prefix));
-        const tail = parts.at(-1), suffix = `,atrim=end_sample=${expectedSamples},asetpts=N/SR/TB[speed]`;
+        const tail = required(parts.at(-1)), suffix = `,atrim=end_sample=${expectedSamples},asetpts=N/SR/TB[speed]`;
         need(tail.startsWith('[flush]') && tail.endsWith(suffix));
         const tempo = tail.slice('[flush]'.length, -suffix.length).split(',');
         need(tempo.length === factors.length);
-        tempo.forEach((part, i) => { need(part.startsWith('atempo=')); need(Math.abs(measurement(part.slice(7)) - factors[i]) <= Number.EPSILON * 8); });
+        tempo.forEach((part, i) => { need(part.startsWith('atempo=')); need(Math.abs(measurement(part.slice(7)) - required(factors[i])) <= Number.EPSILON * 8); });
     }
     const fields = ['sampleAdjustment', 'sourceTailPadding', 'outputSampleClock'];
     if (policy === 'legacy') {
@@ -859,7 +924,7 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
     const clock = row(ingest.clock), working = row(receipt.workingClock), evidence = row(receipt.workingClockEvidence);
     const pcm = row(receipt.audioEvidence), parameters = row(row(ingest.normalization).parameters), frameRate = row(clock.frameRate);
     const pcmCodec = parameters.nativePcmCodec ?? 'pcm_s16le';
-    need(['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'].includes(String(pcmCodec)) && pcm.pcmCodec === parameters.nativePcmCodec);
+    need(typeof pcmCodec === 'string' && ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'].includes(pcmCodec) && pcm.pcmCodec === parameters.nativePcmCodec);
     need(parameters.nativePcmCodec !== 'pcm_s16le' && (!['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'].includes(String(parameters.audioCodec)) || pcmCodec === parameters.audioCodec));
     const sampleWidth = pcmCodec === 'pcm_s16le' ? 2 : pcmCodec === 'pcm_s24le' ? 3 : 4;
     const absent = parameters.audioStreamIndex === null;
@@ -945,7 +1010,7 @@ export function verifyAudioTailClock(dataValue, requestValue, boundAnalysisSampl
     derived(padding.sourceTailGapSeconds, Number(gapNumerator) / Number(BigInt(rate) * numerator));
     derived(padding.paddingSeconds, missing / rate);
     derived(padding.maxPaddingSeconds, Math.min(.02, 1 / fps));
-    const last = ranges.at(-1);
+    const last = required(ranges.at(-1));
     need(last.sourceEnd === sourceFrames && last.end === completed && last.start < original
         && ranges.slice(0, -1).every(range => range.end <= original));
     return fps;
@@ -971,13 +1036,27 @@ export function verifyAutoEditorPlan(dataValue, requestValue, commandsValue, bou
     int(binding.samples, 1, 19200001);
     const runtime = row(plan.runtime);
     need(typeof runtime.path === 'string' && runtime.path.endsWith('/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor')
-        && runtime.bytes === 27241808 && runtime.sha256 === '21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99');
+        && (runtime.bytes === 27241808 && runtime.sha256 === '21f3d9369e80c21189375f8cd49442c71e9c0e4f518430cc6ee898cdde913f99'
+            || runtime.bytes === 27241968 && runtime.sha256 === '667ea08110b23726abe51e232440f542af19a49dd135151dd647a8ddcb1edeb3'));
     const commands = list(commandsValue).map(row).filter(command => command.stage === 'editing-auto-editor-plan');
     need(commands.length === 1);
-    const command = commands[0], process = row(command.process);
+    const command = required(commands[0]), process = row(command.process);
+    const planTail = ['--edit', 'audio:threshold=-35dB,stream=all', '--margin', '0.2s', '--smooth', '0.3s,0.2s', '--export', 'v1', '--output', '-', '--no-cache', '--progress', 'none'];
     need(command.exitCode === 0 && command.timedOut === false && process.writerState === 'REAPED' && process.exitCode === 0 && process.signal === null
-        && canonical(command.argv) === canonical([runtime.path, source.path, '--edit', 'audio:threshold=-35dB,stream=all', '--margin', '0.2s', '--smooth', '0.3s,0.2s', '--export', 'v1', '--output', '-', '--no-cache', '--progress', 'none'])
         && typeof command.stdout === 'string' && command.stdout.length <= 16 * 1024 * 1024);
+    // The planner may declare its own clock. Exactly one legal position exists, directly after the source
+    // path, and a declared rate must be the very clock this render already proves everywhere else. The
+    // historical command without the flag keeps its original contract.
+    const argv = list(command.argv).map(item => typeof item === 'string' ? item : fail());
+    need(argv[0] === runtime.path && argv[1] === source.path);
+    let declaredRate = null;
+    if (argv[2] === '--frame-rate') {
+        need(argv.length === planTail.length + 4 && typeof argv[3] === 'string' && /^[1-9]\d*(?:\/[1-9]\d*)?$/.test(argv[3]));
+        declaredRate = argv[3];
+        need(canonical(argv.slice(4)) === canonical(planTail));
+    }
+    else
+        need(argv.length === planTail.length + 2 && canonical(argv.slice(2)) === canonical(planTail));
     let original;
     try {
         original = row(JSON.parse(command.stdout));
@@ -990,23 +1069,46 @@ export function verifyAutoEditorPlan(dataValue, requestValue, commandsValue, bou
         fail();
     const [n, d = '1'] = rateText.split('/'), fps = Number(n) / Number(d);
     finite(fps, 1, 120);
+    if (declaredRate !== null) {
+        // The declared clock must equal the ingest clock and the measured final video track clock.
+        const [dn, dd = '1'] = declaredRate.split('/');
+        const clock = row(row(row(request.snapshot).ingest).clock).frameRate;
+        need(BigInt(required(dn)) * BigInt(int(row(clock).denominator, 1)) === BigInt(int(row(clock).numerator, 1)) * BigInt(dd));
+        const trackRate = row(row(data.qc).technical).frameRate;
+        if (typeof trackRate !== 'string' || !/^[1-9]\d*(?:\/[1-9]\d*)?$/.test(trackRate))
+            fail();
+        const [tn, td = '1'] = trackRate.split('/');
+        need(BigInt(required(dn)) * BigInt(td) === BigInt(required(tn)) * BigInt(dd));
+    }
     need(original.version === '1' && original.source === source.path && timeline.version === '1' && timeline.source === source.path);
     // Auto-editor preserves n/1 while the renderer's Fraction serialization reduces it.
-    for (const value of [original.timebase, timeline.timebase]) {
+    for (const value of [original.timebase, timeline.timebase, ...(declaredRate === null ? [] : [declaredRate])]) {
         if (typeof value !== 'string' || !/^[1-9]\d*(?:\/[1-9]\d*)?$/.test(value))
             fail();
         const [vn, vd = '1'] = value.split('/');
-        need(BigInt(vn) * BigInt(d) === BigInt(n) * BigInt(vd));
+        need(BigInt(required(vn)) * BigInt(d) === BigInt(required(n)) * BigInt(vd));
     }
     const frames = int(summary.sourceFrames, 1), cuts = list(plan.cuts).map(row), chunks = list(original.chunks);
+    let terminalFrames = frames;
+    if (plan.terminalBoundary !== undefined) {
+        const boundary = exact(plan.terminalBoundary, ['policy', 'originalEndFrame', 'videoEndFrame', 'analysisSamples', 'analysisSampleRate']);
+        need(boundary.policy === 'CLIP_AUDIO_ROUNDING_TO_VIDEO_EOF_V1' && boundary.videoEndFrame === frames
+            && boundary.originalEndFrame === frames + 1 && boundary.analysisSampleRate === 16000 && boundary.analysisSamples === binding.samples);
+        const samples = BigInt(int(boundary.analysisSamples, 1, 19200001)), rn = BigInt(required(n)), rd = BigInt(d);
+        const excess = samples * rn - BigInt(frames) * 16000n * rd;
+        // Same existing 20.1 ms A/V bound, plus proof of exactly one audio-rounded frame.
+        need(excess > 0n && excess * 10000n <= 201n * 16000n * rn
+            && (samples * rn + 16000n * rd - 1n) / (16000n * rd) === BigInt(frames) + 1n);
+        terminalFrames = frames + 1;
+    }
     let cursor = 0;
-    for (const value of chunks) {
+    for (const [index, value] of chunks.entries()) {
         const chunk = list(value);
         need(chunk.length === 3 && chunk[0] === cursor);
-        cursor = int(chunk[1], cursor + 1, frames);
+        cursor = int(chunk[1], cursor + 1, index === chunks.length - 1 ? terminalFrames : frames);
         need(chunk[2] === 1 || chunk[2] === 99999);
     }
-    need(cursor === frames && cuts.length <= 10000 && summary.wordMarginSeconds === .1 && summary.minimumCutSeconds === .3);
+    need(cursor === terminalFrames && cuts.length <= 10000 && summary.wordMarginSeconds === .1 && summary.minimumCutSeconds === .3);
     const words = list(row(data.subtitleMap).before).map(row);
     if (request.pauseAsr !== undefined) {
         need(list(content.subtitleCues).length > 0 && content.wav === undefined && content.transcripts === undefined && boundPauseWords?.length);
@@ -1046,15 +1148,19 @@ export function verifyAutoEditorPlan(dataValue, requestValue, commandsValue, bou
 }
 /** Exact decoder process facts for a bound manually edited cover. */
 export function verifyEditedCoverDecode(editedValue, measurementValue, commandsValue) {
-    const edited = row(editedValue), canvas = row(row(edited.binding).canvas), facts = row(row(measurementValue).imageMagick), runtime = row(facts.runtime);
-    const width = int(canvas.width, 1, 4096), height = int(canvas.height, 1, 4096), expected = 'PNG ' + width + ' ' + height;
+    const edited = row(editedValue), canvas = row(row(edited.binding).canvas);
+    const facts = row(row(measurementValue).imageMagick), runtime = row(facts.runtime);
+    const width = int(canvas.width, 1, 4096), height = int(canvas.height, 1, 4096), expected = `PNG ${width} ${height}`;
+    const imagePath = row(edited.image).path;
+    need(typeof imagePath === 'string');
     need(typeof runtime.path === 'string' && runtime.path.endsWith('/dsh-imagemagick-runtime-darwin-arm64/bin/magick')
-        && runtime.bytes === 5860480 && runtime.sha256 === '95eeb56074ef7ecc41ab24c5e8f4f9dbf28d5585649816db750b547c191b42fe' && facts.decoded === expected);
+        && (runtime.bytes === 5860480 && runtime.sha256 === '95eeb56074ef7ecc41ab24c5e8f4f9dbf28d5585649816db750b547c191b42fe'
+            || runtime.bytes === 5860656 && runtime.sha256 === 'ab6d454823c853cd76485a91578a9992a0a76b48a8306b7d35655a1c028ca224') && facts.decoded === expected);
     const commands = list(commandsValue).map(row).filter(c => c.stage === 'edited-cover-imagemagick');
     need(commands.length === 1);
-    const c = commands[0], p = row(c.process);
+    const c = required(commands[0]), p = row(c.process);
     need(c.exitCode === 0 && c.timedOut === false && p.writerState === 'REAPED' && p.exitCode === 0 && p.signal === null
         && typeof c.stdout === 'string' && c.stdout.trim() === expected
-        && canonical(c.argv) === canonical([runtime.path, '-regard-warnings', '-limit', 'memory', '256MiB', '-limit', 'map', '0', '-limit', 'disk', '0', 'PNG:' + row(edited.image).path, '-format', '%m %w %h', 'info:']));
+        && canonical(c.argv) === canonical([runtime.path, '-regard-warnings', '-limit', 'memory', '256MiB', '-limit', 'map', '0', '-limit', 'disk', '0', 'PNG:' + imagePath, '-format', '%m %w %h', 'info:']));
 }
 //# sourceMappingURL=audio-tail-clock.js.map

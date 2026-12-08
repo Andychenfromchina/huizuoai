@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-ark-generation/README.md
+/huizuo-ai-ark-seedance-host-bridge:
+  en: b72ac6b68ef3c452
+  zh: 01e4b6c68d8b016d
+/huizuo-ai-ark-seedance-host-bridge/entry-points-and-jobs:
+  en: 9dc0eee2bbe9fa03
+  zh: e98a250491fc2faa
+/huizuo-ai-ark-seedance-host-bridge/single-submission-and-recovery:
+  en: 29261b7fd58508fe
+  zh: 03152b56c653f920
+/huizuo-ai-ark-seedance-host-bridge/credentials-results-and-charges:
+  en: b2cf42776a60a95f
+  zh: 4dd3cf21fd66b53f

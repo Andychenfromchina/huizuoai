@@ -105,6 +105,18 @@ export async function runVideoSettingsProcess(executable,args,options={}) {
   finally{recordPerformance('resource.process-wait',performance.now()-started);}
 }
 const child = runVideoSettingsProcess;
+// numba/llvmlite allocate private executable pages. Under the hardened runtime an interpreter
+// signed without JIT entitlements is SIGKILLed as an invalid page before writing anything, so one
+// short in-process probe separates a blocked runtime from an ordinary import failure.
+const ASR_JIT_PROBE='import sys;sys.path.insert(0,sys.argv[1]);import numba\nfrom numba import njit\n@njit\ndef f(x):\n    return x+1\nprint("JIT_OK",f(1))';
+async function asrJitProbe(interpreter,vendor,check){
+  await check();
+  const run=await child(interpreter,['-I','-S','-B','-c',ASR_JIT_PROBE,vendor],{timeoutMs:30000});
+  await check();
+  if(run.exitCode===0&&run.signal===null&&!run.error&&/^JIT_OK 2$/m.test(run.stdout))return;
+  if(run.signal==='SIGKILL'&&run.stdout===''&&run.stderr==='')fail('ASR_RUNTIME_CODESIGN_BLOCKED');
+  fail('ASR_RUNTIME_PROBE_FAILED');
+}
 const resourceReads = new Map(), fontCatalogs = new Map();
 let capabilityIdentity,sampleAvailabilityCache;
 /** One subscriber leaving must not cancel another; the last subscriber stops the child. */
@@ -202,10 +214,16 @@ export function mediaPlatformReadiness({platform,architecture,kernelRelease}) {
     asr:{minimumMacOS:15,state:!code&&kernel>=24?'READY':'UNAVAILABLE',
       code:code??(kernel<24?'ASR_MACOS_15_REQUIRED':null)}};
 }
-async function readinessDirectory(directory,write,check) {
+async function readinessDirectory(directory,write,check,creatableLevels=0) {
   await check();
-  if(typeof directory!=='string'||!path.isAbsolute(directory)||path.resolve(directory)!==directory
-    ||await fs.realpath(directory)!==directory)fail('MEDIA_DIRECTORY_UNAVAILABLE');
+  if(typeof directory!=='string'||!path.isAbsolute(directory)||path.resolve(directory)!==directory)fail('MEDIA_DIRECTORY_UNAVAILABLE');
+  const requested=directory;
+  while(creatableLevels>0){
+    try{await fs.lstat(directory);break;}
+    catch(error){if(error.code!=='ENOENT')throw error;}
+    directory=path.dirname(directory);creatableLevels--;
+  }
+  if(await fs.realpath(directory)!==directory)fail('MEDIA_DIRECTORY_UNAVAILABLE');
   const before=await fs.lstat(directory);
   if(!before.isDirectory()||before.isSymbolicLink())fail('MEDIA_DIRECTORY_UNAVAILABLE');
   await fs.access(directory,constants.X_OK|constants.R_OK|(write?constants.W_OK:0));
@@ -215,7 +233,8 @@ async function readinessDirectory(directory,write,check) {
   await check();const after=await fs.lstat(directory);
   if(!after.isDirectory()||after.isSymbolicLink()||after.dev!==before.dev||after.ino!==before.ino
     ||await fs.realpath(directory)!==directory)fail('MEDIA_DIRECTORY_CHANGED');
-  return {device:String(after.dev),inode:String(after.ino),permissionCheck:'ACCESS_AND_DIRECTORY_READ'};
+  return {device:String(after.dev),inode:String(after.ino),permissionCheck:'ACCESS_AND_DIRECTORY_READ',
+    ...(directory!==requested?{checkedPath:directory,willCreate:true}:{})};
 }
 async function readinessPin(ref,check) {
   await check();
@@ -247,8 +266,7 @@ async function readinessTree(root,files,check,aliases=[],hashFiles=true) {
     declared.set(relative,target);
   }
   const observed=[],observedAliases=new Set();
-  const walk=async dir=>{
-    await check();
+  const inspectDirectory=async (dir,directories)=>{
     if(await fs.realpath(dir)!==dir||(await fs.lstat(dir)).isSymbolicLink())fail('ASR_RUNTIME_ROOT_INVALID');
     for(const entry of await fs.readdir(dir,{withFileTypes:true})){
       const file=path.join(dir,entry.name);
@@ -265,13 +283,22 @@ async function readinessTree(root,files,check,aliases=[],hashFiles=true) {
         const actual=await fs.stat(file);
         if(actual.dev!==info.dev||actual.ino!==info.ino)fail('ASR_RUNTIME_ALIAS_INVALID');
         observedAliases.add(name);
-      }else if(entry.isDirectory())await walk(file);
+      }else if(entry.isDirectory())directories.push(file);
       else if(entry.isFile())observed.push(path.relative(root,file));
       else fail('ASR_RUNTIME_FILE_INVALID');
     }
   };
   const inventory=async()=>{
-    observed.length=0;observedAliases.clear();await walk(root);
+    observed.length=0;observedAliases.clear();
+    const directories=[root];
+    // Bound outstanding directory reads and recheck the caller between batches.
+    for(let next=0;next<directories.length;){
+      await check();
+      const batch=directories.slice(next,next+16);
+      next+=batch.length;
+      await Promise.all(batch.map(dir=>inspectDirectory(dir,directories)));
+    }
+    await check();
     if(observed.length!==names.size||observed.some(name=>!names.has(name))
       ||observedAliases.size!==declared.size)fail('ASR_RUNTIME_CHANGED');
   };
@@ -361,6 +388,7 @@ async function readinessDependenciesFull(asrRuntime,runtime,check) {
   }
   await readinessPin({...manifest.model,path:relative(manifest.model?.path)},check);
   for(const ref of [asrRuntime.runtimeManifest,asrRuntime.worker,asrRuntime.producer])await readinessPin(ref,check);
+  await asrJitProbe(relative(manifest.python.path),vendor,check);
   return {state:'READY',code:null,verification:'PINNED_FILES_ONLY_INFERENCE_NOT_RUN'};
 }
 /** Setup inspection only. Every execution still checks current identity, permission, runtime and free space. */
@@ -377,7 +405,7 @@ export async function verifyAutoEditorRuntime(root,check) {
   if(!sameFileIdentity(before,await fs.lstat(manifestPath)))fail('AUTO_EDITOR_RUNTIME_UNAVAILABLE');
   return {state:'READY',code:null,verification:'BYTES_VERIFIED_NOT_EXECUTED'};
 }
-export async function readMediaReadiness({directories,defaultOutput=false,asrRuntime,runtime,requirements,signal,assertCurrent}) {
+export async function readMediaReadiness({directories,defaultOutput=false,asrRuntime,runtime,requirements,signal,assertCurrent,onComponent}) {
   const fullCheck=async()=>{signal?.throwIfAborted();await assertCurrent();signal?.throwIfAborted();};
   // R71 E1: abort is checked each time, but the full owner/session check is bounded, first and always last.
   let lastFull=-Infinity;
@@ -387,11 +415,13 @@ export async function readMediaReadiness({directories,defaultOutput=false,asrRun
   let dependencies={state:'UNAVAILABLE',code:'INSTALLED_ASR_DEPENDENCY_UNBOUND',verification:'NOT_RUN'};
   if(requirements?.asr===false)dependencies={state:'NOT_REQUIRED',code:'ASR_NOT_REQUIRED',verification:'NOT_RUN'};
   else if(asrRuntime&&runtime&&platform.asr.state==='READY'){
+    onComponent?.('asr');
     try{dependencies=await readinessDependencies(asrRuntime,runtime,check);}
     catch(error){await check();dependencies={state:'UNAVAILABLE',code:/^[A-Z0-9_]+$/.test(error.code??'')?error.code:'MEDIA_DEPENDENCY_UNAVAILABLE',verification:'FAILED'};}
   }else if(asrRuntime&&runtime)dependencies.code=platform.asr.code;
   let autoEditor;
   if(requirements?.autoEditor){
+    onComponent?.('auto_editor');
     try{autoEditor=await verifyAutoEditorRuntime(path.join(path.dirname(ROOT),'dsh-auto-editor-runtime-darwin-arm64'),check);}
     catch(error){await check();autoEditor={state:'UNAVAILABLE',code:'AUTO_EDITOR_RUNTIME_UNAVAILABLE',verification:'FAILED'};}
   }
@@ -400,16 +430,13 @@ export async function readMediaReadiness({directories,defaultOutput=false,asrRun
     const directory=directories?.[role];
     if(directory===null||directory===undefined){rows.push({role,path:null,state:'NOT_CONFIGURED',code:'MEDIA_DIRECTORY_NOT_CONFIGURED'});continue;}
     try{
-      let identity,checkedPath=directory;
-      try{identity=await readinessDirectory(directory,role!=='materials',check);}
-      catch(error){
-        // allocateRun creates this one default subdirectory. Only its absent leaf may use the writable parent.
-        if(role!=='output'||!defaultOutput||error.code!=='ENOENT'||path.basename(directory)!=='media-output')throw error;
-        let absent=false;try{await fs.lstat(directory);}catch(missing){if(missing.code!=='ENOENT')throw missing;absent=true;}
-        if(!absent)throw error;
-        checkedPath=path.dirname(directory);identity=await readinessDirectory(checkedPath,true,check);
-      }
-      rows.push({role,path:directory,state:'READY',code:null,...identity,...(checkedPath!==directory?{checkedPath,willCreate:true}:{})});
+      // The attachment store creates attachments/v1 on first write. allocateRun creates media-output.
+      let creatableLevels=0;
+      if(role==='storage'&&typeof directory==='string'&&directory.endsWith(path.sep+path.join('attachments','v1')))creatableLevels=2;
+      if(role==='output'&&defaultOutput&&typeof directory==='string'&&path.basename(directory)==='media-output')creatableLevels=1;
+      onComponent?.(role==='storage'?role:role+'_folder');
+      const identity=await readinessDirectory(directory,role!=='materials',check,creatableLevels);
+      rows.push({role,path:directory,state:'READY',code:null,...identity});
     }
     catch(error){await check();rows.push({role,path:directory,state:'UNAVAILABLE',code:error.code==='MEDIA_DIRECTORY_CHANGED'?error.code:
       ['ENOENT','ENOTDIR'].includes(error.code)?'SOURCE_NOT_FOUND':['EACCES','EPERM'].includes(error.code)?'MEDIA_DIRECTORY_PERMISSION_DENIED':'MEDIA_DIRECTORY_UNAVAILABLE'});}
@@ -418,6 +445,7 @@ export async function readMediaReadiness({directories,defaultOutput=false,asrRun
   const destinations=rows.filter(row=>['output','storage'].includes(row.role)&&row.state==='READY')
     .map(row=>({role:row.role,path:row.checkedPath??row.path,estimatedBytes:0}));
   if(destinations.length===2){
+    onComponent?.('disk');
     try{const result=await checkMediaDisk([{destinations}],check);
       const targetMet=result.volumes.every(v=>BigInt(v.freeBytes)>=BigInt(MEDIA_FREE_SPACE_TARGET_BYTES));
       disk={state:'READY',targetFreeBytes:MEDIA_FREE_SPACE_TARGET_BYTES,targetMet,volumes:result.volumes,
@@ -441,7 +469,11 @@ export async function getVideoSettingsCapabilities({fontPaths=[],signal}={}) {
       capabilityIdentity={stamp,identity};
     }
     const media=await getVideoSettingsSampleAvailability({signal:sharedSignal});sharedSignal.throwIfAborted();
-    return {schemaVersion:1,...fonts,rendererIdentity:structuredClone(capabilityIdentity.identity),samples:media.samples,sampleAvailability:{status:media.status,code:media.code}};
+    const samples = [...media.samples];
+    const layout = capabilityIdentity.identity.files.find(file => file.path === 'samples/cover-layout-sample.png');
+    if (layout && media.status === 'AVAILABLE') samples.push({ sampleId: 'cover-layout-sample', label: '排版样图',
+      provenance: 'BUNDLED_LAYOUT_EXAMPLE', source: { path: path.join(ROOT, layout.path), sha256: layout.sha256, kind: 'image' } });
+    return {schemaVersion:1,...fonts,rendererIdentity:structuredClone(capabilityIdentity.identity),samples,sampleAvailability:{status:media.status,code:media.code}};
   });
 }
 export async function checkVideoFontCoverage(fonts,text,{signal,assertCurrent}) {
@@ -533,6 +565,48 @@ async function safeArtifact(outputRoot, artifact) {
   for(const piece of relative.split('/')) {current=path.join(current,piece);if((await fs.lstat(current)).isSymbolicLink()) fail('ARTIFACT_SYMLINK');}
   const actual=await pin(current);
   if(actual.sha256!==artifact.sha256) fail('ARTIFACT_SHA_MISMATCH');
+}
+async function completedStages(outputRoot,frozen,requestFileSha256,check=()=>{}) {
+  const names=(await fs.readdir(outputRoot)).filter(name=>/^render-stage-\d{2}\.json$/.test(name)).sort();
+  if(names.length>32)fail('RESULT_BINDING_MISMATCH');
+  const stages=[];
+  for(const name of names) {
+    check();
+    const filename=path.join(outputRoot,name),evidence=await pin(filename,check),raw=await fs.readFile(filename);
+    if(evidence.sha256!==createHash('sha256').update(raw).digest('hex'))fail('RESULT_BINDING_MISMATCH');
+    const stage=JSON.parse(raw);
+    if(stage.status!=='RENDERED_LOCAL'||stage.mode!==frozen.mode||stage.snapshotId!==frozen.snapshot.id
+      ||stage.snapshotSha256!==frozen.snapshot.sha256||stage.sourceSha256!==frozen.source.sha256
+      ||stage.requestSha256!==frozen.requestSha256||stage.requestFileSha256!==requestFileSha256
+      ||!Array.isArray(stage.artifacts))fail('RESULT_BINDING_MISMATCH');
+    for(const artifact of stage.artifacts) {check();await safeArtifact(outputRoot,artifact);}
+    stages.push({...stage,evidence});
+  }
+  check();return stages;
+}
+/** Retain completed worker stages after this owned operation stopped before work registration. */
+export async function retainStoppedRender(input,check) {
+  const requestPath=path.join(input.outputRoot,'render-request.json');
+  let request;
+  try {request=await pin(requestPath,check);} catch(error) {if(error.code==='ENOENT')return;throw error;}
+  const raw=await fs.readFile(requestPath),frozen=JSON.parse(raw);
+  if(request.sha256!==createHash('sha256').update(raw).digest('hex')||frozen.requestSha256!==renderRequestSha256(input)
+    ||frozen.requestSha256!==renderRequestSha256(frozen))fail('RESULT_BINDING_MISMATCH');
+  const mediaStages=await completedStages(input.outputRoot,frozen,request.sha256,check);
+  if(!mediaStages.length)return;
+  const binding={status:'FAILED_NOT_ACCEPTED',code:'RENDER_CANCELLED',snapshotId:frozen.snapshot.id,
+    snapshotSha256:frozen.snapshot.sha256,requestSha256:frozen.requestSha256,requestFileSha256:request.sha256};
+  const filename=path.join(input.outputRoot,'render-failure.json');
+  check();
+  try {await fs.writeFile(filename,JSON.stringify({...binding,message:'RENDER_CANCELLED',stage:'registration'})+'\n',
+    {flag:'wx',mode:0o600});} catch(error) {if(error.code!=='EEXIST')throw error;}
+  const evidence=await pin(filename,check);
+  const failureBytes=await fs.readFile(filename);
+  if(evidence.sha256!==createHash('sha256').update(failureBytes).digest('hex'))fail('RESULT_BINDING_MISMATCH');
+  const renderFailure=JSON.parse(failureBytes);
+  if(!renderFailure||Object.entries(binding).some(([key,value])=>renderFailure[key]!==value))return;
+  check();
+  return {details:{mediaStages,renderFailure:{...renderFailure,evidence}}};
 }
 export function requiresVideoExecution(input) {
   return input.source.kind === 'video' && !!(input.editing || input.clip || input.subtitleRevision || input.snapshot.targets.some(target => ['editing', 'subtitle'].includes(target.kind)));
@@ -713,7 +787,7 @@ export async function renderVideoSettings(input,{signal,remainingTimeoutMs,prepa
     if (!writerControl || !writerOptions || !frozen.execution) fail('EDIT_WRITER_CONTROL_INVALID');
     const run=await writerControl.launch({runRoot:outputRoot,kind:'settings',request:{path:requestPath,bytes:Buffer.byteLength(requestBytes),sha256:requestFileSha256},workerExecution:frozen.execution,
       ownerKey:frozen.snapshot.ownerKey,operationId:frozen.snapshot.operationId,recordRoot:writerOptions.recordRoot,
-      signal,check:async()=>{remaining();await writerOptions.assertCurrent();remaining();},remaining,onLifecycle:onProcess});
+      signal,check:async()=>{remaining();await writerOptions.assertCurrent();remaining();},remaining,onLifecycle:onProcess,onDiskSettlement:writerOptions.onDiskSettlement});
     await fs.writeFile(path.join(outputRoot,'process.json'),JSON.stringify({...run,interpreter,...(diskReceipt ? {disk:diskReceipt()} : {}),...(frozen.execution ? {execution:{...frozen.execution,elapsedMs:performance.now()-stageStarted,stage:'SETTINGS_WORKER',timedOut:run.error==='RENDER_TIMEOUT'}}:{})},null,2)+'\n',{flag:'wx',mode:0o600});
     await verify(interpreter);
     if(run.error || run.exitCode!==0) {
@@ -724,16 +798,7 @@ export async function renderVideoSettings(input,{signal,remainingTimeoutMs,prepa
         try { renderFailure=JSON.parse(await fs.readFile(path.join(outputRoot,'render-failure.json'),'utf8')); }
         catch(error) { if(error.code!=='ENOENT') throw error; }
       }
-      const mediaStages=[];
-      for(const name of (await fs.readdir(outputRoot)).filter(name=>/^render-stage-\d{2}\.json$/.test(name)).sort()) {
-        const stage=JSON.parse(await fs.readFile(path.join(outputRoot,name),'utf8'));
-        if(stage.status!=='RENDERED_LOCAL' || stage.mode!==frozen.mode || stage.snapshotId!==frozen.snapshot.id
-          || stage.snapshotSha256!==frozen.snapshot.sha256 || stage.sourceSha256!==frozen.source.sha256
-          || stage.requestSha256!==frozen.requestSha256 || stage.requestFileSha256!==requestFileSha256
-          || !Array.isArray(stage.artifacts)) fail('RESULT_BINDING_MISMATCH');
-        for(const artifact of stage.artifacts) await safeArtifact(outputRoot,artifact);
-        mediaStages.push({...stage,evidence:await pin(path.join(outputRoot,name))});
-      }
+      const mediaStages=await completedStages(outputRoot,frozen,requestFileSha256);
       if(renderFailure && (renderFailure.requestSha256!==frozen.requestSha256 || renderFailure.requestFileSha256!==requestFileSha256
         || renderFailure.snapshotId!==frozen.snapshot.id || renderFailure.snapshotSha256!==frozen.snapshot.sha256)) fail('RESULT_BINDING_MISMATCH');
       if(mediaStages.length) {

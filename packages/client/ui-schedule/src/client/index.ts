@@ -28,6 +28,7 @@
  * source onto the open Session's active tasks.
  */
 
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -171,10 +172,11 @@ export function apply(ctx: ClientContext): void {
       refresh,
     })
     const detail: TaskDetailInjected & ScheduleTaskCatalogInjected = {
-      hooks: manager.hooks,
+      hooks: { ...manager.hooks, channelMember: ctx.uiWorkspace.directoryAccess },
       onDelete: reportedDelete(manager.onDelete),
       onRetry: manager.onRetry,
       loadHistory: request => ctx.remote.schedule.history(request),
+      loadChannelsAccount: request => ctx.remote.schedule.channelsAccount(request),
       onOpenSession: openSession,
       hostActions: {
         edit: async (request) => {
@@ -188,7 +190,7 @@ export function apply(ctx: ClientContext): void {
         run: async (id) => {
           // One identity per action. A call whose outcome is unknown keeps its identity, so the retry the page offers
           // lands on the same run; any answer from the Host ends that action and the next click is a new one.
-          const runId = unansweredRuns.get(id) ?? crypto.randomUUID()
+          const runId = unansweredRuns.get(id) ?? randomUUID()
           unansweredRuns.set(id, runId)
           const result = await settle(() => ctx.remote.schedule.run({ id, runId }))
           if (result === undefined) return { failed: 'host.runError' }
@@ -261,6 +263,8 @@ export function apply(ctx: ClientContext): void {
       inject: (sessionId: SessionId): ScheduleTurnCardInjected => ({
         hooks: { catalog: manager.hooks.catalog },
         onRetry: manager.onRetry,
+        loadHistory: detail.loadHistory,
+        watchScheduled: (...args) => ctx.get('chatReplyProjection')?.watchScheduled?.(...args),
         openTaskDetail: (id) => {
           ctx.sidebarRight.openTab(SCHEDULE_TASK_KIND, { params: { sessionId, id } })
         },

@@ -3,7 +3,7 @@
 // progress) and continues only the chosen one; a corrupted output is never reported complete.
 //
 // Owners: chat C (account, stop, ambiguity: the resolver), chat D (corruption: the delivery check's evidence rule).
-// RED on 801b1202: expected — no resolver, so no choice question; see RESULTS for the run.
+// Before the fix: expected — no resolver, so no choice question; see RESULTS for the run.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,existsSync} from 'node:fs';

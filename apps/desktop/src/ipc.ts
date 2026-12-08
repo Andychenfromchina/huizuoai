@@ -8,6 +8,7 @@ import type { DesktopFileDrag } from '@deepseek-ai/dsh-util-file-drag'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
+  sessionObservation: 'dsh-desktop:session-observation',
   fileSave: 'dsh-desktop:file-save',
   clipboardImageRead: 'dsh-desktop:clipboard-image-read',
   shortcutsInput: 'dsh-desktop:shortcuts-input',
@@ -79,11 +80,46 @@ export interface DesktopUpdatePresentation {
   readonly failure?: DesktopUpdateFailureKind
 }
 
+/** Per-file comparison of the prepared copy with the packaged extension tree. */
+export interface DesktopExtensionMatchEvidence {
+  readonly state: 'MATCH' | 'NAME_ONLY_DIFFERENCE' | 'CONTENT_DIFFERENCE' | 'PENDING_VERIFICATION'
+  readonly differing?: string[]
+  readonly extra?: string[]
+  readonly changedFields?: string[]
+  readonly reason?: string
+  readonly path?: string
+  readonly manifestDrift?: boolean
+}
+
 /** Extension files are prepared; Chrome still requires the user's Load unpacked action. */
 export interface DesktopExtensionSetupResult {
   readonly status: 'PENDING_MANUAL_LOAD_UNPACKED'
+  readonly extensionVersion: string
+  readonly treeSha256: string
+  readonly bridgePort: number
+  readonly extensionPath: string
+  readonly installationRoot: string
+  readonly instructionsPath: string
+  readonly reused: boolean
   readonly chromeAvailable: boolean
   readonly opened: boolean
+  readonly openErrors: string[]
+  readonly distributionChannel: 'PENDING_VERIFICATION'
+  readonly packagedChannel: 'BUNDLED_DESKTOP_PACKAGE'
+  readonly bundleMatch: DesktopExtensionMatchEvidence['state']
+  readonly bundleMatchEvidence: DesktopExtensionMatchEvidence
+  readonly connection: 'UNVERIFIED'
+  readonly loaded: 'UNVERIFIED'
+  readonly connected: 'UNVERIFIED'
+  readonly oldExtension: 'LEFT_UNCHANGED_NOT_INSPECTED'
+  readonly mainProgramAffected: false
+  readonly migration: {
+    readonly previousInstallation: 'NOT_INSPECTED'
+    readonly targetDirectory: string
+    readonly rollback: 'DEACTIVATE_NEW_COPY_AND_RESTORE_PREVIOUS_DIRECTORY'
+    readonly preparedOnce: true
+  }
+  readonly message: string
 }
 
 /** Display metadata from the selected bundle; not installation or connectivity attestation. */

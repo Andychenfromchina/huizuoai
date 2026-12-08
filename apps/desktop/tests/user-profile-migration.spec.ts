@@ -66,7 +66,7 @@ beforeEach(() => {
   io.stats = 0; io.changeAt = 0; io.backupConflict = false
 })
 describe('legacy materials migration through production function', () => {
-  it.each([false, true])('canonicalizes an equivalent file URL before real profile composition (legacy=%s)', async withLegacy => {
+  it.each([false, true])('canonicalizes an equivalent file URL before real profile composition (legacy=%s)', async (withLegacy) => {
     const alias = CURRENT.replace(/%[0-9A-F]{2}/g, value => value.toLowerCase())
     const original = '# keep user notes\n' + (withLegacy ? row(LEGACY) : '') + row(alias) + other
     const migrated = await migrate(original)
@@ -128,7 +128,7 @@ describe('legacy materials migration through production function', () => {
   it.each([
     `- name: ${JSON.stringify(LEGACY)}\n  id: baishang-local-materials-settings\n`,
     `- {id: baishang-local-materials-settings, name: ${JSON.stringify(LEGACY)}}\n`,
-  ])('refuses unsupported legacy layout without reporting a successful migration: %s', async original => {
+  ])('refuses unsupported legacy layout without reporting a successful migration: %s', async (original) => {
     seed(original)
     await expect(migrateLegacyLocalMaterialsUserPatch(PROFILE, ENTRY)).rejects.toThrow('unsupported local-materials patch layout')
     expect(io.files.get(PATH)).toBe(original); expect(io.writes).toEqual([])

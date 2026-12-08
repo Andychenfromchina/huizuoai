@@ -29,6 +29,7 @@ export const NEXT_ACTION_KINDS = Object.freeze(['NONE', 'AUTO', 'CONTINUE', 'REG
 export const REASONS = Object.freeze({
   AUTO_RETRIED:        { text: '遇到临时故障，已自动重试并完成。', nextAction: '无需操作。', nextActionKind: 'AUTO' },
   SERVICE_BUSY:        { text: '服务暂时繁忙或连不上，这一步没有完成；已完成的部分都已保留，没有重复扣费。', nextAction: '稍后说「继续」，会按原请求接着做。', nextActionKind: 'CONTINUE' },
+  MEMBER_IN_FLIGHT:   { text: '会员账号当前的处理中请求已达到并发上限，本次请求未获准开始。', nextAction: '等正在处理的请求结束后，再继续原请求。', nextActionKind: 'CONTINUE' },
   NETWORK_OFFLINE:     { text: '网络连接中断，这一步没有完成；已完成的部分都已保留。', nextAction: '检查网络后说「继续」。', nextActionKind: 'CONTINUE' },
   RESULT_UNCERTAIN:    { text: '这一步的结果暂时无法确认，已保留原请求编号，不会重复提交或重复扣费。', nextAction: '稍后说「查看结果」，会按原编号核对。', nextActionKind: 'CONTINUE' },
   ALREADY_DONE:        { text: '这一步之前已经完成，沿用了已有结果，没有重复操作或扣费。', nextAction: '无需操作。', nextActionKind: 'NONE' },
@@ -49,6 +50,8 @@ export const REASONS = Object.freeze({
   APP_PROBLEM:         { text: '汇作内部检查没有通过，这一步已停下，已有结果都已保留。', nextAction: '把这份报告发给客服。', nextActionKind: 'CONTACT_SUPPORT' },
   REMOVED:             { text: '这一步已不再需要（付费确认、授权和同意环节已取消）。', nextAction: '无需操作。', nextActionKind: 'NONE' },
   GENERIC:             { text: '这一步没有完成，原因已记录。', nextAction: '把这份报告发给客服。', nextActionKind: 'CONTACT_SUPPORT' },
+  // The request was refused before sending and after the automatic compaction retry; nothing was uploaded, submitted or charged for it.
+  CONVERSATION_TOO_LONG: { text: '这段对话的内容超出单次可发送的上限，本轮没有发出；原请求和已成功的部分已保留。', nextAction: '先使用现有压缩机制整理当前对话，再按原任务继续；不要重复上传、提交或扣费。', nextActionKind: 'CONTINUE' },
   // R71 (PRD v0.2 R6 and §5, §6; R71-REASONS-ADDENDUM.md). No new nextActionKind: D's client list is unchanged.
   PLAN_NEEDS_FIX:      { text: '剪辑方案有一处不符合要求，转写和素材都已保留。', nextAction: '在原任务里修正后继续，沿用已有素材和转写。', nextActionKind: 'CONTINUE' },
   CUT_INSIDE_WORD:     { text: '有个切点落在一句话的词中间，转写和素材都已保留。', nextAction: '说「继续」，会把切点移到词与词之间。', nextActionKind: 'CONTINUE' },
@@ -130,13 +133,15 @@ export const RULES = Object.freeze([
  * - Certificate and TLS failures are not fixed by the member's network.
  */
 export const EXPLICIT = Object.freeze({
+  NO_WORD_EVIDENCE: 'SOURCE_RECORD_NEEDS_FIX', RENDER_REQUEST_CHANGED: 'EDIT_NOT_DONE',
+  REQUEST_INPUT_BUDGET_EXCEEDED: 'CONVERSATION_TOO_LONG',
   PIPELINE_SOURCE_MISMATCH: 'PLAN_NEEDS_FIX', SELECTION_FRAME_USE_UNVERIFIED: 'PLAN_NEEDS_FIX',
   TASK_EXECUTION_UNTRUSTED: 'PLAN_NEEDS_FIX', DIRECT_PUBLISH_TASK_REQUIRED: 'PUBLISH_NOT_DONE',
   INGEST_PRODUCER_BINDING_CHANGED: 'SOURCE_RECORD_NEEDS_FIX', TASK_STATUS_PREVIEW_ARGUMENTS: 'PREVIEW_QUERY_NEEDS_FIX',
   WECHAT_SHORT_TITLE_PUNCTUATION_INVALID: 'SHORT_TITLE_NEEDS_FIX',
   CREATE_RATE_LIMITED: 'SERVICE_BUSY',
   AUTHORIZATION_EXPIRED: 'SERVICE_BUSY', AUTHORIZATION_NOT_FOUND: 'SERVICE_BUSY', REQUEST_NOT_FOUND: 'SERVICE_BUSY',
-  AUTHORIZATION_PROFILE_CHANGED: 'SERVICE_BUSY', MEMBERSHIP_DIRECT_STREAM_FAILED: 'SERVICE_BUSY', MEMBER_IN_FLIGHT_LIMIT_EXCEEDED: 'SERVICE_BUSY',
+  AUTHORIZATION_PROFILE_CHANGED: 'SERVICE_BUSY', MEMBERSHIP_DIRECT_STREAM_FAILED: 'SERVICE_BUSY', MEMBER_IN_FLIGHT_LIMIT_EXCEEDED: 'MEMBER_IN_FLIGHT',
   REQUEST_ID_REUSED: 'APP_PROBLEM', REQUEST_STATE_CONFLICT: 'RESULT_UNCERTAIN', USAGE_EVIDENCE_INCOMPLETE: 'RESULT_UNCERTAIN',
   PROXY_SETTLEMENT_NOT_FINAL: 'RESULT_UNCERTAIN',
   MEMBERSHIP_PROVIDER_TRANSPORT_FAILED: 'RESULT_UNCERTAIN', TRANSPORT: 'RESULT_UNCERTAIN',
@@ -182,6 +187,34 @@ export const EXPLICIT = Object.freeze({
   ORIGINAL_CONFIRMATION_REQUIRED: 'CONTINUE_REQUIRED',
   DELIVERY_MODE_CHANGED: 'DELIVERY_UNVERIFIED', DELIVERY_MODE_OFF: 'DELIVERY_UNVERIFIED',
   TASK_RECORD_UNREADABLE: 'APP_PROBLEM', TASK_RECORD_VERSION_UNSUPPORTED: 'APP_PROBLEM',
+  // The table shipped with build 109 mapped the codes below. The catalog generator no longer reaches a definition of
+  // them, so without an entry here they would read as GENERIC. Each keeps the reason it had. The first group still
+  // occurs in current source; the second does not, and no record of its retirement was found.
+  DELIVERY_TASK_ID_INVALID: 'OUT_OF_SCOPE', EMPLOYEE_H264_FILE_DRIFT: 'SOURCE_CHANGED', EMPLOYEE_LOCAL_EXEC_ABORTED_BEFORE_START: 'STOPPED',
+  EMPLOYEE_LOCAL_EXEC_INVALID_ARGUMENTS: 'OUT_OF_SCOPE', EMPLOYEE_LOCAL_EXEC_INVALID_TIMEOUT: 'RESULT_UNCERTAIN',
+  EMPLOYEE_LOCAL_EXEC_UNAVAILABLE: 'OUT_OF_SCOPE', EMPLOYEE_SCOPED_RUNTIME_GUARD_REQUIRED: 'OUT_OF_SCOPE',
+  MAINTENANCE_CALL_NOT_PERSISTED: 'OUT_OF_SCOPE', MAINTENANCE_MAIN_SESSION_REQUIRED: 'OUT_OF_SCOPE', MAINTENANCE_SOURCE_UNAVAILABLE: 'OUT_OF_SCOPE',
+  MCP_TOOL_GRANTS_UNSUPPORTED: 'OUT_OF_SCOPE', SERVER: 'SERVICE_BUSY', TASK_NO_PROGRESS: 'APP_PROBLEM', UNDER_REVIEW: 'PUBLISH_NOT_DONE',
+  EMPLOYEE_H264_DIRECTORY_INVALID: 'OUT_OF_SCOPE', EMPLOYEE_H264_FAILED: 'OUT_OF_SCOPE', EMPLOYEE_H264_FILE_INVALID: 'OUT_OF_SCOPE',
+  EMPLOYEE_H264_FRONT_MOOV_REQUIRED: 'OUT_OF_SCOPE', EMPLOYEE_H264_MP4_INVALID: 'OUT_OF_SCOPE', EMPLOYEE_H264_NONCANONICAL_PATH: 'OUT_OF_SCOPE',
+  EMPLOYEE_H264_OUTPUT_BINDING_MISMATCH: 'OUT_OF_SCOPE', EMPLOYEE_H264_RECEIPT_INVALID: 'OUT_OF_SCOPE', EMPLOYEE_H264_SOURCE_DRIFT: 'SOURCE_CHANGED',
+  EMPLOYEE_LOCAL_EDIT_INVALID_ARGUMENTS: 'OUT_OF_SCOPE', GENERATION_COUNT_UNIMPLEMENTED: 'GENERATION_NOT_DONE', LEDGER_LIMIT: 'APP_PROBLEM',
+  LOCAL_EDIT_FIXED_MEDIA_RUNTIME_UNAVAILABLE: 'PUBLISH_NOT_DONE', PUBLISH_BINDING_REQUIRED: 'APP_PROBLEM', RECORDED_RESULT_MISMATCH: 'APP_PROBLEM',
+  SUBTITLE_RESULT_UNCONFIRMED: 'RESULT_UNCERTAIN', TASK_QUESTION_DISABLED: 'APP_PROBLEM',
+  // Both codes are still in the catalog, in other families than when the build-109 table was made, so the rules would
+  // now give them another reason. They keep the reason they had.
+  PUBLICATION_BINDING_UNAVAILABLE: 'APP_PROBLEM', TASK_INTENT_UNCLEAR: 'GENERATION_NOT_DONE',
+  // B110 clipfix (P1-5): the rule reading would tell the member the wrong thing.
+  // - The two ASR runtime codes are reached in the `local` family, so the rules read them as an unfinished edit
+  //   (「重新剪辑」); the packaged interpreter failed its signature or probe check, which is an app-side problem.
+  // - PUBLISH_FAILED is reached in `agent`, whose family default is APP_PROBLEM (「发给客服」); it is the publish
+  //   step that did not complete, so the publish reason applies.
+  // - DIRECT_PUBLISH_MANIFEST_PATH_INVALID is the model's own input, not a publish step that stopped half-way.
+  // - DIRECT_PUBLISH_MESSAGE_ALREADY_CONSUMED matches the ALREADY_DONE rule (「无需操作」); the member has to say
+  //   「继续」 for the original task to resume.
+  ASR_RUNTIME_CODESIGN_BLOCKED: 'APP_PROBLEM', ASR_RUNTIME_PROBE_FAILED: 'APP_PROBLEM',
+  PUBLISH_FAILED: 'PUBLISH_NOT_DONE', DIRECT_PUBLISH_MANIFEST_PATH_INVALID: 'INPUT_UNSUPPORTED',
+  DIRECT_PUBLISH_MESSAGE_ALREADY_CONSUMED: 'CONTINUE_REQUIRED',
 });
 
 /**
@@ -208,7 +241,7 @@ export const CAUSES = Object.freeze({
  * not start, and the plan reasons say the plan can be fixed in place. With UNKNOWN they read RESULT_UNCERTAIN. Their
  * texts make no claim about execution otherwise, so a caller that passes no state still gets a true sentence.
  */
-export const NOT_STARTED_REASONS = Object.freeze(['PLAN_NEEDS_FIX', 'CUT_INSIDE_WORD', 'POST_COPY_MISSING', 'COVER_TITLE_MISSING', 'READINESS_SLOW', 'READINESS_UNVERIFIED',
+export const NOT_STARTED_REASONS = Object.freeze(['MEMBER_IN_FLIGHT', 'PLAN_NEEDS_FIX', 'CUT_INSIDE_WORD', 'POST_COPY_MISSING', 'COVER_TITLE_MISSING', 'READINESS_SLOW', 'READINESS_UNVERIFIED',
   'SOURCE_RECORD_NEEDS_FIX', 'PREVIEW_QUERY_NEEDS_FIX', 'SHORT_TITLE_NEEDS_FIX']);
 
 /**
@@ -276,7 +309,7 @@ const logged = new Set();
 /** Unknown codes are logged once per process: the code only, never member content. */
 export const defaultLog = record => { try { process.emitWarning(JSON.stringify(record), { code: 'HUIZUO_MEMBER_REASON' }); } catch { /* never throw from logging */ } };
 /** v1.1: the reasons that may carry the kept original request ID (UR-02: keep the original ID and report it). */
-export const REQUEST_REF_REASONS = Object.freeze(['RESULT_UNCERTAIN', 'SERVICE_BUSY']);
+export const REQUEST_REF_REASONS = Object.freeze(['RESULT_UNCERTAIN', 'SERVICE_BUSY', 'MEMBER_IN_FLIGHT']);
 export const REQUEST_REF_RE = /^[A-Za-z0-9._:-]{1,200}$/u;
 const view = (id, requestRef) => Object.freeze(REQUEST_REF_REASONS.includes(id) && typeof requestRef === 'string' && REQUEST_REF_RE.test(requestRef)
   ? { reasonId: id, ...REASONS[id], requestRef } : { reasonId: id, ...REASONS[id] });
@@ -301,6 +334,10 @@ export function reasonFor(code, { log = defaultLog, byCode = loadTable(), reques
   if (id === FALLBACK) {
     const key = typeof code === 'string' ? code.slice(0, 128) : `<${typeof code}>`;
     if (!logged.has(key)) { logged.add(key); log({ event: 'member_reason_unknown_code', code: typeof code === 'string' ? key : null }); }
+  }
+  if (code === 'NO_WORD_EVIDENCE' && id === 'SOURCE_RECORD_NEEDS_FIX') {
+    return Object.freeze({ ...view(id, requestRef), text: '此处缺少可核对的逐词时间，暂时无法按光标分行。',
+      nextAction: '可继续查看本版字幕。', nextActionKind: 'NONE' });
   }
   return view(id, requestRef);
 }

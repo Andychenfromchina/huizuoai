@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 const execute = promisify(execFile);
 const BUNDLE_NAME = 'browser-extension-manifest.json';
 const INSTALLED_BUNDLE_NAME = '.baishang-extension-bundle.json';
+const installationParent = home => join(home, 'Library/Application Support/BaishangAI/browser-extension');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const need = (ok, code) => { if (!ok) throw new Error(code); };
 const own = (root, path) => { const r = relative(root, path); return r === '' || (!r.startsWith('..' + sep) && r !== '..' && !isAbsolute(r)); };
@@ -103,6 +104,76 @@ export function verifyExtensionBundle(resources) {
   return {resources,root,manifest,manifestBytes};
 }
 
+const canonical = (value) => JSON.stringify(value, (key, val) => (val && typeof val === 'object' && !Array.isArray(val))
+  ? Object.fromEntries(Object.keys(val).sort().map(name => [name, val[name]])) : val);
+
+/**
+ * Classify one trusted prepared copy against the bundled manifest with per-file evidence.
+ * Missing evidence never downgrades to an identity-only difference.
+ * @param installationRoot - Directory this Host prepared: extension/ plus the installed bundle manifest.
+ * @param bundle - Result of verifyExtensionBundle for the packaged resources.
+ * @returns {{state:'MATCH'|'NAME_ONLY_DIFFERENCE'|'CONTENT_DIFFERENCE'|'PENDING_VERIFICATION', differing?:string[], extra?:string[], changedFields?:string[], reason?:string, path?:string}}
+ */
+export function classifyExtensionCopy(installationRoot, bundle) {
+  const root = resolve(installationRoot);
+  safeAncestors(root);
+  need(lstatSync(root).isDirectory(), 'UNSAFE_EXTENSION_DIRECTORY');
+  const extensionRoot = join(root, 'extension');
+  const expected = bundle.manifest.files.map(entry => entry.path);
+  let found;
+  try { found = inventory(extensionRoot); }
+  catch { return { state: 'PENDING_VERIFICATION', reason: 'INSTALLED_COPY_UNREADABLE' }; }
+  const extra = found.files.filter(path => !expected.includes(path));
+  const differing = [];
+  for (const entry of bundle.manifest.files) {
+    let bytes;
+    try { bytes = readRegular(join(extensionRoot, entry.path)); }
+    catch (error) {
+      if (error && error.code === 'ENOENT') { differing.push(entry.path); continue; }
+      return { state: 'PENDING_VERIFICATION', reason: 'INSTALLED_FILE_UNREADABLE', path: entry.path };
+    }
+    if (bytes.length !== entry.size || sha(bytes) !== entry.sha256) differing.push(entry.path);
+  }
+  let installedManifestBytes;
+  try { installedManifestBytes = readRegular(join(root, INSTALLED_BUNDLE_NAME)); }
+  catch { return { state: 'PENDING_VERIFICATION', reason: 'INSTALLED_MANIFEST_UNREADABLE' }; }
+  const manifestDrift = !installedManifestBytes.equals(bundle.manifestBytes);
+  if (!differing.length && !extra.length && !manifestDrift) return { state: 'MATCH', differing: [], extra: [] };
+  if (!extra.length && differing.length === 1 && differing[0] === 'manifest.json') {
+    const packaged = JSON.parse(readRegular(join(bundle.root, 'manifest.json')));
+    const installedBytes = readRegular(join(extensionRoot, 'manifest.json'));
+    const installed = JSON.parse(installedBytes);
+    const changedFields = [...new Set([...Object.keys(packaged), ...Object.keys(installed)])]
+      .filter(key => canonical(packaged[key]) !== canonical(installed[key]));
+    if (changedFields.length === 1 && changedFields[0] === 'version_name') {
+      if (manifestDrift) {
+        const files = bundle.manifest.files.map(entry => entry.path === 'manifest.json'
+          ? { path: entry.path, size: installedBytes.length, sha256: sha(installedBytes) } : entry);
+        let localManifest;
+        try { localManifest = JSON.parse(installedManifestBytes); } catch { /* Unverified metadata stays pending. */ }
+        if (localManifest?.schema_version !== bundle.manifest.schema_version ||
+          localManifest.extension_version !== bundle.manifest.extension_version ||
+          localManifest.tree_sha256 !== sha(JSON.stringify(files)) || canonical(localManifest.files) !== canonical(files)) {
+          return { state: 'PENDING_VERIFICATION', reason: 'INSTALLED_MANIFEST_DRIFT' };
+        }
+      }
+      return { state: 'NAME_ONLY_DIFFERENCE', differing, extra: [], changedFields };
+    }
+    return { state: 'CONTENT_DIFFERENCE', differing, extra: [], changedFields };
+  }
+  return { state: 'CONTENT_DIFFERENCE', differing, extra, manifestDrift };
+}
+
+/** Look up the exact current build's directory on disk, without preparing or loading anything. */
+export function inspectPreparedExtension(bundle, home = homedir()) {
+  const root = join(installationParent(home), bundle.manifest.tree_sha256);
+  try { return classifyExtensionCopy(root, bundle); }
+  catch (error) {
+    if (error?.code === 'ENOENT') return undefined;
+    return { state: 'PENDING_VERIFICATION', reason: 'PREPARED_COPY_UNREADABLE' };
+  }
+}
+
 function saveNew(path, bytes, mode = 0o444) {
   safeAncestors(dirname(path));
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
@@ -185,7 +256,7 @@ export async function setupExtension({resources,home = homedir(),open = defaultO
   const template = readRegular(templatePath).toString('utf8');
   need(template.includes('PLACEHOLDER_EXTENSION_PATH'), 'INVALID_EXTENSION_INSTRUCTIONS');
   need(bridgePort === 3080 || template.includes('PLACEHOLDER_BRIDGE_PORT'), 'INVALID_EXTENSION_INSTRUCTIONS');
-  const parent = join(home, 'Library/Application Support/BaishangAI/browser-extension');
+  const parent = installationParent(home);
   const installation = materialize(bundle, parent);
   const html = Buffer.from(template.replaceAll('PLACEHOLDER_EXTENSION_PATH', escapeHtml(installation.extensionPath)).replaceAll('PLACEHOLDER_BRIDGE_PORT', String(bridgePort)));
   const installedInstructions = join(parent, 'browser-extension-install-' + bundle.manifest.tree_sha256 + '-' + sha(html).slice(0,16) + '.html');
@@ -204,10 +275,17 @@ export async function setupExtension({resources,home = homedir(),open = defaultO
     }
   }
   assertActive();
+  const bundleMatchEvidence = classifyExtensionCopy(installation.installationRoot, bundle);
   return {
     status:'PENDING_MANUAL_LOAD_UNPACKED', ...installation,
-    extensionVersion:bundle.manifest.extension_version,treeSha256:bundle.manifest.tree_sha256,
+    extensionVersion:bundle.manifest.extension_version,treeSha256:bundle.manifest.tree_sha256,bridgePort,
     chromeAvailable:Boolean(chrome),instructionsPath:installedInstructions,opened:launch && openErrors.length === 0,openErrors,
+    distributionChannel:'PENDING_VERIFICATION',packagedChannel:'BUNDLED_DESKTOP_PACKAGE',
+    bundleMatch:bundleMatchEvidence.state,bundleMatchEvidence,
+    connection:'UNVERIFIED',loaded:'UNVERIFIED',connected:'UNVERIFIED',
+    oldExtension:'LEFT_UNCHANGED_NOT_INSPECTED',mainProgramAffected:false,
+    migration:{previousInstallation:'NOT_INSPECTED',targetDirectory:installation.extensionPath,
+      rollback:'DEACTIVATE_NEW_COPY_AND_RESTORE_PREVIOUS_DIRECTORY',preparedOnce:true},
     message:chrome ? '扩展文件已准备。请在 Chrome 扩展程序页开启开发者模式，点击“加载已解压的扩展程序”，选择此目录；安装后打开百商AI侧边栏连接本机 Host。尚未自动注册或验收扩展。' : '扩展文件已准备并保存在稳定目录。未检测到 Google Chrome，请自行安装 Chrome 后再次点击“安装浏览器扩展”；本助手没有下载或注册扩展。'
   };
 }

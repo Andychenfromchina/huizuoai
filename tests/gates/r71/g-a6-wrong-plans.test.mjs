@@ -9,7 +9,7 @@
 // real Engine produces those reasons is chat E's test (HF7 port); this gate proves what the Host does with them.
 //
 // Owners: chat C (Host: refusal shape, NOT_STARTED, same-task correction; B33), chat E (Engine reasons), chat A (texts).
-// RED on 801b1202: the Host's own refusal (stale attemptId) has no execution state; an Engine pre-media rejection
+// Before the fix: the Host's own refusal (stale attemptId) has no execution state; an Engine pre-media rejection
 //   is answered without field/expected/NOT_STARTED on the Host's reply, or closes the task (see RESULTS for the run).
 // GREEN: every check below.
 import test from 'node:test';

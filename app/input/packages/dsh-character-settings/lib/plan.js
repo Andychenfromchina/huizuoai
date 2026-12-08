@@ -1,8 +1,9 @@
 /** Read-only inspection of the existing generation draft. Never resolves a secret. */
 import { SEEDANCE_25_MODEL, SUPPORTED_RATIOS, validateArkProviderBinding } from "../../dsh-ark-generation/lib/executor.js";
-import { seedanceModelCapabilities, seedanceTaskTypeParameter } from "../../dsh-ark-generation/lib/seedance-catalog.js";
-import { resolveHumanGenerationModel, resolveHumanGenerationPresentation } from "../../dsh-ark-generation/lib/prepare.js";
+import { SEEDANCE_FLASH_MODEL, seedanceModelCapabilities, seedanceTaskTypeParameter } from "../../dsh-ark-generation/lib/seedance-catalog.js";
+import { resolveHumanGenerationCount, resolveHumanGenerationDuration, resolveHumanGenerationModel, resolveHumanGenerationPresentation, resolveHumanGenerationRatio, resolveHumanGenerationResolution } from "../../dsh-ark-generation/lib/prepare.js";
 import { resolvePresentation } from "../../dsh-ark-generation/lib/seedance-contract-v6.js";
+import { DEFAULT_FLASH_PRESET } from "../../dsh-ark-generation/lib/provider-config.js";
 const governedModelProfile = model => { try { return seedanceModelCapabilities(model); } catch { return null; } };
 import { characterOwner, sameCharacterOwner, preparationAssetsReady, matchCharacterSelector } from "./role-store.js";
 
@@ -56,7 +57,7 @@ function copyPlan(value) {
     if (![plan.provider.configId, plan.provider.revision, plan.provider.model].every(safeText) ||
         (plan.provider.endpointId !== undefined && plan.provider.endpointId !== null && !safeText(plan.provider.endpointId))) fail("INVALID_GENERATION_PLAN");
   }
-  if (![plan.ratio, plan.resolution].every(safeText) || typeof plan.generateAudio !== "boolean" || plan.count !== 1 || !["mp4","mov"].includes(plan.format) || ![plan.roles, plan.references, plan.shots].every(Array.isArray)) fail("INVALID_GENERATION_PLAN");
+  if (![plan.ratio, plan.resolution].every(safeText) || typeof plan.generateAudio !== "boolean" || (!Number.isInteger(plan.count) || plan.count<1 || plan.count>(plan.provider?.model===SEEDANCE_FLASH_MODEL?8:1)) || !["mp4","mov"].includes(plan.format) || ![plan.roles, plan.references, plan.shots].every(Array.isArray)) fail("INVALID_GENERATION_PLAN");
   keys(plan.duration, plan.duration?.mode === "auto" ? ["mode"] : ["mode", "seconds"]);
   if (!["auto", "fixed"].includes(plan.duration.mode) || (plan.duration.mode === "fixed" && !(Number.isFinite(plan.duration.seconds) && plan.duration.seconds > 0))) fail("INVALID_GENERATION_PLAN");
   for (const role of plan.roles) { keys(role, ["roleId", "roleRevision"]); if (!safeText(role.roleId) || !hash(role.roleRevision)) fail("INVALID_GENERATION_PLAN"); }
@@ -147,6 +148,8 @@ export function createGenerationPlanBindings(ctx) {
       if (!capabilities.resolutions.includes(plan.resolution) || !capabilities.ratios.includes(plan.ratio)) local.push("VIDEO_SPEC_UNSUPPORTED");
       // R69 / UR-15 (C §3.2 F1–F2): a fixed duration is fitted at preparation (whole seconds, the model's range).
       if (plan.duration.mode === "fixed" && !(Number.isFinite(plan.duration.seconds) && plan.duration.seconds > 0)) local.push("DURATION_UNSUPPORTED");
+      if(plan.provider?.model===SEEDANCE_FLASH_MODEL&&plan.duration.mode==='fixed'&&(!Number.isInteger(plan.duration.seconds)||plan.duration.seconds<4||plan.duration.seconds>30))
+        local.push("DURATION_UNSUPPORTED");
       if (plan.duration.mode === "auto" && !capabilities.autoDuration) local.push("DURATION_UNSUPPORTED");
       if (model && !model.formats.includes(plan.format)) local.push("VIDEO_SPEC_UNSUPPORTED");
       const taskType = model ? seedanceTaskTypeParameter(plan.provider.model, plan.taskType) : undefined;
@@ -160,17 +163,22 @@ export function createGenerationPlanBindings(ctx) {
         if (!role) { affectedRoles.push({roleId:ref.roleId,reason:"ROLE_UNAVAILABLE"});continue; }
         selected.push(role);
         if (role.builtinAssets) {
-          const profile = catalog.providers.find(item => item.id === catalog.defaultConfigId);
-          if (binding && (binding.configId !== catalog.defaultConfigId || !profile || binding.revision !== profile.revision
+          const profile = catalog.providers.find(item => item.id === binding?.configId);
+          if (binding && (!profile || binding.revision !== profile.revision
             || binding.credentialRef !== profile.credentialRef)) {
             affectedRoles.push({ roleId: role.id, reason: "PROVIDER_BINDING_CHANGED" }); continue;
           }
-          if (preparation ? !preparationAssetsReady(role) : role.readiness?.local?.state !== "ready") {
+          if (role.readiness?.local?.state !== "ready") {
             const reason = role.readiness?.local?.reasons?.find(value => typeof value === "string" && /^[A-Z][A-Z0-9_]{0,100}$/.test(value));
             affectedRoles.push({ roleId: role.id, reason: reason ?? "ROLE_ASSETS_INCOMPLETE" }); continue;
           }
         }
-        if (binding && (!role.builtinAssets && (role.arkProviderConfigId !== binding.configId || role.arkProviderCredentialRef !== binding.credentialRef))) {
+        const manual = Array.isArray(role.arkExcludedConfigIds);
+        if (manual && binding && role.arkExcludedConfigIds.includes(binding.configId)) {
+          affectedRoles.push({ roleId: role.id, reason: "ROLE_CONFIG_EXCLUDED" }); continue;
+        }
+        const differentConnection = binding && (role.arkProviderConfigId !== binding.configId || role.arkProviderCredentialRef !== binding.credentialRef);
+        if (!manual && !role.builtinAssets && differentConnection) {
           affectedRoles.push({ roleId: role.id, reason: role.arkProviderConfigId === binding.configId ? "CHARACTER_CREDENTIAL_CHANGED" : "CHARACTER_PROVIDER_MISMATCH" }); continue;
         }
         if (!binding) continue;
@@ -189,20 +197,37 @@ export function createGenerationPlanBindings(ctx) {
           }
         }
         try { const resolved = await wait(() => (preparation ? roles.readPreparationBinding : roles.resolveVideoBinding)(role.name, roleCatalog.revision, binding.configId, binding.credentialRef, captured));
+          if (manual && differentConnection) {
+            const access = await wait(() => providers.readRoleAssetAccess?.({ roleId: role.id,
+              personAssetId: resolved.personAssetId, voiceAssetId: resolved.voiceAssetId }, binding, captured));
+            if (access?.person !== "verified" || (plan.generateAudio && resolved.voiceAssetId && access.voice !== "verified")) {
+              affectedRoles.push({ roleId: role.id, reason: "ROLE_ASSET_ACCESS_UNVERIFIED" }); continue;
+            }
+          }
           roleBindings.push({ roleId: role.id, roleRevision: roleCatalog.revision, ...resolved }); }
         catch (error) { check(); affectedRoles.push({ roleId: role.id, reason:
-          ["CHARACTER_PROVIDER_MISMATCH","VIDEO_BINDING_INCOMPLETE","STORAGE_INVALID","REVISION_CONFLICT","INVALID_INPUT","NOT_FOUND","AMBIGUOUS_CHARACTER"].includes(error?.code) ? error.code : "ROLE_ASSETS_INCOMPLETE" }); }
+          ["ROLE_CONFIG_EXCLUDED","ROLE_ASSET_ACCESS_UNVERIFIED","CHARACTER_PROVIDER_MISMATCH","VIDEO_BINDING_INCOMPLETE","STORAGE_INVALID","REVISION_CONFLICT","INVALID_INPUT","NOT_FOUND","AMBIGUOUS_CHARACTER"].includes(error?.code) ? error.code : "ROLE_ASSETS_INCOMPLETE" }); }
+      }
+      if(plan.provider?.model===SEEDANCE_FLASH_MODEL){
+        const refs=plan.references, frames=refs.filter(r=>r.role==='first_frame'||r.role==='last_frame');
+        const images=refs.filter(r=>r.kind==='image').length+selected.filter(r=>r.personConfigured||r.imageConfigured).length;
+        const videos=refs.filter(r=>r.kind==='video').length;
+        const audios=refs.filter(r=>r.kind==='audio').length+(plan.generateAudio?selected.filter(r=>r.voiceConfigured).length:0);
+        if(images>model.images||videos>model.videos||audios>model.audios)local.push("API_REFERENCE_LIMIT");
+        if(frames.length&&(frames.length!==refs.length||selected.length||frames.filter(r=>r.role==='first_frame').length!==1||
+          frames.filter(r=>r.role==='last_frame').length>1||plan.ratio!=='adaptive'||plan.taskType&&plan.taskType!=='auto'))local.push("VIDEO_FRAME_MODE_UNSUPPORTED");
+        if(['edit','extend'].includes(plan.taskType)&&(!videos||plan.ratio!=='adaptive'||plan.taskType==='edit'&&plan.duration.mode!=='auto'))local.push("VIDEO_SPEC_UNSUPPORTED");
       }
       if (binding && selected.some(role => role.builtinAssets)) {
-        // New preparations must still use the current default after all role awaits.
+        // Recheck the selected member configuration after all role awaits.
         const latest = await wait(() => providers.read(captured));
         if (!Array.isArray(latest?.providers)) fail("PROVIDER_CATALOG_INVALID");
-        const profile = latest.providers.find(item => item.id === latest.defaultConfigId);
-        const reason = binding.configId !== latest.defaultConfigId || !profile || binding.revision !== profile.revision
+        const profile = latest.providers.find(item => item.id === binding.configId);
+        const reason = !profile || binding.revision !== profile.revision
           || binding.credentialRef !== profile.credentialRef ? "PROVIDER_BINDING_CHANGED"
           : profile.credential?.configured !== true ? "CREDENTIAL_NOT_CONFIGURED"
           : profile.verification?.some(entry => entry.status === "failed" && entry.configId === binding.configId
-            && entry.revision === binding.revision && entry.credentialRef === binding.credentialRef && entry.modelId === binding.model)
+            && (entry.connectionMatched === true || entry.revision === binding.revision) && entry.credentialRef === binding.credentialRef && entry.modelId === binding.model)
             ? "PROVIDER_VERIFICATION_FAILED" : null;
         if (reason) for (const role of selected) {
           if (role.builtinAssets && !affectedRoles.some(entry => entry.roleId === role.id)) affectedRoles.push({ roleId: role.id, reason });
@@ -227,10 +252,18 @@ export function createGenerationPlanBindings(ctx) {
       if (plan.duration.mode === "fixed" && seconds > plan.duration.seconds) local.push("STORYBOARD_EXCEEDS_DURATION");
       const blocked = [...new Set([...filled, ...local, ...affectedRoles.map(entry => entry.reason), ...affectedPlans.filter(entry => entry.reason !== "LEGACY_CREDENTIAL_UPDATED_UNVERIFIABLE").map(entry => entry.reason)])];
       check();
+      const proofs = binding?.configId === "legacy-ark" ? [] : catalog.providers.find(p => p.id === binding?.configId)?.verification ?? [];
+      const modelProof = proofs.filter(proof => proof.verificationKind === "model-call" && proof.connectionMatched === true &&
+        sameCharacterOwner(proof.accountOwner, captured.accountOwner) && proof.configId === binding.configId &&
+        proof.revision === binding.revision && proof.credentialRef === binding.credentialRef && proof.modelId === binding.model &&
+        (proof.endpointId ?? null) === (binding.endpointId ?? null) && Number.isFinite(new Date(proof.verifiedAt).getTime()))
+        .sort((a,b) => b.verifiedAt - a.verifiedAt || Number(b.status === "failed") - Number(a.status === "failed"))[0];
+      const modelVerified = modelProof?.status === "passed" && (!modelProof.actualModel || modelProof.actualModel === binding.model);
       const inspection = {
         readiness: { filled: { state: filled.length ? "incomplete" : "complete", reasons: filled },
           local: { state: blocked.length ? "blocked" : "ready", reasons: blocked },
-          verified: { state: "unverified", checkedAt: null, scope: null, evidenceId: null,
+          verified: modelVerified ? { state: "verified", checkedAt: new Date(modelProof.verifiedAt).toISOString(),
+            scope: "provider-model", evidenceId: null, reasons: [] } : { state: "unverified", checkedAt: null, scope: null, evidenceId: null,
             reasons: [binding?.configId === "legacy-ark" ? "LEGACY_CREDENTIAL_VERSION_UNPROVABLE" : "NO_TRUSTED_SUCCESS_EVIDENCE"] } },
         providerOptions, capabilities, affectedRoles, affectedPlans: affectedPlans.map(entry => ({ draftId: safeText(draftId) ? draftId : null, ...entry })),
         preview: { kind: "storyboard-illustration", parameters: plan, shots: plan.shots,
@@ -240,8 +273,8 @@ export function createGenerationPlanBindings(ctx) {
   }
   return Object.freeze({
     /** Host-only intent resolution; names never supply role/provider authority. */
-    async resolveNamedPlan(selection, options) {
-      keys(selection, ["characterNames", "durationSeconds", "model", "resolution", "ratio", "generateAudio", "presentation", "taskType", "format", "watermark", "returnLastFrame", "references"], []);
+    resolveNamedPlan: async function resolveNamedPlan(selection, options) {
+      keys(selection, ["characterNames", "durationSeconds", "count", "model", "resolution", "ratio", "generateAudio", "presentation", "taskType", "format", "watermark", "returnLastFrame", "references"], []);
       if (["model", "resolution", "ratio"].some(key => selection[key] !== undefined && !safeText(selection[key]))
         || selection.generateAudio !== undefined && typeof selection.generateAudio !== "boolean") fail("INVALID_GENERATION_PLAN");
       const defaults = options.defaults === undefined ? null : copyPlan(options.defaults);
@@ -259,32 +292,87 @@ export function createGenerationPlanBindings(ctx) {
         if(!session||!sameCharacterOwner(session.header?.accountOwner,captured.accountOwner))fail("TASK_NOT_OWNED");
         resolved?.check();
         for (const selected of fingerprints)
-          if (roles.fingerprintPreparation(captured, { selected }) !== selected.selectedRoleFingerprint) fail("GENERATION_ROLE_DRIFT");
+          if (roles.fingerprintPreparation(captured, { selected, providerBinding: resolved.providerBinding, requireInScope: true }) !== selected.selectedRoleFingerprint) fail("GENERATION_ROLE_DRIFT");
       };
       const wait = async fn => { check(); const value = await fn(); check(); return value; };
       if (typeof providers?.resolveActiveSelection !== "function" || typeof roles?.fingerprintPreparation !== "function") fail("GENERATION_SERVICE_UNAVAILABLE");
-      const catalog = await wait(() => providers.read(captured)), profile = catalog.providers?.find(item => item.id === (defaults?.provider?.configId ?? catalog.defaultConfigId));
-      if (!profile) fail("PROVIDER_BINDING_UNAVAILABLE");
+      const catalog = await wait(() => providers.read(captured));
       const human = options.readHuman?.();
+      const scheduled = human?.planContext?.kind === "schedule" ? human.planContext.generation_binding : null;
+      if (scheduled && !options.scheduleCandidate) {
+        if (scheduled.version !== human.planContext.revision || !scheduled.profiles?.length) fail("SCHEDULE_GENERATION_BINDING_UNAVAILABLE");
+        const first = scheduled.profiles[0];
+        const frozenModel = resolveHumanGenerationModel(human.rawText, undefined) ?? first.model;
+        if (selection.model && selection.model !== frozenModel) fail("SCHEDULE_GENERATION_MODEL_CHANGED");
+        const firstProfile = catalog.providers.find(p=>p.id === first.id);
+        const primaryPreset = firstProfile?.flashPreset ?? DEFAULT_FLASH_PRESET;
+        for (const [index,pin] of scheduled.profiles.entries()) {
+          const current = catalog.providers.find(p=>p.id === pin.id);
+          if (!current || current.revision !== pin.revision || (current.endpointId ?? null) !== pin.endpoint) fail("SCHEDULE_GENERATION_PROVIDER_CHANGED");
+          if (options.cardProvider && (options.cardProvider.configId !== pin.id || options.cardProvider.revision !== pin.revision))
+            fail("WORK_PLAN_PROVIDER_UNSUPPORTED");
+          const provider = {configId:pin.id,revision:pin.revision,model:frozenModel,endpointId:pin.endpoint};
+          try {
+            return await resolveNamedPlan(selection,{...options,cardProvider:provider,scheduleCandidate:pin,schedulePreset:primaryPreset});
+          } catch (error) {
+            const reasons = error?.diagnostics?.reasons;
+            if (index+1 === scheduled.profiles.length || error?.code !== "GENERATION_PLAN_NOT_READY" ||
+              !Array.isArray(reasons) || !reasons.length || !reasons.every(reason=>["ROLE_ASSETS_INCOMPLETE","ROLE_ASSET_ACCESS_UNVERIFIED","ROLE_CONFIG_EXCLUDED"].includes(reason))) throw error;
+          }
+        }
+      }
+      const cardProvider = options.cardProvider;
+      const savedProvider = cardProvider ?? (catalog.defaultConfigId == null ? defaults?.provider : null);
+      const configId = savedProvider?.configId ?? catalog.defaultConfigId;
+      const profile = catalog.providers?.find(item => item.id === configId);
+      if (!profile) fail("PROVIDER_BINDING_UNAVAILABLE");
       const humanText = human?.requirements?.text ?? human?.rawText;
       const requestedModel = resolveHumanGenerationModel(humanText, selection.model);
-      const model = requestedModel ?? defaults?.provider?.model ?? profile.model;
+      const model = requestedModel ?? savedProvider?.model ?? profile.model;
       if (!safeText(model)) fail("PROVIDER_BINDING_UNAVAILABLE");
-      const provider = { configId: profile.id, revision: profile.revision, model, endpointId: profile.endpointId ?? null };
+      const connection = cardProvider ?? { configId: profile.id, revision: profile.revision, endpointId: profile.endpointId };
+      const provider = { configId: connection.configId, revision: connection.revision, model, endpointId: connection.endpointId ?? null };
       let binding = await wait(() => providers.resolveActiveSelection(provider, captured));
       const roleCatalog = await wait(() => roles.read(captured, binding));
+      if (scheduled) {
+        const selected = selection.characterNames === undefined
+          ? (defaults?.roles ?? []).map(ref=>roleCatalog.config.characters.find(role=>role.id===ref.roleId))
+          : names.map(name=>matchCharacterSelector(roleCatalog.config.characters,name));
+        for (const role of selected) if (!role || !scheduled.roles.some(pin => pin.id === role.id && pin.updatedAt === role.updatedAt))
+          fail("SCHEDULE_GENERATION_ROLE_CHANGED");
+      }
       resolvePresentation(selection.presentation);
       const presentation=resolveHumanGenerationPresentation(humanText,defaults?.presentation);
-      const plan = { provider, ratio: selection.ratio ?? defaults?.ratio ?? "9:16", resolution: selection.resolution ?? defaults?.resolution ?? "720p", duration: selection.durationSeconds===undefined ? structuredClone(defaults?.duration??{mode:"auto"}) : selection.durationSeconds===-1 ? {mode:"auto"} : {mode:"fixed",seconds:selection.durationSeconds},
-        generateAudio: selection.generateAudio ?? defaults?.generateAudio ?? true, count: 1, format: selection.format ?? defaults?.format ?? "mp4", presentation,
+      const flash = model === SEEDANCE_FLASH_MODEL;
+      const preset = flash ? options.schedulePreset ?? profile.flashPreset ?? DEFAULT_FLASH_PRESET : null;
+      const references = structuredClone(selection.references ?? defaults?.references ?? []);
+      const taskType = selection.taskType ?? defaults?.taskType;
+      const adaptiveRatio = flash && (taskType === "edit" || taskType === "extend" || references.some(ref => ["first_frame","last_frame"].includes(ref.role)));
+      const specifiedCount = flash ? resolveHumanGenerationCount(humanText, selection.count) : selection.count;
+      // R18 (livefix r1): what the member wrote down wins over every saved or selected specification. The Host
+      // leaves the employee's own model, resolution, ratio and duration out of this selection, so the member's
+      // saved configuration owns them; a video-card plan keeps its own explicit values.
+      const humanResolution = resolveHumanGenerationResolution(humanText);
+      const humanRatio = resolveHumanGenerationRatio(humanText);
+      const humanDuration = resolveHumanGenerationDuration(humanText, undefined);
+      const presetDuration = preset ? (preset.duration === -1 ? {mode:"auto"} : {mode:"fixed",seconds:preset.duration}) : undefined;
+      const selectedDuration = selection.durationSeconds === undefined ? undefined
+        : selection.durationSeconds === -1 ? {mode:"auto"} : {mode:"fixed",seconds:selection.durationSeconds};
+      const duration = humanDuration !== undefined ? (humanDuration === -1 ? {mode:"auto"} : {mode:"fixed",seconds:humanDuration})
+        : (flash && taskType === "edit" ? {mode:"auto"}
+          : presetDuration ?? defaults?.duration ?? selectedDuration ?? {mode:"auto"});
+      const plan = { provider, ratio: humanRatio ?? selection.ratio ?? (adaptiveRatio ? "adaptive" : preset?.ratio ?? defaults?.ratio ?? "9:16"),
+        resolution: humanResolution ?? selection.resolution ?? preset?.resolution ?? defaults?.resolution ?? "720p", duration,
+        generateAudio: selection.generateAudio ?? preset?.generateAudio ?? defaults?.generateAudio ?? true, count: specifiedCount ?? preset?.count ?? defaults?.count ?? 1,
+        format: selection.format ?? preset?.format ?? defaults?.format ?? "mp4", presentation,
         ...Object.fromEntries(["watermark","returnLastFrame"].filter(k=>selection[k]!==undefined||defaults?.[k]!==undefined).map(k=>[k,selection[k]??defaults[k]])), ...(selection.taskType??defaults?.taskType ? {taskType:selection.taskType??defaults.taskType} : {}), roles: selection.characterNames===undefined ? structuredClone(defaults?.roles??[]) : names.map(name => {
           const role = matchCharacterSelector(roleCatalog.config.characters, name);
           return { roleId: role.id, roleRevision: roleCatalog.revision };
-        }), references: structuredClone(selection.references ?? defaults?.references ?? []), shots: structuredClone(defaults?.shots ?? []) };
+        }), references, shots: structuredClone(defaults?.shots ?? []) };
       // Resolve an implicit new preparation before freezing or quoting. Never alter a frozen job.
       const voiceCount = plan.generateAudio ? plan.roles.filter(ref => roleCatalog.config.characters
         .some(role => role.id === ref.roleId && role.voiceConfigured)).length : 0;
-      if (requestedModel === undefined && provider.model === "doubao-seedance-2-0-260128"
+      if (!scheduled && requestedModel === undefined && provider.model === "doubao-seedance-2-0-260128"
         && provider.endpointId === null && profile.models?.includes(SEEDANCE_25_MODEL)
         && voiceCount + plan.references.filter(ref => ref.kind === "audio").length > 1) {
         const compatible = seedanceModelCapabilities(SEEDANCE_25_MODEL);
@@ -301,18 +389,21 @@ export function createGenerationPlanBindings(ctx) {
       resolveHumanGenerationModel(humanText, provider.model);
       resolved = await wait(() => inspect(plan, options, true));
       requireReady(resolved.inspection);
+      // The original user's explicit pre-submit condition is local to this generation request.
+      const instruction = String(humanText ?? "").replace(/`{3}[^]*?`{3}|“[^”]*”|「[^」]*」|^\s*>[^\n]*/gmu, "");
+      const holdOnMismatch = /(?:如(?:果)?|若)[^。！？\n]{0,72}(?:参数|配置|原声|音色)[^。！？\n]{0,52}(?:不匹配|不一致|无法核实)[，,、\s]*(?:请|就|则|必须)?(?:停在提交前|在提交前停止|停止提交|不要提交|不得提交)/u.test(instruction);
+      if (holdOnMismatch && resolved.inspection.readiness.verified.state !== "verified") fail("MODEL_ELIGIBILITY_UNVERIFIED");
       fingerprints = resolved.roleBindings.map(({ roleId, roleRevision, characterName, catalogRevision, personAssetId, voiceAssetId }) => {
         const selected = { roleId, roleRevision, characterName, catalogRevision, personAssetId, voiceAssetId };
-        return { ...selected, selectedRoleFingerprint: roles.fingerprintPreparation(captured, { selected }) };
+        return { ...selected, selectedRoleFingerprint: roles.fingerprintPreparation(captured, { selected, providerBinding: resolved.providerBinding, requireInScope: true }) };
       });
       const assertCurrent = async () => {
         check();
-        const current = await wait(() => providers.read(captured));
-        if (!defaults?.provider && current.defaultConfigId !== provider.configId) fail("PROVIDER_SELECTION_CHANGED");
+        if (!cardProvider && (await wait(() => providers.read(captured))).defaultConfigId !== catalog.defaultConfigId) fail("PROVIDER_SELECTION_CHANGED");
         const latest = await wait(() => providers.resolveActiveSelection(provider, captured));
+        if (scheduled && latest.revision !== provider.revision) fail("SCHEDULE_GENERATION_PROVIDER_CHANGED");
         if (["configId","kind","baseUrl","model","endpointId","credentialRef"].some(key=>latest[key]!==binding[key])) fail("PROVIDER_SELECTION_CHANGED");
-        const after = await wait(() => providers.read(captured));
-        if (!defaults?.provider && after.defaultConfigId !== provider.configId) fail("PROVIDER_SELECTION_CHANGED");
+        if (!cardProvider && (await wait(() => providers.read(captured))).defaultConfigId !== catalog.defaultConfigId) fail("PROVIDER_SELECTION_CHANGED");
       };
       await assertCurrent(); check();
       return { plan, check, assertCurrent };

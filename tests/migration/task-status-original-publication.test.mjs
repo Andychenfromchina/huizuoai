@@ -198,3 +198,199 @@ test('an old publish revision cannot substitute for matching the requested work 
  assert.equal(matching.platform_reads.douyin.publication_observation.status,'PUBLISHED_VERIFIED');
  assert.equal(f.countsRead().managementReads,1);
 });
+
+test('named work reads its saved publishing copy by the delivered manifest digest',async t=>{
+ const f=await setup(t,'verified'), pipe=f.rec.pipelines[f.id];
+ const copy=f.path+'.publish-copy';
+ await writeFile(copy,await readFile(f.path));
+ pipe.data.manifestPath=copy;
+ pipe.data.manifestBinding.manifests={[copy]:f.receipt.manifest_sha256};
+ pipe.data.platforms.douyin.manifestPath=copy;
+ f.h.records.save(SID,f.rec);
+ const target={workId:f.work.workId,version:4};
+ const view=await f.h.call('task_status',target);
+ assert.equal(view.platform_reads?.douyin?.source,'PUBLISH_PIPELINE');
+ assert.equal(view.platform_reads.douyin.state,'SUBMITTED');
+ const byCopy=await f.h.call('task_status',{...target,manifestPath:copy});
+ assert.equal(byCopy.platform_reads?.douyin?.state,'SUBMITTED');
+ await writeFile(copy,'{}');
+ const changed=await f.h.call('task_status',{...target,manifestPath:copy});
+ assert.equal(changed.error?.code,'WORK_BINDING_MISMATCH');
+ assert.equal(f.countsRead().managementReads,0);
+});
+
+// The publisher's result reaches the work ledger as it does for any direct call; the session keeps no Host publish pipeline.
+async function ledgerOnly(t,mode='verified'){
+ const f=await setup(t,mode),session={id:f.world.task.sessionId};
+ await f.service.observeToolResult(session,{name:'platform_publish_resume_compose',callId:'direct-publication',arguments:{}},f.result);
+ delete f.rec.pipelines[f.id];f.h.records.save(SID,f.rec);
+ const detail=async()=>(await f.service.call({action:'detail',ownerEpoch:'epoch',workId:f.work.workId,version:4,projection:'publishing'},{sessionId:session.id})).work.publishing.items;
+ return {...f,target:{workId:f.work.workId,version:4,platforms:['douyin']},detail};
+}
+
+test('work-version refresh reads a publication that only the work ledger binds',async t=>{
+ const f=await ledgerOnly(t),before={...f.counts},writes=structuredClone(f.rec.writes);
+ const recorded=(await f.h.call('task_status',f.target)).platform_reads.douyin;
+ assert.deepEqual([recorded.state,recorded.source],['SUBMITTED','WORK_LEDGER']);
+ const view=(await f.h.call('task_status',{...f.target,refresh:true})).platform_reads.douyin;
+ assert.equal(view.management_read,undefined,JSON.stringify(view));
+ assert.equal(view.publication_observation?.status,'PUBLISHED_VERIFIED',JSON.stringify(view));
+ assert.deepEqual([view.state,view.source],['PUBLISHED_VERIFIED','ORIGINAL_PUBLISH_READ']);
+ assert.deepEqual([view.intent_id,view.task_intent_id],[f.intentId,f.result.task_child.root_id]);
+ assert.equal(f.countsRead().managementReads,1);
+ const row=(await f.ledger()).works[f.work.workId].versions.at(-1).publishing.at(-1);
+ assert.equal(row.status,'PUBLISHED_VERIFIED');assert.equal(row.publicationBinding.intentId,f.intentId);
+ const card=(await f.detail()).at(-1);
+ assert.deepEqual([card.status,card.managementVerification,card.intentId],['PUBLISHED_VERIFIED','PUBLISHED_VERIFIED',f.intentId]);
+ // A platform the ledger holds no publication for is still not read.
+ const all=await f.h.call('task_status',{workId:f.work.workId,version:4,refresh:true});
+ for(const pf of ['wechat_channels','kuaishou'])assert.equal(all.platform_reads[pf].management_read.reason,'NO_BOUND_PUBLISH_ATTEMPT');
+ assert.equal(f.countsRead().managementReads,2);
+ assert.deepEqual([f.counts.upload,f.counts.submit,f.counts.resume],[before.upload,before.submit,before.resume]);
+ assert.deepEqual(f.rec.writes,writes);
+ assert.deepEqual(await readFile(f.originalPath),f.originalBytes);
+});
+
+// A complete management read in which the original row is absent, and a read the browser extension cannot serve.
+const noMatch=publicRead=>async input=>{const read=await publicRead(input);return {...read,evidence:{...read.evidence,management_row_identity:null},visibleManagementEvidence:null};};
+const disconnected=async()=>{throw new Error('extension disconnected');};
+const pause=()=>new Promise(resolve=>setTimeout(resolve,5));
+
+test('public, no list match, extension disconnected, public again: every read is appended and none replaces the verified state',async t=>{
+ const f=await ledgerOnly(t),before={...f.counts},writes=structuredClone(f.rec.writes),publicRead=f.adapter.inspectUncertainUpload;
+ const refresh=async()=>(await f.h.call('task_status',{...f.target,refresh:true})).platform_reads.douyin;
+ const recorded=async()=>(await f.h.call('task_status',f.target)).platform_reads.douyin;
+ const rows=async()=>(await f.ledger()).works[f.work.workId].versions.at(-1).publishing;
+ const verifiedRow=async()=>(await f.detail()).findLast(row=>row.managementVerification);
+ const first=await refresh(),verifiedAt=first.observed_at,count=(await rows()).length;
+ assert.equal(first.state,'PUBLISHED_VERIFIED');assert.equal((await recorded()).later_read,undefined);assert.equal((await verifiedRow()).laterRead,undefined);
+ for(const [read,reason] of [[noMatch(publicRead),'ORIGINAL_ROW_NOT_VERIFIED'],[disconnected,'MANAGEMENT_READ_UNCERTAIN']]){
+  await pause();f.adapter.inspectUncertainUpload=read;
+  const view=await refresh();
+  assert.deepEqual([view.state,view.observed_at,view.read_state],['PUBLISHED_VERIFIED',verifiedAt,'UNKNOWN'],JSON.stringify(view));
+  assert.deepEqual([view.publication_observation.status,view.publication_observation.reason_code,view.publication_observation.final_publication_verified],['UNKNOWN',reason,false]);
+  const local=await recorded();
+  assert.deepEqual([local.state,local.source,local.observed_at],['PUBLISHED_VERIFIED','WORK_LEDGER',verifiedAt]);
+  assert.deepEqual([local.later_read.state,local.later_read.reason],['UNKNOWN',reason]);
+  assert.ok(local.later_read.observed_at>verifiedAt);
+  const card=await verifiedRow();
+  assert.deepEqual([card.status,card.at],['PUBLISHED_VERIFIED',verifiedAt]);
+  assert.deepEqual([card.laterRead.status,card.laterRead.reason,card.laterRead.at],['UNKNOWN',reason,local.later_read.observed_at]);
+ }
+ await pause();f.adapter.inspectUncertainUpload=publicRead;
+ const again=await refresh();
+ assert.equal(again.state,'PUBLISHED_VERIFIED');assert.ok(again.observed_at>verifiedAt);assert.equal(again.read_state,undefined);
+ const local=await recorded();
+ assert.deepEqual([local.state,local.observed_at,local.later_read],['PUBLISHED_VERIFIED',again.observed_at,undefined]);
+ assert.ok((await f.detail()).every(row=>row.laterRead===undefined));
+ assert.deepEqual((await rows()).slice(count-1).map(row=>row.status),['PUBLISHED_VERIFIED','UNKNOWN','UNKNOWN','PUBLISHED_VERIFIED']);
+ assert.deepEqual([f.counts.upload,f.counts.submit,f.counts.resume],[before.upload,before.submit,before.resume]);
+ assert.deepEqual(f.rec.writes,writes);assert.deepEqual(await readFile(f.originalPath),f.originalBytes);
+});
+
+test('with a Host publish pipeline, a later read that confirms nothing is reported beside the verified state',async t=>{
+ const f=await setup(t,'verified'),before={...f.counts},publicRead=f.adapter.inspectUncertainUpload,target={workId:f.work.workId,version:4,platforms:['douyin']};
+ const verified=(await f.h.call('task_status',f.request)).platform_reads.douyin.publication_observation;
+ assert.equal(verified.status,'PUBLISHED_VERIFIED');
+ await pause();f.adapter.inspectUncertainUpload=noMatch(publicRead);
+ assert.equal((await f.h.call('task_status',f.request)).platform_reads.douyin.publication_observation.reason_code,'ORIGINAL_ROW_NOT_VERIFIED');
+ const local=(await f.h.call('task_status',target)).platform_reads.douyin;
+ assert.deepEqual([local.state,local.observed_at],['PUBLISHED_VERIFIED',verified.observed_at],JSON.stringify(local));
+ assert.deepEqual([local.later_read?.state,local.later_read?.reason],['UNKNOWN','ORIGINAL_ROW_NOT_VERIFIED'],JSON.stringify(local));
+ const items=(await f.service.call({action:'detail',ownerEpoch:'epoch',workId:f.work.workId,version:4,projection:'publishing'},{sessionId:f.world.task.sessionId})).work.publishing.items;
+ assert.equal(items.findLast(row=>row.managementVerification).laterRead?.reason,'ORIGINAL_ROW_NOT_VERIFIED');
+ assert.deepEqual([f.counts.upload,f.counts.submit],[before.upload,before.submit]);
+});
+
+test('a ledger-bound refresh that cannot run reads nothing and keeps the recorded state',async t=>{
+ const f=await ledgerOnly(t),before={...f.counts},binding=(await f.ledger()).works[f.work.workId].versions.at(-1).identities.publications[0];
+ const refresh=()=>f.h.call('task_status',{...f.target,refresh:true});
+ // The work service refuses the read.
+ const works=f.h.services.get('videoWorks');
+ f.h.services.set('videoWorks',{...works,call:async()=>{throw Object.assign(new Error('ACTION_UNAVAILABLE'),{code:'ACTION_UNAVAILABLE'});}});
+ const refused=(await refresh()).platform_reads.douyin;
+ assert.deepEqual([refused.state,refused.source,refused.management_read],['SUBMITTED','WORK_LEDGER',{status:'READ_UNCERTAIN',reason:'ACTION_UNAVAILABLE'}]);
+ f.h.services.set('videoWorks',works);
+ // Two accounts for one platform: the Host does not choose between them.
+ await f.store.update(f.ownerKey,()=>{},state=>{state.works[f.work.workId].versions.at(-1).identities.publications.push({...binding,account:'another-account',intentId:'e'.repeat(64)});});
+ const ambiguous=(await refresh()).platform_reads.douyin;
+ assert.deepEqual(ambiguous.management_read,{status:'NOT_ATTEMPTED',reason:'PUBLISH_BINDING_AMBIGUOUS'});
+ // A changed member stops the status read.
+ f.world.memberChanged=true;
+ const stopped=await refresh().catch(error=>({error:{code:error.code??error.message}}));
+ assert.ok(stopped.error||stopped.status==='NEEDS_ATTENTION',JSON.stringify(stopped));
+ assert.equal(f.countsRead().managementReads,0);
+ assert.deepEqual([f.counts.upload,f.counts.submit,f.counts.resume],[before.upload,before.submit,before.resume]);
+});
+
+
+test('W3 task_status reports current verification separately from dated public evidence for the exact attempt', async t=>{
+ const f=await ledgerOnly(t), original=f.adapter.inspectUncertainUpload, before={...f.counts};
+ let lastPublic=null;
+ for(const [adapter,expected,reason] of [[original,'PUBLISHED_VERIFIED',null],[noMatch(original),'UNKNOWN','ORIGINAL_ROW_NOT_VERIFIED'],[disconnected,'UNKNOWN','MANAGEMENT_READ_UNCERTAIN'],[original,'PUBLISHED_VERIFIED',null]]){
+  f.adapter.inspectUncertainUpload=adapter;await pause();
+  const live=(await f.h.call('task_status',{...f.target,refresh:true})).platform_reads.douyin;
+  const stored=(await f.h.call('task_status',f.target)).platform_reads.douyin;
+  const card=(await f.detail()).at(-1);
+  if(expected==='PUBLISHED_VERIFIED')lastPublic={status:expected,at:card.at,evidenceId:card.evidenceId,intentId:f.intentId};
+  for(const result of [live,stored]){
+   assert.deepEqual(result.publication_facts,{
+    submissionState:'SUBMITTED',publicVerification:expected,lastPublicEvidence:lastPublic,lastObservedAt:card.at,
+    verificationBlockedReason:reason,rootIntentId:card.rootIntentId,intentId:f.intentId
+   });
+   assert.equal(result.state,'PUBLISHED_VERIFIED');
+  }
+ }
+ // The disconnected adapter throws before its management-page body is available.
+ assert.equal(f.countsRead().observations,4);
+ assert.equal(f.countsRead().managementReads,3);
+ assert.deepEqual(f.counts,before);
+});
+
+test('W3 work-version refresh through a Host pipeline preserves the latest verification and earlier proof',async t=>{
+ const f=await setup(t,'verified'),before={...f.counts},read=f.adapter.inspectUncertainUpload;
+ const target={workId:f.work.workId,version:4,platforms:['douyin']};
+ const remote=(await f.h.call('task_status',f.request)).platform_reads.douyin;
+ assert.equal(remote.publication_facts.publicVerification,'PUBLISHED_VERIFIED');
+ const previous=remote.publication_facts.lastPublicEvidence;
+ await pause();f.adapter.inspectUncertainUpload=noMatch(read);
+ const refreshed=(await f.h.call('task_status',{...target,refresh:true})).platform_reads.douyin;
+ const saved=(await f.h.call('task_status',target)).platform_reads.douyin;
+ for(const result of [refreshed,saved]){
+  assert.equal(result.publication_facts.publicVerification,'UNKNOWN');
+  assert.equal(result.publication_facts.verificationBlockedReason,'ORIGINAL_ROW_NOT_VERIFIED');
+  assert.deepEqual(result.publication_facts.lastPublicEvidence,previous);
+ }
+ assert.deepEqual(f.counts,before);
+});
+
+test('task_status reads only the explicitly selected historical record after a task switch',async()=>{
+ const accountOwner={memberId:'member',platformOrigin:'https://example.invalid'};
+ const header={id:SESSION,accountOwner,cwd:'/workspace'},session={header},tools=new Map();
+ const old={sessionId:SESSION,taskId:'original',workId:'original-work',version:2,manifestPath:'/workspace/run/manifest.json'};
+ const identity={sessionId:SESSION,ownerEpoch:digest(accountOwner),taskId:'new-task',workId:'another-work'};
+ const rec={identity,versions:[old],pipelines:{},publish:{}};
+ let reads=0,saves=0,dispatches=0;
+ const history=[{kind:'OBSERVED',at:'2026-12-01T11:56:12.923Z',status:'NO_MATCH',evidenceId:sha('empty')}];
+ const works={readHistoricalPublication:async()=>{reads++;return {...old,displayId:'202612010007',latestVersion:2,publicationStates:[
+   {platform:'kuaishou',account:'original',intentId:sha('child'),rootIntentId:sha('root'),videoSha256:sha('video'),
+    submissionState:'SUBMITTED',publicVerification:'UNKNOWN',lastObservedAt:history[0].at,archivedReports:history}]};}};
+ const ctx={tools:{register:def=>tools.set(def.name,def),execute(){dispatches++;throw Error('unexpected tool');}},
+   get:n=>n==='videoWorks'?works:null,sessions:{get:()=>session},on:()=>()=>{}};
+ mod.pipelines.registerPipelines({ctx,records:{get:()=>rec,save(){saves++;}},sidOf:()=>SID});
+ const call=change=>tools.get('task_status').execute({workId:old.workId,version:2,platforms:['kuaishou'],...change},{agent:{session}});
+ for(const workId of [old.workId,'202612010007']){
+   const result=await call({workId});assert.equal(result.task.taskId,old.taskId);assert.deepEqual(result.pipelines,[]);
+   assert.deepEqual(result.platform_reads.kuaishou.publication_facts.archivedReports,history);
+ }
+ for(const conflict of [{refresh:true},{manifestPath:'other'},{expectedPublishBinding:sha('wrong')},{inspectCurrentPreview:true}]){
+   assert.ok((await call(conflict)).error);
+ }
+ assert.equal(reads,2);
+ for(const change of [{sessionId:'foreign'},{manifestPath:'/other'},{taskId:'other'},{version:3}]){
+   rec.versions=[{...old,...change}];assert.ok((await call({})).error);
+ }
+ rec.versions=[old,old];assert.ok((await call({})).error);
+ rec.versions=[old];identity.ownerEpoch=sha('foreign');assert.ok((await call({})).error);
+ assert.equal(saves,0);assert.equal(dispatches,0);
+});

@@ -1,0 +1,4665 @@
+{
+  "schemaVersion": 1,
+  "mode": "final",
+  "snapshot": {
+    "dialoguePlan": {
+      "attemptId": "fb1185dc-bdd0-4344-aa47-967438c4695f",
+      "transcriptSha256": "da6cea9c7ce0b6a76eb79d7f66fd17c5f98d4e52e376ee783560d1f1040cb219",
+      "ranges": [
+        {
+          "endSeconds": 105.472,
+          "startSeconds": 0
+        }
+      ],
+      "reason": "用户要求完整保留素材内容、沿用默认停顿与已保存样式，仅按语义分句整理字幕：保留全片 0-105.472 秒，不做删减。",
+      "dialogue": {
+        "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+        "corrections": [
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "樂",
+            "text": "乐",
+            "wordIndex": 0
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "顯",
+            "text": "显",
+            "wordIndex": 2
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這個",
+            "text": "这个",
+            "wordIndex": 6
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "員",
+            "text": "员",
+            "wordIndex": 8
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "什麼",
+            "text": "什么",
+            "wordIndex": 11
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "氣",
+            "text": "气",
+            "wordIndex": 14
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "個",
+            "text": "个",
+            "wordIndex": 17
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "顯",
+            "text": "显",
+            "wordIndex": 21
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這個",
+            "text": "这个",
+            "wordIndex": 25
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "員",
+            "text": "员",
+            "wordIndex": 27
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "什麼",
+            "text": "什么",
+            "wordIndex": 34
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "議",
+            "text": "议",
+            "wordIndex": 39
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這樣",
+            "text": "这样",
+            "wordIndex": 40
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "講",
+            "text": "讲",
+            "wordIndex": 46
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "試",
+            "text": "试",
+            "wordIndex": 48
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "圖",
+            "text": "图",
+            "wordIndex": 49
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "訪",
+            "text": "访",
+            "wordIndex": 52
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "發",
+            "text": "发",
+            "wordIndex": 55
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "佈",
+            "text": "布",
+            "wordIndex": 56
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "什麼",
+            "text": "什么",
+            "wordIndex": 58
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "動",
+            "text": "动",
+            "wordIndex": 68
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "有談",
+            "text": "有谈",
+            "wordIndex": 71
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "錯",
+            "text": "错",
+            "wordIndex": 72
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "話",
+            "text": "话",
+            "wordIndex": 73
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "什麼",
+            "text": "什么",
+            "wordIndex": 75
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "樣",
+            "text": "样",
+            "wordIndex": 76
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "過",
+            "text": "过",
+            "wordIndex": 82
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "我們",
+            "text": "我们",
+            "wordIndex": 84
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "達",
+            "text": "达",
+            "wordIndex": 87
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "輝",
+            "text": "辉",
+            "wordIndex": 88
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "最後",
+            "text": "最后",
+            "wordIndex": 89
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "我們",
+            "text": "我们",
+            "wordIndex": 90
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這",
+            "text": "这",
+            "wordIndex": 93
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "一個",
+            "text": "一个",
+            "wordIndex": 94
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這個",
+            "text": "这个",
+            "wordIndex": 97
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "我們",
+            "text": "我们",
+            "wordIndex": 98
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "陽光",
+            "text": "阳光",
+            "wordIndex": 104
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "行為",
+            "text": "行为",
+            "wordIndex": 106
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "陽",
+            "text": "阳",
+            "wordIndex": 108
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "我們",
+            "text": "我们",
+            "wordIndex": 110
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "個",
+            "text": "个",
+            "wordIndex": 117
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "出來",
+            "text": "出来",
+            "wordIndex": 121
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "一個",
+            "text": "一个",
+            "wordIndex": 122
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "上下文为岗位枚举（后接剪辑、发布并列项），机器把'文'误识为'五'，此处为'文案'"
+            },
+            "originalText": "五",
+            "text": "文",
+            "wordIndex": 125
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "一個",
+            "text": "一个",
+            "wordIndex": 132
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "輯",
+            "text": "辑",
+            "wordIndex": 136
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，保留原标点"
+            },
+            "originalText": "時,",
+            "text": "时,",
+            "wordIndex": 137
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "一個",
+            "text": "一个",
+            "wordIndex": 138
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "發",
+            "text": "发",
+            "wordIndex": 141
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "一個",
+            "text": "一个",
+            "wordIndex": 143
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這",
+            "text": "这",
+            "wordIndex": 147
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "隻",
+            "text": "只",
+            "wordIndex": 148
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "動",
+            "text": "动",
+            "wordIndex": 149
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "獸",
+            "text": "兽",
+            "wordIndex": 151
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "一個爪",
+            "text": "一个爪",
+            "wordIndex": 153
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "統",
+            "text": "统",
+            "wordIndex": 159
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "直規",
+            "text": "直规",
+            "wordIndex": 161
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這",
+            "text": "这",
+            "wordIndex": 164
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "隻鴨",
+            "text": "只鸭",
+            "wordIndex": 165
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "個",
+            "text": "个",
+            "wordIndex": 178
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "為",
+            "text": "为",
+            "wordIndex": 180
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "顧",
+            "text": "顾",
+            "wordIndex": 182
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "讓",
+            "text": "让",
+            "wordIndex": 184
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "小時",
+            "text": "小时",
+            "wordIndex": 189
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "給",
+            "text": "给",
+            "wordIndex": 193
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "發",
+            "text": "发",
+            "wordIndex": 195
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "電子",
+            "text": "电子",
+            "wordIndex": 197
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "然後",
+            "text": "然后",
+            "wordIndex": 199
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "給",
+            "text": "给",
+            "wordIndex": 205
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "謂",
+            "text": "谓",
+            "wordIndex": 208
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "紅",
+            "text": "红",
+            "wordIndex": 210
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "然後",
+            "text": "然后",
+            "wordIndex": 214
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "寫",
+            "text": "写",
+            "wordIndex": 217
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "裡面",
+            "text": "里面",
+            "wordIndex": 222
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "實",
+            "text": "实",
+            "wordIndex": 225
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "的話",
+            "text": "的话",
+            "wordIndex": 228
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "時",
+            "text": "时",
+            "wordIndex": 231
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "轉",
+            "text": "转",
+            "wordIndex": 232
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "個",
+            "text": "个",
+            "wordIndex": 238
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "紅",
+            "text": "红",
+            "wordIndex": 239
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "這個",
+            "text": "这个",
+            "wordIndex": 242
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "揚",
+            "text": "扬",
+            "wordIndex": 244
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "對",
+            "text": "对",
+            "wordIndex": 246
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "揚",
+            "text": "扬",
+            "wordIndex": 248
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "講",
+            "text": "讲",
+            "wordIndex": 253
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "我們",
+            "text": "我们",
+            "wordIndex": 259
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "實",
+            "text": "实",
+            "wordIndex": 260
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "質",
+            "text": "质",
+            "wordIndex": 261
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "我們",
+            "text": "我们",
+            "wordIndex": 263
+          },
+          {
+            "evidence": {
+              "context": "COMMON_WORD",
+              "kind": "CONTEXT_ONLY",
+              "note": "机器转写输出繁体字形，按简体字幕规范同字改写，不改语义"
+            },
+            "originalText": "那個",
+            "text": "那个",
+            "wordIndex": 266
+          }
+        ],
+        "coverage": "all-words",
+        "operationId": "produce-a9f9bd6f5d2d",
+        "sentences": [
+          {
+            "firstWordIndex": 0,
+            "lastWordIndex": 9
+          },
+          {
+            "firstWordIndex": 10,
+            "lastWordIndex": 19
+          },
+          {
+            "firstWordIndex": 20,
+            "lastWordIndex": 28
+          },
+          {
+            "firstWordIndex": 29,
+            "lastWordIndex": 34
+          },
+          {
+            "firstWordIndex": 35,
+            "lastWordIndex": 39
+          },
+          {
+            "firstWordIndex": 40,
+            "lastWordIndex": 46
+          },
+          {
+            "firstWordIndex": 47,
+            "lastWordIndex": 51
+          },
+          {
+            "firstWordIndex": 52,
+            "lastWordIndex": 58
+          },
+          {
+            "firstWordIndex": 59,
+            "lastWordIndex": 68
+          },
+          {
+            "firstWordIndex": 69,
+            "lastWordIndex": 73
+          },
+          {
+            "firstWordIndex": 74,
+            "lastWordIndex": 79
+          },
+          {
+            "firstWordIndex": 80,
+            "lastWordIndex": 88
+          },
+          {
+            "firstWordIndex": 89,
+            "lastWordIndex": 95
+          },
+          {
+            "firstWordIndex": 96,
+            "lastWordIndex": 100
+          },
+          {
+            "firstWordIndex": 101,
+            "lastWordIndex": 104
+          },
+          {
+            "firstWordIndex": 105,
+            "lastWordIndex": 109
+          },
+          {
+            "firstWordIndex": 110,
+            "lastWordIndex": 115
+          },
+          {
+            "firstWordIndex": 116,
+            "lastWordIndex": 121
+          },
+          {
+            "firstWordIndex": 122,
+            "lastWordIndex": 127
+          },
+          {
+            "firstWordIndex": 128,
+            "lastWordIndex": 132
+          },
+          {
+            "firstWordIndex": 133,
+            "lastWordIndex": 137
+          },
+          {
+            "firstWordIndex": 138,
+            "lastWordIndex": 142
+          },
+          {
+            "firstWordIndex": 143,
+            "lastWordIndex": 152
+          },
+          {
+            "firstWordIndex": 153,
+            "lastWordIndex": 158
+          },
+          {
+            "firstWordIndex": 159,
+            "lastWordIndex": 163
+          },
+          {
+            "firstWordIndex": 164,
+            "lastWordIndex": 170
+          },
+          {
+            "firstWordIndex": 171,
+            "lastWordIndex": 181
+          },
+          {
+            "firstWordIndex": 182,
+            "lastWordIndex": 189
+          },
+          {
+            "firstWordIndex": 190,
+            "lastWordIndex": 197
+          },
+          {
+            "firstWordIndex": 198,
+            "lastWordIndex": 205
+          },
+          {
+            "firstWordIndex": 206,
+            "lastWordIndex": 213
+          },
+          {
+            "firstWordIndex": 214,
+            "lastWordIndex": 219
+          },
+          {
+            "firstWordIndex": 220,
+            "lastWordIndex": 226
+          },
+          {
+            "firstWordIndex": 227,
+            "lastWordIndex": 233
+          },
+          {
+            "firstWordIndex": 234,
+            "lastWordIndex": 241
+          },
+          {
+            "firstWordIndex": 242,
+            "lastWordIndex": 248
+          },
+          {
+            "firstWordIndex": 249,
+            "lastWordIndex": 255
+          },
+          {
+            "firstWordIndex": 256,
+            "lastWordIndex": 262
+          },
+          {
+            "firstWordIndex": 263,
+            "lastWordIndex": 270
+          },
+          {
+            "firstWordIndex": 271,
+            "lastWordIndex": 277
+          }
+        ],
+        "sourceSha256": "8939280ad2a66c9604e611fa51fbad4b1fdf47e2f70d78cdf244092a249bb4de",
+        "task": {
+          "sessionId": "session-ae1efeb9-7d73-4ffa-8212-b1ee9eb432ac",
+          "taskId": "local-1d8030262b73653e49fd232f"
+        },
+        "wavSha256": "a10239c6134187f5863fb520e8545a2f875aa591e97a628075680305b7c97285"
+      }
+    },
+    "ingest": {
+      "clock": {
+        "analysisSampleRate": 16000,
+        "audioOriginSamples": 0,
+        "audioStreamIndex": 1,
+        "durationSeconds": 105.47203333333333,
+        "frameCount": 3161,
+        "frameRate": {
+          "denominator": 1001,
+          "numerator": 30000
+        },
+        "id": "c4fe5f1a096a90d97d9bbfeb0a0be5bcf9652ea5033c21524c0b2f707c1a49c1",
+        "nativeAudioRate": 48000,
+        "videoOriginSeconds": 0,
+        "videoStreamIndex": 0
+      },
+      "normalization": {
+        "cacheKey": "7454e59690be4ac61623700fa758a6cf324414d04fcb8b20b8e61c92009dc24a",
+        "implementationSha256": "a91b01a4490fdc526da0112629d02d047df397119334311327b07af41f4b230d",
+        "mode": "timeline-cfr",
+        "parameters": {
+          "appliedRotationDegrees": 270,
+          "audioCodec": "aac",
+          "audioPolicy": "pcm-source-common-timeline",
+          "audioStreamIndex": 1,
+          "colorTags": {
+            "matrix": "bt709",
+            "primaries": "bt709",
+            "range": "tv",
+            "transfer": "bt709"
+          },
+          "container": "mov",
+          "hdrConversion": "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p",
+          "height": 1280,
+          "nativeAudioChannels": 2,
+          "nativeAudioRate": 48000,
+          "nativePcmCodec": "pcm_f32le",
+          "originPolicy": "common-timeline-native-pcm-preserved",
+          "pixelFormat": "yuv420p",
+          "sampleAspectRatio": {
+            "denominator": 1,
+            "numerator": 1
+          },
+          "schemaVersion": 1,
+          "sourceColorTags": {
+            "matrix": "bt2020nc",
+            "primaries": "bt2020",
+            "range": "tv",
+            "transfer": "arib-std-b67"
+          },
+          "sourceGeometry": {
+            "height": 720,
+            "rotationDegrees": 270,
+            "sampleAspectRatio": {
+              "denominator": 1,
+              "numerator": 1
+            },
+            "width": 1280
+          },
+          "targetFrameRate": {
+            "denominator": 1001,
+            "numerator": 30000
+          },
+          "timeline": {
+            "audioPlacementErrorSamples": "0",
+            "audioPrefixSamples": 0,
+            "audioSuffixSamples": 2,
+            "commonOrigin": "0",
+            "policy": "COMMON_TIMELINE_NATIVE_PCM_PRESERVED",
+            "sourceCfr": true,
+            "sourceOrigins": {
+              "audioFirst": "0",
+              "audioStart": "0",
+              "audioStartPts": 0,
+              "audioTimeBase": "1/48000",
+              "containerStart": "0",
+              "priming": [],
+              "videoFirst": "0",
+              "videoStart": "0",
+              "videoStartPts": 0,
+              "videoTimeBase": "1/30000"
+            },
+            "sourceSampleFrames": 5062656,
+            "videoBaseFrames": 3161,
+            "videoGridToleranceSeconds": "1/1000",
+            "videoPrefixFrames": 0,
+            "videoSuffixFrames": 0,
+            "workingFrames": 3161,
+            "workingSampleFrames": 5062658
+          },
+          "videoBitrate": 16000000,
+          "videoEncoder": "libopenh264",
+          "videoStreamIndex": 0,
+          "width": 720
+        },
+        "receipt": {
+          "audioEvidence": {
+            "copyVerified": false,
+            "decodedBytes": 40501264,
+            "expectedPaddedPcmSha256": "64c293e99e198a8ff477973184d8f60b73ea141b6a9e7b6707da543efac13e2a",
+            "nativeAudioChannels": 2,
+            "nativeAudioRate": 48000,
+            "originalSamplesPreserved": true,
+            "paddingVerified": true,
+            "pcmCodec": "pcm_f32le",
+            "sampleFrames": 5062658,
+            "sourcePcmSha256": "738192a829774a636c9da34035c6c60016c25ac6276f60d010d35e5d465d84a0",
+            "sourceSampleFrames": 5062656,
+            "workingPcmSha256": "64c293e99e198a8ff477973184d8f60b73ea141b6a9e7b6707da543efac13e2a"
+          },
+          "cacheKey": "7454e59690be4ac61623700fa758a6cf324414d04fcb8b20b8e61c92009dc24a",
+          "clockId": "c4fe5f1a096a90d97d9bbfeb0a0be5bcf9652ea5033c21524c0b2f707c1a49c1",
+          "commandTemplate": [
+            "<ffmpeg>",
+            "-hide_banner",
+            "-nostdin",
+            "-v",
+            "error",
+            "-n",
+            "-noautorotate",
+            "-display_rotation:0",
+            "0",
+            "-format_whitelist",
+            "mov,matroska,webm",
+            "-i",
+            "$ORIGINAL",
+            "-i",
+            "$ALIGNED_AUDIO",
+            "-filter_complex",
+            "[0:0]zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=1280:720:reset_sar=1,transpose=clock,setpts=PTS-STARTPTS+0*1001/30000/TB,fps=30000/1001:start_time=0,trim=end_frame=3161[out]",
+            "-map",
+            "[out]",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "libopenh264",
+            "-b:v",
+            "16000000",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-colorspace",
+            "bt709",
+            "-color_range",
+            "tv",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mov",
+            "$WORKING"
+          ],
+          "implementationSha256": "a91b01a4490fdc526da0112629d02d047df397119334311327b07af41f4b230d",
+          "mode": "timeline-cfr",
+          "parameters": {
+            "appliedRotationDegrees": 270,
+            "audioCodec": "aac",
+            "audioPolicy": "pcm-source-common-timeline",
+            "audioStreamIndex": 1,
+            "colorTags": {
+              "matrix": "bt709",
+              "primaries": "bt709",
+              "range": "tv",
+              "transfer": "bt709"
+            },
+            "container": "mov",
+            "hdrConversion": "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p",
+            "height": 1280,
+            "nativeAudioChannels": 2,
+            "nativeAudioRate": 48000,
+            "nativePcmCodec": "pcm_f32le",
+            "originPolicy": "common-timeline-native-pcm-preserved",
+            "pixelFormat": "yuv420p",
+            "sampleAspectRatio": {
+              "denominator": 1,
+              "numerator": 1
+            },
+            "schemaVersion": 1,
+            "sourceColorTags": {
+              "matrix": "bt2020nc",
+              "primaries": "bt2020",
+              "range": "tv",
+              "transfer": "arib-std-b67"
+            },
+            "sourceGeometry": {
+              "height": 720,
+              "rotationDegrees": 270,
+              "sampleAspectRatio": {
+                "denominator": 1,
+                "numerator": 1
+              },
+              "width": 1280
+            },
+            "targetFrameRate": {
+              "denominator": 1001,
+              "numerator": 30000
+            },
+            "timeline": {
+              "audioPlacementErrorSamples": "0",
+              "audioPrefixSamples": 0,
+              "audioSuffixSamples": 2,
+              "commonOrigin": "0",
+              "policy": "COMMON_TIMELINE_NATIVE_PCM_PRESERVED",
+              "sourceCfr": true,
+              "sourceOrigins": {
+                "audioFirst": "0",
+                "audioStart": "0",
+                "audioStartPts": 0,
+                "audioTimeBase": "1/48000",
+                "containerStart": "0",
+                "priming": [],
+                "videoFirst": "0",
+                "videoStart": "0",
+                "videoStartPts": 0,
+                "videoTimeBase": "1/30000"
+              },
+              "sourceSampleFrames": 5062656,
+              "videoBaseFrames": 3161,
+              "videoGridToleranceSeconds": "1/1000",
+              "videoPrefixFrames": 0,
+              "videoSuffixFrames": 0,
+              "workingFrames": 3161,
+              "workingSampleFrames": 5062658
+            },
+            "videoBitrate": 16000000,
+            "videoEncoder": "libopenh264",
+            "videoStreamIndex": 0,
+            "width": 720
+          },
+          "result": {
+            "ingestEncodeCount": 1,
+            "status": "VERIFIED"
+          },
+          "schemaVersion": 1,
+          "sourceBytes": 101863882,
+          "sourceClockEvidence": {
+            "duration": {
+              "denominator": 30000,
+              "numerator": 3164161
+            },
+            "firstPts": 0,
+            "frameCount": 3161,
+            "lastPts": 3163160,
+            "timeBase": {
+              "denominator": 30000,
+              "numerator": 1
+            },
+            "timestampsSha256": "a500bf2b7a794a59069f29cb14fa8035c0ad5fc855418cd70843cbca9db94e31"
+          },
+          "sourceSha256": "cd874b18500b3af8377637b7e3736f2f16a50bbbe4e2413c69c35feda83de91f",
+          "workingBytes": 224787053,
+          "workingClock": {
+            "analysisSampleRate": 16000,
+            "audioOriginSamples": 0,
+            "audioStreamIndex": 1,
+            "frameRate": {
+              "denominator": 1001,
+              "numerator": 30000
+            },
+            "nativeAudioRate": 48000,
+            "videoOriginSeconds": 0,
+            "videoStreamIndex": 0
+          },
+          "workingClockEvidence": {
+            "duration": {
+              "denominator": 30000,
+              "numerator": 3164161
+            },
+            "firstPts": 0,
+            "frameCount": 3161,
+            "lastPts": 3163160,
+            "timeBase": {
+              "denominator": 30000,
+              "numerator": 1
+            },
+            "timestampsSha256": "a500bf2b7a794a59069f29cb14fa8035c0ad5fc855418cd70843cbca9db94e31"
+          },
+          "workingSha256": "8939280ad2a66c9604e611fa51fbad4b1fdf47e2f70d78cdf244092a249bb4de"
+        }
+      },
+      "originalSource": {
+        "kind": "video",
+        "path": "/Users/andy/Documents/Kimi/Workspaces/汇作AI技术/四素材兼容升级-20261206/original-materials/素材卡点复现包-交付上游/几何问题素材1.mp4",
+        "sha256": "cd874b18500b3af8377637b7e3736f2f16a50bbbe4e2413c69c35feda83de91f"
+      },
+      "schemaVersion": 1,
+      "workingSource": {
+        "kind": "video",
+        "path": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/video-settings/members/63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09/media-ingest/entries/7454e59690be4ac61623700fa758a6cf324414d04fcb8b20b8e61c92009dc24a/working.mov",
+        "sha256": "8939280ad2a66c9604e611fa51fbad4b1fdf47e2f70d78cdf244092a249bb4de"
+      }
+    },
+    "workId": "747372ec-0d6f-4594-b289-3d2693801f06",
+    "displayId": "202612060003",
+    "operationId": "produce-a9f9bd6f5d2d",
+    "reservationId": "b0197c7b-a9cc-460d-a830-0496d27b86e2",
+    "sourceBinding": {
+      "sessionId": "session-ae1efeb9-7d73-4ffa-8212-b1ee9eb432ac"
+    },
+    "id": "81ff05e9-bcf6-4f9d-9d4e-834915ee8e2c",
+    "sha256": "f23285507b403bff3c2b4a70b5c5c3b5e97a33c4c3adf2a9834f6ec934f3fd99",
+    "ownerKey": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+    "sessionId": "session-ae1efeb9-7d73-4ffa-8212-b1ee9eb432ac",
+    "taskId": "local-1d8030262b73653e49fd232f",
+    "version": 1,
+    "defaultsRevision": "d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274",
+    "draftRefs": [],
+    "styles": {
+      "covers": {
+        "douyin": {
+          "horizontal": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1080,
+              "width": 1440
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          },
+          "vertical": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1440,
+              "width": 1080
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          }
+        },
+        "kuaishou": {
+          "horizontal": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1080,
+              "width": 1440
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#5529a3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#5429a3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          },
+          "vertical": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1440,
+              "width": 1080
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          }
+        },
+        "wechat_channels": {
+          "horizontal": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1080,
+              "width": 1440
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#5529a3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#5429a3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#ffffff",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          },
+          "vertical": {
+            "background": {
+              "autoBrightness": true,
+              "brightness": 1,
+              "cropPolicy": "classic",
+              "fit": "cover",
+              "focusX": 0.5,
+              "focusY": 0.5,
+              "gradient": {
+                "enabled": true,
+                "start": 0.5,
+                "strength": 165
+              },
+              "zoom": 1
+            },
+            "canvas": {
+              "height": 1440,
+              "width": 1080
+            },
+            "overflow": "warn",
+            "safeInset": 0.1,
+            "subtitle": {
+              "align": "center",
+              "color": "#0941c3",
+              "enabled": true,
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 64,
+              "gapEm": 1.25,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "positionMode": "after-title",
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.6
+            },
+            "textMaxWidth": 0.97,
+            "title": {
+              "align": "center",
+              "color": "#0941c3",
+              "fontId": "classic-cover-subtitle",
+              "fontSizePx": 128,
+              "lineSpacingPx": 0,
+              "maxLines": 1,
+              "sizeMode": "classic-fit",
+              "stroke": {
+                "color": "#fefbfb",
+                "enabled": true,
+                "widthPx": 15
+              },
+              "x": 0.5,
+              "y": 0.44
+            },
+            "titleAnchor": "classic-reference"
+          }
+        }
+      },
+      "editing": {
+        "audio": {
+          "loudness": {
+            "enabled": true,
+            "integratedLufs": -16,
+            "lra": 11,
+            "truePeakDbtp": -1.5
+          },
+          "music": {
+            "mode": "none"
+          },
+          "originalEnabled": true,
+          "originalVolume": 1
+        },
+        "color": {
+          "mode": "original"
+        },
+        "pace": "natural",
+        "pause": "moderate",
+        "targetDuration": {
+          "mode": "smart"
+        },
+        "selection": {
+          "mode": "keep-words",
+          "ranges": [
+            {
+              "endSeconds": 105.472,
+              "startSeconds": 0
+            }
+          ]
+        }
+      },
+      "generation": {
+        "count": 1,
+        "duration": {
+          "mode": "fixed",
+          "seconds": 5
+        },
+        "format": "mp4",
+        "generateAudio": true,
+        "provider": null,
+        "ratio": "9:16",
+        "references": [],
+        "resolution": "720p",
+        "roles": [],
+        "shots": []
+      },
+      "schemaVersion": 1,
+      "subtitle": {
+        "align": "center",
+        "color": "#FFFFFF",
+        "enabled": true,
+        "fontId": "classic-cover-title",
+        "fontSizePx": 90,
+        "lineSpacingPx": 0,
+        "maxCharsPerLine": 12,
+        "maxLines": 1,
+        "overflow": "fit-font",
+        "referenceCanvas": {
+          "height": 1920,
+          "width": 1080
+        },
+        "safeLeft": 0.04,
+        "safeRight": 0.04,
+        "stroke": {
+          "color": "#121212",
+          "enabled": true,
+          "widthPx": 15
+        },
+        "x": 0.5,
+        "y": 0.8
+      },
+      "subtitleRatios": {
+        "16:9": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 1920
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        },
+        "1:1": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 1080
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        },
+        "21:9": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 2520
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        },
+        "3:4": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1440,
+            "width": 1080
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.8
+        },
+        "4:3": {
+          "align": "center",
+          "color": "#FFFFFF",
+          "enabled": true,
+          "fontId": "pingfang-sc-semibold",
+          "fontSizePx": 90,
+          "lineSpacingPx": 0,
+          "maxCharsPerLine": 12,
+          "maxLines": 1,
+          "overflow": "fit-font",
+          "referenceCanvas": {
+            "height": 1080,
+            "width": 1440
+          },
+          "safeLeft": 0.04,
+          "safeRight": 0.04,
+          "stroke": {
+            "color": "#121212",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.9
+        }
+      }
+    },
+    "targets": [
+      {
+        "kind": "editing"
+      },
+      {
+        "kind": "subtitle"
+      },
+      {
+        "kind": "cover",
+        "orientation": "vertical",
+        "platform": "douyin"
+      },
+      {
+        "kind": "cover",
+        "orientation": "horizontal",
+        "platform": "douyin"
+      },
+      {
+        "kind": "cover",
+        "orientation": "vertical",
+        "platform": "wechat_channels"
+      },
+      {
+        "kind": "cover",
+        "orientation": "horizontal",
+        "platform": "wechat_channels"
+      },
+      {
+        "kind": "cover",
+        "orientation": "vertical",
+        "platform": "kuaishou"
+      },
+      {
+        "kind": "cover",
+        "orientation": "horizontal",
+        "platform": "kuaishou"
+      }
+    ],
+    "fonts": [
+      {
+        "fontId": "classic-cover-title",
+        "path": "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Black.otf",
+        "sha256": "2267c4a0312d267dff8c0d1609948f7d949a3da8be3e126f5e2690cb9cc883b4",
+        "faceIndex": 0,
+        "family": "Noto Sans CJK SC",
+        "style": "Black"
+      },
+      {
+        "fontId": "classic-cover-subtitle",
+        "path": "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/preset/skills/video-ip-cover-packaging/assets/fonts/NotoSansCJKsc-Medium.otf",
+        "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+        "faceIndex": 0,
+        "family": "Noto Sans CJK SC",
+        "style": "Medium"
+      }
+    ],
+    "rendererIdentity": {
+      "schemaVersion": 1,
+      "receiptPolicy": "codec-peak-v1",
+      "files": [
+        {
+          "path": "auto_editor_planner.py",
+          "sha256": "21f2ad24898317dc4584ce3589e4c9bf19c5d5cf02bfd795f3a49e25c54c6372",
+          "bytes": 6251
+        },
+        {
+          "path": "default-media-samples.mjs",
+          "sha256": "60b0a6f458023f1be17f8e7d61ca51190dbf82a4c42e807f59a3dc813d3da351",
+          "bytes": 6323
+        },
+        {
+          "path": "dialogue_plan.py",
+          "sha256": "eabbcf37a5a40a4759e15a9d2b6b58c9bfa7e721bf37f748d5386602da6fb79e",
+          "bytes": 6325
+        },
+        {
+          "path": "draw.py",
+          "sha256": "1c04a66aef3d51dff038ceebbbb42cc01d5bdb6c91f2866b7ad284686975b812",
+          "bytes": 6262
+        },
+        {
+          "path": "edited_cover.py",
+          "sha256": "0e3589865bf49cc2a20506aa72a8725fcb7bd58a1d3a03c26c540fd0dfde0d6c",
+          "bytes": 4768
+        },
+        {
+          "path": "font_resources.py",
+          "sha256": "cff87bf73e5132b9389b14e0a61e82b947b2496ebac588c2dbe9e7ec19acbbec",
+          "bytes": 14152
+        },
+        {
+          "path": "ingest-closure.mjs",
+          "sha256": "9aa9c90eb1eb750eac131a73a745a981a99d7c4e9980a7d020558642d676eb75",
+          "bytes": 37630
+        },
+        {
+          "path": "ingest-contract.mjs",
+          "sha256": "bd0148639f616c2122b6f34403ec5e26070bc89bc3b547d8e02764e70f6ed935",
+          "bytes": 40038
+        },
+        {
+          "path": "ingest-media.mjs",
+          "sha256": "c9ea7f767d7ff039878e7cfc79749a1b7fc14af75bb38343d87788a50089ee65",
+          "bytes": 21952
+        },
+        {
+          "path": "media_resource_paths.py",
+          "sha256": "50cce1686641f86d1c3c81cec48d95f7fea20824ca452dfa7a52f949bca80fc1",
+          "bytes": 1106
+        },
+        {
+          "path": "media-composition.mjs",
+          "sha256": "ecbde42f00443080cb895066bc918a01b3de73f627f295ef946554e7a1c975e4",
+          "bytes": 13146
+        },
+        {
+          "path": "media-disk.mjs",
+          "sha256": "1e423d40fbe533f460d3f00af7e12d4e51eedcd2ff45f059523902062f993cfe",
+          "bytes": 20061
+        },
+        {
+          "path": "media-files.mjs",
+          "sha256": "df5390b4deec4704682b3e66f18151f90fdf35e2eb907c335fce6d74556e97a9",
+          "bytes": 1895
+        },
+        {
+          "path": "media-ingest.mjs",
+          "sha256": "79f0c7b0633964f5be01b8300261aa071771f791a245eebff63662f6dbb68ddf",
+          "bytes": 39497
+        },
+        {
+          "path": "media-process.mjs",
+          "sha256": "91bb7d32656c15efcb00a3b72fddaf082d208d813a3a9dcfeba1e27ef89f4d85",
+          "bytes": 8987
+        },
+        {
+          "path": "media-resources.mjs",
+          "sha256": "465a2f2bb36ac1eba26648b6f291f61133753642d8cd32ba4782b39eb0e488c2",
+          "bytes": 2164
+        },
+        {
+          "path": "render_editing.py",
+          "sha256": "08f0e9604185886945ec1624ec86598e20ff14bc8e957afbd79c00ab4a377b43",
+          "bytes": 112716
+        },
+        {
+          "path": "render_ingest.py",
+          "sha256": "41cccdcfef9649ae5ba2e792f0f3da5e5e9514908d9b82704c2b1fd20b0b9e7c",
+          "bytes": 74897
+        },
+        {
+          "path": "render_settings.py",
+          "sha256": "d4b911b764da4d04ab2a196e9e4bdbc3afb2ce06ba9fe5a4cf7cdbb2dd161c44",
+          "bytes": 43821
+        },
+        {
+          "path": "render_subtitle_png.py",
+          "sha256": "ab3e9297e074317c2827cf4a1916683f2369b8ead57404e32d95ce5f0f1faef2",
+          "bytes": 110272
+        },
+        {
+          "path": "samples/cover-layout-sample.png",
+          "sha256": "e9d40bf503f7b19090ab8c6ffa1c21753bf53a8361e57367fb0b3fda2e3ce632",
+          "bytes": 8126
+        },
+        {
+          "path": "samples/user-default-media.json",
+          "sha256": "5d2a047d8e7a8a5dcf92d398d4946577f449d59fdb9483f9eb4772ecf45cef2e",
+          "bytes": 3082
+        },
+        {
+          "path": "samples/user-display-authorization.json",
+          "sha256": "98816ed9d48635fca282f7ebac4eee7bec94e5b9efdd93eebe9cb3c73bb2b259",
+          "bytes": 626
+        },
+        {
+          "path": "samples/user-portrait-female.png",
+          "sha256": "f7b89f98f992816c33b58613ef63b7fa75f6d7567f5323c7942b6077adf56853",
+          "bytes": 1164929
+        },
+        {
+          "path": "samples/user-portrait-static-16x9.mp4",
+          "sha256": "5ae39b0bfa41f1e4b0bbf59d452b2a84bd142e0b295e65063a459c07ffdd2dae",
+          "bytes": 12200
+        },
+        {
+          "path": "samples/user-portrait-static-1x1.mp4",
+          "sha256": "9ae8dd954dd9780739ec68a979ff11234eeb28ba16b904343e3606e62dfbaea2",
+          "bytes": 13968
+        },
+        {
+          "path": "samples/user-portrait-static-21x9.mp4",
+          "sha256": "fee9ac260957aa4bb16d7608a34a20bbb7063ce40fd562175af3cf172b4d213e",
+          "bytes": 14478
+        },
+        {
+          "path": "samples/user-portrait-static-3x4.mp4",
+          "sha256": "2ef671a4c4f2587208d09a9946591cb0099e5b062964500360d9bdcf07b7fa96",
+          "bytes": 14715
+        },
+        {
+          "path": "samples/user-portrait-static-4x3.mp4",
+          "sha256": "5b17f399389a3b9d6db64ba14ac0dc715e3075e50451d827aa6bb29ecf54b245",
+          "bytes": 11999
+        },
+        {
+          "path": "samples/user-portrait-static-9x16.mp4",
+          "sha256": "93a1383b1a808bca0fd65d180bdcb54b961e1689da84fd2baf5c5d3409aedaba",
+          "bytes": 16696
+        },
+        {
+          "path": "samples/user-source-evidence.json",
+          "sha256": "2fde8efc61c75bb66c8b63e1b760e3fa403c7f4723b751d1c72c209b4e85a7cb",
+          "bytes": 3900
+        },
+        {
+          "path": "vendor/PIL/__init__.py",
+          "sha256": "43828e12947b4bf5ec8f7d1fbceb2f47de311295f8294b15794c1a54fd5f53cd",
+          "bytes": 2031
+        },
+        {
+          "path": "vendor/PIL/__main__.py",
+          "sha256": "2e98f8bde7fc988ee3035b1109402855869e78f0ff51cf3df3117973b5cbc750",
+          "bytes": 133
+        },
+        {
+          "path": "vendor/PIL/_avif.cpython-39-darwin.so",
+          "sha256": "29039c4ff2c72cb374fc78b9d18f069f803b97a727c716e57056ebe11dc9683d",
+          "bytes": 73984
+        },
+        {
+          "path": "vendor/PIL/_binary.py",
+          "sha256": "a5c33a00bd381b182619e2df707d55d4164710dc08ad01f4bb1849eebd0720bd",
+          "bytes": 2550
+        },
+        {
+          "path": "vendor/PIL/_deprecate.py",
+          "sha256": "25825f2607a6bde75c747307ebf4454c304b369e2f489a9dfa8df67b75b33653",
+          "bytes": 2034
+        },
+        {
+          "path": "vendor/PIL/_imaging.cpython-39-darwin.so",
+          "sha256": "43901fb3f4349d7d443dcef71681a4be879ff7a59885541e95babbd7a4fd6671",
+          "bytes": 570528
+        },
+        {
+          "path": "vendor/PIL/_imagingcms.cpython-39-darwin.so",
+          "sha256": "deef104ff90c0c61a45711ff878906708d39702f31bac8e1219d1bc51af14bfa",
+          "bytes": 80944
+        },
+        {
+          "path": "vendor/PIL/_imagingft.cpython-39-darwin.so",
+          "sha256": "14cf22c947c6fc3ac698e27c1aabad96f25f82aa37ecbcb7120364d79f40163a",
+          "bytes": 116400
+        },
+        {
+          "path": "vendor/PIL/_imagingmath.cpython-39-darwin.so",
+          "sha256": "b8bba5da107b3b1eb2b7a5fb251f9b9f3208988f62551347205a127f0cc89d64",
+          "bytes": 90240
+        },
+        {
+          "path": "vendor/PIL/_imagingmorph.cpython-39-darwin.so",
+          "sha256": "b4c97197ceb6a9af161e9d1c33805612d39ac84cec776d50521d8bc072787999",
+          "bytes": 69584
+        },
+        {
+          "path": "vendor/PIL/_imagingtk.cpython-39-darwin.so",
+          "sha256": "1c6eab06979ac84ae205662a379fc59cca2027b2e15794de9deddb3b3d8fc652",
+          "bytes": 70896
+        },
+        {
+          "path": "vendor/PIL/_tkinter_finder.py",
+          "sha256": "188678b2d985854a2c987292addc5c8d2b62a1c0cd7f2267ed10627b6496c54d",
+          "bytes": 538
+        },
+        {
+          "path": "vendor/PIL/_typing.py",
+          "sha256": "d4d01627b679f533fdf1c16ff6a1a904c8121dbc91e02001c8b8cc4516d26716",
+          "bytes": 1251
+        },
+        {
+          "path": "vendor/PIL/_util.py",
+          "sha256": "13be89d562c07ba5e0e72356633b50c18cf1513fec47f550c4526eec86774b79",
+          "bytes": 635
+        },
+        {
+          "path": "vendor/PIL/_version.py",
+          "sha256": "670bf62ca5adeafdf64932f92bdb8decf75c2666610e5a242932e40c0ecacb5c",
+          "bytes": 87
+        },
+        {
+          "path": "vendor/PIL/_webp.cpython-39-darwin.so",
+          "sha256": "90cbcdd000620f7715ff2806102105532c6b492bbebca8d0dde39ba615da8f05",
+          "bytes": 75264
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libavif.16.3.0.dylib",
+          "sha256": "5f2b8d590969379721868d813a6eb024c349e3b60b9578309d785bb37ca06110",
+          "bytes": 2982720
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libbrotlicommon.1.1.0.dylib",
+          "sha256": "be43091f96f3b6c1acb8ab4c9fc8c6a70e95db0f9fbb0dd04c86909df018a33f",
+          "bytes": 200464
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libbrotlidec.1.1.0.dylib",
+          "sha256": "6928527a790995925832bc2b42910313a9810fbdc7ed95a190e917cf1ab84b5f",
+          "bytes": 104432
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libfreetype.6.dylib",
+          "sha256": "ed7d7de618aa0397d8020e2010a4d758aeca929d0cd9b42eba2b9d52872df770",
+          "bytes": 1201760
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libharfbuzz.0.dylib",
+          "sha256": "c28284871462198d363fa5655211a5f39c8e2702abea12055ed9ec262aad1004",
+          "bytes": 1763088
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libjpeg.62.4.0.dylib",
+          "sha256": "6bfd5297e7b84e021051162aaa7dbeca3fd82297524ba65e4a0aa52c40cba699",
+          "bytes": 633840
+        },
+        {
+          "path": "vendor/PIL/.dylibs/liblcms2.2.dylib",
+          "sha256": "461253c693267113ad66665e6cc25ae349b7d23af598bdb5935c39a2fad86b21",
+          "bytes": 554928
+        },
+        {
+          "path": "vendor/PIL/.dylibs/liblzma.5.dylib",
+          "sha256": "74712fcc66106846a3a4dbf708ca4c90808b77df4fe1b177ec558e185d9fb621",
+          "bytes": 340128
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libopenjp2.2.5.3.dylib",
+          "sha256": "b33b986c797259597233c3da3d479b4aa854e7c4bc89bfb1b44e793fd3f93265",
+          "bytes": 712320
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libpng16.16.dylib",
+          "sha256": "d09baaa3ccef83e7d4361967efe37d94bdb25c44a0d69a4def5615eb3210f82c",
+          "bytes": 359248
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libsharpyuv.0.dylib",
+          "sha256": "1562faa461b0fce4f560bc98cbad26a3000d0e2a84b61b30848b443767fc1f0b",
+          "bytes": 86208
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libtiff.6.dylib",
+          "sha256": "c4240612d4942acdef67bb198825708c2fe0fff5bf1c1c6d6ea384218407d652",
+          "bytes": 815216
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libwebp.7.dylib",
+          "sha256": "8898e051e8f7cff86a2fdf4cfa9f7fc404411ed53038fa618c270160a4fe1973",
+          "bytes": 496400
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libwebpdemux.2.dylib",
+          "sha256": "b58afacd9d64668dc5fe360e89b7220b05fcb2b4cfc44ab958e5ff45b7599c70",
+          "bytes": 69952
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libwebpmux.3.dylib",
+          "sha256": "6b5c18a0d3be4ab9a0a52ae7b15d5b3ec04c652a2bb60a844f633a4cfb2dd5fb",
+          "bytes": 106224
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libXau.6.dylib",
+          "sha256": "cdec794bb1a15754677cc74ad34ff926e71cdf9280a0211eb1374aad4f395bf5",
+          "bytes": 70096
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libxcb.1.1.0.dylib",
+          "sha256": "66f53184f4a6183b18ebb6fed1f7c517c39c7517dd15384ce7e884ff56368dd6",
+          "bytes": 276528
+        },
+        {
+          "path": "vendor/PIL/.dylibs/libz.1.3.1.zlib-ng.dylib",
+          "sha256": "915d7452de52e189a02e484f95d8145e57604eb36fa588e82677b9322372359e",
+          "bytes": 159616
+        },
+        {
+          "path": "vendor/PIL/AvifImagePlugin.py",
+          "sha256": "e4888332f3194172e74b7b76e5726397080d5a679548d6867d1796029f95e65a",
+          "bytes": 8994
+        },
+        {
+          "path": "vendor/PIL/BdfFontFile.py",
+          "sha256": "3e19597c846611f9a8adb85965e48ce5e79b1a8d448bb7cbfa547d5e57d36590",
+          "bytes": 3285
+        },
+        {
+          "path": "vendor/PIL/BlpImagePlugin.py",
+          "sha256": "51be2f54a0449e288d04480d8b3c52704a4ed5529b0b5c3a89e716514ed3f95b",
+          "bytes": 16533
+        },
+        {
+          "path": "vendor/PIL/BmpImagePlugin.py",
+          "sha256": "f9235d8f682876668a600734f1d12783acf79913db6181dece3bde211e5efad5",
+          "bytes": 19855
+        },
+        {
+          "path": "vendor/PIL/BufrStubImagePlugin.py",
+          "sha256": "252a838643cd3e7170d10733fa040997e0ff89208576d70bbcfca7b21289e163",
+          "bytes": 1730
+        },
+        {
+          "path": "vendor/PIL/ContainerIO.py",
+          "sha256": "c2406a2f618301be5f877c2bb5f4c651faa2a098a90a5fa58361b16e342b4d9c",
+          "bytes": 4604
+        },
+        {
+          "path": "vendor/PIL/CurImagePlugin.py",
+          "sha256": "6c80a2c1766bcd238d581bb86cab6c8716523458fcb2ed256c3a23627b44518b",
+          "bytes": 1797
+        },
+        {
+          "path": "vendor/PIL/DcxImagePlugin.py",
+          "sha256": "0e1aac996ecc8e69d4493199f9292ff61cf55de5f75e8410a0097d1962c01046",
+          "bytes": 2145
+        },
+        {
+          "path": "vendor/PIL/DdsImagePlugin.py",
+          "sha256": "7e375f64afde42d529ffe6e3a119adfb9c20393e464e6be0e9a23e8ad721e26a",
+          "bytes": 18906
+        },
+        {
+          "path": "vendor/PIL/EpsImagePlugin.py",
+          "sha256": "44e5b00afd3c6c2fc1e3578c7f60057bc516e991f8fd7435f31d76281fda40b3",
+          "bytes": 16389
+        },
+        {
+          "path": "vendor/PIL/ExifTags.py",
+          "sha256": "cd6ea4562902a2c8b2a02a3b27b47ad9ebc3de1a318ca3dc867561f29a3b0997",
+          "bytes": 9931
+        },
+        {
+          "path": "vendor/PIL/features.py",
+          "sha256": "15fc9839b5496f36105177fc2ae46ea98ea4bc0f267762e8ac4f3593712e42bc",
+          "bytes": 11479
+        },
+        {
+          "path": "vendor/PIL/FitsImagePlugin.py",
+          "sha256": "fa80c99c01f5d7708ae6a3efc33f652fcd5f915d6095afed35fa8b72af332a0a",
+          "bytes": 4644
+        },
+        {
+          "path": "vendor/PIL/FliImagePlugin.py",
+          "sha256": "0da5ae1fc7fef468a14b455566a1756d3dee0efd556f45419747219cd77cd8ec",
+          "bytes": 4786
+        },
+        {
+          "path": "vendor/PIL/FontFile.py",
+          "sha256": "4adeccc4ee50fa86a408b5a7dd9ae0aed693df04ac9806abc66f0053e1bc3287",
+          "bytes": 3577
+        },
+        {
+          "path": "vendor/PIL/FpxImagePlugin.py",
+          "sha256": "6977e0d1876f35e261c6a87e7fe7f6d83d4da1b43cb525428feb692c4d8f29f1",
+          "bytes": 7293
+        },
+        {
+          "path": "vendor/PIL/FtexImagePlugin.py",
+          "sha256": "bf623962475f340de25b7e49cca9d6af2f6fe9182faf4a1ecc654eb80ad111a7",
+          "bytes": 3535
+        },
+        {
+          "path": "vendor/PIL/GbrImagePlugin.py",
+          "sha256": "e6dd147cbb9b4cf41cb830db69fc02efc38b47b22c0f9863a6f85467983ccf80",
+          "bytes": 3006
+        },
+        {
+          "path": "vendor/PIL/GdImageFile.py",
+          "sha256": "2cfe14c6fdd8da2bc6648c8e56e1896ab0c3552ef32ba17543a48d978c321ae4",
+          "bytes": 2788
+        },
+        {
+          "path": "vendor/PIL/GifImagePlugin.py",
+          "sha256": "4a45dba19c314e896ad2eb5e5d85f49dcad9894c72012cb0a80bab39c5408b75",
+          "bytes": 42201
+        },
+        {
+          "path": "vendor/PIL/GimpGradientFile.py",
+          "sha256": "67fe1351831d3f252c88fe34292229309e722c632705a20a380907ca24061161",
+          "bytes": 3906
+        },
+        {
+          "path": "vendor/PIL/GimpPaletteFile.py",
+          "sha256": "60712129386c1159575631505271af84380db0971f16a5003743b4b9c1bd1be4",
+          "bytes": 1815
+        },
+        {
+          "path": "vendor/PIL/GribStubImagePlugin.py",
+          "sha256": "75e807837e385f72572fcbbec7c3569f4f01b2633dc1187e260d3c1c7aef7ce7",
+          "bytes": 1738
+        },
+        {
+          "path": "vendor/PIL/Hdf5StubImagePlugin.py",
+          "sha256": "3ae1108a31aa5704d3486e1d076bc0c90ce637e3584f6dad8ae647147d10d12c",
+          "bytes": 1741
+        },
+        {
+          "path": "vendor/PIL/IcnsImagePlugin.py",
+          "sha256": "aaf8be38fd20f02465365244fbee7facf95fcb12c52e548e8a5eba170e133305",
+          "bytes": 12949
+        },
+        {
+          "path": "vendor/PIL/IcoImagePlugin.py",
+          "sha256": "402a36f53a21d3c517f2f11c74201a21eba2752a256cf8999429d0e2b52ed924",
+          "bytes": 12491
+        },
+        {
+          "path": "vendor/PIL/Image.py",
+          "sha256": "f7925e7e2d901487d960ec9f1cd0514f006dc2b9cd66c9f9a02b0b42c04b74af",
+          "bytes": 148332
+        },
+        {
+          "path": "vendor/PIL/ImageChops.py",
+          "sha256": "1848e5ca67280ed03938e788c505485fde810feb3a01785bed39922d89f6b548",
+          "bytes": 7946
+        },
+        {
+          "path": "vendor/PIL/ImageCms.py",
+          "sha256": "0396556938e3c51e8078334dbcafa19aed10a8a38c4ec728bba0540532e86f48",
+          "bytes": 41934
+        },
+        {
+          "path": "vendor/PIL/ImageColor.py",
+          "sha256": "20603d0b6ba67840ff1334b60af8fa2ac53456eb42f51b2d58860f7bcb83b159",
+          "bytes": 9441
+        },
+        {
+          "path": "vendor/PIL/ImageDraw.py",
+          "sha256": "127af472d0472819d21d504396a7086c80321e0563e596cb2feb3055bf2cf15a",
+          "bytes": 42845
+        },
+        {
+          "path": "vendor/PIL/ImageDraw2.py",
+          "sha256": "a5d54c5bb6d5c372b0857bd1661dbc31de32fb6c457eea397c77039da62a54ae",
+          "bytes": 7227
+        },
+        {
+          "path": "vendor/PIL/ImageEnhance.py",
+          "sha256": "e04961cff972cb12e6c741a4487af038098d2764e4a9540f1de8f31a285950c2",
+          "bytes": 3627
+        },
+        {
+          "path": "vendor/PIL/ImageFile.py",
+          "sha256": "1cb80aaa7e8af49e07967ca23c56544c07dcab15d88c4d3a7d978a3ba57e85ac",
+          "bytes": 29334
+        },
+        {
+          "path": "vendor/PIL/ImageFilter.py",
+          "sha256": "3224e8c18f6689c8357527f06641315d204d3ebd9bff5d640c21ab78fe96f31e",
+          "bytes": 18671
+        },
+        {
+          "path": "vendor/PIL/ImageFont.py",
+          "sha256": "ad5426df3c274c56751d2a7839e0394c72a34dece113c1ccae73a11f39aa7c43",
+          "bytes": 64292
+        },
+        {
+          "path": "vendor/PIL/ImageGrab.py",
+          "sha256": "23d3c7a6c41fd95c8d5f84fc40bfbc6b014da2dc80cc1d661b14edfc8e456d31",
+          "bytes": 6471
+        },
+        {
+          "path": "vendor/PIL/ImageMath.py",
+          "sha256": "5dab0cb208da0fda763996bb9da39da44002ab7c8997e4364464dfe31a3b0a03",
+          "bytes": 11919
+        },
+        {
+          "path": "vendor/PIL/ImageMode.py",
+          "sha256": "e723b1383019ee31b4dc3b1416bb7b7906b24ed22958f82f7f28655c35b072ff",
+          "bytes": 2681
+        },
+        {
+          "path": "vendor/PIL/ImageMorph.py",
+          "sha256": "4e8c179e4d50db05fd0175410d645142109f01b14e51618ca34d2fab8ca7f9f5",
+          "bytes": 8563
+        },
+        {
+          "path": "vendor/PIL/ImageOps.py",
+          "sha256": "03af6a8edfa6c4323df77f3bcffe1c1c8fb0b47f3948b2ff10d4c8f4478e4062",
+          "bytes": 25525
+        },
+        {
+          "path": "vendor/PIL/ImagePalette.py",
+          "sha256": "339b5852069d591ee6c54101cb2565ec857d40517300688a2a6021099b5d1b4c",
+          "bytes": 9009
+        },
+        {
+          "path": "vendor/PIL/ImagePath.py",
+          "sha256": "e72506e570948a5d4a2934c0ffc3e01a172683e9a7b9ef862b41704c19618f0e",
+          "bytes": 371
+        },
+        {
+          "path": "vendor/PIL/ImageQt.py",
+          "sha256": "7506da745d8b839f4e2558e235571bcf7c2fca6a84a4bfae1191b7d9bf04f9b8",
+          "bytes": 6841
+        },
+        {
+          "path": "vendor/PIL/ImageSequence.py",
+          "sha256": "831d84bf2c0f0448f1349ba30aa7696df026d81a72355dbf7f521a3b79e2b9bc",
+          "bytes": 2200
+        },
+        {
+          "path": "vendor/PIL/ImageShow.py",
+          "sha256": "26ed3f0dbd81e3f9f7c8a255f6c0ec17bfc702072211d5e5aba235122c35613a",
+          "bytes": 10106
+        },
+        {
+          "path": "vendor/PIL/ImageStat.py",
+          "sha256": "4b8dc567cf6bfeee212828f9f6556e5a9c9525f85b532de2817929f43c1a3203",
+          "bytes": 5325
+        },
+        {
+          "path": "vendor/PIL/ImageTk.py",
+          "sha256": "6f94a7b5c9065ecd040ac2363267498370925fa02d10bb168743a1c6ee35bbf9",
+          "bytes": 8132
+        },
+        {
+          "path": "vendor/PIL/ImageTransform.py",
+          "sha256": "faa7a4ecfde5ccb75d717b7d716b79c3f2f5d491a9db2637009b4e7e62409037",
+          "bytes": 3916
+        },
+        {
+          "path": "vendor/PIL/ImageWin.py",
+          "sha256": "2d3d39c3cfef4df46b0b79fd4bda4cd1335b5ebcd92c424794226297b5eff349",
+          "bytes": 8085
+        },
+        {
+          "path": "vendor/PIL/ImImagePlugin.py",
+          "sha256": "c28e4e2f63c07105b63304642674be375eada19cd758bf798f1f4504cee5f689",
+          "bytes": 11567
+        },
+        {
+          "path": "vendor/PIL/ImtImagePlugin.py",
+          "sha256": "48be48aec1dc6e596dc6d5f8bff1d516162747a85a27400e77634785928c2266",
+          "bytes": 2665
+        },
+        {
+          "path": "vendor/PIL/IptcImagePlugin.py",
+          "sha256": "dc1548fe811b144242fb29face6a79268a9ff1e74224b287f4de4541a9f2695f",
+          "bytes": 6719
+        },
+        {
+          "path": "vendor/PIL/Jpeg2KImagePlugin.py",
+          "sha256": "93d52853bf87abcbc05a2f59a28b00e1b7ee7cd26c72d05de2db4cd51171c279",
+          "bytes": 13865
+        },
+        {
+          "path": "vendor/PIL/JpegImagePlugin.py",
+          "sha256": "59a0994e9766cee08ce668b8e1b372378a751173ac9cacfadeabf85c46e6f0db",
+          "bytes": 31786
+        },
+        {
+          "path": "vendor/PIL/JpegPresets.py",
+          "sha256": "967a961e8e032c81c8ba571d1e9d0d27b0967b11edf13df0e759082a52df9080",
+          "bytes": 12379
+        },
+        {
+          "path": "vendor/PIL/McIdasImagePlugin.py",
+          "sha256": "6da388903f822087828011537fc928b3ddbc3ca06e094a9861adfcbb75844bff",
+          "bytes": 1877
+        },
+        {
+          "path": "vendor/PIL/MicImagePlugin.py",
+          "sha256": "6a8230916572aff5fe74fbc1ea57593891776bd91dfce7ae116dec6b2e58d103",
+          "bytes": 2564
+        },
+        {
+          "path": "vendor/PIL/MpegImagePlugin.py",
+          "sha256": "83b05977dde45a9162e35486ff0285a22d3210fb22a08e248f8e5bd85fb756bc",
+          "bytes": 2010
+        },
+        {
+          "path": "vendor/PIL/MpoImagePlugin.py",
+          "sha256": "4b8e6ab7b39c63bac18d8970124d27526123e483aee73f0a54ba34eba5754411",
+          "bytes": 6722
+        },
+        {
+          "path": "vendor/PIL/MspImagePlugin.py",
+          "sha256": "a3193f30b503bf3278243b8e6421e49aa38f5e7886e363c73b2346c1eeb4b256",
+          "bytes": 5892
+        },
+        {
+          "path": "vendor/PIL/PaletteFile.py",
+          "sha256": "b2e0dd00be953258d7c38a049f5be14ede03438bdba481c6777038a313a013ab",
+          "bytes": 1216
+        },
+        {
+          "path": "vendor/PIL/PalmImagePlugin.py",
+          "sha256": "589d5bf08d714d20176032612299151422eed8b9696e2043e5dd47afe9b6974f",
+          "bytes": 8748
+        },
+        {
+          "path": "vendor/PIL/PcdImagePlugin.py",
+          "sha256": "570799d74f0704778d11fb28136e84391e24b71a8d1923963a7779f03852f05a",
+          "bytes": 1601
+        },
+        {
+          "path": "vendor/PIL/PcfFontFile.py",
+          "sha256": "34f650d1791b181f2e4e51aa82620f1a4c2e2cc601772903795baf160202ec95",
+          "bytes": 7147
+        },
+        {
+          "path": "vendor/PIL/PcxImagePlugin.py",
+          "sha256": "d9daa78d18d22db8e6f0ea6e6f8b194613887582dd9f7cbb43f11357c12688e4",
+          "bytes": 6224
+        },
+        {
+          "path": "vendor/PIL/PdfImagePlugin.py",
+          "sha256": "01b240d9fe2acc7f06d6895f9a4d7c4b3425731dd6b22a546037396dc47c5af9",
+          "bytes": 9349
+        },
+        {
+          "path": "vendor/PIL/PdfParser.py",
+          "sha256": "2e7997d029bb650c06901d6e60fe2bbd7654904466511ce6628efcce37aae952",
+          "bytes": 37987
+        },
+        {
+          "path": "vendor/PIL/PixarImagePlugin.py",
+          "sha256": "97fe06c017749804e72176096f09a6383536bcfef07b02eee8146f887081d842",
+          "bytes": 1758
+        },
+        {
+          "path": "vendor/PIL/PngImagePlugin.py",
+          "sha256": "8cf04da99e74b71147588b038a471d91e7817cb358d4fc53e70cdc3cc7267264",
+          "bytes": 51117
+        },
+        {
+          "path": "vendor/PIL/PpmImagePlugin.py",
+          "sha256": "40933e57ea1d57bc3ea6b03b0796cb45073291d0b877b389e4105b0af3cf2336",
+          "bytes": 12370
+        },
+        {
+          "path": "vendor/PIL/PsdImagePlugin.py",
+          "sha256": "2269cd446e1500db361804d754407943ecb2d49b2473a5d1551b59622d9f00b8",
+          "bytes": 8685
+        },
+        {
+          "path": "vendor/PIL/PSDraw.py",
+          "sha256": "28c0468f7bd7685a5b95a21c03d2a31454e975a978d40420818f94833aa83244",
+          "bytes": 6918
+        },
+        {
+          "path": "vendor/PIL/QoiImagePlugin.py",
+          "sha256": "44f3badd0b201c0b323e973187bca678c6259e356ee604f910ba2592f26dd2f7",
+          "bytes": 8572
+        },
+        {
+          "path": "vendor/PIL/report.py",
+          "sha256": "e0963af8853bb07d512ae45b3afcb57d4b74740a22efd157e2d609377a750d3d",
+          "bytes": 100
+        },
+        {
+          "path": "vendor/PIL/SgiImagePlugin.py",
+          "sha256": "dd097cf6cf2fc9c3568dcc49c0cc36f2292c57d623db15a828143a7390c75c18",
+          "bytes": 6389
+        },
+        {
+          "path": "vendor/PIL/SpiderImagePlugin.py",
+          "sha256": "06c83aa5f64c72d6acd71631fffa0bf9966c79445e65d9cbcb96be68a1098691",
+          "bytes": 10249
+        },
+        {
+          "path": "vendor/PIL/SunImagePlugin.py",
+          "sha256": "1ddc64864d29c69046c5884f25f0832f0b1870ed4a8f18eda6534c15889b22f9",
+          "bytes": 4589
+        },
+        {
+          "path": "vendor/PIL/TarIO.py",
+          "sha256": "06a6140a10816fd17b4a1fae67cea2cf50eda32d83d286cdc069bae73d6b75cd",
+          "bytes": 1442
+        },
+        {
+          "path": "vendor/PIL/TgaImagePlugin.py",
+          "sha256": "daf0ec1537015011f0d55f34c2956fe2d8292c36cfafac951e2e85bdaa9fd076",
+          "bytes": 6980
+        },
+        {
+          "path": "vendor/PIL/TiffImagePlugin.py",
+          "sha256": "20aed4af5df534dc89113fb0939d2dccb912c9ded32359704844b837fb71cb9c",
+          "bytes": 85029
+        },
+        {
+          "path": "vendor/PIL/TiffTags.py",
+          "sha256": "fa06d72d9e6b9470fa72bc2d63a4e469f0e6dad6a695ce6ff1eec58d2f0f7088",
+          "bytes": 17082
+        },
+        {
+          "path": "vendor/PIL/WalImageFile.py",
+          "sha256": "2dfbaafd667f57fa27c2e71f51ce8659fbd8ef3fcae2cfb911d6901aeff60c3e",
+          "bytes": 5704
+        },
+        {
+          "path": "vendor/PIL/WebPImagePlugin.py",
+          "sha256": "6055a8ebf158052af301fe9731b9ab178611b51e31eed61e702585ec4035dd64",
+          "bytes": 10010
+        },
+        {
+          "path": "vendor/PIL/WmfImagePlugin.py",
+          "sha256": "6758731ae1c6b74f2d04bb3180157b65538b7503f2903318778446930d49f2bc",
+          "bytes": 5243
+        },
+        {
+          "path": "vendor/PIL/XbmImagePlugin.py",
+          "sha256": "15de86543128ef79f2148080dd9df0e0b8e4c28656be11c1eab2829b9c95ae1a",
+          "bytes": 2669
+        },
+        {
+          "path": "vendor/PIL/XpmImagePlugin.py",
+          "sha256": "8ed50a6af242630200b09689c12c7cbc9b31d684db0b2c1f0f178f10d980f77c",
+          "bytes": 4400
+        },
+        {
+          "path": "vendor/PIL/XVThumbImagePlugin.py",
+          "sha256": "70949aa6405ab05b75d4ee97617c6a73203e9e3c40e410f7c0784d8fa542ec59",
+          "bytes": 2115
+        },
+        {
+          "path": "video-ip-cover-packaging/assets/render_covers.py",
+          "sha256": "de17adb62c039b0947d5bc51ee1e8eebbb5d6c3d6a8679f5afc4696cdfcaf8eb",
+          "bytes": 35800
+        },
+        {
+          "path": "video-ip-cover-packaging/scripts/check_portable_dependencies.py",
+          "sha256": "8215f4c7dda158d9afc2763542a61bb0d3f8331fa4016d44067c577f4379d1a5",
+          "bytes": 3207
+        },
+        {
+          "path": "video-ip-cover-packaging/scripts/render_default_covers.py",
+          "sha256": "528130e029f82fd69a12df643f4028c6c4579b378a1ccb6ee1bcf5df3d955d64",
+          "bytes": 19243
+        },
+        {
+          "path": "video-settings.mjs",
+          "sha256": "df7763bedcbeba31ca75fff293c744f00f04d3c409192282dff6cd2174a80a49",
+          "bytes": 56900
+        },
+        {
+          "path": "word_safe_auto_editor.py",
+          "sha256": "84e516af113638713359d63715e55e55c8cf96bb66be73acb43ac2a4f6c9cf33",
+          "bytes": 6941
+        },
+        {
+          "path": "writer_control.py",
+          "sha256": "1df5ddb07b69798c558bde9adc5963e425ef7e5f9a9e97ab1ae14bd3e678b6d4",
+          "bytes": 57672
+        },
+        {
+          "path": "writer-control.mjs",
+          "sha256": "307878707f7289dcc897b41da10b1c1af97363e8c22d2a3ef089917919b27ddd",
+          "bytes": 54159
+        }
+      ]
+    }
+  },
+  "source": {
+    "kind": "video",
+    "path": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/video-settings/members/63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09/media-ingest/entries/7454e59690be4ac61623700fa758a6cf324414d04fcb8b20b8e61c92009dc24a/working.mov",
+    "sha256": "8939280ad2a66c9604e611fa51fbad4b1fdf47e2f70d78cdf244092a249bb4de",
+    "frameSeconds": 40.00663333333333
+  },
+  "content": {
+    "title": "AI员工",
+    "subtitle": "现场演示讲解",
+    "transcripts": [
+      {
+        "path": "/Users/andy/Documents/视频素材/media-output/asr-preparations/205c44b19c969859d03bc86dafa176af/fb1185dc-bdd0-4344-aa47-967438c4695f/transcript.json",
+        "sha256": "cc285e5ef0898bba8335e33fee9bc5ecd69ce48ae24ed9beb35ac3c0013b8476"
+      }
+    ],
+    "wav": {
+      "path": "/Users/andy/Documents/视频素材/media-output/run-NbWqRp/source-analysis.wav",
+      "sha256": "a10239c6134187f5863fb520e8545a2f875aa591e97a628075680305b7c97285"
+    }
+  },
+  "subtitleDisplay": {
+    "schemaVersion": 1,
+    "basis": "TRANSCRIPT_WORDS",
+    "bindingSha256": "3de7c8f4fa496594152ae4621aea6e4a51d528b335104b6f3a74d0b822030cb6",
+    "units": [
+      {
+        "sourceIndex": 0,
+        "sourceSha256": "3df6a3ef1c179bb3b542cf668a4b701bca09160000fb4c66124efbdff6842b99",
+        "text": "乐"
+      },
+      {
+        "sourceIndex": 1,
+        "sourceSha256": "e06258bac1ee3af253d3484cbeb5ff078eac36d912cc8ed920cecd401773cab0",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 2,
+        "sourceSha256": "eead64c505e6a5957f9633c1cde527cdf51d96330aa6dd310d63c8eb2b3aabc5",
+        "text": "显"
+      },
+      {
+        "sourceIndex": 3,
+        "sourceSha256": "c1752509c673ccce7c7ea4ee98316cf28b57ae1af4cec3efd30cdfe6ab54b5b4",
+        "text": "然"
+      },
+      {
+        "sourceIndex": 4,
+        "sourceSha256": "7bebe7d848dfb9055d06cf966f8c2be69a8b2200a5aa7d2accf1b7ec9b91c393",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 5,
+        "sourceSha256": "8c2657d2940730da2e9783b1cad04a96a176a670e5328233b724acbee4a1199a",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 6,
+        "sourceSha256": "85ffdaa3a849db166eaf9a2868854be0b4a50323ca07efface99e8a9f1782a75",
+        "text": "这个"
+      },
+      {
+        "sourceIndex": 7,
+        "sourceSha256": "69872e35b45ce8ab7375f45a91e29d61f149f129ea7f2a9b5e14a3482affd36e",
+        "text": "AI"
+      },
+      {
+        "sourceIndex": 8,
+        "sourceSha256": "f1c3e305151fc96486fd36bcf5853685760238580b78ff062a3cc3cf2594c869",
+        "text": "员"
+      },
+      {
+        "sourceIndex": 9,
+        "sourceSha256": "f0f3f883bce946d66457cce2a3c757b61f2ae90d35e1fdcb7a8c96779d55e7fb",
+        "text": "工"
+      },
+      {
+        "sourceIndex": 10,
+        "sourceSha256": "d833d51156e5fee0755186b5fd04153aba179d4d4143f49f3b3ee73ac1f4a9cc",
+        "text": "就是"
+      },
+      {
+        "sourceIndex": 11,
+        "sourceSha256": "3e747ee2e6b5505777821a9495c30d8324b07af21bda75a2f2296e67160e3cef",
+        "text": "什么"
+      },
+      {
+        "sourceIndex": 12,
+        "sourceSha256": "e0ac65ad5a98027662c02b2f43f798a484e003d9ed9742de3ea94b8db14ec76a",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 13,
+        "sourceSha256": "6080463130c6198d5be0da2f07f02362809a9ef9a99c3ae8dfb080aee5a0c520",
+        "text": "大"
+      },
+      {
+        "sourceIndex": 14,
+        "sourceSha256": "8d1b5f003381415a7408d1aa28d58bdaf9c638feb08fe87c6ddbf1c67e5fa74c",
+        "text": "气"
+      },
+      {
+        "sourceIndex": 15,
+        "sourceSha256": "b8e4c9a4538f1d54748a4fd030c61d3a7d4782e4f73f1d8cdeaaf6b29392d3de",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 16,
+        "sourceSha256": "a265e436cf6830ad760bc75afd0cbb9bf0631bf759d2866bcefdb6483d0fa797",
+        "text": "整"
+      },
+      {
+        "sourceIndex": 17,
+        "sourceSha256": "90dcf77ec3197790b67f40dd5dcace0a528334a411597ab5ceaca77ba0710fa2",
+        "text": "个"
+      },
+      {
+        "sourceIndex": 18,
+        "sourceSha256": "29b209a0523ec8f84e8b905fe18d41ab56216a8a236496033c6fd8e5e20c6d5b",
+        "text": "形"
+      },
+      {
+        "sourceIndex": 19,
+        "sourceSha256": "356252d3e3347d2808e30a23c079606a9c33f3584bf11f74b426c0144667f576",
+        "text": "式"
+      },
+      {
+        "sourceIndex": 20,
+        "sourceSha256": "e36ac67f7cc0f837d1765f621f3cca5f929ad82e790f162a6b245d89e07d71e8",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 21,
+        "sourceSha256": "eb04539061e032464291ed628dca90b4be90defc65c698df6ad0dcab0e77857d",
+        "text": "显"
+      },
+      {
+        "sourceIndex": 22,
+        "sourceSha256": "06c9481816fe5c111e22efc9710feb8e36c93a461650b869d87291f08cfbe780",
+        "text": "然"
+      },
+      {
+        "sourceIndex": 23,
+        "sourceSha256": "2ab2928d9b852bce75eae48b333de447478f7090a30fb86ad60c35c8f3c1baf5",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 24,
+        "sourceSha256": "ab7e2bf6c0b99bea34240b70e5bd605305b71da79110d37cab31fc92830b39c7",
+        "text": "意思"
+      },
+      {
+        "sourceIndex": 25,
+        "sourceSha256": "f6b351e2178e5c314433909014f1ec868ce913dcde3b7d455676aef71304f449",
+        "text": "这个"
+      },
+      {
+        "sourceIndex": 26,
+        "sourceSha256": "a20bfa0aaea51269ba1d6b8878c312597b455d980a8b56368c6f9b3bee692e09",
+        "text": "AI"
+      },
+      {
+        "sourceIndex": 27,
+        "sourceSha256": "97f02b1dc68ef1a786d910556cebf1c0ccb02fbd38363aea2c8b1e5736399bda",
+        "text": "员"
+      },
+      {
+        "sourceIndex": 28,
+        "sourceSha256": "4286e8423831a6c701f5522e8e55e721bdfada3979a596857c8975333e6277d3",
+        "text": "工"
+      },
+      {
+        "sourceIndex": 29,
+        "sourceSha256": "2d2bc21fc3f08fcf2a0c2d3a5dff41ea275434d4befba8ef9eee6eec10e6e4b5",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 30,
+        "sourceSha256": "40c1a6b0897cd7ddb01867b446f0447a7c6b4c19c9cf5d237b69016823b113b4",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 31,
+        "sourceSha256": "a8a9c2508d39af03acd02fccc38571110b54ba95482ad1dacb174a1939f349a1",
+        "text": "每"
+      },
+      {
+        "sourceIndex": 32,
+        "sourceSha256": "b1d4c57b83cd1aa6bf3eaea7e64ce0fc5b98af8b8458e46264fa1a35fdf0a470",
+        "text": "天"
+      },
+      {
+        "sourceIndex": 33,
+        "sourceSha256": "9c596c614d20a5e661429ddbcb11bfa5e2e9697248332910c6dc4a3b6827c2fb",
+        "text": "做"
+      },
+      {
+        "sourceIndex": 34,
+        "sourceSha256": "8d366358b22538a085a2e752661650c2e0d47074e7a9898f902ddfc01faa1ecb",
+        "text": "什么"
+      },
+      {
+        "sourceIndex": 35,
+        "sourceSha256": "89866f81c55773362166a7da364b2aaa18356c8d909fbeec09f4eea9da98dd44",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 36,
+        "sourceSha256": "25ee4ce6ba7dd44d3c76f0e5e32d7ee54666b4ea5b493b0a6b284a004f1020dc",
+        "text": "自己"
+      },
+      {
+        "sourceIndex": 37,
+        "sourceSha256": "1155eeff7bd8bd2c2eb902bbdf6d80ca028350f33b66b76b2509989d77aced93",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 38,
+        "sourceSha256": "55d98f8ca5b04631787bccccb52dd0841d7a32991b60c945d767d426730363ed",
+        "text": "想"
+      },
+      {
+        "sourceIndex": 39,
+        "sourceSha256": "a5f2c588f12fa1480653109d3fb59922cbbe384fbfcd9dad1c87a3ff0a7969c5",
+        "text": "议"
+      },
+      {
+        "sourceIndex": 40,
+        "sourceSha256": "81d317c0106336d1a290b23c2d7710df6c690bae7792ef4c447d34e280d7fc50",
+        "text": "这样"
+      },
+      {
+        "sourceIndex": 41,
+        "sourceSha256": "82fa8adadcc2180223d500df4d1b752def51e6ab2cce73fb2afb256f70cba2c8",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 42,
+        "sourceSha256": "5950821425aa3063954f21fb17f86512d8e87b75a6f65d05370a3d5ff9373643",
+        "text": "做"
+      },
+      {
+        "sourceIndex": 43,
+        "sourceSha256": "041f1bffe4b533b9ca5d8ea284380ec3e34fc77a1b9c6f7aadc48d65291b7c45",
+        "text": "教"
+      },
+      {
+        "sourceIndex": 44,
+        "sourceSha256": "019f57fbb63807a871a4d578f75247fa96c19083336a69797696675654cf0e4e",
+        "text": "科"
+      },
+      {
+        "sourceIndex": 45,
+        "sourceSha256": "1ce64c4fae4b5b6e5fb189a19947f6c8b8ee700e61f1fa9fad2c1e58f8080a92",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 46,
+        "sourceSha256": "e92ea600ec413c8db053d65d109d91c10b8318de8b7f389a178b50e05e12210b",
+        "text": "讲"
+      },
+      {
+        "sourceIndex": 47,
+        "sourceSha256": "abee6f377c951ab89539d475e930bd2c126ffa609b85672e936673b9a908e2e2",
+        "text": "一"
+      },
+      {
+        "sourceIndex": 48,
+        "sourceSha256": "4ccabea2f32e663fa0e52b538aa03aa2689be6e2b697ae8a2e98170659d083c4",
+        "text": "试"
+      },
+      {
+        "sourceIndex": 49,
+        "sourceSha256": "6a421cb906633c1dc650c37f9a5d9d73353b78188f348aaa0af3014ecaeadcb6",
+        "text": "图"
+      },
+      {
+        "sourceIndex": 50,
+        "sourceSha256": "2b0e229a2ed4549982fa142c6b30d8c59f9c29dd9ce92a4820ca612daf8eac6a",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 51,
+        "sourceSha256": "01d458344af1c09ff22e1138d3dd11941f544870556c647ffb75c87b4de8e819",
+        "text": "做"
+      },
+      {
+        "sourceIndex": 52,
+        "sourceSha256": "fed92029476d04e1535209c7363c88aeb11cea115f0223096f77b801d97cad69",
+        "text": "访"
+      },
+      {
+        "sourceIndex": 53,
+        "sourceSha256": "4378517907c43a5ae06a8c1ecf7e8a42ae04a5878d49ee6ac026af6a3ea87277",
+        "text": "念"
+      },
+      {
+        "sourceIndex": 54,
+        "sourceSha256": "4335b3100363aa2695ee73bc6d436b42c031ad794f02c4e607c3d083c1f77960",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 55,
+        "sourceSha256": "3623aff9ec973b18b2ef4132b6b8a7e964ecfc55e8275e250dbda11cc1b90867",
+        "text": "发"
+      },
+      {
+        "sourceIndex": 56,
+        "sourceSha256": "1736aa95934038d8ed6523e549bfda773182d400c0f63e003a98a7ee1e1465cc",
+        "text": "布"
+      },
+      {
+        "sourceIndex": 57,
+        "sourceSha256": "bb8edfdc6f161cbd0ab4add881351d129b1d9ffbdacf1752c9bd6e1d8acc2efd",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 58,
+        "sourceSha256": "ef878b38a2612dde2cd2c693f4ca2d9f9d9f1a457b3b8a7884abc82bcc166418",
+        "text": "什么"
+      },
+      {
+        "sourceIndex": 59,
+        "sourceSha256": "51516be9f494cf1f95abeef1a8f5b0c29abbcf87cf67f36b64262578b75fb186",
+        "text": "有"
+      },
+      {
+        "sourceIndex": 60,
+        "sourceSha256": "362f9696818d09d62418c905296603df53ddaf1f5bf3cd84c4c89052c03aa8d3",
+        "text": "些"
+      },
+      {
+        "sourceIndex": 61,
+        "sourceSha256": "a55966cdb41d2e2e7ce165a7d781acdeafb1319db1d64e62a4e459b8237b5b01",
+        "text": "人"
+      },
+      {
+        "sourceIndex": 62,
+        "sourceSha256": "6bfa73dfccb37d05122a9e53a44b36fef1a12706252b51f1abd12736bf4a9413",
+        "text": "很"
+      },
+      {
+        "sourceIndex": 63,
+        "sourceSha256": "9704e643d9ec353e0ffc0621ad9570057462c4a901a085b0c6cca8f5dbe7a08a",
+        "text": "吃"
+      },
+      {
+        "sourceIndex": 64,
+        "sourceSha256": "e31b1b625804f309f9babb2b93ac04fa129223bae4aa9b63e7d9bec0bb96d0be",
+        "text": "都"
+      },
+      {
+        "sourceIndex": 65,
+        "sourceSha256": "3fa9f18bd8adfdb026a08cba18b610e2a9ad9b6d15d81455a8ad68fd4c16ab97",
+        "text": "不"
+      },
+      {
+        "sourceIndex": 66,
+        "sourceSha256": "8a8fb9d24e10aded9aef72129b18430a940c5b849bf86e2e8f91ed5c27924171",
+        "text": "信"
+      },
+      {
+        "sourceIndex": 67,
+        "sourceSha256": "af07b6e7bf1c33340a3b757c224b3b0f4ae07439a5ab838ac5b74751e8c12eb9",
+        "text": "不"
+      },
+      {
+        "sourceIndex": 68,
+        "sourceSha256": "9cf34393926bc2a66b73ca45b817725dfe363c1da1cf9d7336066082c7a1d7ec",
+        "text": "动"
+      },
+      {
+        "sourceIndex": 69,
+        "sourceSha256": "436034923f395d8edfb46e8db8529dbf56521cd52305b8a959f1cdc5528d6dfe",
+        "text": "可能"
+      },
+      {
+        "sourceIndex": 70,
+        "sourceSha256": "195163af49254a03442a7f1c56756cd2086e0d286caf2211ffeabac961b7ab07",
+        "text": "大家"
+      },
+      {
+        "sourceIndex": 71,
+        "sourceSha256": "c2457eafbf663d178936d89d9c10233384ea7cfd74c9f670c0faeb3b402d188d",
+        "text": "有谈"
+      },
+      {
+        "sourceIndex": 72,
+        "sourceSha256": "1ba0c45b59f63e8abf5b6f0d4869f9952a89ec69a6db68dc27d255cb67996973",
+        "text": "错"
+      },
+      {
+        "sourceIndex": 73,
+        "sourceSha256": "cc590185babaf528ebd71be7a9d009b55098501a7753963668f4c74b5228e553",
+        "text": "话"
+      },
+      {
+        "sourceIndex": 74,
+        "sourceSha256": "32858af5a026a653c1a591f242cae0eb16e413fc7d33a999febb9b8130b1b78f",
+        "text": "像"
+      },
+      {
+        "sourceIndex": 75,
+        "sourceSha256": "f5d486712ac55fcf2b8e2668b80827e95aeb68efcb1ca1b3ca003bea073e60d0",
+        "text": "什么"
+      },
+      {
+        "sourceIndex": 76,
+        "sourceSha256": "aabaee24164cd2a61c23e15d668b19caaa5ff54b08754f8e86c44a3856191952",
+        "text": "样"
+      },
+      {
+        "sourceIndex": 77,
+        "sourceSha256": "1a10fe740798962c9dc8618e7284a2ea8427eb99a4fcd739c3f69cc064b2c4fd",
+        "text": "子"
+      },
+      {
+        "sourceIndex": 78,
+        "sourceSha256": "06e73e938d9b02981a9462654ea870b7c45d27b5de3de9395594ea6c2462ef90",
+        "text": "史"
+      },
+      {
+        "sourceIndex": 79,
+        "sourceSha256": "009139b1d3a29664553a43c4cb119b5e52f73ffed0875f5d922cdce8e22182d3",
+        "text": "上"
+      },
+      {
+        "sourceIndex": 80,
+        "sourceSha256": "3d810ed36d9748a8cf96c5a6b38a4393280ee520fdd19af1ce30f3880a68939a",
+        "text": "我要"
+      },
+      {
+        "sourceIndex": 81,
+        "sourceSha256": "e1a3b05d320374250fee7e7271875e5ff0c529ac72c0ded083967e56fcff369f",
+        "text": "这个"
+      },
+      {
+        "sourceIndex": 82,
+        "sourceSha256": "16aa48d4c09abd074ce401c1ab3d01a6210be52f42fde958dc21b223930e9aa9",
+        "text": "过"
+      },
+      {
+        "sourceIndex": 83,
+        "sourceSha256": "3db0d20a5c063e53eca9e05e1aaeea636af8f7c009e6aa50ae8dd64174c98ab3",
+        "text": "程"
+      },
+      {
+        "sourceIndex": 84,
+        "sourceSha256": "687df9983f0e8a0a3b3b2724f1d8068b9fa301351076ea572d56127696c5ebda",
+        "text": "我们"
+      },
+      {
+        "sourceIndex": 85,
+        "sourceSha256": "3f5441b8ebc2a03c1f484518db83c0d34f3430bb91e7e6fd7450cf35830243fa",
+        "text": "叫"
+      },
+      {
+        "sourceIndex": 86,
+        "sourceSha256": "4a56b3c3c36d7bb07ce63c4635653dd98a8cc7e43abc7a9ff15a45b7bb852e71",
+        "text": "曾"
+      },
+      {
+        "sourceIndex": 87,
+        "sourceSha256": "4aaf0253e7f1e3a45574ab253d17d6040af5fc6c83cb6be5f3298be24e9952df",
+        "text": "达"
+      },
+      {
+        "sourceIndex": 88,
+        "sourceSha256": "42e83ec047533d2b747fa81669852cebeb283d3a0360f80af9f18100c1bfc6cf",
+        "text": "辉"
+      },
+      {
+        "sourceIndex": 89,
+        "sourceSha256": "df342294485c697c332888fb90bc78bf4b8ea6f98a101aa17f05106848b82bfe",
+        "text": "最后"
+      },
+      {
+        "sourceIndex": 90,
+        "sourceSha256": "9062c959b9cd904afc39e8966880f5fec0c5bff880183051847301cfa7ae3d2a",
+        "text": "我们"
+      },
+      {
+        "sourceIndex": 91,
+        "sourceSha256": "683674a493f876f310e6780260c8f6bd2e516a328ff7c8069fdb9a17686a6809",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 92,
+        "sourceSha256": "1601781f468ae37263f086625944c892ed0fc757baadf165b9c1d195481d9f0e",
+        "text": "把"
+      },
+      {
+        "sourceIndex": 93,
+        "sourceSha256": "cc4de63ff44b16d8e765c193479039ebe6a1b77867f06be719f5f4864064c028",
+        "text": "这"
+      },
+      {
+        "sourceIndex": 94,
+        "sourceSha256": "3c908496a26c08683d5b897d45d187cd49462c86c24507af71a5dd12fcfe55cc",
+        "text": "一个"
+      },
+      {
+        "sourceIndex": 95,
+        "sourceSha256": "073fe2f954230c513b4a2adaa0381923db3e5f1772700cf9a0f313a9ba75e3fa",
+        "text": "就是"
+      },
+      {
+        "sourceIndex": 96,
+        "sourceSha256": "2e216b6d31c5d3120c3acbe1caf414f03aba59c26411fe7ac49a8d58f38006ed",
+        "text": "AI"
+      },
+      {
+        "sourceIndex": 97,
+        "sourceSha256": "b8cabcb4bca30ffb158fcb3d9d381107402979c2e1425959605ce9860c85c808",
+        "text": "这个"
+      },
+      {
+        "sourceIndex": 98,
+        "sourceSha256": "0cea4ae4163650899aedae76291c8d0f988be920d71f23d01d4b009d9c030648",
+        "text": "我们"
+      },
+      {
+        "sourceIndex": 99,
+        "sourceSha256": "997e6cbaecb158ebe9b0dfd61f2e33372a8c4c0075518ca71018f2eb7b9b6d76",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 100,
+        "sourceSha256": "6459c980f870a78422fc5bf861349f098b0ad07fb5412aa0b9e56f82200b15f5",
+        "text": "把"
+      },
+      {
+        "sourceIndex": 101,
+        "sourceSha256": "4b7a62e41622333482d3089545323ab7a4e851bff254c53247e7759cbde5dd08",
+        "text": "他"
+      },
+      {
+        "sourceIndex": 102,
+        "sourceSha256": "fbc9bf20a5f4d15e5bb68fedeecda698e09fce03d5dedee6fc42083d4be75298",
+        "text": "把这个"
+      },
+      {
+        "sourceIndex": 103,
+        "sourceSha256": "b94c5a904652f8119c4ea9c5bf9774fd88979268e7f371432c3bdcc6957fc004",
+        "text": "AI"
+      },
+      {
+        "sourceIndex": 104,
+        "sourceSha256": "6c456b31bb5645f5e0412130556f8d6d28ec463cb30f7f56ed31d8dc5787c0f4",
+        "text": "阳光"
+      },
+      {
+        "sourceIndex": 105,
+        "sourceSha256": "0ddbb1ab18315a7d92e83c37082a07a9129db117827be497fc0905d150f83ffc",
+        "text": "这个"
+      },
+      {
+        "sourceIndex": 106,
+        "sourceSha256": "f2eb3bffb53ccd9f948235a2181f513cbadf456b57870ae23aeab57bb9c7d2c4",
+        "text": "行为"
+      },
+      {
+        "sourceIndex": 107,
+        "sourceSha256": "6ed6e245caa907f45af943b8f6f5ba4b75d067eb1755cd87ae037144b4ce5c47",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 108,
+        "sourceSha256": "3051bd4f3a4827462ec8dce034cfcbafc23260243e13d80e403f163dbc86840d",
+        "text": "阳"
+      },
+      {
+        "sourceIndex": 109,
+        "sourceSha256": "1398c79b91efb6985a32a0872321ec8cd5308bbd109c2b8cfbadc05bd3e6c3f6",
+        "text": "光"
+      },
+      {
+        "sourceIndex": 110,
+        "sourceSha256": "6b31a2ac2b32f3d3fbbecab2cd53ed87c77af9ac911dbb78f0c4bb2aade84a8f",
+        "text": "我们"
+      },
+      {
+        "sourceIndex": 111,
+        "sourceSha256": "5620fdcdeb7ebf180e83e89f42e6a3a559b27e69fab22e532cc2a5d6bee0895b",
+        "text": "把"
+      },
+      {
+        "sourceIndex": 112,
+        "sourceSha256": "1b09c4fa75a2ae71c53643f335c21dfd94fc38604147b826387071bd74394fee",
+        "text": "他"
+      },
+      {
+        "sourceIndex": 113,
+        "sourceSha256": "1321d26ebaf38942879f9f0188e1d28bf848eb367f34e89458fae2056ab8d2c3",
+        "text": "信"
+      },
+      {
+        "sourceIndex": 114,
+        "sourceSha256": "fe407a2ad73e94bd7c4642c9e9ef2d60d4097ad2136b96da576a8416b66a073c",
+        "text": "任"
+      },
+      {
+        "sourceIndex": 115,
+        "sourceSha256": "3eb83eb8978fd78f50a86c789b165fc9b18c5270d003b1a5f035f3c0f52d9a72",
+        "text": "了"
+      },
+      {
+        "sourceIndex": 116,
+        "sourceSha256": "272c8fb8dde8c91758689aa9f701ad27c0eb0e2f04bc2e2bc6d3d50d62a98b5e",
+        "text": "五"
+      },
+      {
+        "sourceIndex": 117,
+        "sourceSha256": "4807ea47b4332ba7ae379c2df219ecd6fbab2c70a9fff60b36e7bfbe54f7bb91",
+        "text": "个"
+      },
+      {
+        "sourceIndex": 118,
+        "sourceSha256": "991f7130753dd8be903911c10adf415086c883809ec6f22f3730e18a091c2395",
+        "text": "AI"
+      },
+      {
+        "sourceIndex": 119,
+        "sourceSha256": "6459635721b8eab4e75859b7a78acd029aa9dd7d12d9fa2a496d8700b2c716ae",
+        "text": "光"
+      },
+      {
+        "sourceIndex": 120,
+        "sourceSha256": "e183941d31c869d2ffa27ca5c90a6bc516c75ddf39a1e0e144a503b9c1af5c0a",
+        "text": "都"
+      },
+      {
+        "sourceIndex": 121,
+        "sourceSha256": "e45aeb77c9e02bb8cb2f2b1b4e260572a6bc5135d9613ce3e2bb82bff53f727a",
+        "text": "出来"
+      },
+      {
+        "sourceIndex": 122,
+        "sourceSha256": "0da3c2a148c905b7c66ba00c79dafc1ae7b9334f64086053368a2e22466677a6",
+        "text": "一个"
+      },
+      {
+        "sourceIndex": 123,
+        "sourceSha256": "066c4ff0a3e04ea8fbf2b1e85838f5e620e4690d2fca7c7dda84d6635f5bb503",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 124,
+        "sourceSha256": "6cf1f8971b790fc1d8379a74fd23020e1fe458159734eb36a9b532286dfd9797",
+        "text": "做"
+      },
+      {
+        "sourceIndex": 125,
+        "sourceSha256": "39bc78107d63423386f6c255282194b3eb46afc15ee37c54bd28f4e9a2cba5e2",
+        "text": "文"
+      },
+      {
+        "sourceIndex": 126,
+        "sourceSha256": "2c856fc76735e74ce58f5f406007c53b8bcccc7fbf9abf03e025920f89f1ae1f",
+        "text": "案"
+      },
+      {
+        "sourceIndex": 127,
+        "sourceSha256": "ca2f2bdff06cb674ad47ab6f9a22544d61597ce1693dcb116beb718e0e7a04d7",
+        "text": "找"
+      },
+      {
+        "sourceIndex": 128,
+        "sourceSha256": "9db4f3ab07061e61b150cb54b8647e15783d75069292dfefac4ad08ccce12f15",
+        "text": "你"
+      },
+      {
+        "sourceIndex": 129,
+        "sourceSha256": "a655a0747fe144be8addd6ec273787862618102fb7c28eaaac8bf7cfd928ebea",
+        "text": "七"
+      },
+      {
+        "sourceIndex": 130,
+        "sourceSha256": "df4fe48c1274eee76c618c1eacf26525ff484bad5dae248906df75360c86d18d",
+        "text": "技"
+      },
+      {
+        "sourceIndex": 131,
+        "sourceSha256": "fab50b17b1f10740481b22463ae8356c61a48a5cb5867b4166dc41c5280dbbd4",
+        "text": "能"
+      },
+      {
+        "sourceIndex": 132,
+        "sourceSha256": "b240ee3bd488938fee9f640f47968ce9c97eda57a60a17deb362a8ae4549304d",
+        "text": "一个"
+      },
+      {
+        "sourceIndex": 133,
+        "sourceSha256": "c8d98dafc2710f9cf4626cf40144d5ff0375477662a5102bddf925bd03432337",
+        "text": "爪"
+      },
+      {
+        "sourceIndex": 134,
+        "sourceSha256": "f7fa83534e755550c46e935fda4cbf95573813623291ed24f142f05e740aa3e0",
+        "text": "子"
+      },
+      {
+        "sourceIndex": 135,
+        "sourceSha256": "f73d55eda8efb1573f650bdbd7b42a1457148da9e7c4736965d0eedc03021d11",
+        "text": "剪"
+      },
+      {
+        "sourceIndex": 136,
+        "sourceSha256": "f338afa78d5ff4e9b5304084fbaed6a176ea719ff951a396da903406be92e90c",
+        "text": "辑"
+      },
+      {
+        "sourceIndex": 137,
+        "sourceSha256": "c9f936a5ae456b90fec0b6d007fc615cdc10d8043c60e35efe0659ecb986fdab",
+        "text": "时"
+      },
+      {
+        "sourceIndex": 138,
+        "sourceSha256": "d10f8879ccfac9723df0384d34dd3c8921e9945dfc0fcaac745e9e9ec2677690",
+        "text": "一个"
+      },
+      {
+        "sourceIndex": 139,
+        "sourceSha256": "4f1b33ac00fef2db7a4a3c01b5668249682ddff4ccbd47fe86ea6344f402fb71",
+        "text": "爪"
+      },
+      {
+        "sourceIndex": 140,
+        "sourceSha256": "b3c15c85f61bfa8e45cb51e008664e7fd75cd1df342ab69d1cfd83b390e80c18",
+        "text": "子"
+      },
+      {
+        "sourceIndex": 141,
+        "sourceSha256": "b0b76c1a294c0f87f69b528a4dd8b07d3b6c0fe54208c377f5de8dbda4540d26",
+        "text": "发"
+      },
+      {
+        "sourceIndex": 142,
+        "sourceSha256": "93a70ae64680e4d624571f08594cf089e1943ab939283b938792c7cc80f235c6",
+        "text": "布"
+      },
+      {
+        "sourceIndex": 143,
+        "sourceSha256": "ccb579fead0bd94dba691aff45ca48c8b0bac6683c992ef3ba8e1060bc622c59",
+        "text": "一个"
+      },
+      {
+        "sourceIndex": 144,
+        "sourceSha256": "2c5ce649ae12835bb3f9d2a47409b0c703327a24ac9855546880d86f966775b9",
+        "text": "爪"
+      },
+      {
+        "sourceIndex": 145,
+        "sourceSha256": "770957027bb0ef97198db0f25b961b679e0663a4e09c1be54db244d9c3591b8e",
+        "text": "子"
+      },
+      {
+        "sourceIndex": 146,
+        "sourceSha256": "36228bce99079fa0543f3ff7200065592cc3e14fff19eb0a4d828aad2de7e299",
+        "text": "跟"
+      },
+      {
+        "sourceIndex": 147,
+        "sourceSha256": "e16b700eb19a521be22e8cfd63360c18f26f4497cd57c80ccf348796cf1d88fb",
+        "text": "这"
+      },
+      {
+        "sourceIndex": 148,
+        "sourceSha256": "94c2af52bf9d5dc45ccc4c73a5ef8cd46f43c858cbb107352300391836381535",
+        "text": "只"
+      },
+      {
+        "sourceIndex": 149,
+        "sourceSha256": "c817974eca3c6c84ade1761db98c78a34cf95c6187d6b9e9051cdf6db6eb4394",
+        "text": "动"
+      },
+      {
+        "sourceIndex": 150,
+        "sourceSha256": "0ff248856cf00d07b2b24f2fd3657d9690bd35520171161ceecf823327502dcb",
+        "text": "小"
+      },
+      {
+        "sourceIndex": 151,
+        "sourceSha256": "d83d6033189c87ba192e442eb95742d5c6890ef6060dc37d79b22be52a33c347",
+        "text": "兽"
+      },
+      {
+        "sourceIndex": 152,
+        "sourceSha256": "34ebeeb5fa815deddb5a2554cda8feb5c6033cd7c128c6d5da054e72baeae43d",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 153,
+        "sourceSha256": "6c9af2f6eca5af3b537dab625e46c70da147375f94e6c1a5b0ca375804a5d6cd",
+        "text": "一个爪"
+      },
+      {
+        "sourceIndex": 154,
+        "sourceSha256": "3a8df49249097d5b07e38a6e4181a5f6ad9ad5d5c32f3c03e4106821e05fa397",
+        "text": "子"
+      },
+      {
+        "sourceIndex": 155,
+        "sourceSha256": "def80704f6f4c21747b1bc574be89d031a66268104860124926226f6b39651b4",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 156,
+        "sourceSha256": "e6841d934ccb008d5df4d18cbbb85aeec06b6265f3c48e70c9648c103821bb2d",
+        "text": "剪"
+      },
+      {
+        "sourceIndex": 157,
+        "sourceSha256": "19ed7906c9e59a5d0867e8421fd5970dde4666f4a4508f928a4358036603e4fe",
+        "text": "划,"
+      },
+      {
+        "sourceIndex": 158,
+        "sourceSha256": "af6c1a211f55a1722df885fa9849b5d2c6d0ee5783cc441bbe53b4b0c7cda305",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 159,
+        "sourceSha256": "129e7233d72d70dfa34a669fe4ac9c38167be7ac47dc59310651d61b421c0cc6",
+        "text": "统"
+      },
+      {
+        "sourceIndex": 160,
+        "sourceSha256": "8abb2492ec1640126b874de11e9786f6f3fc7a69791a5df7b837013a5256b71c",
+        "text": "一"
+      },
+      {
+        "sourceIndex": 161,
+        "sourceSha256": "c182bd81c0252d9a14a2acdbd4adc86f6ca1e6b9c2989440c95b6d13cc43d85d",
+        "text": "直规"
+      },
+      {
+        "sourceIndex": 162,
+        "sourceSha256": "9fc5d954d2e0b20feb858e46e42a1df52ac36a77f7572849ab2ef3714fa251a0",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 163,
+        "sourceSha256": "262d8ccd1e17d29d7e1b6e4664afb19c7ef86f46522bc2babfa3be8ac614d9fb",
+        "text": "那"
+      },
+      {
+        "sourceIndex": 164,
+        "sourceSha256": "df253727ced839d323e5c3f8986f3f31b79f5c2c5c33f06032b335dc3ca4f9ed",
+        "text": "这"
+      },
+      {
+        "sourceIndex": 165,
+        "sourceSha256": "944647781c4ecfe5f8b512f901c720cc68313043a926943f096466faa6dad5e1",
+        "text": "只鸭"
+      },
+      {
+        "sourceIndex": 166,
+        "sourceSha256": "6c834f220cfbbd77a404e4fca57e5a409205aa9c64ae114e7dc81b7a2f10f445",
+        "text": "子"
+      },
+      {
+        "sourceIndex": 167,
+        "sourceSha256": "9d9848d78712329441a1bbd4f1955829ab4f693db46ad46c606a6c918577f96c",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 168,
+        "sourceSha256": "5358ba5dc4fdb1912edd450160632748a8c94c29b10ed74fa77bc76969b0171a",
+        "text": "完全"
+      },
+      {
+        "sourceIndex": 169,
+        "sourceSha256": "991682882876250411263b792dc933f3bf286dd8c8274ef13c6a160d1a7552ef",
+        "text": "地"
+      },
+      {
+        "sourceIndex": 170,
+        "sourceSha256": "acba25b171a5ff533c0367c98a6c8a7543973ce5fdb52bfbedd30eddef95ee5b",
+        "text": "用"
+      },
+      {
+        "sourceIndex": 171,
+        "sourceSha256": "253c1631fed757fcf78aeb5f9bde63619692db7105d1b6fba5ac639bd9727499",
+        "text": "AI"
+      },
+      {
+        "sourceIndex": 172,
+        "sourceSha256": "650cf3ee255dd4388efc6b9697a380ead08d2a78ed8c81b1b5640ff6d5e885a8",
+        "text": "去"
+      },
+      {
+        "sourceIndex": 173,
+        "sourceSha256": "8875cf61fbd36a6fd82145a5e669ecd8a47571015e2becdb637a1dc876e40b49",
+        "text": "代"
+      },
+      {
+        "sourceIndex": 174,
+        "sourceSha256": "9f106c9205424ae726d599977259c25779ec320b5d80ff8e32ee34cb57206212",
+        "text": "替"
+      },
+      {
+        "sourceIndex": 175,
+        "sourceSha256": "e3edf5db2f1e096cbf311cc333ad886e867be4a28abbc4841bcd264bf83636b3",
+        "text": "了"
+      },
+      {
+        "sourceIndex": 176,
+        "sourceSha256": "ba2ff2dace6210b724958acd6b4345fe84438721cc6e3b27fd447a8b0df7ba33",
+        "text": "一"
+      },
+      {
+        "sourceIndex": 177,
+        "sourceSha256": "0a003fcee6fd09aaf2cdd113d8f4b6ae93ad2a97be561bd4ff4ce4140cd81a53",
+        "text": "整"
+      },
+      {
+        "sourceIndex": 178,
+        "sourceSha256": "5edc8f499bb56195d0d0751b75503cf3cf90469aa510aaa22e6198066e7002ef",
+        "text": "个"
+      },
+      {
+        "sourceIndex": 179,
+        "sourceSha256": "25f993df0f10fcc3791147a5414bc17b86101841a5308147df9d3cc288e8c47a",
+        "text": "行"
+      },
+      {
+        "sourceIndex": 180,
+        "sourceSha256": "01f9cb7aa96f6c2c9123cc41f38996d45f3e7b32dc376813008b21cfed0ffbc4",
+        "text": "为"
+      },
+      {
+        "sourceIndex": 181,
+        "sourceSha256": "38a90b484c60dff2b281c9da8bb638460a2adf08d047b80eadf37d57201f52d3",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 182,
+        "sourceSha256": "dee721c04077c16f9538ba86eb7131688e2fdb4903c9adb12f499ca375ff08ba",
+        "text": "顾"
+      },
+      {
+        "sourceIndex": 183,
+        "sourceSha256": "ca802215dc35daae6223e1e44aedd60271a38e65b4384de87b41d61994896a36",
+        "text": "名"
+      },
+      {
+        "sourceIndex": 184,
+        "sourceSha256": "0ba8ee81028f9530531d95bd675c0985e90710bc1e689c0e4356fe7de6cc0b39",
+        "text": "让"
+      },
+      {
+        "sourceIndex": 185,
+        "sourceSha256": "babb4dbf77ec37153940e49bc2061f383a5873536317bff7965caca9f3cf1e3a",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 186,
+        "sourceSha256": "46e7a3898e1455d9eac95ac13c04fbb01b0f7c53953451ae2a43e839b4509a7e",
+        "text": "20"
+      },
+      {
+        "sourceIndex": 187,
+        "sourceSha256": "7ba453fd20e45c59d4fb1a01b8ad8b11f522f36e0f8dcbad68ab007511cfad86",
+        "text": "至"
+      },
+      {
+        "sourceIndex": 188,
+        "sourceSha256": "2b282736c53580658224bc159f069d8cb86c26e386bd0690e2fd9a1ec9b009fb",
+        "text": "40"
+      },
+      {
+        "sourceIndex": 189,
+        "sourceSha256": "8398506abfd20623edcd21ab36093126308412e0db5be9e9ffa9ece6f820f3f6",
+        "text": "小时"
+      },
+      {
+        "sourceIndex": 190,
+        "sourceSha256": "99b73aa8e6548a3c85961df8e77e8fb5d415894449cea07dcb7488f10924e0fc",
+        "text": "你"
+      },
+      {
+        "sourceIndex": 191,
+        "sourceSha256": "d30a9daf663f6dbee1c4e10e092c62fb3e002a3a8753d51894ca91b2a3b2e0d6",
+        "text": "也"
+      },
+      {
+        "sourceIndex": 192,
+        "sourceSha256": "cf517b32537b4f71fb77fc4dd3dc0c84d8124046b748aad009d1643f99116150",
+        "text": "不用"
+      },
+      {
+        "sourceIndex": 193,
+        "sourceSha256": "2c088cbc30dfc0f1628447f287c3dcca530c0952e4ed522ecfd47fe097be7c95",
+        "text": "给"
+      },
+      {
+        "sourceIndex": 194,
+        "sourceSha256": "690036a5da55e5355615e3204773a13825695059b1010eaeae28d0638d6b7fcf",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 195,
+        "sourceSha256": "9db79b7d96fee219cffb1b14f4d63f50f84eae873425460013867b628de70675",
+        "text": "发"
+      },
+      {
+        "sourceIndex": 196,
+        "sourceSha256": "da601d2e10ad3e4ba1a53fe439b122a5c1fccd3778556f0f7b8cc439e7ddfae9",
+        "text": "布"
+      },
+      {
+        "sourceIndex": 197,
+        "sourceSha256": "a65cd8053b704e0c2428d8d4034a00246b416217df5237b335b920a047849a99",
+        "text": "电子"
+      },
+      {
+        "sourceIndex": 198,
+        "sourceSha256": "3fe2db8781b0bc3fa48a4008b877b344c7f263c40cf6e5a8f60221fcf1e2307c",
+        "text": "不用,"
+      },
+      {
+        "sourceIndex": 199,
+        "sourceSha256": "bbe6730b02d0e0e79b72554b7c16e61044abf5bffa43b0d2f0b8c3005365187e",
+        "text": "然后"
+      },
+      {
+        "sourceIndex": 200,
+        "sourceSha256": "1aebeb8a0f39a20e6a34162b5a35a6fba6eefd2d580b7ca36263b96c3f16cc59",
+        "text": "你"
+      },
+      {
+        "sourceIndex": 201,
+        "sourceSha256": "2c8d3b99679f525db15ad4f3e1268ee85c96b141331aacaffb6c65d54c75e2bb",
+        "text": "每"
+      },
+      {
+        "sourceIndex": 202,
+        "sourceSha256": "b3af463ad0ec1d83aa91d8e1c0f24abb01e015bf3d8bb676f0cdec71b32b51a1",
+        "text": "天"
+      },
+      {
+        "sourceIndex": 203,
+        "sourceSha256": "9b1384c1ded24b9750eb750ba5905baf8bfb917f4203ce21dbb95a0757376ac3",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 204,
+        "sourceSha256": "c12cda3248edbcdd3b11669c270b3849d869b4b32e4f48d5cf19bd032b520af8",
+        "text": "都"
+      },
+      {
+        "sourceIndex": 205,
+        "sourceSha256": "14d36d2251103e06f73cda93da00eb3b0fa87445f206f842f74b9e77f8c2cbb3",
+        "text": "给"
+      },
+      {
+        "sourceIndex": 206,
+        "sourceSha256": "42ee7b751fde55a0c65c4481027617af35cdbbcb194e06d0bb2e27a46e05bbb3",
+        "text": "你"
+      },
+      {
+        "sourceIndex": 207,
+        "sourceSha256": "312830d3a50064c0ffdf176516d97366962b9ace9ed6d9ce111839d4104c4f32",
+        "text": "所"
+      },
+      {
+        "sourceIndex": 208,
+        "sourceSha256": "bb7189bd2e696ae285f834d50861ba4f337d49d3caa9c7842fd44d96079e0e0c",
+        "text": "谓"
+      },
+      {
+        "sourceIndex": 209,
+        "sourceSha256": "cbea30fe78205139617f8ca83c59f8aab7aa33a24f38b306a8f62e9daae10a04",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 210,
+        "sourceSha256": "1046c061149f01ee80877e75893d8cf05c78d9c65ec0962a58206faa31eec478",
+        "text": "红"
+      },
+      {
+        "sourceIndex": 211,
+        "sourceSha256": "223c9b98bb60e8f10c8102cb26d9b2a85541ee1063ce828612dcb0c689f3a9aa",
+        "text": "色"
+      },
+      {
+        "sourceIndex": 212,
+        "sourceSha256": "56ee74d21d22663a42416f333fd71931f6c68275757264bd6b75305d096800d4",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 213,
+        "sourceSha256": "d83bda4c2ec9f3951c57def6d76143726d8e94ed6da6296d5e4ca384942b1845",
+        "text": "吧"
+      },
+      {
+        "sourceIndex": 214,
+        "sourceSha256": "960417f0b5055b4e953692b8e476e0520c08e9b44d370ab14023d7eb71728198",
+        "text": "然后"
+      },
+      {
+        "sourceIndex": 215,
+        "sourceSha256": "fa1e32a6e0775dd8df09286b2bd7915aed3584c961c7a0eafc8143f732b198b6",
+        "text": "我"
+      },
+      {
+        "sourceIndex": 216,
+        "sourceSha256": "27e2bab4c1a2f23eeb8e8142b814769620f7208fdaeb91758972768adcaeb5ad",
+        "text": "自"
+      },
+      {
+        "sourceIndex": 217,
+        "sourceSha256": "f557429f3303e74504b3d7884d4ae2e124dcc3525ae598b711fe14f358fef789",
+        "text": "写"
+      },
+      {
+        "sourceIndex": 218,
+        "sourceSha256": "5da37a152ff82215acedf8f651395d3807218924647bf0556013514e9dce0f6a",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 219,
+        "sourceSha256": "262e3e311dc2d6eec4ab8e811ea0345c96d6c3339ec99ed55d73bccb2bc395dc",
+        "text": "吧"
+      },
+      {
+        "sourceIndex": 220,
+        "sourceSha256": "edb260156c8b2fe2ab760787c09d7948c63de63e272ef8a045810f08e6e3e5ef",
+        "text": "到底"
+      },
+      {
+        "sourceIndex": 221,
+        "sourceSha256": "32b59d57f46431f3e42be75b1662ca4e796dd0ff4d9270e87d47b68b19a8a217",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 222,
+        "sourceSha256": "9dd0821d338f3e43fc20567cfbd26d398e44c09f95495dcb2f4a4f309f5c0d93",
+        "text": "里面"
+      },
+      {
+        "sourceIndex": 223,
+        "sourceSha256": "73c10519bdfaed822b4a8d2ed2402b35d99993702c62fccb83f2c6101cbf7258",
+        "text": "有一"
+      },
+      {
+        "sourceIndex": 224,
+        "sourceSha256": "e8cf4788bfd77f225709a042da81767a74d4c9112822646b712df4350dc2e1fb",
+        "text": "些"
+      },
+      {
+        "sourceIndex": 225,
+        "sourceSha256": "0fc83e26a5aa2b5c2d1a4cda34c30fbccf2ad388c8883c9c86e72f5998824a94",
+        "text": "实"
+      },
+      {
+        "sourceIndex": 226,
+        "sourceSha256": "f87e7f461b6786c13d9555c89e33c3b46b4ec23653e8bb2af635632f18ba7765",
+        "text": "性"
+      },
+      {
+        "sourceIndex": 227,
+        "sourceSha256": "842852a602271564be28a16fc27ea682485906d15813039dcd5818626bbe9321",
+        "text": "那"
+      },
+      {
+        "sourceIndex": 228,
+        "sourceSha256": "157e44b121e8f28e1a225bda94efe8b5f8cf1b1af38e38c1995c511a570eba6c",
+        "text": "的话"
+      },
+      {
+        "sourceIndex": 229,
+        "sourceSha256": "19b09a8f76a3efc75d04a70ded305e79e286398ae2df7f3804de74248a8eff6c",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 230,
+        "sourceSha256": "eb36d1da45ed982b78ce26ede28b07a7b50c27f4903a9bb95d79592dcee184fd",
+        "text": "即"
+      },
+      {
+        "sourceIndex": 231,
+        "sourceSha256": "99274c78270ab9cd968638af59adb77d5b3bb962988d3bc7804245be2ff3a7e3",
+        "text": "时"
+      },
+      {
+        "sourceIndex": 232,
+        "sourceSha256": "b97d68117b574d6bec48749fe71e99d894555566e5ca93d81d712fd948d55b99",
+        "text": "转"
+      },
+      {
+        "sourceIndex": 233,
+        "sourceSha256": "7caafd4b365d414aef34417f8514285d5e9130b0d5e92da6cdb7a0f51802b348",
+        "text": "化"
+      },
+      {
+        "sourceIndex": 234,
+        "sourceSha256": "52d6d1bf5c763afb444937cdc6492002a22a71222156c10044a3a3eab5ed09cf",
+        "text": "那"
+      },
+      {
+        "sourceIndex": 235,
+        "sourceSha256": "4c25c148cad92e79cab2abd974fcd3b2ba38afed1e51a03560c81a02b6a49cd8",
+        "text": "就是"
+      },
+      {
+        "sourceIndex": 236,
+        "sourceSha256": "62ef3ba4e9b050269b2ae905a2f1389a05223d7b8d6904ed082d9edd97d4bc47",
+        "text": "它"
+      },
+      {
+        "sourceIndex": 237,
+        "sourceSha256": "2f4be84ef493e5bda1a189bd208f15294f2f66927c3964eac271a8af5a0e5c2d",
+        "text": "每"
+      },
+      {
+        "sourceIndex": 238,
+        "sourceSha256": "de1c79792dbf49c9d78ae6196e49590bcfb2a6b9bb79d87059a10f660a033ba4",
+        "text": "个"
+      },
+      {
+        "sourceIndex": 239,
+        "sourceSha256": "b8f1e1252369c211d741fe1a23824dc05445f49088af4c3b2742dfbb268fdcce",
+        "text": "红"
+      },
+      {
+        "sourceIndex": 240,
+        "sourceSha256": "90e607fc1877344e4e25f2b4bf12fd2cfff7a2210381736ab7658b3101787baf",
+        "text": "色"
+      },
+      {
+        "sourceIndex": 241,
+        "sourceSha256": "71a372fba1d1e9cc70ef431f8e08748a93669eb78e20151cdc5019be78bd732d",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 242,
+        "sourceSha256": "8129d512c94ec78ba707264076bd4010f369e61e7b8d81cc4c5a10fbbdd6f062",
+        "text": "这个"
+      },
+      {
+        "sourceIndex": 243,
+        "sourceSha256": "ebe09d53db0fce656b378d6c80e18a24edca6d06c6ab1b57894f6643f7a9b79d",
+        "text": "上"
+      },
+      {
+        "sourceIndex": 244,
+        "sourceSha256": "9a649f33fd994967171191c8f372cc58fbc67d61ad49c770e3ae1da6d2d3356f",
+        "text": "扬"
+      },
+      {
+        "sourceIndex": 245,
+        "sourceSha256": "c819f2ffddad46837cf4c584caef6ccbf80622248b25479692621294f9990ba2",
+        "text": "就"
+      },
+      {
+        "sourceIndex": 246,
+        "sourceSha256": "00ffc715995fd00604a31c9256e1e4f2e3057b1742cc0b52ad2faf0855423465",
+        "text": "对"
+      },
+      {
+        "sourceIndex": 247,
+        "sourceSha256": "d427f625c3503dc92c572fa0ac4f698e1f0491ef9c4bc382d19c22a374b63b59",
+        "text": "下"
+      },
+      {
+        "sourceIndex": 248,
+        "sourceSha256": "fe9f05e254af94dd9c8205cde64c031fb276837d3173e5a36b2bdd4dcac8d3b8",
+        "text": "扬"
+      },
+      {
+        "sourceIndex": 249,
+        "sourceSha256": "25d65bea503f0e7719b7619c949834bc671b9bf7a07418cb5d73099db74c3efb",
+        "text": "有"
+      },
+      {
+        "sourceIndex": 250,
+        "sourceSha256": "5f4add034f19e58abb002bb51969fdbd130d9ae75c3720261f1dce0c89de05e0",
+        "text": "些"
+      },
+      {
+        "sourceIndex": 251,
+        "sourceSha256": "24e0b7cde4f1b8ba29622681951a7a1e7263fe7fb63db25ddfd8d294d40c6e52",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 252,
+        "sourceSha256": "9d4000762d0fcc6175ddac14c168fa8066a94e679af790343e599bf63cb5321e",
+        "text": "做"
+      },
+      {
+        "sourceIndex": 253,
+        "sourceSha256": "de8fdb844de69ee07999d0d2e00981b85015eba413d18a871c3b28ec2bf18f81",
+        "text": "讲"
+      },
+      {
+        "sourceIndex": 254,
+        "sourceSha256": "051fb489c21427fa0f8d8a91a525316861ab6b4c52b8ce049a7f9145a8a254d1",
+        "text": "解"
+      },
+      {
+        "sourceIndex": 255,
+        "sourceSha256": "a30d264b1377159771b54901f1e5be1975f8b037bbc6e7f927a115ae1fe0f4e4",
+        "text": "人"
+      },
+      {
+        "sourceIndex": 256,
+        "sourceSha256": "f5548d88bca945acd1831aa724f5260188cf8d16f48d532979c075afcefa58b6",
+        "text": "那"
+      },
+      {
+        "sourceIndex": 257,
+        "sourceSha256": "5f3150677498ce43cf2c9f36f5aa23c81bb3a8b8c642938cdb2a35065fa40d22",
+        "text": "有"
+      },
+      {
+        "sourceIndex": 258,
+        "sourceSha256": "6a52c8932645744e329e04626cf21db6cc18a9eb3968e2f2c9e578eb35270586",
+        "text": "些"
+      },
+      {
+        "sourceIndex": 259,
+        "sourceSha256": "72ea4db16d3ea4abe4119be9a67145f1d1cc6a876df244c72fc6d070d7fdae3e",
+        "text": "我们"
+      },
+      {
+        "sourceIndex": 260,
+        "sourceSha256": "d9640115b11049a08a01229d29aca7015318189e6070e2153de37f849210ba82",
+        "text": "实"
+      },
+      {
+        "sourceIndex": 261,
+        "sourceSha256": "ed1fdf99996ae227ae9998d3a5b4f6ba65559edf3f028888a0dc04ce10f430b6",
+        "text": "质"
+      },
+      {
+        "sourceIndex": 262,
+        "sourceSha256": "9e8f2c40e4a0f9aeebe318185e7d1c011783d21c03f5e856f0239972e5e016c6",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 263,
+        "sourceSha256": "a1d31d14ef9dc2f5e32bc603ffbc9b8c376cf1570c1cc734adb0205e9b27e279",
+        "text": "我们"
+      },
+      {
+        "sourceIndex": 264,
+        "sourceSha256": "2a7280af48a10f974101f4dc991422f98b9e48d5f3bfb00d70293d00e3018348",
+        "text": "是"
+      },
+      {
+        "sourceIndex": 265,
+        "sourceSha256": "2d68c68f0e31655f98dfb00ae6036b04fd112af97b8be3a8a5f9117e3e974852",
+        "text": "做"
+      },
+      {
+        "sourceIndex": 266,
+        "sourceSha256": "0d1f834949f1107c0dd494f5ffac91e27377f973a8b64534dcea5d63636e6343",
+        "text": "那个"
+      },
+      {
+        "sourceIndex": 267,
+        "sourceSha256": "8d9327af707b31bb0c13aa6323be41f993e25ca9c5831d157db27b2f892e1dee",
+        "text": "呃"
+      },
+      {
+        "sourceIndex": 268,
+        "sourceSha256": "0a92630eb7e8a6ba3f7a33a224a705f85cc96f34a3cbccd5f99f4f4466de55e3",
+        "text": "的"
+      },
+      {
+        "sourceIndex": 269,
+        "sourceSha256": "252c4eb49c6ac468767498072f3c58f370c2c0d393944d6fd79074ad1f77cfc7",
+        "text": "形"
+      },
+      {
+        "sourceIndex": 270,
+        "sourceSha256": "55c11076f77ded7c67ecb3f570f8a3a89a7734bdfff02c909dbe151646f0b2ec",
+        "text": "容"
+      },
+      {
+        "sourceIndex": 271,
+        "sourceSha256": "4f9914c3e475e4e0e47b5fadb69749be7f859e4de089bb5df6a8a6411ebc02c0",
+        "text": "那"
+      },
+      {
+        "sourceIndex": 272,
+        "sourceSha256": "3723f3aaced638a23237be19aedd47047b772e08d59a05ffde8c5d7729bd7d52",
+        "text": "我也"
+      },
+      {
+        "sourceIndex": 273,
+        "sourceSha256": "4ce6a95d126351f2f7600dd71a7d60d264ddbc7ebd9b1d0b9708267b30ea0682",
+        "text": "不"
+      },
+      {
+        "sourceIndex": 274,
+        "sourceSha256": "8c2119622e8bc344d5c05facb2772a6b884683b6ee99c2f1ddc14fba5363346c",
+        "text": "可能"
+      },
+      {
+        "sourceIndex": 275,
+        "sourceSha256": "f71c0657978ead6ba11eef132e4e00813078f0e46be5e609c60cc6a948e57831",
+        "text": "再"
+      },
+      {
+        "sourceIndex": 276,
+        "sourceSha256": "07d1c74f4bece340d0b6a5d6e5348ecb1c97a8a512b6814012fe60ffc365df00",
+        "text": "想"
+      },
+      {
+        "sourceIndex": 277,
+        "sourceSha256": "a9773a10d7728630cc7700c3c245a477f6be5b877cd5dd3d9c179b4118a24206",
+        "text": "了"
+      }
+    ]
+  },
+  "outputRoot": "/Users/andy/Documents/视频素材/media-output/run-MdLxym",
+  "runtime": {
+    "ffmpeg": {
+      "path": "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg",
+      "sha256": "7c879aa8c74cc42fbdb9c3c254c25ebe67c931e69db6be7a8ed3141a603a5a37"
+    },
+    "ffprobe": {
+      "path": "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe",
+      "sha256": "3fd56c413585aa685ba5404a5ff1b3682eb43f8cb67fbb401a39a9a0c2215233"
+    }
+  },
+  "editing": {
+    "audio": {
+      "loudness": {
+        "enabled": true,
+        "integratedLufs": -16,
+        "lra": 11,
+        "truePeakDbtp": -1.5
+      },
+      "music": {
+        "mode": "none"
+      },
+      "originalEnabled": true,
+      "originalVolume": 1
+    },
+    "color": {
+      "mode": "original"
+    },
+    "pace": "natural",
+    "pause": "moderate",
+    "targetDuration": {
+      "mode": "smart"
+    },
+    "selection": {
+      "mode": "keep-words",
+      "ranges": [
+        {
+          "endSeconds": 105.472,
+          "startSeconds": 0
+        }
+      ]
+    }
+  },
+  "subtitleRevision": {
+    "originalMaster": {
+      "path": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/video-settings/members/63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09/media-ingest/entries/7454e59690be4ac61623700fa758a6cf324414d04fcb8b20b8e61c92009dc24a/working.mov",
+      "sha256": "8939280ad2a66c9604e611fa51fbad4b1fdf47e2f70d78cdf244092a249bb4de"
+    },
+    "baseTranscriptRefs": [
+      {
+        "path": "/Users/andy/Documents/视频素材/media-output/asr-preparations/205c44b19c969859d03bc86dafa176af/fb1185dc-bdd0-4344-aa47-967438c4695f/transcript.json",
+        "sha256": "cc285e5ef0898bba8335e33fee9bc5ecd69ce48ae24ed9beb35ac3c0013b8476"
+      }
+    ],
+    "replacements": [
+      {
+        "wordIndex": 0,
+        "text": "乐"
+      },
+      {
+        "wordIndex": 2,
+        "text": "显"
+      },
+      {
+        "wordIndex": 6,
+        "text": "这个"
+      },
+      {
+        "wordIndex": 8,
+        "text": "员"
+      },
+      {
+        "wordIndex": 11,
+        "text": "什么"
+      },
+      {
+        "wordIndex": 14,
+        "text": "气"
+      },
+      {
+        "wordIndex": 17,
+        "text": "个"
+      },
+      {
+        "wordIndex": 21,
+        "text": "显"
+      },
+      {
+        "wordIndex": 25,
+        "text": "这个"
+      },
+      {
+        "wordIndex": 27,
+        "text": "员"
+      },
+      {
+        "wordIndex": 34,
+        "text": "什么"
+      },
+      {
+        "wordIndex": 39,
+        "text": "议"
+      },
+      {
+        "wordIndex": 40,
+        "text": "这样"
+      },
+      {
+        "wordIndex": 46,
+        "text": "讲"
+      },
+      {
+        "wordIndex": 48,
+        "text": "试"
+      },
+      {
+        "wordIndex": 49,
+        "text": "图"
+      },
+      {
+        "wordIndex": 52,
+        "text": "访"
+      },
+      {
+        "wordIndex": 55,
+        "text": "发"
+      },
+      {
+        "wordIndex": 56,
+        "text": "布"
+      },
+      {
+        "wordIndex": 58,
+        "text": "什么"
+      },
+      {
+        "wordIndex": 68,
+        "text": "动"
+      },
+      {
+        "wordIndex": 71,
+        "text": "有谈"
+      },
+      {
+        "wordIndex": 72,
+        "text": "错"
+      },
+      {
+        "wordIndex": 73,
+        "text": "话"
+      },
+      {
+        "wordIndex": 75,
+        "text": "什么"
+      },
+      {
+        "wordIndex": 76,
+        "text": "样"
+      },
+      {
+        "wordIndex": 82,
+        "text": "过"
+      },
+      {
+        "wordIndex": 84,
+        "text": "我们"
+      },
+      {
+        "wordIndex": 87,
+        "text": "达"
+      },
+      {
+        "wordIndex": 88,
+        "text": "辉"
+      },
+      {
+        "wordIndex": 89,
+        "text": "最后"
+      },
+      {
+        "wordIndex": 90,
+        "text": "我们"
+      },
+      {
+        "wordIndex": 93,
+        "text": "这"
+      },
+      {
+        "wordIndex": 94,
+        "text": "一个"
+      },
+      {
+        "wordIndex": 97,
+        "text": "这个"
+      },
+      {
+        "wordIndex": 98,
+        "text": "我们"
+      },
+      {
+        "wordIndex": 104,
+        "text": "阳光"
+      },
+      {
+        "wordIndex": 106,
+        "text": "行为"
+      },
+      {
+        "wordIndex": 108,
+        "text": "阳"
+      },
+      {
+        "wordIndex": 110,
+        "text": "我们"
+      },
+      {
+        "wordIndex": 117,
+        "text": "个"
+      },
+      {
+        "wordIndex": 121,
+        "text": "出来"
+      },
+      {
+        "wordIndex": 122,
+        "text": "一个"
+      },
+      {
+        "wordIndex": 125,
+        "text": "文"
+      },
+      {
+        "wordIndex": 132,
+        "text": "一个"
+      },
+      {
+        "wordIndex": 136,
+        "text": "辑"
+      },
+      {
+        "wordIndex": 138,
+        "text": "一个"
+      },
+      {
+        "wordIndex": 141,
+        "text": "发"
+      },
+      {
+        "wordIndex": 143,
+        "text": "一个"
+      },
+      {
+        "wordIndex": 147,
+        "text": "这"
+      },
+      {
+        "wordIndex": 148,
+        "text": "只"
+      },
+      {
+        "wordIndex": 149,
+        "text": "动"
+      },
+      {
+        "wordIndex": 151,
+        "text": "兽"
+      },
+      {
+        "wordIndex": 153,
+        "text": "一个爪"
+      },
+      {
+        "wordIndex": 159,
+        "text": "统"
+      },
+      {
+        "wordIndex": 161,
+        "text": "直规"
+      },
+      {
+        "wordIndex": 164,
+        "text": "这"
+      },
+      {
+        "wordIndex": 165,
+        "text": "只鸭"
+      },
+      {
+        "wordIndex": 178,
+        "text": "个"
+      },
+      {
+        "wordIndex": 180,
+        "text": "为"
+      },
+      {
+        "wordIndex": 182,
+        "text": "顾"
+      },
+      {
+        "wordIndex": 184,
+        "text": "让"
+      },
+      {
+        "wordIndex": 189,
+        "text": "小时"
+      },
+      {
+        "wordIndex": 193,
+        "text": "给"
+      },
+      {
+        "wordIndex": 195,
+        "text": "发"
+      },
+      {
+        "wordIndex": 197,
+        "text": "电子"
+      },
+      {
+        "wordIndex": 199,
+        "text": "然后"
+      },
+      {
+        "wordIndex": 205,
+        "text": "给"
+      },
+      {
+        "wordIndex": 208,
+        "text": "谓"
+      },
+      {
+        "wordIndex": 210,
+        "text": "红"
+      },
+      {
+        "wordIndex": 214,
+        "text": "然后"
+      },
+      {
+        "wordIndex": 217,
+        "text": "写"
+      },
+      {
+        "wordIndex": 222,
+        "text": "里面"
+      },
+      {
+        "wordIndex": 225,
+        "text": "实"
+      },
+      {
+        "wordIndex": 228,
+        "text": "的话"
+      },
+      {
+        "wordIndex": 231,
+        "text": "时"
+      },
+      {
+        "wordIndex": 232,
+        "text": "转"
+      },
+      {
+        "wordIndex": 238,
+        "text": "个"
+      },
+      {
+        "wordIndex": 239,
+        "text": "红"
+      },
+      {
+        "wordIndex": 242,
+        "text": "这个"
+      },
+      {
+        "wordIndex": 244,
+        "text": "扬"
+      },
+      {
+        "wordIndex": 246,
+        "text": "对"
+      },
+      {
+        "wordIndex": 248,
+        "text": "扬"
+      },
+      {
+        "wordIndex": 253,
+        "text": "讲"
+      },
+      {
+        "wordIndex": 259,
+        "text": "我们"
+      },
+      {
+        "wordIndex": 260,
+        "text": "实"
+      },
+      {
+        "wordIndex": 261,
+        "text": "质"
+      },
+      {
+        "wordIndex": 263,
+        "text": "我们"
+      },
+      {
+        "wordIndex": 266,
+        "text": "那个"
+      }
+    ]
+  },
+  "execution": {
+    "schemaVersion": 1,
+    "scratchRoot": "tmp",
+    "budgetMs": 1505665,
+    "remainingTimeoutMs": 1468521,
+    "progressTimeoutMs": 300000
+  },
+  "requestSha256": "2fcd6fa0ce76aee7f11e92db3b410ef764d3d458412dd9a18efb5c84de74eb78"
+}

@@ -32,6 +32,29 @@ async function primaryRuntimeFiles(root: string): Promise<string[]> {
   return files.sort()
 }
 
+/** Packaged ASR interpreter; it loads numba/llvmlite and therefore allocates executable pages. */
+const ASR_RUNTIME_PYTHON = 'app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
+
+/**
+ * Select the entitlement plist one packaged executable requires, or none when no JIT need is proven.
+ * @param path - Slash-separated relative path inside the runtime root.
+ * @param arch - Target runtime architecture, independent of the signing host.
+ * @returns Absolute entitlement plist path, or undefined for an executable signed without entitlements.
+ */
+export function runtimeEntitlementsFor(path: string, arch: 'arm64' | 'x64'): string | undefined {
+  if (path === 'dependencies/node/bin/node') {
+    return join(import.meta.dirname, arch === 'x64' ? 'node-x64-entitlements.plist' : 'jit-entitlements.plist')
+  }
+  // Build 110 signed this interpreter with the hardened runtime and no entitlements, so numba
+  // initialization was SIGKILLed as an invalid page. The two-key set below is the measured minimum:
+  // allow-jit alone is still killed, and disable-library-validation adds nothing for this binary.
+  if (path === ASR_RUNTIME_PYTHON) return join(import.meta.dirname, 'asr-jit-entitlements.plist')
+  if (/^node_modules\/@deepseek-ai\/libreoffice-kit-darwin-(?:arm64|x64)\/bin\/libreoffice-kit$/u.test(path)) {
+    return join(import.meta.dirname, 'jit-entitlements.plist')
+  }
+  return undefined
+}
+
 /**
  * Sign and verify every materialized Mach-O file, awaiting all signers on failure.
  * @param root - Self-contained production runtime.
@@ -39,7 +62,8 @@ async function primaryRuntimeFiles(root: string): Promise<string[]> {
  * @param expected - Required signing identity.
  * @param arch - Target runtime architecture, independent of the signing host.
  * @param cacheDirectory - Optional content-addressed cache; requires the keychain-owned signing probe.
- * @param kind - Primary payloads admit validated Python aliases; Desktop application runtimes admit validated relative links, sealed into the runtime descriptor and never followed by this inventory.
+ * @param kind - Primary payloads admit validated Python aliases;
+ *   Desktop application runtimes admit validated relative links, sealed into the runtime descriptor and never followed by this inventory.
  * @returns Number of signed native files.
  */
 export async function signMacOSRuntime(
@@ -57,12 +81,7 @@ export async function signMacOSRuntime(
       const path = files[next++]
       if (path === undefined) return
       const identifier = `${appId}.runtime.${createHash('sha256').update(path).digest('hex')}`
-      const isNode = path === 'dependencies/node/bin/node'
-      const needsJit = isNode
-        || /^node_modules\/@deepseek-ai\/libreoffice-kit-darwin-(?:arm64|x64)\/bin\/libreoffice-kit$/u.test(path)
-      const entitlementsFile = isNode && arch === 'x64'
-        ? 'node-x64-entitlements.plist' : 'jit-entitlements.plist'
-      const entitlements = needsJit ? join(import.meta.dirname, entitlementsFile) : undefined
+      const entitlements = runtimeEntitlementsFor(path, arch)
       const file = join(root, path)
       const thin = ['cefaedfe', 'cffaedfe', 'feedface', 'feedfacf'].includes(magic(file))
       if (cacheDirectory !== undefined && policy !== undefined && thin) {

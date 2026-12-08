@@ -1,0 +1,160 @@
+{
+  "provenance": {
+    "sessionId": "bc0eca9f806ac2c7",
+    "taskRecord": "bc0eca9f806ac2c7.json",
+    "pipeline": "produce:acc9f9e48738",
+    "operationId": "produce-9c29ae3ae7fb",
+    "resultSeq": 98,
+    "callId": "call_00_qbomjXsd6Zmp4FgEpUuj9849"
+  },
+  "error": {
+    "code": "PLATFORM_COPY_CONFLICT",
+    "message": "平台文案与已有记录冲突。还没有开始执行。",
+    "execution": {
+      "state": "NOT_STARTED"
+    },
+    "hint": "把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。",
+    "retryable": false
+  },
+  "plan": {
+    "attemptId": "cd729f56-8143-411e-bd85-68e6f0c43bfd",
+    "transcriptSha256": "87d4c147d6ca235f5fa823bff04483c67444f6770a1c20d4dcb87680f84e04ff",
+    "ranges": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 15.08
+      }
+    ],
+    "reason": "用户要求保留原画面与原音轨、不删减内容，只加字幕与六张封面，故全片保留。",
+    "dialogue": {
+      "task": {
+        "sessionId": "session-857bf5a3-c94b-4092-a494-3b516254c643",
+        "taskId": "local-0de94c01e3f89d3c17d44c02"
+      },
+      "operationId": "produce-9c29ae3ae7fb",
+      "sourceSha256": "ed83af22acfcbc4621d283a4fb0307807f16b63b16e742e068415541885f00c6",
+      "wavSha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3",
+      "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+      "coverage": "all-words",
+      "corrections": [
+        {
+          "wordIndex": 1,
+          "originalText": "臣",
+          "text": "陈",
+          "evidence": {
+            "kind": "CONTEXT_ONLY",
+            "context": "PROTECTED_ENTITY",
+            "note": "同目录后期制作规格将本句人名写作「大陈」（本片角色名），转写为「大臣」；属专名，本人未做听辨，仅记录审计，不改原文。"
+          }
+        }
+      ],
+      "sentences": [
+        {
+          "firstWordIndex": 0,
+          "lastWordIndex": 5
+        },
+        {
+          "firstWordIndex": 6,
+          "lastWordIndex": 13
+        },
+        {
+          "firstWordIndex": 14,
+          "lastWordIndex": 22
+        },
+        {
+          "firstWordIndex": 23,
+          "lastWordIndex": 23
+        }
+      ]
+    },
+    "cover": {
+      "title": "按下回车",
+      "subtitle": "这是我们最后的机会",
+      "frame": {
+        "operationId": "produce-9c29ae3ae7fb",
+        "attemptId": "cd729f56-8143-411e-bd85-68e6f0c43bfd",
+        "frameId": "920b7a640ac7de1c4ac21bca4f3d5d935c362095b8704e96e41ad19ad70f5530"
+      }
+    },
+    "platformCopy": {
+      "douyin": {
+        "title": "按下回车，我们就没有退路了",
+        "description": "苏菲：真要按下去？这是我们最后的机会了。\n大陈：三年前，我们就已经没有退路了。\n\n最后那一声「按」，是决心，也是终点。\n\n#剧情短片 #悬疑 #按下回车 #最后的机会",
+        "lead": "最后那一声「按」，你听懂了吗"
+      },
+      "wechat_channels": {
+        "title": "按下回车 三年前就没有退路了",
+        "description": "苏菲问：真要按下去？这是我们最后的机会了。\n大陈只回了一句：三年前，我们就已经没有退路了。\n\n一个回车键，两个人三年。"
+      },
+      "kuaishou": {
+        "title": "按下回车就没有退路了",
+        "description": "苏菲问：真要按下去？这是我们最后的机会了。\n大陈：三年前，我们就已经没有退路了。\n\n#剧情 #悬疑 #按下回车"
+      }
+    }
+  },
+  "content": {
+    "platformCopy": {
+      "douyin": {
+        "description": "苏菲：大陈，真要按下去？这是我们最后的机会了。\n大陈：三年前，我们就已经没有退路了。\n\n最后那一声「按」，是决心，也是终点。\n\n#剧情短片 #悬疑 #按下回车 #最后的机会",
+        "lead": "最后那一声「按」，你听懂了吗",
+        "title": "按下回车，我们就没有退路了"
+      },
+      "kuaishou": {
+        "description": "苏菲问：真要按下去？这是我们最后的机会了。\n大陈只回了一句：三年前，我们就已经没有退路了。\n\n#剧情 #悬疑 #按下回车",
+        "title": "按下回车就没有退路了"
+      },
+      "wechat_channels": {
+        "description": "苏菲：大陈，真要按下去？这是我们最后的机会了。\n大陈：三年前，我们就已经没有退路了。\n\n一个回车键，两个人三年。",
+        "title": "按下回车 三年前就没有退路了"
+      }
+    },
+    "subtitle": "这是我们最后的机会",
+    "title": "按下回车"
+  },
+  "source": {
+    "frameSeconds": 8,
+    "kind": "video",
+    "path": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/video-settings/members/63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09/media-ingest/entries/3c7386ac0dcfe6f0d72e995a2556702d10e926f391ca0025ce44da9f2e8b7531/working.mov",
+    "sha256": "ed83af22acfcbc4621d283a4fb0307807f16b63b16e742e068415541885f00c6"
+  },
+  "clock": {
+    "analysisSampleRate": 16000,
+    "audioOriginSamples": 0,
+    "audioStreamIndex": 1,
+    "durationSeconds": 15.083333333333334,
+    "frameCount": 362,
+    "frameRate": {
+      "denominator": 1,
+      "numerator": 24
+    },
+    "id": "d42771ace7dbe5d139f41dfcd109a191a89ded10074bd58411e1cd2184f9768a",
+    "nativeAudioRate": 32000,
+    "videoOriginSeconds": 0,
+    "videoStreamIndex": 0
+  },
+  "transcript": {
+    "transcriptRefs": [
+      {
+        "path": "/Users/andy/Documents/视频素材/media-output/asr-preparations/c472a208076f98f4fe8ad4b673724ea1/cd729f56-8143-411e-bd85-68e6f0c43bfd/transcript.json",
+        "sha256": "11a42255194639f7d36e3c80d6f72d97daef35c26576e44f5b00401df3d8fd75"
+      }
+    ],
+    "wav": {
+      "path": "/Users/andy/Documents/视频素材/media-output/run-BgZOAB/source-analysis.wav",
+      "sha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3"
+    }
+  },
+  "state": {
+    "render": null,
+    "hostAdopted": false,
+    "selectionPlan": null,
+    "step": {
+      "state": "PREPARED",
+      "toolOutcome": "RETURNED",
+      "execution": {
+        "state": "NOT_STARTED"
+      },
+      "code": "PLATFORM_COPY_CONFLICT"
+    }
+  }
+}

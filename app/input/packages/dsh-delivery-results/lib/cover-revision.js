@@ -14,14 +14,21 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
       ||request.operationId!==current.operationId||!Number.isSafeInteger(current.baseVersion)||current.baseVersion<1||current.baseVersion>=current.version
       ||!Array.isArray(snapshot?.targets)||(!snapshot.targets.length&&snapshot.reusedCovers===undefined)||snapshot.targets.some(t=>t.kind!=='cover')
       ||['editing','clip','composition','subtitleRevision','dialoguePlan','asr'].some(k=>snapshot[k]!=null)
-      ||Object.keys(snapshot.content??{}).some(k=>!['title','subtitle','editedCover','platformCopy'].includes(k))
+      ||Object.keys(snapshot.content??{}).some(k=>!['title','subtitle','editedCover','platformCopy','wechatTitleDraft'].includes(k))
       ||current.artifacts?.some(a=>a.kind==='video'))reject();
     chain.push(current);
     const base=work.versions.find(v=>v.version===current.baseVersion);
     if(!base||base.status!=='COMPLETED')reject();
     const previousCopy=base.snapshot?.content?.platformCopy,copyRevision=request.coverRevision.platformCopy;
+    const copyOnly=copyRevision!==undefined && Object.keys(request.coverRevision).length===1
+      && request.targets===undefined && !request.draftRefs?.length;
     if(copyRevision!==undefined&&(!copyRevision||typeof copyRevision!=='object'||Array.isArray(copyRevision)
-      ||!Object.keys(copyRevision).length||!previousCopy||Object.keys(copyRevision).some(platform=>!Object.hasOwn(previousCopy,platform))))reject();
+      ||!Object.keys(copyRevision).length||Object.keys(copyRevision).some(platform=>
+        !['douyin','wechat_channels','kuaishou'].includes(platform) || !copyOnly && (!previousCopy || !Object.hasOwn(previousCopy, platform)))))reject();
+    if(snapshot.content?.wechatTitleDraft!==undefined
+      && (snapshot.content.wechatTitleDraft!==true || base.snapshot?.content?.wechatTitleDraft!==true
+        || !previousCopy?.wechat_channels || !isDeepStrictEqual(snapshot.content.platformCopy?.wechat_channels,previousCopy.wechat_channels)
+        || copyRevision?.wechat_channels!==undefined))reject();
     const expectedCopy=copyRevision===undefined?previousCopy:{...previousCopy,...copyRevision};
     if((copyRevision!==undefined||snapshot.content?.platformCopy!==undefined)&&!isDeepStrictEqual(snapshot.content?.platformCopy,expectedCopy))reject();
     for(const key of ['title','subtitle']){
@@ -31,7 +38,7 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
     const edited=snapshot.content?.editedCover;
     if(edited!==undefined){
       const binding=edited.binding,refs=request.draftRefs,target=snapshot.targets[0];
-      const owner=inheritedCopyCovers(work,base)[0]?.version??base;
+      const owner=inheritedCopyCovers(work,base).find(({pin})=>pin.platform===target?.platform&&pin.orientation===target?.orientation)?.version??base;
       const sources=owner.receipt?.artifacts?.filter(a=>a.kind==='cover'&&a.platform===target?.platform&&a.orientation===target?.orientation)??[];
       const source=sources[0],awaitingOutput=pending&&current===version&&current.status==='RESERVED'&&current.artifacts.length===0;
       if(!request.coverRevision.editedCover||Object.keys(request.coverRevision).join()!=='editedCover'||snapshot.targets.length!==1
@@ -61,53 +68,58 @@ export function inheritedCoverVideo(work,version,{pending=false}={}) {
   return {version:current,artifact};
 }
 
-/** Copy-only revisions inherit the exact covers declared by their owning completed version. */
-export function inheritedCopyCovers(work,version) {
-  const pins=version.snapshot?.subtitleCoverPins??version.snapshot?.reusedCovers;
-  if(pins===undefined)return [];
-  if(!Array.isArray(pins))reject();
-  let base=version;
-  while(base.snapshot?.reusedCovers!==undefined||base.snapshot?.subtitleCoverPins!==undefined){
-    const request=base.identities?.workActionRequest;
-    const parent=work.versions.find(v=>v.version===base.baseVersion&&v.version<base.version);
-    if(!parent||parent.status!=='COMPLETED')reject();
-    if(base.snapshot.subtitleCoverPins!==undefined){
-      const target=request?.action==='reviseSubtitle'?'subtitle':request?.action==='repair'&&request.musicOnly===true&&request.draftRefs?.length===1&&!request.targets&&!request.coverRevision?'editing':null;
-      const repeated=request?.action==='repair'&&!request.musicOnly&&!request.coverRevision&&request.targets===undefined&&!request.draftRefs?.length
-        && Array.isArray(parent.snapshot?.subtitleCoverPins)&&isDeepStrictEqual(base.snapshot.targets,parent.snapshot.targets);
-      if((!target&&!repeated)||request.workId!==work.workId||request.version!==base.baseVersion
-        ||request.operationId!==base.operationId||base.snapshot.reusedCovers!==undefined
-        ||(target&&!base.snapshot.targets?.some(t=>t.kind===target))||!Array.isArray(base.snapshot.targets)||base.snapshot.targets.some(t=>t.kind==='cover')
-        ||!isDeepStrictEqual(base.snapshot.subtitleCoverPins,pins)||base.artifacts?.some(f=>f.kind==='cover'))reject();
-    }else if(Object.keys(request?.coverRevision??{}).join()!=='platformCopy'||request.targets!==undefined
-      ||request.draftRefs?.length||!isDeepStrictEqual(base.snapshot.reusedCovers,pins)
-      ||base.artifacts?.some(file=>['cover','image'].includes(file.kind)))reject();
-    base=parent;
-  }
+/** Resolve own and inherited covers against their producing version's receipt and artifact list. */
+function declaredCovers(work,base) {
   const receipt=base.receipt;
-  const covers=receipt?.artifacts?.filter(file=>file.kind==='cover')??[];
-  if(covers.length!==pins.length)reject();
-  const matched=new Set();
-  return pins.map(pin=>{
-    if(!pin)reject();
-    const declared=covers.find(file=>file.platform===pin.platform&&file.orientation===pin.orientation
-      &&file.sha256===pin.sha256&&resolve(receipt.output_root,file.path)===pin.path);
-    const artifact=base.artifacts.find(file=>['cover','image'].includes(file.kind)
-      &&resolve(work.cwd,file.path)===pin.path&&file.sha256===pin.sha256);
-    if(!declared||!artifact||matched.has(declared)||pin.snapshotSha256!==receipt.snapshot?.sha256)reject();
-    matched.add(declared);
-    const projects=receipt.artifacts.filter(file=>file.kind==='receipt'&&file.role==='cover-project'
-      &&file.platform===pin.platform&&file.orientation===pin.orientation);
+  return (receipt?.artifacts??[]).filter(a=>a.kind==='cover').map(declared=>{
+    const {platform,orientation,sha256}=declared,path=resolve(receipt.output_root,declared.path);
+    const pin={platform,orientation,sha256,path,snapshotSha256:receipt.snapshot?.sha256};
+    const artifact=base.artifacts.find(a=>['image','cover'].includes(a.kind)&&a.sha256===sha256&&resolve(work.cwd,a.path)===path);
+    const projects=receipt.artifacts.filter(a=>a.kind==='receipt'&&a.role==='cover-project'&&a.platform===platform&&a.orientation===orientation);
     const project=projects[0];
-    const projectArtifact=project&&base.artifacts.find(file=>file.sha256===project.sha256&&resolve(work.cwd,file.path)===resolve(receipt.output_root,project.path));
-    if(projects.length>1||project&&!projectArtifact)reject();
+    const projectArtifact=project&&base.artifacts.find(a=>a.sha256===project.sha256&&resolve(work.cwd,a.path)===resolve(receipt.output_root,project.path));
+    if(!artifact||projects.length>1||project&&!projectArtifact)reject();
     return {version:base,artifact,pin,declared,projectArtifact};
   });
 }
 
-export function matchesReusedCoverMappings(platforms,run,pins) {
+export function inheritedCopyCovers(work,version) {
+  const snapshot=version.snapshot,pins=snapshot?.subtitleCoverPins??snapshot?.reusedCovers;
+  if(pins===undefined)return [];
+  const request=version.identities?.workActionRequest;
+  const parent=work.versions.find(v=>v.version===version.baseVersion&&v.version<version.version);
+  if(!Array.isArray(pins)||!parent||parent.status!=='COMPLETED'||request?.workId!==work.workId||
+    request.version!==parent.version||request.operationId!==version.operationId)reject();
+  const ancestors=[...declaredCovers(work,parent),...inheritedCopyCovers(work,parent)];
+  const supplement=request.action==='repair'&&request.coverRevision&&Object.keys(request.coverRevision).length===0&&
+    !request.draftRefs?.length&&request.targets?.length&&request.targets.every(t=>t.kind==='cover')&&isDeepStrictEqual(request.targets,snapshot.targets);
+  if(snapshot.subtitleCoverPins!==undefined){
+    const target=request.action==='reviseSubtitle'?'subtitle':request.action==='repair'&&request.musicOnly===true&&request.draftRefs?.length===1&&!request.targets&&!request.coverRevision?'editing':null;
+    const repeated=request.action==='repair'&&!request.musicOnly&&!request.coverRevision&&request.targets===undefined&&!request.draftRefs?.length&&
+      Array.isArray(parent.snapshot?.subtitleCoverPins)&&isDeepStrictEqual(snapshot.targets,parent.snapshot.targets);
+    if(snapshot.reusedCovers!==undefined||!Array.isArray(snapshot.targets))reject();
+    if(supplement){
+      inheritedCoverVideo(work,version,{pending:true});
+      if(!ancestors.length||snapshot.targets.some(t=>ancestors.some(({pin})=>pin.platform===t.platform&&pin.orientation===t.orientation)))reject();
+    }else if((!target&&!repeated)||target&&!snapshot.targets.some(t=>t.kind===target)||snapshot.targets.some(t=>t.kind==='cover')||
+      version.artifacts?.some(f=>f.kind==='cover'))reject();
+  }else if(Object.keys(request.coverRevision??{}).join()!=='platformCopy'||request.targets!==undefined||
+    request.draftRefs?.length||version.artifacts?.some(f=>['cover','image'].includes(f.kind)))reject();
+  if(ancestors.length!==pins.length)reject();
+  const seen=new Set();
+  return pins.map(pin=>{
+    const row=ancestors.find(cover=>isDeepStrictEqual(cover.pin,pin));
+    if(!row||seen.has(row))reject();
+    seen.add(row);
+    return row;
+  });
+}
+
+export function matchesReusedCoverMappings(platforms,run,pins,artifacts=[],snapshotSha256) {
+  const created=artifacts.filter(a=>a.kind==='cover').map(a=>({...a,path:resolve(run,a.path),snapshotSha256}));
+  const covers=[...pins,...created];
   const entries=Object.entries(platforms??{}).flatMap(([platform,value])=>Object.entries(value?.covers??{}).map(([role,cover])=>({platform,role,cover})));
-  return entries.length===pins.length&&pins.every(pin=>entries.some(({platform,role,cover})=>platform===pin.platform
+  return entries.length===covers.length&&new Set(covers.map(p=>p.platform+'/'+p.orientation)).size===covers.length&&covers.every(pin=>entries.some(({platform,role,cover})=>platform===pin.platform
     &&role===(pin.orientation==='vertical'?'portrait_3_4':'landscape_4_3')
     &&cover?.path===relative(run,pin.path)&&cover.sha256===pin.sha256
     &&cover.orientation===pin.orientation&&cover.snapshot_sha256===pin.snapshotSha256));

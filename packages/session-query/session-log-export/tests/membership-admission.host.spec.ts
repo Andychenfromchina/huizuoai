@@ -26,7 +26,15 @@ const events: SessionEvent[] = [
 async function mounted() {
   const root = await mkdtemp(join(tmpdir(), 'dsh-export-admission-'))
   const ctx = new Context()
-  const state = { owner: a, captures: 0, live: false, descendants: [] as SessionHeader[], duringFlush: () => {}, duringImage: () => {}, duringFile: () => {} }
+  const state = {
+    owner: a,
+    captures: 0,
+    live: false,
+    descendants: [] as SessionHeader[],
+    duringFlush: () => {},
+    duringImage: () => {},
+    duringFile: () => {},
+  }
   try {
     await ctx.plugin(JsonlPlugin, { root, compression: 'none' })
     ctx.effect(() => ctx.sessionPersistence.registerAdmissionPolicy(() => {
@@ -49,7 +57,9 @@ async function mounted() {
     await store(rootId)
     ctx.provide('commands', { register: () => () => {} } as never)
     ctx.provide('sessionQuery', {
-      traceSession: async () => ({ descendants: state.descendants.map(header => ({ session: { header, live: false, persisted: true }, descendants: [] })) }),
+      traceSession: async () => ({
+        descendants: state.descendants.map(header => ({ session: { header, live: false, persisted: true }, descendants: [] })),
+      }),
     } as never)
     ctx.provide('sessions', { get: (id: SessionId) => state.live ? { id } : undefined, flush: async () => { state.duringFlush(); return true } } as never)
     ctx.provide('attachments', {
@@ -182,7 +192,7 @@ it('preserves caller abort during guarded root preparation', async () => {
   const abort = new AbortController()
   try {
     api.state.live = true
-    api.state.duringFlush = () => abort.abort(new Error('download cancelled by caller'))
+    api.state.duringFlush = () =>{  abort.abort(new Error('download cancelled by caller')) }
     await expect(api.fetch(rootId, false, abort.signal)).rejects.toThrow('download cancelled by caller')
   } finally { await api.dispose() }
 })

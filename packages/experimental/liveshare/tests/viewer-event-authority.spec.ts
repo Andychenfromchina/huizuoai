@@ -50,6 +50,8 @@ describe('viewer forwarded interactions', () => {
       declaredCapabilities: () => [],
     }))
     const emits = [
+      { event: 'runReport/updated', args: [{ sessionId: 'source', runId: 'run-a', revision: 1 }], resources: addedSession },
+      { event: 'runReport/updated', args: [{ sessionId: 'private', runId: 'run-b', revision: 1 }], resources: addedSession },
       { event: 'api-session/status', args: ['private', true], resources: sessionArg },
       { event: 'api-session/status', args: ['source', true], resources: sessionArg },
       { event: 'api-session/added', args: [{ sessionId: 'own-child' }], resources: addedSession },

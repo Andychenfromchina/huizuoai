@@ -432,7 +432,7 @@ class DshFamily extends ReleaseFamily {
 /** Product-only staging: preserve legacy source versions while shipping one upstream runtime SemVer. */
 class HuizuoFamily extends DshFamily {
   override readonly id: string = 'huizuo-dsh'
-  private readonly versions = new Map<string, { directory: string, sourceVersion: string, packageVersion: string }>()
+  private readonly versions = new Map<string, { directory: string; sourceVersion: string; packageVersion: string }>()
 
   override members(root: string): ReleaseMember[] {
     const upstreamVersion = requireString(readManifest(resolve(root, 'package.json')), 'version', 'package.json')

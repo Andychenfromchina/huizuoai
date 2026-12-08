@@ -8,7 +8,7 @@
 //   expected       what that field must look like, else null
 //   received_type  JSON type the call actually sent for that field ("missing" when absent), else null
 //   hint           the next step for the agent; never "retry blindly"
-//   retryable      true = the agent may call again after acting on the hint (validation errors always true)
+//   retryable      true = the agent may call again after acting on the hint
 //   example        one valid request for this tool/action (validation errors only)
 //
 // The Host plugin (index.mjs) calls normalizeToolResult() from `tools/post-execute`, so no owner's
@@ -24,6 +24,17 @@ import { OWNED_CODES, FAMILY_RULES, FAMILY_FALLBACK_MESSAGE, INTENT_TOOL_HINTS, 
   NOT_STARTED_NOTE, GENERIC_MESSAGES, composeCodeMessage, executionOf } from './error-catalog.mjs';
 import { exampleFor } from './tool-examples.mjs';
 
+const TASK_BINDING_HINT = Object.freeze({
+  MEMBER: '请用创建任务时的会员账号打开原任务卡，核对会员归属。',
+  SESSION: '请从创建任务的原会话打开原任务卡，核对这次操作。',
+  SETTINGS_SNAPSHOT: '请从原任务卡核对当时的设置快照；快照缺失时，可导出原任务诊断交技术核对。',
+  PIPELINE: '请从原任务卡核对发生问题的制作或发布步骤，保留原步骤的操作记录。',
+  RUN: '请打开原任务的执行报告，核对原运行记录和关联步骤。',
+  DUPLICATE_RUN: '同一步骤对应多个运行记录。请从原任务导出诊断，交技术核对归属。',
+  TASK: '请在原会话打开对应作品的任务卡，核对作品版本与原任务。',
+  HUMAN_MESSAGE: '请回到原会话核对发起这次操作的原消息。',
+  PUBLICATION_PARENT: '请在原作品卡核对发布回执所关联的作品版本与清单。',
+});
 const CLOCK_FAILURE = 'EDIT_INGEST_CLOCK_INVALID';
 const CLOCK_HINT = '保留原素材和当前任务，用 task_status 核对原操作并报告已有诊断；具体字段未返回时写未知，交技术修复内置处理链。未确认修复前不要重复 produce_video，不要求用户安装 FFmpeg、改名、复制或反复手工重编码。内置 FFmpeg/ffprobe 由 Host 调用，未公开为直接工具不等于未安装。';
 export const INGEST_HINTS = {
@@ -75,7 +86,15 @@ const DIAG = /［诊断\s*([A-Z][A-Z0-9_]{2,79})(?=｜|］|$)([^］]*)(］?)/u; 
 export function r6Cause(error) {
   const code = v => typeof v === 'string' && /^[A-Z][A-Z0-9_]{2,79}$/u.test(v) ? v : undefined;
   const fromObject = [error?.cause, error?.saveFailure, error?.readinessFailure].find(c => c && typeof c === 'object' && code(c.code));
-  if (fromObject) return { code: fromObject.code, ...(Number.isSafeInteger(fromObject.elapsedMs) && fromObject.elapsedMs >= 0 ? { elapsedMs: fromObject.elapsedMs } : {}) };
+  // A task-run binding failure also names the failed check: identifiers only, each one optional for older producers.
+  const binding = fromObject?.binding, id = (v, pattern) => typeof v === 'string' && pattern.test(v) ? v : undefined;
+  const named = binding && code(binding.reason) ? Object.fromEntries(Object.entries({ reason: binding.reason, field: safeField(binding.field),
+    runId: id(binding.runId, /^[0-9a-f]{64}$/u), pipelineId: id(binding.pipelineId, /^[a-z-]{1,24}:[0-9a-f]{6,64}$/u) }).filter(([, v]) => v !== undefined)) : {};
+  const stage = fromObject?.stage, component = fromObject?.component;
+  const readiness = fromObject?.code === 'READINESS_TIMEOUT' && ['fonts','media','generation','roles','result'].includes(stage)
+    && ['fonts','media','asr','auto_editor','materials_folder','output_folder','storage','disk','generation','provider','role_assets','policy_catalog','renderer','roles','result'].includes(component)
+    ? {stage,component} : {};
+  if (fromObject) return { code: fromObject.code,...readiness, ...(Number.isSafeInteger(fromObject.elapsedMs) && fromObject.elapsedMs >= 0 ? { elapsedMs: fromObject.elapsedMs } : {}), ...named };
   for (const text of [error?.detail, error?.message]) {
     const m = typeof text === 'string' ? text.match(DIAG) : null;
     const ms = m && m[3] ? m[2].match(/｜([0-9]{1,7})ms$/u) : null;
@@ -105,6 +124,11 @@ function r6Context(error, code, execution) {
     if (state === 'UNKNOWN') { out.retryable = true; out.hint = '原请求结果未知已保留；允许按原任务和参数再次调用，新的执行结果单独核验。'; }
     const cause = r6Cause(error);
     if (cause && ['TASK_RECORD_UNAVAILABLE', 'TASK_READINESS_UNVERIFIED'].includes(code)) out.cause = cause;
+    if (code === 'TASK_RECORD_UNAVAILABLE' && cause?.code === 'TASK_RUN_BINDING_INVALID'
+      && Object.hasOwn(TASK_BINDING_HINT, cause.reason)) {
+      out.field = safeField(error?.field) ?? cause.field ?? out.field;
+      if (!own || GENERIC_HINTS.has(own)) out.hint = TASK_BINDING_HINT[cause.reason];
+    }
   }
   if (generic) {
     const text = entry?.message ?? OWNED_CODES[code]?.message ?? HOST_HINTS[code]?.message ?? composeCodeMessage(code);
@@ -116,9 +140,18 @@ function r6Context(error, code, execution) {
 export function errorContext(error, diagnostics, code = error?.code) {
   const execution=['NOT_STARTED','UNKNOWN'].includes(error?.execution?.state)?{execution:{state:error.execution.state}}:{};
   const r6 = error && typeof error === 'object' ? r6Context(error, code, execution) : {};
-  return { ...errorContextBase(error, diagnostics, code, execution), ...r6 };
+  const context = { ...errorContextBase(error, diagnostics, code, execution), ...r6 };
+  if (error?.stage === 'ingest.response' && (code === CLOCK_FAILURE || code === 'EDIT_INGEST_AUDIO_COPY_UNSUPPORTED')) {
+    context.stage = 'ingest.response';
+    context.hint = '本次素材导入已失败，成片渲染尚未开始。用 task_status 查询原操作的导入记录。';
+    context.retryable = false;
+  }
+  return context;
 }
 function errorContextBase(error, diagnostics, code, execution) {
+  if (code === 'EDIT_DISK_SPACE_CHECK_FAILED' && typeof error?.field === 'string'
+    && /^storage\.disk\.(ENOENT|ENOTDIR|EACCES|EPERM)$/.test(error.field))
+    return {...execution, field:error.field, ...(error.stage === 'HOST_DISK_PREFLIGHT' ? {stage:error.stage} : {})};
   if (code === 'WRITE_FAILED' && typeof error?.field === 'string') {
     const field = /^storage\.(lock|commit)(?:\.([A-Z][A-Z0-9_]{0,63}))?$/.exec(error.field);
     if (field && (!field[2] || Object.hasOwn(osConstants.errno, field[2])
@@ -131,8 +164,9 @@ function errorContextBase(error, diagnostics, code, execution) {
     const out = {...execution};
     if (typeof error?.operationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(error.operationId)) out.operationId = error.operationId;
     if (execution.execution?.state === 'UNKNOWN') {
-      out.retryable = true;
-      out.hint = '原请求结果未知已保留；允许按原任务和参数再次调用，新的执行结果单独核验。';
+      out.retryable = code !== 'INVALID_REQUEST';
+      out.hint = out.retryable ? '原请求结果未知已保留；允许按原任务和参数再次调用，新的执行结果单独核验。'
+        : '先只读核对原操作；按核对结果在原任务内续办。';
     }
     if (typeof error?.field === 'string' && error.field.length <= 200
       && /^[A-Za-z][A-Za-z0-9_]*(?:(?:\.[A-Za-z][A-Za-z0-9_]*)|(?:\[[0-9]{1,6}\]))*$/.test(error.field)) out.field = error.field;
@@ -227,11 +261,11 @@ const cjk = s => typeof s === 'string' && /[一-鿿]/u.test(s);
 /** The local tool returns terminal status, independently of the Harness error bit. */
 export function localExecutionFailure(tool, value) {
   if (tool !== 'baishang_local_exec'
-    || !['baishang-local-exec.v1', 'baishang-local-h264.v1'].includes(value?.schema_version)
+    || !['baishang-local-exec.v1', 'baishang-local-h264.v1', 'baishang-local-audio-clock.v1'].includes(value?.schema_version)
     || !['FAILED', 'CANCELLED', 'TIMED_OUT'].includes(value?.status)) return null;
   const code = typeof value.error_code === 'string' && value.error_code.length <= 128 && CODE_RX.test(value.error_code)
     ? value.error_code : 'EMPLOYEE_LOCAL_EXEC_' + value.status;
-  return { code, retryable: /UNKNOWN|UNCERTAIN|TIMEOUT/u.test(code), hint: '保留原任务、output_root 和失败记录；不自动重跑，结果不明时允许显式再次调用并单独核验。' };
+  return { code, retryable: value.schema_version !== 'baishang-local-audio-clock.v1' && /UNKNOWN|UNCERTAIN|TIMEOUT/u.test(code), hint: '保留原任务、output_root 和失败记录；不自动重跑，结果不明时允许显式再次调用并单独核验。' };
 }
 
 /** Recover {code, message} from build 31's thrown-error text "Error: <message>" or "Error: CODE: detail". */
@@ -258,12 +292,14 @@ export function toolError({ tool, code, message, field = null, expected = null, 
   return {
     code: code ?? `${family.toUpperCase()}_FAILED`,
     message: msg,
-    field, expected, received_type,
+    // A catalog entry may declare which argument was wrong and what it should be; without this the
+    // contract fields stayed null even for codes that document them.
+    field: field ?? own?.field ?? null, expected: expected ?? own?.expected ?? null, received_type,
     hint: (GENERIC_HINTS.has(hint) ? undefined : hint) ?? own?.hint ?? rule?.hint ?? '保留当前任务和已有成果，向用户说明这一步没有完成及原因；同一错误没有新变化时不要重复调用。',
     // A code with its own entry is retryable only when that entry says so; family rules apply to unknown codes only.
-    // R6 entries leave this as on 801b1202 (the family rule for a code with no state); errorContext then sets true for
+    // R6 entries use the family default when a code has no state; errorContext then sets true for
     // NOT_STARTED and true for UNKNOWN. A thrown plan refusal with no state therefore stays as retryable as before.
-    retryable: retryable ?? code !== 'MEMBERSHIP_INSUFFICIENT_BALANCE',
+    retryable: retryable ?? own?.retryable ?? rule?.retryable ?? code !== 'MEMBERSHIP_INSUFFICIENT_BALANCE',
     example,
   };
 }
@@ -317,12 +353,13 @@ export function normalizeToolResult({ tool, args, parameters, result }) {
     return { ...result, text: JSON.stringify({ ok: false, error: {...err,...context}, ...(violations.length > 1 ? { more_fields: violations.slice(1, 6).map(x => ({ field: x.field, expected: String(x.expected).slice(0, 160), received_type: x.received_type })) } : {}) }) };
   }
 
-  // 2) Returned failure objects (video-settings ED-12 shape): keep owner fields, complete the rest.
+  // 2) Returned failure objects (video-settings ED-12 shape): keep owner fields, complete the rest. A failure that
+  //    names its field is a contract error, so it keeps an example even when the site says it is not retryable.
   if (returnedFailure) {
     const e = value.error;
     const { message: _returnedMessage, ...context } = errorContext(e,e.diagnostics,e.code);
     const validation = ['INVALID_REQUEST','INVALID_INPUT','INVALID_ARGS','INPUT_INVALID'].includes(e.code);
-    const err = toolError({ tool, family, code: e.code, message: e.message !== e.code ? e.message : undefined, field: (validation ? context.field : e.field) ?? null, expected: (validation ? context.expected : e.expected) ?? null, received_type: null, hint: e.hint, retryable: typeof e.retryable === 'boolean' ? e.retryable : undefined, example: e.retryable === true ? exampleFor(tool, args) : null });
+    const err = toolError({ tool, family, code: e.code, message: e.message !== e.code ? e.message : undefined, field: (validation ? context.field : e.field) ?? null, expected: (validation ? context.expected : e.expected) ?? null, received_type: null, hint: e.hint, retryable: typeof e.retryable === 'boolean' ? e.retryable : undefined, example: e.retryable === true || typeof e.field === 'string' ? exampleFor(tool, args) : null });
     return { ...result, text: JSON.stringify({ ...value, error: {...err,...context} }) };
   }
 

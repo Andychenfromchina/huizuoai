@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { createMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import SessionStore, { SessionAdmissionRejectedError as CoreAdmissionError, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionAdmissionRejectedError } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
@@ -28,6 +28,11 @@ async function fixture() {
   const address = { kind: 'session' as const, sessionId: session.id }
   return { ctx, history, web, session, abort, address }
 }
+
+it('keeps the persisted refusal constructor identical to the required session contract', () => {
+  expect(CoreAdmissionError).toBe(SessionAdmissionRejectedError)
+  expect(new SessionAdmissionRejectedError('IDENTITY_CHANGED')).toBeInstanceOf(CoreAdmissionError)
+})
 
 describe('HistoryController passive reads', () => {
   it('subscribes without reading an Observation and emits later durable events', async () => {

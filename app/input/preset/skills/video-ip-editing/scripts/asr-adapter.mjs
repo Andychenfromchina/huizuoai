@@ -221,6 +221,37 @@ function runChild(executable, args, cwd, signal, timeoutMs, onLine, progressTime
   });
 }
 
+// File hashes recorded by the original desktop ASR writer. The signed
+// replacement changed native file hashes, and an updated worker comment changes the current asset hash.
+// A complete historical role set must match one of the two prior releases. Historical binaries never execute.
+const sealedArchiveRoles = {
+  runtimeManifest: ['packages/dsh-asr-runtime-darwin-arm64/manifest.json',
+    '36d7f70c49ac42907c3e0472e5cc95f24993ce799dbed3034dd203099fccf15a','ec6e9a88b4af34511a72a5121fea7213117e72f2f91b073f15c116797ecd39a1'],
+  worker: ['preset/skills/video-ip-editing/scripts/transcribe_installed_small.py',
+    'b6be629e8cc7f61e8d058a1cd9f42f503d7b11716987af2f506217f8eca110aa','b6be629e8cc7f61e8d058a1cd9f42f503d7b11716987af2f506217f8eca110aa','da0062a43e9289ab1c7a8c42340332fc41227818bf04bbeb38f61dfd6d186bb1'],
+  producer: ['preset/skills/video-ip-editing/scripts/transcribe_local_wav.py',
+    'a1ad8d2ada1b0d1708b49a818b1aa7a76c36f01df0f84ed2343715d0c1c3391d'],
+  ffmpeg: ['packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg',
+    '00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04','de8993b506855848eb2fe6fec8cd44171aa7adf89fd0276eec2bbc80b326f244'],
+  ffprobe: ['packages/dsh-media-runtime-darwin-arm64/bin/ffprobe',
+    '61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8','16b887dfa47e1a6e68fdfc82a338620ee4b96c500ffe24cc5571bb01bc9b241a'],
+};
+
+export function matchesSealedAsrRoles(previous, installed, roles) {
+  const suffix='/汇作AI.app/Contents/Resources/baishang-entry/app/input/';
+  const manifest=installed?.runtimeManifest;
+  if(!pinShape(manifest)||!manifest.path.endsWith(suffix+sealedArchiveRoles.runtimeManifest[0]))return false;
+  const base=manifest.path.slice(0,-sealedArchiveRoles.runtimeManifest[0].length);
+  // Match the archived pins as one release. Mixing unsigned and signed roles is invalid.
+  return ['original', 'signed'].some(release => roles.every(role => {
+    const [relative, originalHash, signedHash = originalHash, currentHash = signedHash] = sealedArchiveRoles[role];
+    const prior = previous?.[role], current = installed[role];
+    return pinShape(prior) && pinShape(current) && prior.path === '/Applications' + suffix + relative
+      && prior.sha256 === (release === 'original' ? originalHash : signedHash)
+      && current.path === base + relative && current.sha256 === currentHash;
+  }));
+}
+
 export function createLocalAsrAdapter(configuration) {
   // Copy configuration so a caller cannot swap trusted paths during an await.
   const { assertCurrent } = configuration;
@@ -247,11 +278,18 @@ export function createLocalAsrAdapter(configuration) {
     if (![pins.runtimeManifest, pins.worker, pins.producer].every(pinShape)) fail('ASR_INVALID_PIN');
     if (failureOnly && (!query || !historicalRuntime || parent)) fail('ASR_HISTORICAL_QUERY_ONLY');
     let runtime;
+    const sealedArchive = query && historicalRuntime && !parent && !failureOnly &&
+      expectedResult?.status==='TRANSCRIBED_NOT_QC' && expectedResult.processSettled===true && expectedResult.emptyResult===false &&
+      matchesSealedAsrRoles(pins,config,['runtimeManifest','worker','producer']);
     if (!failureOnly) {
-    const declaredRuntime = await pinnedJson({...pins.runtimeManifest,path:config.runtimeManifest.path});
+    const declaredRuntime = await pinnedJson(sealedArchive ? config.runtimeManifest : {...pins.runtimeManifest,path:config.runtimeManifest.path});
     if (!['huizuo-asr-runtime.v1', 'huizuo-asr-runtime.v2'].includes(declaredRuntime.schema) || process.platform !== 'darwin' || declaredRuntime.platform !== process.platform || declaredRuntime.machine !== process.arch) fail('ASR_RUNTIME_PLATFORM_MISMATCH');
     runtime = await runtimeView(declaredRuntime, pins.runtimeManifest.path, config.runtimeManifest.path);
     // Interpreter identity is checked BEFORE executing it, not just by itself.
+    if (sealedArchive) {
+      await verify(config.worker); await verify(config.producer);
+      await verify({...declaredRuntime.model,path:path.resolve(path.dirname(config.runtimeManifest.path),declaredRuntime.model.path)});
+    }
     if (!historicalRuntime) { await verify(runtime.python); await verify(pins.worker); await verify(pins.producer); }
     if (path.dirname(pins.worker.path) !== path.dirname(pins.producer.path) || path.basename(pins.producer.path) !== 'transcribe_local_wav.py') fail('ASR_PRODUCER_PATH_INVALID');
     }
@@ -270,7 +308,7 @@ export function createLocalAsrAdapter(configuration) {
       await pinnedJson(expectedRequest, 65536);
     }
     await assertCurrent(binding);
-    return { pins, runtime, binding, attemptId: p.attemptId, root, operationRoot, request, requestRef, bytes, failureOnly,
+    return { pins, runtime, binding, attemptId: p.attemptId, root, operationRoot, request, requestRef, bytes, failureOnly, sealedArchive,
       expectedResult: expectedResult === undefined ? undefined : structuredClone(expectedResult) };
   }
 
@@ -300,8 +338,8 @@ export function createLocalAsrAdapter(configuration) {
     const runtime = await runtimeView(manifest, parent.runtimeManifest.path, manifestPath);
     if (!same(runtime.model, parent.model) || runtime.model.sha256 !== c.runtime.model.sha256) fail('ASR_REPROCESS_MODEL_MISMATCH');
     const receipt = await pinnedJson(parent.process);
-    // Pins and the closed process argv establish provenance; argv alone cannot
-    // attest bytes executed by a historical process after an installed update.
+    // Compare the executable hashes and arguments recorded for the original run.
+    // The argument list alone does not identify those executable bytes.
     if (receipt.schemaVersion !== 1 || receipt.kind !== 'local-asr-process' ||
         receipt.attemptId !== parent.attemptId || receipt.requestSha256 !== parent.request.sha256 ||
         !same(receipt.binding, c.binding) || receipt.code != null ||
@@ -347,8 +385,24 @@ export function createLocalAsrAdapter(configuration) {
       (processReceipt.exitSignal != null && !signalled) ||
       (!validCode && !exited && !signalled) ||
       (!processBound && (validCode || exitFailed)));
+    if(c.sealedArchive && (!processBound || !processSettled || processUnclear || !exited || processReceipt.exitCode!==0 ||
+        processReceipt.exitSignal!=null || processReceipt.code!=null || !processOrigin(processReceipt,c.runtime,c.pins,c.root,c.requestRef))) {
+      fail('ASR_PROCESS_BINDING_MISMATCH');
+    }
+    // A worker killed by a signal before writing anything is a different outcome from an
+    // ordinary non-zero exit: Build 110 SIGKILLed the packaged interpreter at numba
+    // initialization, which the generic worker code could not describe or recover from.
+    const killed = processBound && signalled && !validCode && !workerCode
+      && processReceipt.stdout === '' && processReceipt.stderr === '';
     const code = (processBound && validCode ? processReceipt.code : null) || workerCode ||
-      (processBound && exitFailed ? 'ASR_WORKER_FAILED' : null);
+      (processBound && exitFailed ? (killed ? 'ASR_WORKER_KILLED' : 'ASR_WORKER_FAILED') : null);
+    // No worker wrote asr-failure.json, so the Host describes the outcome from its own receipt.
+    const killedDiagnostic = killed ? { schemaVersion: 1, source: 'HOST_PROCESS_RECEIPT', reason: 'ASR_WORKER_KILLED',
+      exitSignal: processReceipt.exitSignal, exitCode: processReceipt.exitCode,
+      elapsedMs: Number.isFinite(processReceipt.budget?.elapsedMs) ? processReceipt.budget.elapsedMs : null,
+      budget: { timeoutMs: processReceipt.budget?.timeoutMs ?? null, progressTimeoutMs: processReceipt.budget?.progressTimeoutMs ?? null,
+        progressEvents: processReceipt.budget?.progressEvents ?? null, timeoutReason: processReceipt.budget?.timeoutReason ?? null },
+      processReceiptPath: path.join(c.root, 'process.json') } : undefined;
     let result, transcript;
     try {
       result = await pinnedJson(await pinFile(path.join(c.root, 'asr-result.json')));
@@ -392,7 +446,7 @@ export function createLocalAsrAdapter(configuration) {
       await assertCurrent(c.binding);
       const retryable = result === undefined && !processUnclear && processSettled &&
         (correctedManifestFailure || ['ASR_CHILD_START_FAILED','ASR_EXECUTABLE_MISSING','ASR_TIMEOUT','ASR_LOG_LIMIT',
-         'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT'].includes(code));
+         'ASR_PROGRESS_HANDLER_FAILED','RENDER_TIMEOUT','RENDER_LOG_LIMIT','ASR_WORKER_KILLED'].includes(code));
       return {status:retryable?'FAILED':'UNKNOWN',code:retryable?code:'ASR_HISTORICAL_OUTCOME_UNCONFIRMED',
         automaticRetry:false,processSettled:retryable,runRoot:c.root,request:c.requestRef,binding:c.binding};
     }
@@ -412,7 +466,7 @@ export function createLocalAsrAdapter(configuration) {
           transcript.timeline?.coordinate_system !== 'SOURCE_WAV_ABSOLUTE_SECONDS' || !Array.isArray(transcript.words) ||
           result.words !== transcript.words.length || !same(result.recognition, transcript.asr_result) ||
           transcript.normalizationRevision !== result.normalizationRevision) fail('ASR_TRANSCRIPT_BINDING_MISMATCH');
-      if (historicalEmpty && (transcript.words.length !== 0 || !isDeepStrictEqual(c.expectedResult.binding, c.binding, true)
+      if ((historicalEmpty || c.sealedArchive) && ((historicalEmpty ? transcript.words.length !== 0 : transcript.words.length === 0) || !isDeepStrictEqual(c.expectedResult.binding, c.binding, true)
           || c.expectedResult.request?.path !== c.requestRef.path || c.expectedResult.request.sha256 !== c.requestRef.sha256
           || !isDeepStrictEqual(c.expectedResult.content, {transcriptRefs:[{path:result.transcript.path,sha256:result.transcript.sha256}],
             wav:{path:c.request.input.path,sha256:c.request.input.sha256}}, true)
@@ -450,7 +504,8 @@ export function createLocalAsrAdapter(configuration) {
         inference: result ? result.inference : 'UNKNOWN', automaticRetry: false, processSettled,
         runRoot: c.root, request: c.requestRef, binding: c.binding, ...(reprocess ? { reprocess } : {}),
         ...(recoveryReason ? { recoveryReason } : {}),
-        ...(failure?.diagnostic && failure.diagnostic.reason === code ? { diagnostic: failure.diagnostic } : {})
+        ...(failure?.diagnostic && failure.diagnostic.reason === code ? { diagnostic: failure.diagnostic }
+          : killedDiagnostic ? { diagnostic: killedDiagnostic } : {})
       };
     }
     return { status: 'TRANSCRIBED_NOT_QC', inference: !parent, semanticQC: 'UNVERIFIED', processSettled,

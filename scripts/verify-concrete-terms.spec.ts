@@ -1,7 +1,11 @@
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import browserWireV1 from './fixtures/browser-wire-v1-term-sites.json' with { type: 'json' }
+import retainedMedia from './fixtures/legacy-media-and-extension-term-sites.json' with { type: 'json' }
+import memberLedgerV1 from './fixtures/member-ledger-v1-term-sites.json' with { type: 'json' }
+import registrarV1 from './fixtures/registrar-v1-term-sites.json' with { type: 'json' }
 import { findConcreteTermViolations, readTrackedSource } from './verify-concrete-terms.ts'
 
 const blockedTerm = 'prove' + 'nance'
@@ -17,6 +21,90 @@ describe('concrete terminology policy', () => {
       { file: `docs/${blockedTerm}-notes.md`, line: 2 },
       { file: `docs/${blockedTerm}-notes.md`, line: 3 },
     ])
+  })
+
+  it('allows only the original browser V1 error at its reviewed location', () => {
+    const file = 'app/input/packages/dsh-bridge-browser/src/protocol.ts'
+    const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+    const lines = source.split(/\r?\n/u)
+    const row = lines.findIndex(line => line.startsWith('export const BROWSER_TAB_CLAIM_MISSING =') && line.includes(blockedTerm))
+    expect(row).toBeGreaterThan(0)
+    const location = { file, line: row + 1 }
+    expect(findConcreteTermViolations(file, source)).not.toContainEqual(location)
+    const other = 'packages/example/src/protocol.ts'
+    expect(findConcreteTermViolations(other, source)).toContainEqual({ file: other, line: row + 1 })
+    const target = lines[row]
+    if (target === undefined) throw new Error('Missing the reviewed browser V1 error declaration')
+    const altered = [...lines]
+    altered[row] = target + ' // ' + blockedTerm
+    expect(findConcreteTermViolations(file, altered.join('\n'))).toContainEqual(location)
+    const duplicate = [...lines, target]
+    expect(findConcreteTermViolations(file, duplicate.join('\n'))).toContainEqual({ file, line: duplicate.length })
+  })
+
+  it('pins the shipped membership contract and registration scripts', () => {
+    expect(memberLedgerV1).toHaveLength(11)
+    expect(memberLedgerV1.flatMap(site => site.lines)).toHaveLength(23)
+    expect(registrarV1.map(site => site.lines.length)).toEqual([13, 16])
+  })
+
+  it.each([...memberLedgerV1, ...registrarV1])('checks exact compatibility positions in $file', (site) => {
+    const source = readFileSync(new URL('../' + site.file, import.meta.url), 'utf8')
+    const lines = source.split(/\r?\n/u)
+    const positions = lines.flatMap((line, index) => line.toLowerCase().includes(blockedTerm) ? [index + 1] : [])
+    expect(site.lines).toEqual(positions)
+    expect(findConcreteTermViolations(site.file, source)).toEqual([])
+
+    const elsewhere = site.file + '.copy'
+    const findings = (file: string) => positions.map(line => ({ file, line }))
+    expect(findConcreteTermViolations(elsewhere, source)).toEqual(findings(elsewhere))
+    const changed = source + '\n' + 'other_' + blockedTerm
+    expect(findConcreteTermViolations(site.file, changed)).toEqual([
+      ...findings(site.file), { file: site.file, line: lines.length + 1 },
+    ])
+    const moved = '\n' + source
+    expect(findConcreteTermViolations(site.file, moved)).toEqual(positions.map(line => ({ file: site.file, line: line + 1 })))
+    const otherField = source.replace(blockedTerm, 'other_' + blockedTerm)
+    expect(findConcreteTermViolations(site.file, otherField)).toEqual(findings(site.file))
+  })
+
+  it('checks the original V1 import paths and the maps resolved from them', () => {
+    const modules = browserWireV1.filter(site => site.legacyPath === true)
+    expect(modules).toHaveLength(5)
+    const paths = modules.map(site => site.file)
+    const mapped = paths.filter(file => file.endsWith('.map'))
+    expect(mapped).toHaveLength(2)
+    for (const file of mapped) {
+      expect(paths).toContain(file.slice(0, -4))
+      const original = readFileSync(new URL('../' + file.slice(0, -4), import.meta.url), 'utf8')
+      expect(original).toContain('sourceMappingURL=' + basename(file))
+    }
+    for (const { file } of modules) {
+      const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+      const pathIssue = { file, line: null }
+      expect(findConcreteTermViolations(file, source)).not.toContainEqual(pathIssue)
+      expect(findConcreteTermViolations(file, source + '\n')).toContainEqual(pathIssue)
+      const copy = file + '.copy'
+      expect(findConcreteTermViolations(copy, source)).toContainEqual({ file: copy, line: null })
+    }
+  })
+
+  it.each(retainedMedia)('restricts a retained contract to its exact positions in $file', (site) => {
+    const source = readFileSync(new URL('../' + site.file, import.meta.url), 'utf8')
+    const copied = site.file + '.copy'
+    const findings = (file: string, text: string) => findConcreteTermViolations(file, text).map(item => item.line)
+    const elsewhere = findings(copied, source)
+    expect(site.lines.length).toBeGreaterThan(0)
+    expect(elsewhere).toEqual(expect.arrayContaining(site.lines))
+    expect(findings(site.file, source)).toEqual(elsewhere.filter(line => line === null
+      ? !('legacyPath' in site && site.legacyPath)
+      : !site.lines.includes(line)))
+    const moved = findings(site.file, '\n' + source)
+    for (const row of site.lines) expect(moved).toContain(row + 1)
+    const additional = source + '\nextra_' + blockedTerm
+    expect(findings(site.file, additional)).toEqual(findings(copied, additional))
+    const changed = source.replace(new RegExp(blockedTerm, 'iu'), 'different_' + blockedTerm)
+    expect(findings(site.file, changed)).toEqual(elsewhere)
   })
 
   it('scans text that contains an embedded NUL', () => {

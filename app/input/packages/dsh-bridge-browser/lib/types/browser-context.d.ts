@@ -11,7 +11,7 @@
  */
 import type { Agent, AgentRegistry } from '@deepseek-ai/dsh-agent';
 import { type ContextFormed, type UserMessage } from '@deepseek-ai/dsh-llm';
-/** Provenance key used for snapshot supersession and transcript presentation. */
+/** Plugin identifier used for snapshot supersession and transcript presentation. */
 export declare const BROWSER_CONTEXT_PLUGIN = "@yuxianglin/dsh-bridge-browser";
 declare module '@deepseek-ai/dsh-llm' {
     interface MessageSourceMap {

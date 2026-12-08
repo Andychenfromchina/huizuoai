@@ -84,9 +84,9 @@ describe('existing macOS signing keychain', () => {
     'set-key-partition-list', 'list-keychains', 'delete-keychain',
   ])
 
-  function expectExistingKeychainUntouched(run: ReturnType<typeof vi.fn>): void {
-    const securityCalls = run.mock.calls.filter(([command]) => command === '/usr/bin/security')
-    expect(securityCalls.some(([, args]) => forbiddenSecurityOperations.has(args[0]!))).toBe(false)
+  function expectExistingKeychainUntouched(calls: readonly [command: string, args: string[]][]): void {
+    const securityCalls = calls.filter(([command]) => command === '/usr/bin/security')
+    expect(securityCalls.some(([, [operation]]) => operation !== undefined && forbiddenSecurityOperations.has(operation))).toBe(false)
   }
 
   it('requires the unique exact public certificate and scopes the owned probe without changing the keychain', async () => {
@@ -107,7 +107,7 @@ describe('existing macOS signing keychain', () => {
       && args[0] === '--force' && args.includes(keychain) && args.includes(probe))).toBe(true)
     expect(run.mock.calls.some(([command, args]) => command === '/usr/bin/codesign'
       && args[0] === '--verify' && args.includes('--strict') && args.includes(probe))).toBe(true)
-    expectExistingKeychainUntouched(run)
+    expectExistingKeychainUntouched(run.mock.calls)
   })
 
   it.each([
@@ -120,7 +120,7 @@ describe('existing macOS signing keychain', () => {
     await expect(withMacOSSigningKeychain(existing, action, run)).rejects.toThrow(message)
     expect(action).not.toHaveBeenCalled()
     expect(run).toHaveBeenCalledTimes(1)
-    expectExistingKeychainUntouched(run)
+    expectExistingKeychainUntouched(run.mock.calls)
   })
 
   it.each(['--force', '--verify', 'build'])('cleans only the owned probe when %s fails', async (stage) => {
@@ -136,7 +136,7 @@ describe('existing macOS signing keychain', () => {
     await expect(withMacOSSigningKeychain(existing, action, run)).rejects.toThrow(/failure/u)
     expect(action).toHaveBeenCalledTimes(stage === 'build' ? 1 : 0)
     if (probeDirectory) expect(existsSync(probeDirectory)).toBe(false)
-    expectExistingKeychainUntouched(run)
+    expectExistingKeychainUntouched(run.mock.calls)
   })
 
   it.each([

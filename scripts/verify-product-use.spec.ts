@@ -100,6 +100,32 @@ describe('product package use', () => {
     expect(failures(root, declarations())).toContain('stale optional policy')
   })
 
+  it('follows the effective desktop resource mount only at the owning package entry', () => {
+    const root = fixture()
+    const profileDir = 'apps/desktop/resources/profile-templates'
+    const coreResource = '{{appResources}}/baishang-entry/core'
+    pkg(root, candidateDir, candidate, { main: 'lib/index.js' })
+    write(root, `${profileDir}/profile-package.json`, { dsh: { profile: { bundles: [base] } } })
+    const registration = { id: 'desktop-core', name: `${coreResource}/${candidateDir}/lib/index.js` }
+    const overlay = `${profileDir}/profile-cordis.patch.yml`
+    write(root, overlay, [{ insert: [registration] }])
+    expect(failures(root)).toBe('')
+    write(root, overlay, [{ insert: [registration] }, { id: registration.id, disabled: true }])
+    expect(failures(root)).toContain('no product runtime use')
+    write(root, overlay, [{ insert: [{ ...registration, name: `${coreResource}/${candidateDir}/lib/other.js` }] }])
+    expect(failures(root)).toContain('does not name the package entry')
+  })
+
+  it('follows a local JavaScript implementation alongside its declarations', () => {
+    const root = fixture()
+    pkg(root, candidateDir, candidate)
+    write(root, 'apps/cli/src/bin.ts', "import './adapter.js'")
+    write(root, 'apps/cli/src/adapter.d.ts', 'export declare function run(): void')
+    expect(failures(root)).toContain('source import ./adapter.js does not resolve to source')
+    write(root, 'apps/cli/src/adapter.js', `import '${candidate}'`)
+    expect(failures(root)).toBe('')
+  })
+
   it('assigns relative cross-package imports to one source owner on every platform', () => {
     const root = fixture()
     const baseline = verifyProductUse(root, {}).sourceCount

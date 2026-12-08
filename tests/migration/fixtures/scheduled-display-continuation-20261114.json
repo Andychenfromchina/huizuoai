@@ -1,0 +1,47 @@
+{
+  "evidence": "Original native session seq292/548/554; only source identity and relevant fields, no live profile writes",
+  "scheduleId": "schedule-2aa6de65-04e7-4b17-84f7-8afc6c4d1a93",
+  "editHuman": {
+    "content": [
+      {
+        "type": "text",
+        "text": "修改同一个自动计划 schedule-2aa6de65-04e7-4b17-84f7-8afc6c4d1a93：每天北京时间15:30，时区 Asia/Shanghai；管理页时间已保存，请用 schedule_edit 更新并核验，不新建计划。选材规则改为：在已配置的素材根目录内，从确实存在可用 MP4 原片的目录中选最新且未发布的素材；按原片文件名可核验的拍摄日期判断，兼容已有的九位目录202608141。跳过只有LRF或空目录，排除成片输出与内部工作目录；同名LRF是代理，不能重复当作原片。没有任何可用的新原片时才记录跳过，不重复发布旧作品。仍为抖音、视频号、快手三平台。本轮只编辑并核验这个计划，不新建或重复提交正在准备的“夜航”制作任务。"
+      }
+    ],
+    "source": {
+      "kind": "user",
+      "rpcId": "420e6f4c-f07d-4b9a-97ea-5f02ab2de5b6",
+      "clientTimeZone": "Asia/Shanghai"
+    },
+    "role": "user",
+    "id": "9b1ffa03-7ff2-4566-8f28-dade4f7bd668"
+  },
+  "continuationHuman": {
+    "content": [
+      {
+        "type": "text",
+        "text": "继续原任务 operationId produce-2111e5ecc958 attemptId 798f6704-258d-43f7-84e0-a13ba1000b44，复用原帧。"
+      }
+    ],
+    "source": {
+      "kind": "user",
+      "rpcId": "0136510f-3f88-4b52-a6a5-02c523247b40",
+      "clientTimeZone": "Asia/Shanghai"
+    },
+    "role": "user",
+    "id": "3acccbb7-c9ed-4adc-bdf1-cee5156bb57c"
+  },
+  "prepared": {
+    "pipeline": "produce:bc58784938d2",
+    "action": "selectionPrepared",
+    "status": "RUNNING",
+    "selection": {
+      "task": {
+        "sessionId": "session-22e33b3c-07ee-4f8b-a5dc-851a36def76e",
+        "taskId": "local-187c10c61c64dc3bb86ef7da"
+      },
+      "operationId": "produce-2111e5ecc958",
+      "attemptId": "798f6704-258d-43f7-84e0-a13ba1000b44"
+    }
+  }
+}

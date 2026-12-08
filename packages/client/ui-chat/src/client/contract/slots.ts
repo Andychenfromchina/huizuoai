@@ -152,8 +152,40 @@ export interface ChatFileMentions {
   ): MarkdownFileMentions | undefined
 }
 
+/** Projects verified delivery evidence into the visible closing reply and its copy action. */
+export interface ClosingReplyProjection {
+  /**
+   * Observe the evidence for a closing reply in this Session.
+   * @param sessionId - Session whose reply is displayed.
+   * @param turn - Original turn location in that Session.
+   * @param seq - Closing reply event sequence.
+   * @param update - Receives the text projector when matching evidence exists.
+   * @returns An unsubscribe function, or undefined when the reply has no matching evidence.
+   */
+  watch(
+    sessionId: SessionId,
+    turn: TurnLocation,
+    seq: number,
+    update: (format?: (text: string) => string) => void
+  ): (() => void) | undefined
+  /**
+   * Observe the archived outcome of the specific delivery claimed by this turn.
+   * @param sessionId - Session receiving the delivery.
+   * @param turn - Turn claiming the native message.
+   * @param occurrence - Plan, due time and message recorded by the scheduler.
+   * @param update - Receives the resulting status text.
+   * @returns An unsubscribe function, or undefined when the observation does not apply.
+   */
+  watchScheduled?(sessionId: SessionId, turn: TurnLocation, occurrence: {
+    readonly id: string
+    readonly scheduledAt: string
+    readonly messageId: string
+  }, update: (text?: string) => void): (() => void) | undefined
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    chatReplyProjection: ClosingReplyProjection
     /** Optional prose file-mention provider. */
     chatFileMentions: ChatFileMentions
   }

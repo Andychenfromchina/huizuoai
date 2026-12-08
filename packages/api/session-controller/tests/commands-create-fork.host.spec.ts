@@ -5,6 +5,7 @@ import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-ag
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionAdmissionRejectedError } from '@deepseek-ai/dsh-session-persistence'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'
@@ -59,6 +60,29 @@ async function baseContext(): Promise<Context> {
 }
 
 describe('Session creation failures', () => {
+  it.each([
+    ['IDENTITY_CHANGED', '会话写入授权已失效。请确认当前登录账号，再重新打开或新建会话。'],
+    ['CAPABILITY_INVALID', '会话写入授权无效。请重新打开或新建会话。'],
+    ['POLICY_UNAVAILABLE', '会话授权暂不可用。请稍后重试。'],
+    ['OWNER_MISMATCH', '此会话属于其他账号，请选择当前账号的会话。'],
+  ] as const)('reports the actual admission refusal when creating an idle session: %s', async (reason, message) => {
+    const ctx = await baseContext()
+    try {
+      const createSession = vi.fn(publishedSession(ctx, SessionId('session-recovered')))
+        .mockRejectedValueOnce(new SessionAdmissionRejectedError(reason))
+      const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default')
+
+      await expect(controller.create({})).rejects.toMatchObject({
+        code: 'session/admission-rejected', message, details: { reason },
+      })
+      expect(ctx.sessions.get(SessionId('session-recovered'))).toBeUndefined()
+      await expect(controller.create({})).resolves.toEqual({ sessionId: 'session-recovered' })
+      expect(createSession).toHaveBeenCalledTimes(2)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('creates in the default cwd without a named identity when no explicit target is supplied', async () => {
     const ctx = await baseContext()
     ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [], archivedSessionIds: [] } as never)

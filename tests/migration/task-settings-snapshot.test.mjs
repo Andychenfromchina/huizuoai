@@ -24,6 +24,22 @@ function input() {
       styles: { subtitle: { fontId: selected[0] }, subtitleRatios: Object.fromEntries(['16:9','1:1','4:3','3:4','21:9'].map((r,i) => [r, { fontId: selected[i+1] }])),
         covers: { douyin: { vertical: { title: { fontId: selected[6] }, subtitle: { fontId: selected[7] } }, horizontal: { title: { fontId: selected[8] }, subtitle: { fontId: selected[7] } } }, custom: { vertical: { title: { fontId: selected[8] } } } } } } };
 }
+test('output aspect ratio can be applied and cleared without changing a captured task or other editing settings', async () => {
+  const {classicEditing,validateEditing,patchPreferences}=await import('../../packages/settings/video-settings/src/editing.js');
+  const legacy=classicEditing(), i=input();
+  for(const ratio of ['4:3','9:16']){
+    const editing=patchPreferences(legacy,{outputAspectRatio:ratio},validateEditing);
+    i.read.styles.editing=editing;
+    const captured=buildTaskSettingsSnapshot(i), original=canonicalJson(captured);
+    assert.equal(captured.edit.editing.outputAspectRatio,ratio);
+    assert.deepEqual(patchPreferences(editing,{outputAspectRatio:null},validateEditing),legacy);
+    i.read.styles.editing=legacy;
+    assert.equal(canonicalJson(captured),original);
+    assert.equal(verifyTaskSettingsSnapshot(captured,captured.sha256),true);
+    assert.ok(!Object.hasOwn(buildTaskSettingsSnapshot(i).edit.editing,'outputAspectRatio'));
+  }
+  for(const value of ['1:1',null])assert.throws(()=>validateEditing({...legacy,outputAspectRatio:value}),{code:'INVALID_STYLE',field:'outputAspectRatio'});
+});
 test('788 full catalog entries: capture all six ratios, covers, aliases and custom face, only once', () => {
   const i = input(), before = structuredClone(i.read), s = buildTaskSettingsSnapshot(i);
   assert.deepEqual(s.edit.fonts.map(f => f.fontId), [...selected].sort());

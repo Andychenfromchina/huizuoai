@@ -23,6 +23,9 @@ export function createDeliveryRegistry({
   tokenGenerator = () => randomBytes(24).toString("base64url")
 } = {}) {
   const entries = new Map();
+  // T6-PRELOAD-01 (r5): a completed open proof of one leaf belongs to one binding, authority generation,
+  // private root and session. It is bounded, cleared with the registry and never leaves this process.
+  const openProofs = new Map(), pendingOpenProofs = new Map();
 
   function sweep() {
     const current = now();
@@ -40,7 +43,12 @@ export function createDeliveryRegistry({
 
   return {
     revalidateFile: entry => revalidateDeliveryFile(entry, pathPolicy),
-    openFile: (entry,assertCurrent,options) => openVerifiedDeliveryFile(entry,pathPolicy,assertCurrent,options),
+    openFile: (entry,assertCurrent,options) => openVerifiedDeliveryFile(entry,pathPolicy,assertCurrent,{...options,openProofs,pendingOpenProofs}),
+    // A preparation opens and verifies one leaf in full, then keeps only its proof: no token, no link, no handle.
+    async prepareFile(entry,assertCurrent,options) {
+      const opened = await openVerifiedDeliveryFile(entry,pathPolicy,assertCurrent,{...options,openProofs,pendingOpenProofs});
+      try { return opened.file; } finally { await opened.close(); }
+    },
     registerMany(files, access) {
       if (!access || typeof access.check !== 'function' || typeof access.assertCurrent !== 'function') {
         throw new DeliveryResultError('AUTHORITY_REQUIRED', '交付文件需要当前会员授权', 403);
@@ -75,8 +83,14 @@ export function createDeliveryRegistry({
     size() {
       return entries.size;
     },
+    clearOpenProofs() {
+      openProofs.clear();
+      pendingOpenProofs.clear();
+    },
     clear() {
       entries.clear();
+      openProofs.clear();
+      pendingOpenProofs.clear();
     }
   };
 }

@@ -7,12 +7,14 @@
 // the summary is re-sent to the model as runtime context whenever it changes, and again after a
 // compaction (the harness re-sends runtime context once earlier snapshots are summarised away).
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { refreshRunReports } from './run-report-facts.mjs';
+import { refreshRunReports, runOperationActivity } from './run-report-facts.mjs';
 import { join, isAbsolute } from 'node:path';
 import { validateGenerationStatus } from '../../input/packages/dsh-delivery-results/lib/generation-status.js';
 
 export const TASK_RECORD_SCHEMA = 'huizuo-task-record.v1';
-const DONE_PUBLISH = /^(SUBMITTED|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|SUBMITTED_ALL_REQUESTED|SUBMIT_CLICKED|UNKNOWN_AFTER_SUBMIT|UNKNOWN)$/;
+const DONE_PUBLISH = /^(SUBMITTED|SUBMITTED_PROCESSING|SUBMITTED_UNDER_REVIEW|SUBMITTED_PRESENT|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|SUBMITTED_ALL_REQUESTED|SUBMIT_CLICKED|UNKNOWN_AFTER_SUBMIT|UNKNOWN)$/;
+const CONFIRMED_PUBLISH = /^(SUBMITTED|SUBMITTED_PROCESSING|SUBMITTED_UNDER_REVIEW|SUBMITTED_PRESENT|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|SUBMITTED_ALL_REQUESTED)$/;
+const VERIFIED_PUBLISH = /^(PUBLISHED_VERIFIED|VERIFIED)$/;
 const PLATFORM_CN = { douyin: '抖音', wechat_channels: '视频号', kuaishou: '快手' };
 
 export function emptyRecord(session) {
@@ -20,6 +22,7 @@ export function emptyRecord(session) {
 }
 
 const pick = (o, ...keys) => { for (const k of keys) if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; return undefined; };
+const isMap = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const str = v => typeof v === 'string' && v ? v : undefined;
 const joinRoot = (root, p) => (p && root && !isAbsolute(p)) ? `${root.replace(/\/$/, '')}/${p}` : p;
 
@@ -64,10 +67,15 @@ export function applyResult(rec, { tool, args = {}, value, isError }) {
   const id = rec.identity;
   // Identities shared by every editing tool (video_settings read/ensureTask, render, cards).
   const task = retryRender ? args.request.task : pick(v, 'task', 'currentTask') ?? args.request?.task;
-  if (task?.taskId && id.taskId && task.taskId !== id.taskId) { delete id.workId; delete id.displayId; delete id.latestVersion; }
-  if (task && typeof task === 'object') { id.sessionId = str(task.sessionId) ?? id.sessionId; id.taskId = str(task.taskId) ?? id.taskId; }
-  if (tool === 'video_settings_render' || retryRender || tool === 'video_cards' && v.schema_version === 'baishang-video-settings-render.v1') id.taskId = str(v.task_id) ?? id.taskId;
-  id.ownerEpoch = str(v.ownerEpoch) ?? id.ownerEpoch;
+  // A read-only task_status reports the work and version it was asked about (pipelines.mjs taskStatus, including an
+  // explicitly selected historical record). It never retargets the current task identity.
+  const readOnlyStatus = tool === 'task_status' || v.schema_version === 'huizuo-task-status.v1';
+  if (!readOnlyStatus) {
+    if (task?.taskId && id.taskId && task.taskId !== id.taskId) { delete id.workId; delete id.displayId; delete id.latestVersion; }
+    if (task && typeof task === 'object') { id.sessionId = str(task.sessionId) ?? id.sessionId; id.taskId = str(task.taskId) ?? id.taskId; }
+    if (tool === 'video_settings_render' || retryRender || tool === 'video_cards' && v.schema_version === 'baishang-video-settings-render.v1') id.taskId = str(v.task_id) ?? id.taskId;
+    id.ownerEpoch = str(v.ownerEpoch) ?? id.ownerEpoch;
+  }
   if(v.action==='selectionPrepared')return rec;
   if ((tool === 'video_settings_render' || retryRender || tool === 'video_cards' && v.schema_version === 'baishang-video-settings-render.v1') && v.ok !== false) {
     const work = retryRender ? {} : v.work ?? {};
@@ -82,26 +90,38 @@ export function applyResult(rec, { tool, args = {}, value, isError }) {
       rec.versions = rec.versions.filter(x => x.version !== version || x.taskId !== id.taskId);
       rec.versions.push({ version, taskId: id.taskId, sessionId: id.sessionId, workId: id.workId, source: args.request?.source?.path, outputRoot: root, video: joinRoot(root, video?.path), manifestPath: joinRoot(root, manifest?.path), redoOf: pick(work, 'redoOfVersion') ?? pick(v, 'redo_of_version') ?? null });
       rec.versions.sort((a, b) => a.version - b.version);
+      // The render receipt is the work output root; a local run root is never the work output.
+      rec.lastOutputRoot = root ?? rec.lastOutputRoot;
       id.latestVersion = Math.max(id.latestVersion ?? 0, version);
     }
     noteWrite(rec, 'render', `${id.taskId ?? ''}#v${version ?? '?'}`);
   }
   if (tool === 'video_cards' && v.work && (!v.work.snapshot?.task || v.work.snapshot.task.taskId === id.taskId)) { id.workId = str(v.work.workId) ?? id.workId; id.displayId = str(v.work.displayId) ?? id.displayId; }
-  if (/^platform_publish_/.test(tool)) foldPublish(rec, tool, args, v);
+  // A publish fact is recognised by the result shape too: produce_video and the publish pipeline report the
+  // same platforms as platform_publish_* does, so the tool name alone never decides what is recorded.
+  const publishShape = (v.schema_version === 'huizuo-publish-task.v1' && isMap(v.platforms))
+    || isMap(v.publish_task?.platforms) || isMap(v.platform_reads);
+  if (/^platform_publish_/.test(tool) || publishShape) { foldPublish(rec, tool, args, v); foldReceipts(rec, v); }
   if (/^ark_generation_/.test(tool)) foldArk(rec, tool, args, v);
   if (tool === 'delivery_result' && /REGISTER|UPDATED|OK|PRODUCED/i.test(String(pick(v, 'status', 'state') ?? ''))) rec.delivery = { status: String(pick(v, 'status', 'state')), at: new Date().toISOString() };
-  if (tool === 'baishang_local_exec' && /COMPLETED/.test(String(v.status ?? '')) && v.exit_code === 0) rec.lastOutputRoot = str(v.output_root) ?? rec.lastOutputRoot;
+  // A local run root is not the work output root: it never replaces a recorded one.
+  if (tool === 'baishang_local_exec' && /COMPLETED/.test(String(v.status ?? '')) && v.exit_code === 0) rec.lastOutputRoot = rec.lastOutputRoot ?? str(v.output_root);
   return rec;
 }
 
 function foldPublish(rec, tool, args, v) {
   const manifest = str(pick(v, 'manifestPath', 'manifest_path')) ?? str(args.manifestPath);
-  const perPlatform = v.platforms && typeof v.platforms === 'object' && !Array.isArray(v.platforms) ? v.platforms : v.results && typeof v.results === 'object' ? v.results : null;
+  const perPlatform = v.platforms && typeof v.platforms === 'object' && !Array.isArray(v.platforms) ? v.platforms : v.results && typeof v.results === 'object' ? v.results : v.publish_task?.platforms && typeof v.publish_task.platforms === 'object' && !Array.isArray(v.publish_task.platforms) ? v.publish_task.platforms : null;
+  // A status read of an operation that has been superseded carries the old child; it keeps its historical receipt
+  // only and must never be absorbed into the active row (tools.js platform_publish_status_read).
+  const supersededBy = isMap(v.original_execution?.superseded_by) ? v.original_execution.superseded_by : null;
   const one = (pf, r) => {
     if (!PLATFORM_CN[pf] || !r || typeof r !== 'object') return;
     const state = String(pick(r, 'state', 'status') ?? 'UNKNOWN');
     const prev = rec.publish[pf] ?? {};
     const reportedIntent = str(pick(r, 'intent_id', 'intentId')) ?? str(args.intentId);
+    // The superseded old child never replaces the child recorded for the same manifest; a read of the same child stays.
+    if (supersededBy && (!prev.intentId || reportedIntent !== prev.intentId)) return;
     const sameAttempt = reportedIntent ? reportedIntent === prev.intentId : manifest && manifest === prev.manifestPath;
     if (tool === 'platform_publish_status_read' && sameAttempt &&
         /^(READ_UNCERTAIN|UNKNOWN|UNRESOLVED|MANAGEMENT_INSPECTED)$/.test(state) &&
@@ -109,14 +129,148 @@ function foldPublish(rec, tool, args, v) {
       prev.lastRead = { state, at: new Date().toISOString() };
       return;
     }
-    rec.publish[pf] = { state, intentId: reportedIntent ?? prev.intentId, manifestPath: manifest ?? prev.manifestPath, next: str(r.next) ?? undefined, at: new Date().toISOString() };
-    if (tool !== 'platform_publish_status_read' && DONE_PUBLISH.test(state) && !DONE_PUBLISH.test(String(prev.state ?? ''))) noteWrite(rec, 'publish_submit', pf);
+    const current = rec.identity ?? {};
+    const version = rec.versions?.find(row => row.manifestPath === manifest && row.taskId === current.taskId
+      && row.sessionId === current.sessionId && row.workId === current.workId && row.version === current.latestVersion);
+    const taskBinding = version ? { taskId:current.taskId,sessionId:current.sessionId,workId:current.workId,version:current.latestVersion }
+      : sameAttempt ? prev.taskBinding : undefined;
+    // The root intent is kept per platform: rec.publishTaskId is session-wide and is not this platform's authority.
+    const reportedRoot = str(pick(r, 'root_intent_id', 'rootIntentId', 'task_intent_id'));
+    // A new child without its own root never inherits an earlier child's root.
+    const rootIntentId = reportedRoot ?? (sameAttempt ? prev.rootIntentId : undefined);
+    rec.publish[pf] = { state, intentId: reportedIntent ?? prev.intentId, manifestPath: manifest ?? prev.manifestPath,
+      ...(taskBinding ? {taskBinding} : {}), ...(rootIntentId ? {rootIntentId} : {}), next: str(r.next) ?? undefined, at: new Date().toISOString() };
+    if (tool !== 'platform_publish_status_read' && DONE_PUBLISH.test(state)) {
+      const confirmed = CONFIRMED_PUBLISH.test(state);
+      if (!sameAttempt || !DONE_PUBLISH.test(String(prev.state ?? '')) || confirmed && !CONFIRMED_PUBLISH.test(String(prev.state ?? '')))
+        noteWrite(rec, confirmed ? 'publish_submit' : 'publish_submit_unconfirmed', pf);
+    }
   };
   if (perPlatform) for (const [pf, r] of Object.entries(perPlatform)) one(pf, r);
-  else if (v.platform || args.platform) one(v.platform ?? args.platform, v);
+  // A single-platform result counts for a publish tool always, and for any other tool only when it carries a
+  // platform state: a result without one would be recorded as UNKNOWN, and UNKNOWN is a "may have submitted" state.
+  else if ((v.platform || args.platform) && (/^platform_publish_/.test(tool) || pick(v, 'state', 'status') !== undefined)) one(v.platform ?? args.platform, v);
+  // A read-only platform observation (task_status) records what it saw and never creates a write entry.
+  foldPlatformReads(rec, v.platform_reads, v);
   // huizuo-publish-task.v1 (PB-09): task_id is the root intent; build 31: task_intent_id / intent_id.
   const root = v.schema_version === 'huizuo-publish-task.v1' ? str(v.task_id) : (str(v.task_intent_id) ?? str(v.publish_task?.task_id) ?? (tool === 'platform_publish_status_read' ? undefined : str(v.intent_id)));
   if (root) rec.publishTaskId = root;
+}
+
+/** How strong a platform outcome is: a verified, rejected or removed outcome is final, a submitted one is not,
+ * and an uncertain one proves nothing. */
+const outcomeRank = state => /^(PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|PLATFORM_REJECTED|REMOVED)$/.test(state) ? 3
+  : /^(SUBMITTED(?:_.*)?|UNDER_REVIEW|SCHEDULED)$/.test(state) ? 2
+  : /^(UNKNOWN|UNKNOWN_AFTER_SUBMIT|SUBMIT_CLICKED)$/.test(state) ? 1 : 0;
+
+/** The receipt sources of an original publish; a status read never establishes authority for itself. */
+const ORIGINAL_PUBLISH_SOURCES = new Set(['PUBLISH_SUMMARY', 'PUBLISH_RESULT', 'PUBLISH_TASK']);
+
+/** The authoritative root intent of one platform's atomic intent: the original publish receipts recorded for that
+ * platform and intent (PUBLISH_SUMMARY / PUBLISH_RESULT / PUBLISH_TASK), else this platform's own recorded root
+ * binding. A status read never establishes it, so TASK_STATUS_READ receipts are excluded. */
+function originalRootOf(rec, prev, pf, intentId) {
+  const rows = Array.isArray(rec.receipts) ? rec.receipts : [];
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (!isMap(row) || row.platform !== pf || row.intentId !== intentId || !ORIGINAL_PUBLISH_SOURCES.has(row.source)) continue;
+    const root = str(row.rootIntentId);
+    if (root) return root;
+  }
+  return str(prev.rootIntentId);
+}
+
+/** Whether a platform read belongs to the current task's own work and version and to this platform's recorded
+ * original attempt. The real producer (app/agent-host/lib/pipelines.mjs taskStatus) reports the selected work and
+ * version on the result envelope and the single-platform intent on the row; an older version, another work, another
+ * intent or another root is history and must not touch the current row, not even its last read. */
+function readOfCurrentOriginalAttempt(rec, prev, pf, row, binding) {
+  const id = rec.identity ?? {};
+  const work = isMap(binding?.work) ? binding.work : null;
+  const task = isMap(binding?.task) ? binding.task : null;
+  if (!work || !str(work.workId) || !Number.isSafeInteger(work.version)) return false;
+  if (!str(id.workId) || work.workId !== id.workId) return false;
+  if (!Number.isSafeInteger(id.latestVersion) || work.version !== id.latestVersion) return false;
+  if (str(id.taskId) && task && str(task.taskId) && task.taskId !== id.taskId) return false;
+  // A row already bound to another work, task or version is history; no read may move it.
+  if (isMap(prev.taskBinding) && (prev.taskBinding.workId !== id.workId || prev.taskBinding.version !== id.latestVersion
+    || str(id.taskId) && prev.taskBinding.taskId !== id.taskId || str(id.sessionId) && prev.taskBinding.sessionId !== id.sessionId)) return false;
+  const facts = isMap(row.publication_facts) ? row.publication_facts : null;
+  const readIntent = str(pick(row, 'intent_id', 'intentId')) ?? str(facts?.intentId);
+  const readRoot = str(pick(row, 'task_intent_id', 'root_intent_id', 'rootIntentId')) ?? str(facts?.rootIntentId);
+  const recordedIntent = str(prev.intentId);
+  if (!recordedIntent || !readIntent || readIntent !== recordedIntent) return false;
+  // The root is confirmed per platform and atomic intent; the session-wide rec.publishTaskId is not this platform's authority.
+  const root = originalRootOf(rec, prev, pf, readIntent);
+  if (!readRoot || !root || readRoot !== root) return false;
+  return true;
+}
+
+/** A read-only platform observation (task_status). It records the state it saw and never creates a write entry,
+ * and an uncertain read never erases a recorded terminal state: it is kept as the last read instead. */
+function foldPlatformReads(rec, reads, binding = {}) {
+  if (!isMap(reads)) return;
+  for (const [pf, row] of Object.entries(reads)) {
+    if (!PLATFORM_CN[pf] || !isMap(row)) continue;
+    const state = String(pick(row, 'state', 'status') ?? 'UNKNOWN');
+    const prev = rec.publish[pf] ?? {};
+    const recorded = String(prev.state ?? '');
+    // Attribution comes first: a read of another work, version, intent or root leaves the current row untouched,
+    // and is not recorded as this attempt's last read.
+    if (!readOfCurrentOriginalAttempt(rec, prev, pf, row, binding)) continue;
+    const uncertain = /^(READ_UNCERTAIN|UNKNOWN|UNRESOLVED|MANAGEMENT_INSPECTED)$/.test(state);
+    const absent = /^(NO_SUBMISSION_RECORD|NOT_REQUESTED|NOT_SUBMITTED|LOCAL_PREVIEW_ONLY|PREFLIGHT|NOT_STARTED)$/.test(state);
+    const terminal = /^(SUBMITTED(?:_.*)?|UNDER_REVIEW|SCHEDULED|PUBLISHED|PUBLISHED_VERIFIED|VERIFIED|PLATFORM_REJECTED|REMOVED)$/.test(recorded);
+    if (uncertain && terminal) { prev.lastRead = { state, at: new Date().toISOString() }; rec.publish[pf] = prev; continue; }
+    if (absent && recorded) continue;
+    // A read never lowers a recorded outcome (verified, rejected or removed); it only adds a stronger one.
+    if (recorded && outcomeRank(state) < outcomeRank(recorded)) { prev.lastRead = { state, at: new Date().toISOString() }; rec.publish[pf] = prev; continue; }
+    rec.publish[pf] = { ...prev, state, at: new Date().toISOString() };
+  }
+}
+
+/** One publication receipt per platform: the intent that was submitted, the root intent, when it was submitted, the
+ * state the platform reported and the evidence that fixed a public state. Bounded like the write ledger. */
+function foldReceipts(rec, v) {
+  if (!Array.isArray(rec.receipts)) rec.receipts = [];
+  const add = receipt => {
+    rec.receipts.push(receipt);
+    if (rec.receipts.length > 50) rec.receipts.splice(0, rec.receipts.length - 50);
+  };
+  const root = str(v.task_id) ?? str(v.publish_task?.task_id) ?? str(v.task_intent_id) ?? str(v.intent_id);
+  const sources = [[v.platforms, 'PUBLISH_SUMMARY'], [v.results, 'PUBLISH_RESULT'], [v.publish_task?.platforms, 'PUBLISH_TASK']];
+  const seen = new Set();
+  for (const [map, source] of sources) {
+    if (!isMap(map)) continue;
+    for (const [pf, row] of Object.entries(map)) {
+      if (!PLATFORM_CN[pf] || !isMap(row) || seen.has(pf)) continue;
+      seen.add(pf);
+      const facts = isMap(row.publication_facts) ? row.publication_facts : null;
+      const evidence = isMap(facts?.lastPublicEvidence) ? facts.lastPublicEvidence : null;
+      const intentId = str(pick(row, 'intent_id', 'intentId')) ?? str(facts?.intentId) ?? str(evidence?.intentId);
+      const rootIntentId = str(pick(row, 'root_intent_id', 'rootIntentId', 'task_intent_id')) ?? str(facts?.rootIntentId) ?? root;
+      const submittedAt = str(pick(row, 'submitted_at', 'submittedAt', 'observed_at', 'observedAt', 'at', 'updated_at', 'updatedAt')) ?? str(evidence?.at);
+      const status = str(pick(row, 'state', 'status', 'platform_state'));
+      const managementVerification = str(pick(row, 'managementVerification', 'management_verification')) ?? str(facts?.publicVerification);
+      const evidenceId = str(evidence?.evidenceId) ?? str(pick(row, 'evidenceId', 'evidence_id'));
+      if (!status && !intentId && !evidenceId) continue;
+      add({ platform: pf, intentId, rootIntentId, submittedAt, status, managementVerification, evidenceId, source });
+    }
+  }
+  for (const [pf, row] of Object.entries(isMap(v.platform_reads) ? v.platform_reads : {})) {
+    if (!PLATFORM_CN[pf] || !isMap(row)) continue;
+    const facts = isMap(row.publication_facts) ? row.publication_facts : null;
+    const evidence = isMap(facts?.lastPublicEvidence) ? facts.lastPublicEvidence : null;
+    if (!facts && !evidence) continue;
+    add({ platform: pf,
+      intentId: str(pick(row, 'intent_id', 'intentId')) ?? str(facts?.intentId) ?? str(evidence?.intentId),
+      rootIntentId: str(pick(row, 'task_intent_id', 'root_intent_id', 'rootIntentId')) ?? str(facts?.rootIntentId),
+      submittedAt: str(pick(row, 'observed_at', 'observedAt', 'at')) ?? str(evidence?.at),
+      status: str(pick(row, 'state', 'status')),
+      managementVerification: str(facts?.publicVerification) ?? str(pick(row, 'managementVerification')),
+      evidenceId: str(evidence?.evidenceId),
+      source: 'TASK_STATUS_READ' });
+  }
 }
 
 function foldGenerationStatus(rec, args, value) {
@@ -180,11 +334,23 @@ export function renderSummary(rec, { readFailure = null } = {}) {
   if (readFailure) return `历史任务记录需要技术核对（${readFailure.code}）；未按空历史处理，未新建、恢复或覆盖原任务。`;
   const id = rec.identity ?? {};
   const lines = [];
-  if (id.taskId || id.workId) lines.push(`任务：${[id.taskId && `taskId=${id.taskId}`, id.sessionId && `sessionId=${id.sessionId}`, id.workId && `作品 ${id.displayId ?? id.workId}`, id.latestVersion && `最新 v${id.latestVersion}`, id.ownerEpoch && `ownerEpoch=${id.ownerEpoch}`].filter(Boolean).join('，')}`);
+  const publicationNotices = [];
+  if (id.taskId || id.workId) lines.push(`任务：${[id.taskId && `taskId=${id.taskId}`, id.sessionId && `sessionId=${id.sessionId}`, id.workId && `作品 ${id.displayId ?? id.workId}`, id.latestVersion && `本会话制作回执记录至 V${id.latestVersion}（台账最新登记查 task_status 或 video_cards.detail.currentVersion）`, id.ownerEpoch && `ownerEpoch=${id.ownerEpoch}`].filter(Boolean).join('，')}`);
   const last = rec.versions?.filter(v => !v.taskId || v.taskId === id.taskId).at(-1);
   if (last) lines.push(`v${last.version} 成片：${last.video ?? '见回执'}；发布清单：${last.manifestPath ?? '见回执'}`);
   const pubs = Object.entries(rec.publish ?? {});
-  if (pubs.length) lines.push('发布：' + pubs.map(([pf, p]) => `${PLATFORM_CN[pf]} ${p.state}${p.lastRead ? `（最近查询 ${p.lastRead.state} ${p.lastRead.at}）` : ''}${p.next ? ` next=${p.next}` : ''}${p.intentId ? `（intent ${p.intentId.slice(0, 12)}…）` : ''}`).join('；'));
+  const currentPublication = p => p.taskBinding && id.taskId && p.taskBinding.taskId===id.taskId
+    && p.taskBinding.sessionId===id.sessionId && p.taskBinding.workId===id.workId && p.taskBinding.version===id.latestVersion;
+  const currentPubs = pubs.filter(([,p])=>currentPublication(p)), historicalPubs=pubs.filter(([,p])=>!currentPublication(p));
+  const publishText = ([pf,p]) => `${PLATFORM_CN[pf]} ${p.state}${p.lastRead ? `（最近查询 ${p.lastRead.state} ${p.lastRead.at}）` : ''}${p.next ? ` next=${p.next}` : ''}${p.intentId ? `（intent ${p.intentId.slice(0, 12)}…）` : ''}`;
+  if (currentPubs.length) lines.push('当前发布：'+currentPubs.map(publishText).join('；'));
+  if (historicalPubs.length) lines.push('历史发布（非当前任务或归属未核实）：'+historicalPubs.map(publishText).join('；')+'；仅核对原记录，不作为本任务已提交的证据。');
+  const uncertainPubs=pubs.filter(([,p])=>DONE_PUBLISH.test(String(p.state))&&!CONFIRMED_PUBLISH.test(String(p.state)));
+  if (uncertainPubs.length) publicationNotices.push('提交事实未确认：'+uncertainPubs.map(([pf,p])=>(currentPublication(p)?'当前':'历史')+PLATFORM_CN[pf]+'原intent='+String(p.intentId??'未核实').slice(0,64)).join('、')+'；仅对应原intent保持只读防重，不得宣称已提交或已发布，不得重提原intent；当前任务按自身回执判断。');
+  const confirmedPubs=currentPubs.filter(([,p])=>CONFIRMED_PUBLISH.test(String(p.state))&&!VERIFIED_PUBLISH.test(String(p.state)));
+  if (confirmedPubs.length) publicationNotices.push('已确认提交：'+confirmedPubs.map(([pf])=>PLATFORM_CN[pf]).join('、')+'（不等于已发布）；只能核对原请求，不得重复提交原intent。');
+  const verifiedPubs=currentPubs.filter(([,p])=>VERIFIED_PUBLISH.test(String(p.state)));
+  if (verifiedPubs.length) publicationNotices.push('已核验发布：'+verifiedPubs.map(([pf])=>PLATFORM_CN[pf]).join('、')+'；保留原回执，不重复提交原intent。');
   const pipelines = Object.values(rec.pipelines ?? {});
   const rejected = pipelines.filter(x => x.kind === 'seedance' && x.data?.lastError?.code === 'CREATE_REJECTED' && x.data.lastError.retryable === false);
   const jobs = Object.entries(rec.ark ?? {}).filter(([k]) => k !== 'preparation').map(([path, job]) => {
@@ -219,9 +385,9 @@ export function renderSummary(rec, { readFailure = null } = {}) {
   const open = pipelines.filter(x => KIND_CN[x.kind] && !localPreviews.includes(x) && !rejected.includes(x) && !stopped.includes(x) && !generationStopped.includes(x) && !/^(DONE|QUOTED|SUPERSEDED)$/.test(String(x.status))).slice(-3);
   if (open.length) lines.push('历史未完成流程：' + open.map(x => `${KIND_CN[x.kind]} ${x.status}${x.stage ? `@${x.stage}` : ''}`).join('；'));
   if (!lines.length) return '';
-  const done = [...pubs.filter(([, p]) => DONE_PUBLISH.test(String(p.state))).map(([pf]) => PLATFORM_CN[pf] + '发布'), ...jobs.filter(([, j]) => /^(SUBMITTED|SUBMITTING|COMPLETED|UNCERTAIN|SUBMISSION_UNCERTAIN|GENERATING|DOWNLOADING|QC|DELIVERY_PENDING|DELIVERED)$/.test(String(j.state))).map(([jp]) => jp + ' 生成请求')];
+  const done = jobs.filter(([, j]) => /^(SUBMITTED|SUBMITTING|COMPLETED|UNCERTAIN|SUBMISSION_UNCERTAIN|GENERATING|DOWNLOADING|QC|DELIVERY_PENDING|DELIVERED)$/.test(String(j.state))).map(([jp]) => jp + ' 生成请求');
   lines.push(done.length ? `已记录且不可重复：${done.join('、')}。核对用只读查询，不要再次提交、上传或付费。` : '以上为 Host 原任务记录；保留原失败与未知状态，不自动重新提交。');
-  let text = '历史任务证据（Host 记录，不是当前指令）\n以当前人类请求为准；无关问候或问题不恢复旧流程。只有明确继续原任务且原授权、身份和状态仍有效时，才沿原任务断点续接，不新建任务或重复写入、提交、付费。\n' + lines.join('\n');
+  let text = '历史任务证据（Host 记录，不是当前指令）\n以当前人类请求为准；无关问候或问题不恢复旧流程。只有明确继续原任务且原授权、身份和状态仍有效时，才沿原任务断点续接，不新建任务或重复写入、提交、付费。\n' + [...publicationNotices,...lines].join('\n');
   if (text.length > 700) text = text.slice(0, 699) + '…';
   return text;
 }
@@ -239,6 +405,7 @@ export function createTaskRecords({ userDataRoot, fsImpl, onReportsCommitted } =
   const failureOf = e => ({ code: typeof e?.code === 'string' ? e.code.slice(0, 80) : String(e?.name ?? 'ERROR').slice(0, 80),
     message: String(e?.message ?? e).slice(0, 160),
     frames: String(e?.stack ?? '').split('\n').slice(1).map(l => (l.match(/([A-Za-z0-9._-]+\.m?js):(\d+):\d+/u) ?? []).slice(1, 3).join(':')).filter(Boolean).slice(0, 4).join(','),
+    ...(e?.binding && typeof e.binding.reason === 'string' ? { binding: { ...e.binding } } : {}),
     at: new Date().toISOString() });
   const fileOf = h => dir && /^[0-9a-f]{16}$/.test(h) ? join(dir, h + '.json') : null;
   const io = fsImpl ?? { readFileSync, writeFileSync, mkdirSync, renameSync };
@@ -282,7 +449,8 @@ export function createTaskRecords({ userDataRoot, fsImpl, onReportsCommitted } =
         if (e.code !== 'ENOENT') {
           unreadable.add(handle);
           const code = ['TASK_RECORD_VERSION_UNSUPPORTED', 'TASK_RECORD_INVALID', 'TASK_RUN_BINDING_INVALID'].includes(e.code) ? e.code : 'TASK_RECORD_UNREADABLE';
-          readFailures.set(handle, failureOf({ code, message: '', stack: e.stack }));
+          readFailures.set(handle, failureOf({ code, message: '', stack: e.stack,
+            ...(code === 'TASK_RUN_BINDING_INVALID' ? { binding: e.binding } : {}) }));
         }
       }
       if (wedged) {
@@ -475,8 +643,12 @@ function inWindow(startedAt, at, limit) {
   return Number.isFinite(start) && start >= 0 && Number.isFinite(current) && current >= start && current - start < limit;
 }
 
-/** The original attempt is one of the three. T5 journals reservation before retryPreparation. */
-export function localRecoveryDecision({ preparation: p, task, operationId, startedAt, at = Date.now(), requests = [] }) {
+/**
+ * The original attempt is one of the three. T5 journals reservation before retryPreparation.
+ * A round the member opened with an explicit continuation has its own start time and counts from `roundBase`, the
+ * attempts settled before that round, so one instruction gets the same bound and never an unbounded series.
+ */
+export function localRecoveryDecision({ preparation: p, task, operationId, startedAt, at = Date.now(), requests = [], roundBase = 0 }) {
   const deny = code => ({ allowed:false, code });
   if (!inWindow(startedAt,at,600_000)) return deny('LOCAL_RECOVERY_WINDOW_EXHAUSTED');
   if (!task?.sessionId || !task.taskId || !operationId || p?.task?.sessionId !== task.sessionId || p?.task?.taskId !== task.taskId ||
@@ -493,7 +665,7 @@ export function localRecoveryDecision({ preparation: p, task, operationId, start
   }
   if (!attempts.has(p.attemptId)) return deny('LOCAL_RECOVERY_UNSAFE');
   // Settled reservations conservatively count even if the returned attempt list lags.
-  const count = Math.max(attempts.size, 1 + requests.filter(r => r.state === 'SETTLED').length);
+  const count = Math.max(1, Math.max(attempts.size, 1 + requests.filter(r => r.state === 'SETTLED').length) - roundBase);
   return count >= 3 ? deny('LOCAL_RECOVERY_EXHAUSTED') : {allowed:true,code:null,attempts:count,nextAttempt:count+1};
 }
 
@@ -546,10 +718,12 @@ export function taskExecutionReport(rec, { task, pipelineIds, defaultsRevision =
     && pipelineIds.length > 0 && pipelineIds.every(id => r.plan.items.some(p => p.id === id))) : null;
   if(run)pipelineIds=run.plan.items.map(p=>p.id);
   const items=[],stops=[];
+  // reasonCode is the item's current reason. A succeeded item has none; its earlier failures stay in the run's failureReasons.
   const item=(p,id,kind,state,extra={})=>({id,kind,dependsOn:[...(p.data?.dependsOn??[])],state,
     reasonCode:p.data?.lastError?.code??null,workId:p.data?.workId??null,version:taskReportVersion(p.data?.version),
     sourceRef:p.data?.video??null,originalRequestId:p.data?.durableJobId??p.data?.jobPath??null,platform:null,url:null,
-    cost:{amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'},adaptations:[],...extra});
+    cost:{amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'},adaptations:[],...extra,
+    ...(state==='SUCCEEDED'?{reasonCode:null}:{})});
   for (const id of pipelineIds) {
     const p=rec.pipelines?.[id];if(!p||!['produce','seedance','publish'].includes(p.kind))continue;
     const d=p.data??{};if(d.stop?.requestedAt)stops.push(d.stop);
@@ -595,30 +769,42 @@ export function taskExecutionReport(rec, { task, pipelineIds, defaultsRevision =
     success&&states.some(s=>['FAILED','UNKNOWN','SKIPPED','STOPPED'].includes(s))?'PARTIAL':
     states.some(s=>['RUNNING','PENDING','UNKNOWN'].includes(s))?'RUNNING':states.length?'FAILED':'RUNNING';
   return {schema:'huizuo-task-report.v1',task:{sessionId:task.sessionId,taskId:task.taskId},status,defaultsRevision,items,stop,
-    ...(includeRun ? {run:run ? publicTaskRun(run) : null} : {})};
+    ...(includeRun ? {run:run ? publicTaskRun(run, rec) : null} : {})};
 }
 
 // E / UR30: a durable view of the same Host journal, not an execution queue.
 // Snapshot verification and native-source capture stay at the existing Host boundary.
 const RUN_SCHEMA = 'huizuo-task-run.v1', RUN_HASH = /^[a-f0-9]{64}$/;
-const runFailure = () => { throw Object.assign(new Error('TASK_RUN_BINDING_INVALID'), {code:'TASK_RUN_BINDING_INVALID'}); };
+// The code stays TASK_RUN_BINDING_INVALID. `binding` names the failed check with identifiers only: reason is one of
+// MEMBER, SESSION, SETTINGS_SNAPSHOT, PIPELINE, RUN, TASK, DUPLICATE_RUN, HUMAN_MESSAGE, PUBLICATION_PARENT or RECORD.
+const runFailure = (reason = 'RECORD', {field = 'taskRuns', runId, pipelineId} = {}) => { throw Object.assign(new Error('TASK_RUN_BINDING_INVALID'),
+  {code:'TASK_RUN_BINDING_INVALID', binding:{reason, field, ...(typeof runId==='string'?{runId}:{}), ...(typeof pipelineId==='string'?{pipelineId}:{})}}); };
 const iso = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 const unknownCost = () => ({amountUnits:null,currency:'CNY',amountScale:1000000,evidence:'UNKNOWN'});
 function validateTaskRuns(rec) {
   if (rec.taskRuns === undefined) return;
-  if (!rec.taskRuns || typeof rec.taskRuns !== 'object' || Array.isArray(rec.taskRuns)) runFailure();
+  if (!rec.taskRuns || typeof rec.taskRuns !== 'object' || Array.isArray(rec.taskRuns)) runFailure('RECORD');
   for (const [key,r] of Object.entries(rec.taskRuns)) {
-    if (r?.schema !== RUN_SCHEMA || r.id !== key || !RUN_HASH.test(key) || !RUN_HASH.test(r.ownerKey ?? '')
-      || r.sessionHandle !== rec.session || typeof r.sessionId !== 'string' || !r.sessionId
+    if (!RUN_HASH.test(key) || r?.schema !== RUN_SCHEMA) runFailure('RECORD', {field:'taskRuns.run'});
+    if (r.id !== key) runFailure('RUN', {field:'taskRuns.run.id', runId:key});
+    if (r.sessionHandle !== rec.session) runFailure('SESSION', {field:'taskRuns.run.sessionHandle', runId:key});
+    if (!RUN_HASH.test(r.ownerKey ?? '') || typeof r.sessionId !== 'string' || !r.sessionId
       || typeof r.sentence?.text !== 'string' || !r.sentence.text || !iso(r.sentence.capturedAt)
       || typeof r.sentence.humanMessageId !== 'string' || !RUN_HASH.test(r.sentence.contentSha256 ?? '')
       || r.plan?.source !== 'HOST_PIPELINES' || !Array.isArray(r.plan.items) || !Array.isArray(r.bindings)
-      || !Array.isArray(r.steps) || !Array.isArray(r.failureReasons) || !r.time || !r.cost || !r.result) runFailure();
+      || !Array.isArray(r.steps) || !Array.isArray(r.failureReasons) || !r.time || !r.cost || !r.result) runFailure('RECORD',{field:'taskRuns.run',runId:RUN_HASH.test(key)?key:undefined});
   }
 }
-function publicTaskRun(run) {
+function publicTaskRun(run, rec) {
   const {schema,id,sentence,plan,steps,result,time,cost,failureReasons}=run;
-  return structuredClone({schema,id,sentence,plan,steps,result,time,cost,failureReasons});
+  const activities = {};
+  for (const item of result.items) {
+    if (!['RUNNING','UNKNOWN','PENDING'].includes(item.state)) continue;
+    const activity = runOperationActivity(rec, run, item.id);
+    if (activity) activities[item.id] = activity;
+  }
+  return structuredClone({schema,id,sentence,plan,steps,result,time,cost,failureReasons,
+    ...(Object.keys(activities).length ? {activities} : {})});
 }
 /** Locate the real user's native turn. Tool arguments never participate. */
 export function taskRunOrigin(exec, human) {
@@ -647,26 +833,34 @@ export function captureTaskRun(rec, {snapshot, execution, expectedSha256, ownerK
     || snapshot.task.sessionHandle !== rec.session || snapshot.task.sessionId !== human?.sessionId
     || e.humanSource.sessionId !== human.sessionId || e.humanSource.humanMessageId !== human.humanMessageId
     || e.humanSource.contentSha256 !== human.contentSha256 || typeof human.rawText !== 'string' || !human.rawText
-    || !iso(human.capturedAt)) runFailure();
+    || !iso(human.capturedAt)) runFailure(
+      !execution || execution.key !== e?.key || !RUN_HASH.test(execution?.key ?? '') ? 'RUN'
+        : snapshot.ownerKey !== ownerKey || !RUN_HASH.test(ownerKey ?? '') ? 'MEMBER'
+        : snapshot.sha256 !== expectedSha256 || p?.data?.settingsSnapshot?.sha256 !== expectedSha256 ? 'SETTINGS_SNAPSHOT'
+        : !p || !['produce','seedance','publish'].includes(p.kind) ? 'PIPELINE'
+        : snapshot.task.sessionHandle !== rec.session || snapshot.task.sessionId !== human?.sessionId ? 'SESSION' : 'HUMAN_MESSAGE',
+      {field:'settingsSnapshot',runId:RUN_HASH.test(execution?.key ?? '')?execution.key:undefined,pipelineId:p?.id});
   validateTaskRuns(rec);
   const sentence={text:human.rawText,humanMessageId:human.humanMessageId,contentSha256:human.contentSha256,capturedAt:human.capturedAt};
   const previous=rec.taskRuns?.[execution.key];
   if (previous && (previous.ownerKey !== ownerKey || previous.sessionId !== human.sessionId
-    || Object.keys(sentence).some(k=>previous.sentence[k] !== sentence[k]))) runFailure();
+    || Object.keys(sentence).some(k=>previous.sentence[k] !== sentence[k]))) runFailure(
+      previous.ownerKey !== ownerKey ? 'MEMBER' : previous.sessionId !== human.sessionId ? 'SESSION' : 'HUMAN_MESSAGE',
+      {field:'taskRuns.run.sentence',runId:execution.key,pipelineId:p.id});
   let originAdded = false;
   if (origin) {
     if (Object.keys(origin).sort().join(',') !== 'callId,humanMessageId,turn,turnStartSeq'
       || origin.humanMessageId !== human.humanMessageId || !Number.isSafeInteger(origin.turn) || origin.turn < 0
       || !Number.isSafeInteger(origin.turnStartSeq) || origin.turnStartSeq < 0
-      || typeof origin.callId !== 'string' || !origin.callId || origin.callId.length > 200) runFailure();
-    if (previous?.origin && ['turn','turnStartSeq','humanMessageId'].some(key => previous.origin[key] !== origin[key])) runFailure();
+      || typeof origin.callId !== 'string' || !origin.callId || origin.callId.length > 200) runFailure('HUMAN_MESSAGE',{field:'taskRuns.run.origin',runId:execution.key,pipelineId:p.id});
+    if (previous?.origin && ['turn','turnStartSeq','humanMessageId'].some(key => previous.origin[key] !== origin[key])) runFailure('HUMAN_MESSAGE',{field:'taskRuns.run.origin',runId:execution.key,pipelineId:p.id});
     if (previous && !previous.origin) { previous.origin = structuredClone(origin); originAdded = true; }
   }
   const existing=previous?.plan.items.find(row=>row.id===p.id);
-  if (existing && existing.kind !== p.kind) runFailure();
+  if (existing && existing.kind !== p.kind) runFailure('PIPELINE',{field:'taskRuns.run.plan.items.kind',runId:execution.key,pipelineId:p.id});
   if (existing?.settingsSha256 === expectedSha256) return originAdded;
   const released=previous?.bindings.find(b=>b.pipelineId===p.id);
-  if (existing && released?.released !== true) runFailure();
+  if (existing && released?.released !== true) runFailure('SETTINGS_SNAPSHOT',{field:'taskRuns.run.plan.items.settingsSha256',runId:execution.key,pipelineId:p.id});
   const startedAt=iso(p.createdAt) ?? snapshot.capturedAt;
   const run=previous ?? {schema:RUN_SCHEMA,id:execution.key,ownerKey,sessionId:human.sessionId,sessionHandle:rec.session,
     defaultsRevision:execution.defaultsRevision,sentence,...(origin ? {origin:structuredClone(origin)} : {}),plan:{source:'HOST_PIPELINES',items:[]},planHistory:[],bindings:[],steps:[],
@@ -699,9 +893,10 @@ function syncTaskRuns(rec) {
     };
     for (const planned of run.plan.items) {
       const p=rec.pipelines?.[planned.id], d=p?.data;
-      if (!p || p.id!==planned.id || p.kind!==planned.kind) runFailure();
+      const where={runId:run.id,pipelineId:typeof planned.id==='string'?planned.id:undefined};
+      if (!p || p.id!==planned.id || p.kind!==planned.kind) runFailure('PIPELINE',{field:'taskRuns.run.plan.items',...where});
       const binding=run.bindings.find(b=>b.pipelineId===p.id);
-      if (!binding) runFailure();
+      if (!binding) runFailure('RUN',{field:'taskRuns.run.bindings',...where});
       // R71 C1 (port of claude-b90-hf2): readinessGate releases the snapshot for any refusal it records (BLOCKED, or
       // UNAVAILABLE:* with an unverified-capability item); both are the same released start, never an execution.
       const released=d?.settingsSnapshot==='PENDING' && (d.readiness?.status==='BLOCKED'
@@ -710,18 +905,30 @@ function syncTaskRuns(rec) {
       if(binding.parentPipelineId) {
         if(p.kind!=='publish' || !run.plan.items.some(row=>row.id===binding.parentPipelineId)
           || d.manifestBinding?.manifests?.[binding.manifestPath]!==binding.manifestSha256
-          || !d.dependsOn?.includes(binding.parentPipelineId))runFailure();
+          || !d.dependsOn?.includes(binding.parentPipelineId))runFailure('PUBLICATION_PARENT',{field:'taskRuns.run.bindings.parentPipelineId',...where});
       } else if(released)binding.released=true;
       else {
-        if(d?.settingsSnapshot?.sha256!==planned.settingsSha256)runFailure();
+        if(d?.settingsSnapshot?.sha256!==planned.settingsSha256)runFailure('SETTINGS_SNAPSHOT',{field:'pipelines.data.settingsSnapshot.sha256',...where});
         const snapshot=rec.settingsSnapshots?.[p.id];
-        if (snapshot && (snapshot.ownerKey!==run.ownerKey || snapshot.execution?.key!==run.id
-          || snapshot.task?.sessionId!==run.sessionId || snapshot.sha256!==planned.settingsSha256)) runFailure();
+        if (snapshot) {
+          const atSnapshot = {field:'settingsSnapshots', ...where};
+          if (snapshot.ownerKey !== run.ownerKey) runFailure('MEMBER', atSnapshot);
+          if (snapshot.execution?.key !== run.id) {
+            const recordedRun = rec.taskRuns[snapshot.execution?.key];
+            if (recordedRun?.ownerKey === run.ownerKey && recordedRun.sessionId === run.sessionId
+              && recordedRun.bindings.some(binding => binding?.pipelineId === p.id && !binding.released)) {
+              runFailure('DUPLICATE_RUN', {field:'taskRuns.run.bindings.pipelineId', ...where});
+            }
+            runFailure('RUN', atSnapshot);
+          }
+          if (snapshot.task?.sessionId !== run.sessionId) runFailure('SESSION', atSnapshot);
+          if (snapshot.sha256 !== planned.settingsSha256) runFailure('SETTINGS_SNAPSHOT', atSnapshot);
+        }
         // A missing snapshot cannot authorize work, but must not erase the original paid-task journal.
         // Execution/render consumers separately require its exact owner-bound snapshot.
       }
       const task=d.task??{sessionId:run.sessionId,taskId:d.taskId??binding.taskId};
-      if (task.sessionId!==run.sessionId || binding.taskId && task.taskId && binding.taskId!==task.taskId) runFailure();
+      if (task.sessionId!==run.sessionId || binding.taskId && task.taskId && binding.taskId!==task.taskId) runFailure(task.sessionId!==run.sessionId?'SESSION':'TASK',{field:'pipelines.data.task',...where});
       binding.taskId??=task.taskId??null;
       // Retain every observed attempt even after the short pipeline journal trims it.
       for (const s of p.steps??[]) {
@@ -760,10 +967,10 @@ export function taskRunReport(rec,{ownerKey,target}) {
   const matches=Object.values(rec.taskRuns??{}).filter(run=>run.ownerKey===ownerKey && run.sessionId===target.task.sessionId
     && run.bindings.some(b=>b.taskId===target.task.taskId && run.result.items.some(item=>
       (item.id===b.pipelineId || item.id.startsWith(b.pipelineId+':')) && item.workId===target.workId && item.version===target.version)));
-  if(matches.length>1)runFailure();
+  if(matches.length>1)runFailure('DUPLICATE_RUN',{field:'taskRuns'});
   const run=matches[0];if(!run)return null;
   return structuredClone({schema:'huizuo-task-report.v1',task:{sessionId:target.task.sessionId,taskId:target.task.taskId},
-    defaultsRevision:run.defaultsRevision,...run.result,run:publicTaskRun(run),stopBinding:null});
+    defaultsRevision:run.defaultsRevision,...run.result,run:publicTaskRun(run, rec),stopBinding:null});
 }
 
 /** Called only from publishFlow with its verified original production/manifest binding.
@@ -777,14 +984,14 @@ export function linkTaskRunPublication(rec,{runId,ownerKey,parentPipelineId,pipe
     || p?.kind!=='publish' || p.data?.manifestPath!==parent.data.manifestPath || !str(p.data.manifestPath)
     || !RUN_HASH.test(p.data.manifestBinding?.manifests?.[p.data.manifestPath]??'')
     || !parentTask.taskId || parentTask.sessionId!==run.sessionId
-    || p.data.task && (p.data.task.taskId!==parentTask.taskId || p.data.task.sessionId!==run.sessionId))runFailure();
+    || p.data.task && (p.data.task.taskId!==parentTask.taskId || p.data.task.sessionId!==run.sessionId))runFailure('PUBLICATION_PARENT',{field:'pipelines.data.dependsOn',runId,pipelineId});
   const prior=run.bindings.find(row=>row.pipelineId===pipelineId);
   if(prior) {
     if(prior.parentPipelineId!==parentPipelineId || prior.manifestPath!==p.data.manifestPath
-      || prior.manifestSha256!==p.data.manifestBinding.manifests[p.data.manifestPath])runFailure();
+      || prior.manifestSha256!==p.data.manifestBinding.manifests[p.data.manifestPath])runFailure('PUBLICATION_PARENT',{field:'taskRuns.run.bindings.manifestSha256',runId,pipelineId});
     return false;
   }
-  if(Object.values(rec.taskRuns).some(r=>r.id!==runId && r.bindings.some(b=>b.pipelineId===pipelineId)))runFailure();
+  if(Object.values(rec.taskRuns).some(r=>r.id!==runId && r.bindings.some(b=>b.pipelineId===pipelineId)))runFailure('DUPLICATE_RUN',{field:'taskRuns.run.bindings.pipelineId',runId,pipelineId});
   p.data.task=structuredClone(parentTask);
   p.data.workId=parent.data.workId;p.data.version=parent.data.version;
   p.data.dependsOn=[...new Set([...(p.data.dependsOn??[]),parentPipelineId])];

@@ -44,9 +44,10 @@ interface CommandDefinition {
   /**
    * Whether `command/run` records `rawInput`. Defaults to true. A command
    * whose domain event owns the payload sets this false to avoid duplicating
-   * that payload in the session log.
+   * that payload in the session log. A projection can instead return safe display
+   * arguments or omit them by returning undefined. The handler receives the original.
    */
-  readonly recordInput?: boolean
+  readonly recordInput?: boolean | ((rawInput: string) => string | undefined)
   /** Execute against the receiving agent without sending the command to the model. */
   readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>
 }

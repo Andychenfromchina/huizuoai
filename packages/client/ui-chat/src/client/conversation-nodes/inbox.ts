@@ -1,23 +1,26 @@
+import type { UserMessage } from '@deepseek-ai/dsh-llm/types'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ConversationNodeDefinition, ConversationPreviousContext,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
-interface InboxIdentity {
-  readonly id: string
-  readonly source: { readonly kind: string }
+declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
+  interface ConversationTurnDataMap {
+    /** Native inbox messages actually taken to begin this Turn, including a claim that ended before Step 1. */
+    'inbox-next-turn': readonly UserMessage[]
+  }
 }
 
 interface InboxSplice {
   readonly start: number
   readonly removedCount?: number
-  readonly inserted: readonly InboxIdentity[]
+  readonly inserted: readonly UserMessage[]
   readonly outcome?: 'canceled'
 }
 
 interface PendingSnapshot {
   readonly kind: 'snapshot'
-  readonly ids: readonly InboxIdentity[]
+  readonly messages: readonly UserMessage[]
 }
 
 interface PendingSplice {
@@ -25,7 +28,7 @@ interface PendingSplice {
   readonly previous: PendingState
   readonly start: number
   readonly removedCount: number
-  readonly inserted: readonly InboxIdentity[]
+  readonly inserted: readonly UserMessage[]
 }
 
 type PendingState = PendingSnapshot | PendingSplice
@@ -36,6 +39,8 @@ export interface InboxState {
   readonly pending: PendingState
   /** Message ids in the current claim, shared until the next claim. */
   readonly currentClaimed: ReadonlySet<string>
+  /** The native messages removed by this splice; absent on a requeue or cancellation. */
+  readonly taken?: readonly UserMessage[]
   readonly claimSeq: number
   /**
    * First human message id of the current claim in Inbox order; undefined
@@ -45,18 +50,20 @@ export interface InboxState {
   readonly firstClaimedHuman: string | undefined
 }
 
-const EMPTY_PENDING: PendingState = { kind: 'snapshot', ids: [] }
+const EMPTY_PENDING: PendingState = { kind: 'snapshot', messages: [] }
 const EMPTY_CURRENT_CLAIMED: ReadonlySet<string> = new Set()
 
-function materializePending(state: PendingState): InboxIdentity[] {
+function materializePending(state: PendingState): UserMessage[] {
   const splices: PendingSplice[] = []
   let current = state
   while (current.kind === 'splice') {
     splices.push(current)
     current = current.previous
   }
-  const pending = [...current.ids]
+  const pending = current.messages.slice()
   for (const splice of splices.reverse()) {
+    // An event window may start after earlier enqueues. Keep their positions unknown.
+    if (pending.length < splice.start) pending.length = splice.start
     pending.splice(splice.start, splice.removedCount, ...splice.inserted)
   }
   return pending
@@ -64,7 +71,7 @@ function materializePending(state: PendingState): InboxIdentity[] {
 
 function withoutInserted(
   claimed: ReadonlySet<string>,
-  inserted: readonly InboxIdentity[],
+  inserted: readonly UserMessage[],
 ): ReadonlySet<string> {
   let next: Set<string> | undefined
   for (const { id } of inserted) {
@@ -91,10 +98,12 @@ function applySplice(
   const removedCount = splice.removedCount ?? 0
   if (removedCount > 0 && splice.outcome !== 'canceled') {
     const pending = materializePending(priorPending)
-    const removed = pending.splice(splice.start, removedCount, ...inserted)
+    if (pending.length < splice.start) pending.length = splice.start
+    const removed = pending.splice(splice.start, removedCount, ...inserted).filter(Boolean)
     return {
-      pending: { kind: 'snapshot', ids: pending },
+      pending: { kind: 'snapshot', messages: pending },
       currentClaimed: new Set(removed.map(message => message.id)),
+      taken: removed,
       claimSeq: seq,
       firstClaimedHuman: removed.find(message => message.source.kind === 'user')?.id,
     }
@@ -128,6 +137,15 @@ function inboxDefinition(target: 'next-step' | 'next-turn'): ConversationNodeDef
       return applySplice(reader.previous<InboxState>(kind), match.event.data, match.event.seq)
     },
     update: context => context.state,
+    buildLocationData: (context, scope, previous) => {
+      const { start, state } = context
+      if (target !== 'next-turn' || scope !== 'turn' || start?.location.kind !== 'turn'
+        || !state?.taken?.length) return null
+      const turn = start.location.turn.turn
+      if (previous?.kind === 'turn' && previous.turn === turn && previous.key === 'inbox-next-turn'
+        && previous.value === state.taken) return previous
+      return { kind: 'turn', turn, key: 'inbox-next-turn', value: state.taken }
+    },
     publication: () => 'none',
   }
 }

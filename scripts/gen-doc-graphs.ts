@@ -376,6 +376,34 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Streams one background job\'s observation record over the generated Remote namespace; the roster stays on the session control stream.',
   },
   {
+    key: 'membershipSession',
+    pkg: 'client-ui-membership',
+    title: 'Member session authority',
+    mode: 'core',
+    note: 'Provides the current member identity, display state and member-scoped login choices.',
+  },
+  {
+    key: 'membershipController',
+    pkg: 'client-ui-membership',
+    title: 'Membership Remote controller',
+    mode: 'core',
+    note: 'Projects the membership session onto the authorized Remote login, display and account operations.',
+  },
+  {
+    key: 'videoSettingsBindings',
+    pkg: 'video-settings',
+    title: 'Video settings Host bindings',
+    mode: 'core',
+    note: 'Connects member-owned video operations to the Host render, ingest and publication receipts.',
+  },
+  {
+    key: 'videoSettings',
+    pkg: 'video-settings',
+    title: 'Video production settings',
+    mode: 'core',
+    note: 'Resolves member and task settings, freezes their inputs and manages local rendering operations.',
+  },
+  {
     key: 'credentialsController',
     pkg: 'api-settings-controller',
     title: 'Host credential-surface Remote controller',
@@ -1553,10 +1581,54 @@ function listenerPackages(listeners: Set<string>, pkgsByShort: Map<string, Pkg>)
   return [...listeners].sort().map(pkg => pkgLink(pkgsByShort.get(pkg), pkg)).join(', ')
 }
 
+/**
+ * Find literal Cordis publications in the application-owned Host entry points.
+ * @param appRoot - Repository root containing the application sources.
+ * @returns Event names and the exact publishing source locations.
+ */
+export function applicationDispatchSources(appRoot: string): Map<string, string[]> {
+  const found = new Map<string, string[]>()
+  for (const file of ['app/membership-session.mjs', 'app/agent-host/lib/index.mjs']) {
+    const source = ts.createSourceFile(file, readFileSync(resolve(appRoot, file), 'utf8'),
+      ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+    function visit(node: ts.Node): void {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+        const receiver = node.expression.expression.getText(source)
+        const method = node.expression.name.text
+        const [first, second] = node.arguments
+        let event: ts.Expression | undefined
+        if (receiver === 'ctx' && method === 'emit') {
+          if (first && ts.isStringLiteral(first)) event = first
+          else if (first && ts.isCallExpression(first) && ts.isIdentifier(first.expression)
+            && first.expression.text === 'scopeTarget') event = second
+        } else if (receiver === 'hostCtx.events' && method === 'dispatch' && first && ts.isStringLiteral(first)
+          && first.text === 'emit' && second && ts.isArrayLiteralExpression(second)) {
+          const loop = node.parent
+          if (ts.isForOfStatement(loop) && ts.isVariableDeclarationList(loop.initializer)) {
+            const listener = loop.initializer.declarations[0]?.name
+            const callsListener = (child: ts.Node): boolean =>
+              (ts.isCallExpression(child) && ts.isIdentifier(child.expression) && listener?.getText(source) === child.expression.text)
+              || Boolean(ts.forEachChild(child, callsListener))
+            if (callsListener(loop.statement)) event = second.elements[0]
+          }
+        }
+        if (event && ts.isStringLiteral(event)) {
+          const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
+          found.set(event.text, [...(found.get(event.text) ?? []), sourceLink(file + ':' + String(line))])
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  return found
+}
+
 function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): string {
+  const appDispatches = applicationDispatchSources(root)
   const relations = collectEventRelations()
   const pkgsByShort = new Map(pkgs.map(pkg => [pkg.short, pkg]))
-  const maintenance = 'generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program'
+  const maintenance = 'generated: Cordis event declarations and producer/listener edges are resolved from package TypeScript and the application Host sources'
   const lines = generatedHeader('Event Producer And Consumer Matrix')
   lines.push(
     'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
@@ -1567,7 +1639,9 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
   const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']
   for (const event of [...events].sort((a, b) => a.name.localeCompare(b.name))) {
     const relation = relations.get(event.name) ?? { dispatchers: new Map<string, Set<string>>(), listeners: new Set<string>() }
-    rows.push(`| \`${event.name}\` | \`${event.mode}\` | ${sourceLink(event.source)} | ${relationPackages(relation.dispatchers, pkgsByShort)} | ${listenerPackages(relation.listeners, pkgsByShort)} |`)
+    const dispatchers = [relationPackages(relation.dispatchers, pkgsByShort), ...(appDispatches.get(event.name) ?? [])]
+      .filter(source => source !== '-').join(', ') || '-'
+    rows.push(`| \`${event.name}\` | \`${event.mode}\` | ${sourceLink(event.source)} | ${dispatchers} | ${listenerPackages(relation.listeners, pkgsByShort)} |`)
   }
   lines.push(renderGeneratedRegion('event-producer-consumer:events', rows.join('\n')))
   // Every declared event needs a dispatcher: zero means dead vocabulary or an
@@ -1578,7 +1652,7 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
   // invisible here; their rows stay in the table for the declarations' sake.
   const undispatched = [...events]
     .filter(event => !event.source.startsWith('packages/client/'))
-    .filter(event => (relations.get(event.name)?.dispatchers.size ?? 0) === 0)
+    .filter(event => !relations.get(event.name)?.dispatchers.size && !appDispatches.has(event.name))
     .map(event => event.name)
     .sort()
   if (undispatched.length > 0) {

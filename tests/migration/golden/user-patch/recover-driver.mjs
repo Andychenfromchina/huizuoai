@@ -13,7 +13,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createFixtureInstall, installAnchorOf } from '../../helpers/fixture-install.mjs'
 
 /**
  * The R71 desktop data-root layout (stage1-r30 reconnaissance): userData is
@@ -33,14 +33,12 @@ export const PROFILE_NAME = 'desktop'
 /** The home-level user patch filename, relative to the Harness home. */
 export const HOME_PATCH_RELATIVE = 'cordis.patch.yml'
 
-/** The candidate CLI's own package.json: the real installation anchor profile reads compute against. */
-export const INSTALL_ANCHOR = fileURLToPath(new URL('../../../../apps/cli/package.json', import.meta.url))
-
 /** Create one sandbox with the R71 data-root layout; returns its realpath'd roots. */
 export function makeSandbox(prefix = 'golden-user-patch-') {
   const sandboxRoot = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   const home = join(sandboxRoot, R71_HOME_RELATIVE_ROOT)
   mkdirSync(home, { recursive: true, mode: 0o700 })
+  createFixtureInstall(home)
   return { sandboxRoot, home, cleanup: () => rmSync(sandboxRoot, { recursive: true, force: true }) }
 }
 
@@ -108,7 +106,7 @@ export function makeContext(home, fixture, startedBundles) {
     name: fixture.profileName,
     dir: profileDir,
     patchPath: join(profileDir, 'cordis.patch.yml'),
-    installAnchor: INSTALL_ANCHOR,
+    installAnchor: installAnchorOf(home),
     cwd: home,
     home,
     startedBundles,

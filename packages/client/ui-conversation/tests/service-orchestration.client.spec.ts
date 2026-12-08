@@ -936,6 +936,24 @@ describe('sendSession submission echo', () => {
     await b.runtime.dispose()
   })
 
+  it('captures the current work in the same human submission before yielding to paint', async () => {
+    const b = await echoBench()
+    const reference = { workId: 'work-earlier', version: 2 }
+    b.runtime.ctx.provide('conversationWorkReference', { read: (sessionId: string) => sessionId === 's1' ? '当前作品：' + reference.workId + ' V' + String(reference.version) : undefined })
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      const sending = b.root.sendSession(session, '继续剪辑', [], 'queue')
+      reference.version = 3
+      await expect(sending).resolves.toEqual({ kind: 'success' })
+      expect(b.prompt).toHaveBeenCalledWith([
+        { type: 'text', text: '继续剪辑' }, { type: 'text', text: '当前作品：work-earlier V2' },
+      ], 'queue', undefined, 'req-echo')
+    } finally {
+      b.restore()
+      await b.runtime.dispose()
+    }
+  })
+
   it('echoes a subagent continuation and sends it under the echo request id', async () => {
     const b = await bench()
     const session = b.runtime.sessions.binding('s1')!.session

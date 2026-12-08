@@ -16,7 +16,7 @@ installOfflineResolveHooks()
 
 const { SessionFormatEventCollector, SessionFormatError, SessionFormatUnsupportedMigrationError } =
   await import('@deepseek-ai/dsh-session-format')
-const { releasedV4SessionFormatCodec } = await import('@deepseek-ai/dsh-session-format-v3-to-v4')
+const { assertReleasedV4Header, releasedV4SessionFormatCodec } = await import('@deepseek-ai/dsh-session-format-v3-to-v4')
 const { assertReleasedV5Header, releasedV5SessionFormatCodec, restoreReleasedV5Artifact, sessionFormatV4ToV5 } =
   await import('../../packages/session/session-format-v4-to-v5/src/index.ts')
 const { snapshotAccountOwner } = await import('../../packages/core/session/src/account-owner.ts')
@@ -137,7 +137,7 @@ test('golden invalid-unsupported records are refused with their pinned errors', 
   const known = new Set(fixture.knownEventTypes)
   const runs = {
     'unsupported-format-version-6': (payload) => releasedV5SessionFormatCodec.decodeHeader(payload),
-    'v4-header-carrying-owner': (payload) => sessionFormatV4ToV5.migrateHeader(payload),
+    'v4-header-carrying-owner': assertReleasedV4Header,
     'unknown-required-event-refused': (payload) => restoreReleasedV5Artifact(payload, known),
     'non-canonical-owner-origin': (payload) => assertReleasedV5Header(payload),
     'foreign-current-delivery-marker': (payload) => restoreReleasedV5Artifact(payload, known),
@@ -148,6 +148,18 @@ test('golden invalid-unsupported records are refused with their pinned errors', 
     Object.keys(runs).sort(),
     'every pinned refusal case has a recovery-path probe',
   )
+  // The R71 writer backported a validated owner onto V4. Its successor
+  // preserves that owner without changing the original released V4 contract.
+  const header = fixture.payloads['v4-header-carrying-owner']
+  const upgraded = sessionFormatV4ToV5.migrateHeader(header)
+  assert.deepEqual(upgraded, { ...header, version: 5 })
+  assertReleasedV5Header(upgraded)
+  assert.throws(() => sessionFormatV4ToV5.migrateHeader({
+    ...header, accountOwner: { ...header.accountOwner, platformOrigin: 'http://foreign.invalid' },
+  }), /platformOrigin must be a canonical HTTPS or loopback HTTP origin/)
+  assert.throws(() => sessionFormatV4ToV5.migrateHeader({
+    ...header, unexpectedField: true,
+  }), /format v4 header has unexpected field unexpectedField/)
   for (const item of fixture.cases) {
     const payload = fixture.payloads[item.name]
     assert.ok(payload !== undefined, `${item.name} payload recorded`)

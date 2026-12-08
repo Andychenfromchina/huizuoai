@@ -176,7 +176,7 @@ export abstract class SessionPersistence extends Service {
    * @param capture - captures the existing verified Host identity and registration.
    * @returns disposer for this registration only.
    */
-  registerAdmissionPolicy(capture: () => SessionAdmissionCapture): () => void {
+  registerAdmissionPolicy(capture: () => SessionAdmissionCapture): () => Promise<void> {
     this.admissionRequired = true
     return this.ctx.effect(() => {
       if (this.admissionPolicy !== undefined) throw new Error('session persistence: admission policy already registered')

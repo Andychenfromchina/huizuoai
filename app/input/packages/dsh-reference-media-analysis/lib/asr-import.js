@@ -1,7 +1,7 @@
 import { isAbsolute, relative, join, resolve } from 'node:path';
 import { createHostRuns } from '../../../guard/lib/host-runs.js';
 import { bindFile, digest } from './files.js';
-import { fail, validateSchema, localWavTranscriptSchema } from './contracts.js';
+import { fail, localAsrManifestFields, validateSchema, localWavTranscriptSchema } from './contracts.js';
 
 export async function completedFile(outputRoot, path, sha, options) {
   if(typeof outputRoot!=='string'||typeof path!=='string'||!isAbsolute(path)||resolve(path)!==path)fail('MEDIA_ASR_RUN_REQUIRED');
@@ -29,7 +29,7 @@ function checkWav(bytes,source) {
   if(!fmt||!pcm||fmt.readUInt16LE(0)!==1||fmt.readUInt16LE(2)!==1||fmt.readUInt32LE(4)!==16000||fmt.readUInt32LE(8)!==32000||fmt.readUInt16LE(12)!==2||fmt.readUInt16LE(14)!==16||pcm.length!==source.samples*2||digest(pcm)!==source.pcm_sha256||source.duration_seconds!==source.samples/16000)fail('MEDIA_ASR_WAV_BINDING_MISMATCH');
 }
 
-export async function importLocalAsr({outputRoot,path,sha256,mediaSha256,offset,signal,trustedRun}) {
+export async function readLocalAsrTranscript({outputRoot,path,sha256,mediaSha256,offset,signal,trustedRun}) {
   const checkCancelled=()=>{if(signal?.aborted)fail('MEDIA_PROCESS_CANCELLED');};
   const boundRoot=trustedRun?.outputRoot??outputRoot;
   const options={userSelectedRoot:trustedRun?.userSelectedRoot??false};
@@ -59,6 +59,12 @@ export async function importLocalAsr({outputRoot,path,sha256,mediaSha256,offset,
     const segments=value.segments.filter(s=>s.text.trim()).map(s=>({start:s.start+offset,end:s.end+offset,text:s.text}));
     if(segments.some(s=>s.end<=s.start)||offset+value.source.duration_seconds>600)fail('MEDIA_TRANSCRIPT_TIMELINE_INVALID');
     await wav.bound.check();wav.check();await metadata.bound.check();metadata.check();checkCancelled();
-    return {media_sha256:mediaSha256,segments,asr_provenance:{kind:'LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED',transcript_sha256:sha256,media_sha256:mediaSha256,wav_sha256:value.source.sha256,pcm_sha256:value.source.pcm_sha256,wav_duration_seconds:value.source.duration_seconds,engine:value.engine,parameters:value.parameters,time_mapping:{kind:'CONTIGUOUS_1X_DECLARED_NOT_VERIFIED',media_offset_seconds:offset,wav_offset_seconds:0,rate:1,timestamp_tolerance_seconds:0.02},words:mappedWords}};
+    return {media_sha256:mediaSha256,segments,localAsrEvidence:{kind:'LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED',transcript_sha256:sha256,media_sha256:mediaSha256,wav_sha256:value.source.sha256,pcm_sha256:value.source.pcm_sha256,wav_duration_seconds:value.source.duration_seconds,engine:value.engine,parameters:value.parameters,time_mapping:{kind:'CONTIGUOUS_1X_DECLARED_NOT_VERIFIED',media_offset_seconds:offset,wav_offset_seconds:0,rate:1,timestamp_tolerance_seconds:0.02},words:mappedWords}};
   } finally {try{await wav?.bound.close();}finally{await metadata.bound.close();}}
+}
+
+// Existing import callers consume the version-one transcript record.
+export async function importLocalAsr(options) {
+  const { media_sha256, segments, localAsrEvidence } = await readLocalAsrTranscript(options);
+  return { media_sha256, segments, ...localAsrManifestFields(localAsrEvidence) };
 }

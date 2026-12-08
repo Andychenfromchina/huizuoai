@@ -101,6 +101,10 @@ RRULE 接受有界的 RFC 5545 子集，以共享的 [`rrule.ts` 解析器](../.
 
 Remote 路由提供 `create`、`list`、`catalog`、`view`、`history`、`edit`、`deleteInactive`、`run` 和 `deliveryLimits`；传输包装器委托给相同管理方法。Remote 验证失败使用带 Schedule 输入码的 `schedule/input-invalid`。原生调用方收到 `ScheduleInputError`。
 
+视频号原任务卡通过 `ScheduleChannelsAccountRequest` 调用 `channelsAccount`。查看操作读取已保存的账号。列出候选账号需要核对计划版本，确认选择还需核对绑定版本，再保存所选账号 ID。`ScheduleChannelsAccountResult` 就绪时返回计划版本、绑定版本和账号选择，其他结果分别表示冲突、暂不可用或计划不适用。对于制作任务，Host 在 `ScheduleTask` 上保存会员生成设置及其对应的计划定义版本。
+
+Host 用 `BindingInput<T>` 表示各类视频号账号绑定的变更输入。调用方提供实际观察到的账号或管理页数据，以及预期的版本。调度服务接受变更时写入计划定义版本和绑定修订号。
+
 非空的 `deleteInactive` 批量写入成功后发出 `schedule/changed`，供读取方刷新；不向 Agent 排入通知。批量写入被拒绝时也发出该事件，让读取方丢弃旧状态。正常失败保留全部行；`unknown-state` 失败可能已移除行，并隔离领域直到重新打开。失败调用以拒绝结束，不返回删除数量。
 
 更新可以替换标题、指令、带类型时间、目标或活动状态。省略字段保留原值。规则改变或显式恢复时，在 FIFO 接受时刻计算未来时点；等价时间及描述性编辑保留已提交目标。已投递的一次性任务需要新的未来时间才能恢复。重新指定目标不要求转换时间类型。
@@ -207,11 +211,52 @@ async list(request: ScheduleListRequest = {}): Promise<ScheduleListResult>
 @Remote('view') async view(request: ScheduleViewRequest): Promise<ScheduleViewResult>
 
 /**
- * Read one page of saved deliveries without activating or reading a target Session.
+ * Host-only inspection and confirmation of one member's read-only Channels account.
+ * The Host verifies the originating instruction and the platform receipt before submitting a change.
+ * @param request - Original plan and its registered target Session.
+ * @param change - Verified candidate and both generations shown to the member.
+ * @param assertCurrent - Recheck the calling Host's original authority after waiting in the mutation queue.
+ * @returns Current binding and detached plan definition, or the regular conflict/miss.
+ */
+async channelsReadAccount(request: { id: ScheduleRecord['id']; sessionId: SessionId }, change?: BindingInput<NonNullable<ScheduleTask['channelsReadAccount']>> & { expectedVersion: string; expectedBindingRevision: string | null }, assertCurrent?: () => void): Promise<ChannelsReadAccountResult>
+
+/**
+ * Host-only execution proof for one native delivery; this is not a Remote method.
+ * @param sessionId Actual live destination Session.
+ * @param messageId Its native schedule-message identity.
+ * @returns The checked definition and occurrence, or undefined when no exact current delivery matches.
+ */
+captureDelivery(sessionId: string, messageId: string): ReturnType<ScheduleRuntime['captureDelivery']>
+
+/**
+ * Read the committed, possibly shared, inbox attribution without granting a plan to the caller.
+ * @param sessionId - Session that received the native inbox message.
+ * @param messageId - Identity of that exact message.
+ * @returns Committed delivery attribution, or undefined if the message has no matching current delivery.
+ */
+captureInboxDelivery(sessionId: string, messageId: string): ReturnType<ScheduleRuntime['captureInboxDelivery']>
+
+/**
+ * Wait for the current scheduler writes before checking the exact message claimed by the Session.
+ * @param sessionId - Session that received the native inbox message.
+ * @param messageId - Identity of that exact message.
+ * @returns Committed delivery attribution, or undefined if the message has no matching current delivery.
+ */
+async awaitDelivery(sessionId: string, messageId: string): Promise<ReturnType<ScheduleRuntime['captureInboxDelivery']>>
+
+/**
+ * Read saved deliveries. Requested outcomes use the receiving Session archive without activating its Agent.
  * @param request - Task identity, explicit page size, and optional exclusive cursor.
  * @returns Newest-first saved deliveries, or a task/cursor lookup failure.
  */
 async history(request: ScheduleDeliveryHistoryRequest): Promise<ScheduleDeliveryHistoryResult>
+
+/**
+ * Read, select or confirm the Channels account on its original task card.
+ * @param request - The original task and Session, with the observed revision for a confirmation.
+ * @returns The verified card state, or the reason it is unavailable.
+ */
+@Remote('channelsAccount') async channelsAccount(request: ScheduleChannelsAccountRequest): Promise<ScheduleChannelsAccountResult>
 
 /**
  * Remote form of the target-based {@link ScheduleService.history}; an invalid limit rejects with
@@ -291,6 +336,41 @@ Durable task set changed; clients refetch global task and Session-active catalog
 ```
 
 Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)
+
+<a id="schedulechannels-account--serial"></a>
+
+#### `schedule/channels-account` — serial
+
+Resolve the card's account against its member-owned definition and platform evidence.
+
+```ts cordis-catalog
+/**
+ * Resolve the card's account against its member-owned definition and platform evidence.
+ * @mode serial
+ * @param request - Card action in the original Session.
+ */
+'schedule/channels-account'(request: ScheduleChannelsAccountRequest): Promise<ScheduleChannelsAccountResult>
+```
+
+Source: [`packages/schedule/schedule/src/index.ts`](../../packages/schedule/schedule/src/index.ts)
+
+<a id="schedulegeneration-settings--serial"></a>
+
+#### `schedule/generation-settings` — serial
+
+Read the member-owned generation settings when this production schedule is authored.
+
+```ts cordis-catalog
+/**
+ * Read the member-owned generation settings when this production schedule is authored.
+ * @mode serial
+ * @param owner - Member who owns the schedule and its settings.
+ * @param prompt - Instruction saved in the production schedule.
+ */
+'schedule/generation-settings'(owner: NonNullable<ScheduleTask['accountOwner']>, prompt: string): Promise<Omit<NonNullable<ScheduleTask['generationBinding']>, 'version'> | undefined>
+```
+
+Source: [`packages/schedule/schedule/src/index.ts`](../../packages/schedule/schedule/src/index.ts)
 
 <a id="scheduleresolve-agent--waterfall"></a>
 

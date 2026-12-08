@@ -203,6 +203,7 @@ export function selectedRenderInputs(record) {
 // Parsed ledgers kept in memory between calls. A member's ledger itself has no size ceiling here.
 const CACHE_BYTES = 64 * 1024 * 1024;
 const parsedLedgers=new Map();
+const pendingAuthorityReads=new Map();
 const ledgerIdentity=info=>['dev','ino','size','mode','uid','gid','nlink','mtimeNs','ctimeNs','birthtimeNs'].map(key=>String(info[key])).join(':');
 const immutable=value=>{const pending=[value];while(pending.length){const next=pending.pop();if(next&&typeof next==='object'&&!Object.isFrozen(next)){for(const child of Object.values(next))pending.push(child);Object.freeze(next);}}return value;};
 function retainLedger(path,entry){
@@ -211,7 +212,21 @@ function retainLedger(path,entry){
   while(parsedLedgers.size>4||bytes>CACHE_BYTES){const oldest=parsedLedgers.keys().next().value;bytes-=parsedLedgers.get(oldest).bytes;parsedLedgers.delete(oldest);}
 }
 const initial = ownerKey => ({ schemaVersion: 1, ownerKey, revision: 0, days: {}, works: {}, operations: {}, events: {} });
-function validate(value, ownerKey) {
+// JSON.parse has already established plain objects, dense arrays and data properties.
+function freezeParsedJson(value) {
+  if (typeof value === 'number' && !Number.isFinite(value)) fail('INVALID_DATA', 400);
+  if (value === null || typeof value !== 'object') return;
+  if (Array.isArray(value)) {
+    for (const child of value) freezeParsedJson(child);
+  } else {
+    for (const key of Object.keys(value)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') fail('INVALID_DATA', 400);
+      freezeParsedJson(value[key]);
+    }
+  }
+  Object.freeze(value);
+}
+function validate(value, ownerKey, validateData = canonical) {
   if (!object(value) || value.schemaVersion !== 1 || value.ownerKey !== ownerKey ||
       !['days,events,operations,ownerKey,revision,schemaVersion,works',
         'days,events,operations,ownerKey,preparations,revision,schemaVersion,works'].includes(Object.keys(value).sort().join(',')) ||
@@ -314,7 +329,7 @@ function validate(value, ownerKey) {
         const recovery=version.postprocessRecovery;
         if(!object(recovery)||Object.keys(recovery).sort().join(',')!==['attempt','code','resultVersion','sourcePin','startedAt','state',
           ...(recovery.selection===undefined?[]:['selection']),...(recovery.humanSource===undefined?[]:['humanSource']),
-          ...(recovery.rejectedSelection===undefined?[]:['rejectedSelection'])].sort().join(',')||
+          ...(recovery.coverFrame===undefined?[]:['coverFrame']),...(recovery.previousRefusal===undefined?[]:['previousRefusal']),...(recovery.rejectedSelection===undefined?[]:['rejectedSelection'])].sort().join(',')||
           recovery.attempt!==1||!['RUNNING','COMPLETED','FAILED','WAITING_SELECTION'].includes(recovery.state)||
           !HASH.test(recovery.sourcePin??'')||!Number.isFinite(Date.parse(recovery.startedAt))||
           !(recovery.code===null||/^[A-Z0-9_:-]{1,100}$/.test(recovery.code??''))||
@@ -322,6 +337,12 @@ function validate(value, ownerKey) {
             ?recovery.code===null&&Number.isSafeInteger(recovery.resultVersion)&&recovery.resultVersion>version.version
             :recovery.resultVersion===null&&(recovery.state==='FAILED'?typeof recovery.code==='string':recovery.code===null))||
           version.kind!=='generate'||version.status!=='COMPLETED'||!version.durableGeneration)fail('LEDGER_CORRUPT');
+        if(recovery.previousRefusal!==undefined&&(!recovery.coverFrame||recovery.previousRefusal!=='TASK_EXECUTION_UNTRUSTED'))fail('LEDGER_CORRUPT');
+        if(recovery.coverFrame!==undefined) {
+          const frame=recovery.coverFrame;
+          if(!object(frame)||Object.keys(frame).sort().join(',')!=='seconds,sha256'||!HASH.test(frame.sha256??'')||
+            !Number.isFinite(frame.seconds)||frame.seconds<0||recovery.selection||recovery.humanSource)fail('LEDGER_CORRUPT');
+        }
         if(recovery.rejectedSelection!==undefined&&(!object(recovery.rejectedSelection)
           ||Object.keys(recovery.rejectedSelection).sort().join(',')!=='code,planDigest'
           ||recovery.rejectedSelection.code!=='AUTHORED_SELECTION_MUST_PRESERVE_SOURCE'
@@ -363,7 +384,7 @@ function validate(value, ownerKey) {
         !HASH.test(operation.digest ?? '')) fail('LEDGER_CORRUPT');
   for (const event of Object.values(value.events))
     if (!object(event) || !HASH.test(event.digest ?? '') || !value.works[event.workId]?.versions.some(v => v.version === event.version)) fail('LEDGER_CORRUPT');
-  canonical(value);
+  validateData(value);
   return value;
 }
 
@@ -389,7 +410,7 @@ export class VideoWorkStore {
     }
     return join(member, 'ledger.json');
   }
-  async load(path, ownerKey, borrow=false) {
+  async load(path, ownerKey, borrow=false, shareAuthority=borrow) {
     let observed = false;
     // A concurrent atomic rename may change the inode or unlink our old fd.
     // Reopen at most three times; never consume bytes from an unstable read.
@@ -404,6 +425,23 @@ export class VideoWorkStore {
         if(cached?.ownerKey===ownerKey&&cached.identity===identity){
           retainLedger(path,cached);recordPerformance('ledger.cache-hit',performance.now()-started);
           return result(cached.state);
+        }
+        if(shareAuthority) {
+          const key=JSON.stringify([path,ownerKey,identity]);
+          let pending=pendingAuthorityReads.get(key);
+          if(!pending) {
+            pending=this.load(path,ownerKey,true,false);
+            pendingAuthorityReads.set(key,pending);
+          }
+          try {
+            const state=await pending;
+            // Each waiting caller checks the directory chain and exact file generation on reply.
+            if(await this.path(ownerKey,false)!==path||ledgerIdentity(await lstat(path,{bigint:true}))!==identity)
+              fail('STORAGE_UNSAFE');
+            return state;
+          } finally {
+            if(pendingAuthorityReads.get(key)===pending)pendingAuthorityReads.delete(key);
+          }
         }
         parsedLedgers.delete(path);recordPerformance('ledger.cache-miss');
         handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -423,7 +461,7 @@ export class VideoWorkStore {
         let start=performance.now();
         const state=JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(bytes.subarray(0, size)));
         recordPerformance('ledger.parse',performance.now()-start);start=performance.now();
-        validate(state, ownerKey);immutable(state);
+        validate(state, ownerKey, freezeParsedJson);
         recordPerformance('ledger.validate',performance.now()-start);
         retainLedger(path,{ownerKey,identity,state,bytes:size});
         return result(state);

@@ -37,7 +37,7 @@ const {validateSelectionPlan, selectedRenderInputs, digest} = await import(new U
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const STOP = Object.assign(new Error('CAPTURED_RENDERER_INPUT'), {code: 'CAPTURED_RENDERER_INPUT'});
 
-async function fixture(t) {
+async function fixture(t, directoryMode = 'default') {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'one-sentence-prd-dialogue-')));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
   const originalBodies = new Map();
@@ -57,7 +57,8 @@ async function fixture(t) {
   const captured = {accountOwner, generation: 'generation', ownerEpoch: 'epoch', assertCurrent() {}};
   const availableFonts = ['classic-subtitle', 'classic-cover-title', 'classic-cover-subtitle'].map(fontId => ({
     ...pin(fontId + '.otf', 'font fixture ' + fontId), fontId, family: 'Saved', style: 'Regular', faceIndex: 0, available: true}));
-  let output, reserved = 0;
+  let output, reservation, allocations = 0, reserved = 0;
+  const explicitRoot = directoryMode === 'explicit' ? join(cwd, 'selected-output') : undefined;
   const engine = new VideoSettingsEngine({root: join(cwd, 'settings'), captureOwner: () => captured,
     session: id => id === task.sessionId ? {id, cwd, accountOwner, currentTask: task} : undefined,
     assertContentReadPath() {}, runtime: {},
@@ -68,11 +69,15 @@ async function fixture(t) {
     // Settled fixtures are consumed; no new recognition or media render is run.
     verifyIngest: async (_ingest, control) => {await control.assertCurrent();},
     readTaskDisplayInputs: async () => null,
-    reserveExecution: async input => {reserved++; return {workId: 'work', displayId: 'work', version: 1,
+    reserveExecution: async input => {reserved++; reservation = structuredClone(input); return {workId: 'work', displayId: 'work', version: 1,
       operationId: input.operationId, reservationId: 'reservation', replayed: false};},
     ingestExecution: async () => {},
     releaseExecution: async () => {},
-    allocateRun: async () => {const path = join(cwd, 'render-run'); mkdirSync(path); return path;},
+    allocateRun: async (ownedCwd, selected) => {
+      allocations++; assert.equal(ownedCwd, cwd); assert.equal(selected, explicitRoot);
+      const base = directoryMode === 'wrong' ? join(cwd, 'wrong-output') : selected ?? join(cwd, 'media-output');
+      const path = join(base, 'run-protocol'); mkdirSync(path, {recursive: true}); return path;
+    },
     prepareExecution: async input => {output = structuredClone(input); throw STOP;},
   });
   t.after(() => engine.close());
@@ -84,7 +89,7 @@ async function fixture(t) {
   const ingest = {originalSource: original, workingSource: {...working, bytes: readFileSync(working.path).length},
     clock: {id: 'c'.repeat(64), frameRate: {numerator: 25, denominator: 1}, frameCount: 250, durationSeconds: 10},
     normalization: {parameters: {audioStreamIndex: 0}, receipt: {audioEvidence: {sourceAbsent: false}}}};
-  const request = {action: 'render', task, operationId, targets, source: {path: original.path, sha256: original.sha256},
+  const request = {action: 'render', task, operationId, targets, ...(explicitRoot ? {outputDirectory: explicitRoot} : {}), source: {path: original.path, sha256: original.sha256},
     content: {}, selectionGoal: '保留原讲解，核对字幕并按画面选封面', dialogueReview: true};
   const content = {transcriptRefs: [transcript], wav};
   const frame = {requestedSeconds: 1, observedFrameIndex: 25, observedSeconds: 1,
@@ -119,7 +124,7 @@ async function fixture(t) {
         planUse: {callId: 'choose-plan', assistantMessageSeq: 3}}}]};
   record.intentDigest = styleSha256(record.selection);
   const before = structuredClone(record);
-  return {record, before, plan, words, engine, output: () => output, reserved: () => reserved,
+  return {cwd, record, before, plan, words, engine, output: () => output, reserved: () => reserved, reservation: () => reservation, allocations: () => allocations,
     run: signal => engine.renderInternal(request, id, undefined, signal ?? new AbortController().signal, undefined, record),
     preserved() {assert.deepEqual(record, before);
       for (const [path, bytes] of originalBodies) assert.deepEqual(readFileSync(path), bytes, path);}};
@@ -191,5 +196,21 @@ test('task-material name correction reaches the Engine and Python with the origi
   assert.equal(input.snapshot.dialoguePlan.dialogue.corrections[0].evidence.kind, 'CONTEXT_ONLY');
   const result = python(input, f.words);
   assert.equal(result.status, 0, result.stderr);
+  f.preserved();
+});
+
+for (const mode of ['default', 'explicit', 'wrong']) test('output parent must match the reservation before media: ' + mode, async t => {
+  const f = await fixture(t, mode);
+  await assert.rejects(f.run(), {code: mode === 'wrong' ? 'OUTPUT_DIRECTORY_INVALID' : STOP.code});
+  assert.equal(f.reserved(), 1);
+  assert.equal(f.allocations(), 1);
+  const selected = mode === 'explicit' ? join(f.cwd, 'selected-output') : undefined;
+  assert.equal(f.reservation().snapshot.outputDirectory, selected);
+  if (mode === 'wrong') {
+    assert.equal(f.output(), undefined);
+  } else {
+    assert.equal(f.output().snapshot.outputDirectory, selected);
+    assert.equal(f.output().outputRoot, join(selected ?? join(f.cwd, 'media-output'), 'run-protocol'));
+  }
   f.preserved();
 });

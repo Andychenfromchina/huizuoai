@@ -128,7 +128,7 @@ export type ConversationSlotPanelProps = PropsRuntime<'sidebar.chat.conversation
 /** Render the shared Conversation content for one explicitly provided child Session. */
 export function ConversationSlotPanel({
   sessionId, useSession, useConversation, useSessions, renderFactorySlot,
-}: ConversationSlotPanelProps) {
+}: Pick<ConversationSlotPanelProps, 'sessionId' | 'useSession' | 'useConversation' | 'useSessions' | 'renderFactorySlot'>) {
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const active = conversation.activeTargets.size > 0

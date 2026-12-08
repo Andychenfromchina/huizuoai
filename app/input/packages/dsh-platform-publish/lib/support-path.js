@@ -195,7 +195,7 @@ export function createSupportPath({ taskStates, versions = {}, liftEnabled = tru
 }
 
 /** The App route (loopback, same origin, small JSON body). Not a tool. */
-export function createSupportHandler({ supportPath, verifyClick = null, authorizeRequest = null }) {
+export function createSupportHandler({ supportPath, readReceipts = null, browserRequest = null, verifyClick = null, authorizeRequest = null }) {
   const send = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY', 'cross-origin-resource-policy': 'same-origin' });
@@ -218,9 +218,21 @@ export function createSupportHandler({ supportPath, verifyClick = null, authoriz
     for await (const chunk of req) { size += chunk.length; if (size > 2048) return send(res, 400, { ok: false, error: { code: 'SUPPORT_REQUEST_INVALID' } }); chunks.push(chunk); }
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = null; }
-    if (!body || !['view', 'summary', 'lift'].includes(body.action) || Object.keys(body).some(k => !['action', 'taskId', 'platform', 'confirm', 'locale', 'sessionId'].includes(k)))
+    if (body?.action === 'followupReceipts') {
+      if (typeof readReceipts !== 'function' || typeof body.sessionId !== 'string' || !body.sessionId || Object.keys(body).length !== 2)
+        return send(res, 400, { ok: false, error: { code: 'SUPPORT_REQUEST_INVALID' } });
+      try { return send(res, 200, { ok: true, result: await readReceipts(body.sessionId) }); }
+      catch (error) { return send(res, error.status ?? 500, { ok: false, error: { code: error.code ?? 'FOLLOWUP_READ_FAILED' } }); }
+    }
+    const browser = ['checkBrowser', 'openBrowser', 'loginBrowser', 'openDraft', 'checkManagement'].includes(body?.action);
+    const allowed = browser ? ['action','sessionId','workId','version','ownerEpoch','intentId','eventSeq'] : ['action','taskId','platform','confirm','locale','sessionId'];
+    if (browser && body.workId === undefined) allowed.push('platform');
+    if (!body || !(browser ? typeof browserRequest === 'function' : ['view','summary','lift'].includes(body.action)) ||
+        Object.keys(body).some(k => !allowed.includes(k)) || (browser && (typeof body.sessionId !== 'string' ||
+          (body.workId === undefined ? !Number.isSafeInteger(body.eventSeq) : typeof body.workId !== 'string' || !Number.isSafeInteger(body.version) || body.version < 1 || typeof body.ownerEpoch !== 'string' || body.eventSeq !== undefined))))
       return send(res, 400, { ok: false, error: { code: 'SUPPORT_REQUEST_INVALID' } });
     try {
+      if (browser) return send(res, 200, { ok: true, result: await browserRequest(body) });
       const assertCurrent = typeof authorizeRequest === 'function' ? await authorizeRequest(req, body) : () => {};
       assertCurrent();
       // A lift is a user click: if the desktop shell registers a click verifier (as for the confirm card),

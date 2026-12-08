@@ -24,6 +24,7 @@ import {
   type ReplayEntry,
   type SessionScript,
   apply,
+  bindSnapshotRequestOwner,
   deriveReplayScript,
   inject,
   installLlmReplay,
@@ -1183,6 +1184,89 @@ describe('loadReplayScript', () => {
   it('derives from the session JSONL when no override is present', () => {
     writeFileSync(file, replaySessionJsonl([TEXT_CHUNKS]), 'utf8')
     expect(loadReplayScript({ file })).toEqual([{ kind: 'chunks', chunks: TEXT_CHUNKS }])
+  })
+
+  it('binds a projected native request owner without rewriting other record fields', () => {
+    const token = '{{session:1}}'
+    const native = 'fixture-root-session'
+    const route = { provider: 'fixture-provider', model: 'fixture-model' }
+    const owner = { sessionId: token, turn: 1, step: 1, attemptId: token + ':1', canonicalPrefixLength: 1 }
+    const message = createAssistantMessage({ content: [{ type: 'text', text: token }], source: route })
+    const stream = streamEvent(2, 1, 1, TEXT_CHUNKS).data.stream
+    const rows = [
+      { type: 'session', version: SESSION_FORMAT_VERSION, id: token, createdAt: 0, isSeeded: false, delegationDepth: 0 },
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'step/start', data: { turn: 1, step: 1 } },
+      { type: 'assistant/message', surfaceOp: 'append', data: { turn: 1, step: 1, message, stream,
+        requestTrace: { ...owner, version: 1, adapterDispatch: { ...route, time: 1 }, transports: [] } } },
+      { type: 'request/images', ignorable: true, data: { ...owner, attemptSeq: 2,
+        observation: { ...route, dispatch: { state: 'observed', images: [] }, payloads: [] } } },
+    ]
+    const serialized = rows.map(row => JSON.stringify(row)).join('\n') + '\n'
+    const bound = bindSnapshotRequestOwner(serialized, native)
+    expect(parseSessionHeader(bound).id).toBe(native)
+    const images = parseSessionLog(bound).filter(event => event.type === 'request/images')
+    expect(images.map(({ data }) => [data.sessionId, data.attemptId])).toContainEqual([native, native + ':1'])
+    const messages = parseSessionLog(serialized).filter(event => event.type === 'assistant/message')
+    expect(messages.map(({ data }) => [data.message, data.requestTrace?.sessionId, data.requestTrace?.attemptId]))
+      .toContainEqual([message, token, token + ':1'])
+    expect(bindSnapshotRequestOwner(prepareSessionSnapshotFixtureForComparison(serialized), native))
+      .toBe(prepareSessionSnapshotFixtureForComparison(bound))
+    for (const [from, to, error] of [
+      ['"attemptId":"{{session:1}}:1"', '"attemptId":"{{session:2}}:1"', 'invalid request/images'],
+      ['"attemptId":"{{session:1}}:1"', '"attemptId":"{{session:1}}:01"', 'invalid request/images'],
+      ['"attemptSeq":2', '"attemptSeq":1', 'must immediately follow its exact native attempt'],
+    ] as const) {
+      const bad = serialized.replaceAll(from, to)
+      expect(() => parseSessionLog(bindSnapshotRequestOwner(bad, native))).toThrow(error)
+    }
+  })
+
+  it('materializes an image reference only against its prior tool-result identity and immutable attachment', () => {
+    const sid = '{{session:1}}'
+    const mid = '{{message:5}}'
+    const call = ToolCallId('read-image')
+    const digest = 'sha256:' + 'a'.repeat(64)
+    const route = { provider: 'fixture-provider', model: 'fixture-model' }
+    const owner = { sessionId: sid, turn: 1, step: 2, attemptId: sid + ':2', canonicalPrefixLength: 5 }
+    const data = { turn: 1, step: 1 }
+    const toolCall = { type: 'tool-call', id: call, name: 'read_image', arguments: '{}' } as const
+    const toolStream = streamEvent(2, 1, 1, [
+      { type: 'block-start', index: 0, blockType: 'tool-call' },
+      { type: 'block-end', index: 0, block: toolCall },
+      { type: 'usage', usage: { inputTokens: 1, outputTokens: 1 } },
+      { type: 'finish', reason: { kind: 'tool-calls' } },
+    ]).data.stream
+    const rows = [
+      { type: 'session', version: SESSION_FORMAT_VERSION, id: sid, createdAt: 0, isSeeded: false, delegationDepth: 0 },
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'step/start', data },
+      { type: 'assistant/message', surfaceOp: 'append', data: { ...data,
+        message: createAssistantMessage({ content: [toolCall], source: route }), stream: toolStream } },
+      { type: 'tool/call', data: { ...data, callId: call, name: 'read_image', arguments: '{}' } },
+      { type: 'tool/result', surfaceOp: 'append', sourceEventSeqs: [2], data: { ...data, message: {
+        role: 'tool', source: { kind: 'tool', callId: call }, toolCallId: call, id: mid,
+        content: [{ type: 'text', text: mid }, { type: 'image', attachment: { attachmentId: digest, mediaType: 'image/png', bytes: 1 } }],
+      } } },
+      { type: 'step/end', data },
+      { type: 'step/start', data: { turn: 1, step: 2 } },
+      { type: 'assistant/message', surfaceOp: 'append', data: { turn: 1, step: 2,
+        message: createAssistantMessage({ content: [{ type: 'text', text: 'OK' }], source: route }),
+        stream: streamEvent(7, 1, 2, TEXT_CHUNKS).data.stream,
+        requestTrace: { ...owner, version: 1, adapterDispatch: { ...route, time: 1 }, transports: [] } } },
+      { type: 'request/images', ignorable: true, data: { ...owner, attemptSeq: 7, observation: { ...route, payloads: [],
+        dispatch: { state: 'observed', images: [{ messageId: mid, toolCallId: call, imageIndex: 0, attachmentId: digest }] } } } },
+    ]
+    const input = rows.map(row => JSON.stringify(row)).join('\n')
+    const bound = bindSnapshotRequestOwner(input, 'native-owner')
+    expect(parseSessionLog(bound).at(-1)).toMatchObject({ data: { observation: {
+      dispatch: { images: [{ messageId: 'dsh-fixture-image-message:5', toolCallId: call }] },
+    } } })
+    const toolResults = parseSessionLog(bound).filter(event => event.type === 'tool/result')
+    expect(toolResults.flatMap(({ data }) => data.message.content)).toContainEqual({ type: 'text', text: mid })
+    expect(parseSessionLog(input).at(-1)).toMatchObject({ data: { observation: { dispatch: { images: [{ messageId: mid }] } } } })
+    expect(() => parseSessionLog(input.replace('"messageId":"{{message:5}}"', '"messageId":"{{message:999}}"'))).toThrow('invalid request/images')
+    expect(() => parseSessionLog(input.replace('"imageIndex":0', '"imageIndex":1'))).toThrow('original tool-result image occurrence')
   })
 
   it('never rewrites a projected source fixture while migrating it in memory', () => {

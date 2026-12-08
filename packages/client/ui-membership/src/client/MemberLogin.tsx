@@ -55,7 +55,7 @@ export function MemberLoginWorkspace(props: LoginProps) {
         <button type="button" disabled className={css.newTask}>＋ {t('member.entry.newTask')}</button>
         <p>{t('member.entry.workspaces')}</p>
         <div className={css.emptyWorkspace}><IconFolderOpenOutlineRegular size={24}/>{t('member.entry.workspaceAfterLogin')}</div>
-        <button ref={trigger} type="button" className={css.primary} onClick={() => setOpen(true)}>{t('member.entry.goLogin')}</button>
+        <button ref={trigger} type="button" className={css.primary} onClick={() => { setOpen(true) }}>{t('member.entry.goLogin')}</button>
       </aside>
       <main className={css.main}>
         <div className={css.welcome}><MemberBrandMark size={56}/><h1>{t('member.entry.headline')}</h1></div>
@@ -130,14 +130,14 @@ export function MemberLoginDialog({ useMembership, memberActions, t, onClose }: 
     }
     document.getElementById(`${tabId}-${next}`)?.focus()
   }
-  return <Modal open headless title={t('member.entry.welcome')} onClose={onClose} className={css.modal!}>
+  return <Modal open headless title={t('member.entry.welcome')} onClose={onClose} className={css.modal ?? ''}>
     <div ref={body} className={css.dialog}>
       <button type="button" className={css.close} aria-label={t('member.entry.close')} onClick={onClose}>×</button>
       <header><h2>{t('member.entry.welcome')}</h2></header>
       <div role="tablist" aria-label={t('member.entry.accountAccess')} className={css.tabs}>
         {(['login', 'register'] as const).map(id => <button key={id} id={`${tabId}-${id}`} type="button"
           role="tab" aria-selected={tab === id} aria-controls={`${tabId}-panel`} tabIndex={tab === id ? 0 : -1}
-          onClick={() => selectTab(id)} onKeyDown={event => {
+          onClick={() => { selectTab(id) }} onKeyDown={(event) => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
             event.preventDefault()
             selectTab(id === 'login' ? 'register' : 'login')
@@ -146,7 +146,7 @@ export function MemberLoginDialog({ useMembership, memberActions, t, onClose }: 
       <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`}>
         {tab === 'register' ? <div className={css.register}>
           <p role="status">{t('member.entry.registrationUnavailable')}</p>
-          <button type="button" className={css.primary} onClick={() => selectTab('login')}>{t('member.entry.existingLogin')}</button>
+          <button type="button" className={css.primary} onClick={() => { selectTab('login') }}>{t('member.entry.existingLogin')}</button>
         </div> : <>
           {restoring && !busy && <div className={css.note}>
             <p role="status">{t('member.error.MEMBERSHIP_RESTORE_UNAVAILABLE')}</p>
@@ -158,30 +158,30 @@ export function MemberLoginDialog({ useMembership, memberActions, t, onClose }: 
           </div>}
           {!showLoginStatusAction &&
             <MemberSessionStatus useMembership={useMembership} memberActions={memberActions} t={t} loginFailed={unexpectedFailure}/>}
-          {(!restoring || usePassword) && <form onSubmit={event => {
-              event.preventDefault()
-              if (!canSubmit || submitted.current) return
-              submitted.current = true; setUnexpectedFailure(false)
-              const entered = password
-              if (saved || recoveryScope !== undefined) draft.clearPassword(); else draft.close()
-              // The explicit submit acknowledges the exact current Host logout scope.
-              const result = saved ? memberActions.loginSaved!(saved.id, null, recoveryScope)
-                : memberActions.loginPassword!(phone, entered, null, recoveryScope, true)
-              void result.catch(() => setUnexpectedFailure(true)).finally(() => { submitted.current = false })
-            }}>
-              <div ref={phoneField}><SavedLoginFields draft={draft} memberActions={memberActions} t={t} disabled={!available || busy}/></div>
-              <div className={css.agreement}><label><input type="checkbox" checked={agreed} disabled={busy} onChange={event => setAgreed(event.target.checked)}/>{t('member.entry.agreement')}</label><button type="button" onClick={() => setLegal('terms')}>{t('member.entry.terms')}</button><button type="button" onClick={() => setLegal('privacy')}>{t('member.privacy')}</button></div>
-              {legal && <p role="status" className={css.note}>{t('member.entry.legalUnavailable')}</p>}
-              {showLoginStatusAction && session.unconfirmedStage === 'credential_commit'
+          {(!restoring || usePassword) && <form onSubmit={(event) => {
+            event.preventDefault()
+            if (!canSubmit || submitted.current) return
+            const submit = saved ? memberActions.loginSaved?.bind(memberActions, saved.id, null, recoveryScope)
+              : memberActions.loginPassword?.bind(memberActions, phone, password, null, recoveryScope, true)
+            if (!submit) return
+            submitted.current = true; setUnexpectedFailure(false)
+            if (saved || recoveryScope !== undefined) draft.clearPassword(); else draft.close()
+            // The explicit submit acknowledges the exact current Host logout scope.
+            void submit().catch(() => { setUnexpectedFailure(true) }).finally(() => { submitted.current = false })
+          }}>
+            <div ref={phoneField}><SavedLoginFields draft={draft} memberActions={memberActions} t={t} disabled={!available || busy}/></div>
+            <div className={css.agreement}><label><input type="checkbox" checked={agreed} disabled={busy} onChange={(event) => { setAgreed(event.target.checked) }}/>{t('member.entry.agreement')}</label><button type="button" onClick={() => { setLegal('terms') }}>{t('member.entry.terms')}</button><button type="button" onClick={() => { setLegal('privacy') }}>{t('member.privacy')}</button></div>
+            {legal && <p role="status" className={css.note}>{t('member.entry.legalUnavailable')}</p>}
+            {showLoginStatusAction && session.unconfirmedStage === 'credential_commit'
                 && <p role="status" className={css.note}>{t('member.recovery.credentialCommit')}</p>}
-              <button type={showLoginStatusAction ? 'button' : 'submit'} className={css.primary}
-                disabled={showLoginStatusAction ? checkingLoginStatus || !memberActions.recheck : !canSubmit}
-                aria-busy={checkingLoginStatus || undefined}
-                onClick={showLoginStatusAction ? () => void memberActions.recheck?.() : undefined}>
-                {t(showLoginStatusAction
-                  ? checkingLoginStatus ? 'member.entry.checkingLoginStatus' : 'member.entry.checkLoginStatus'
-                  : session.busy ? 'member.busy' : 'member.entry.login')}
-              </button>
+            <button type={showLoginStatusAction ? 'button' : 'submit'} className={css.primary}
+              disabled={showLoginStatusAction ? checkingLoginStatus || !memberActions.recheck : !canSubmit}
+              aria-busy={checkingLoginStatus || undefined}
+              onClick={showLoginStatusAction ? () => void memberActions.recheck?.() : undefined}>
+              {t(showLoginStatusAction
+                ? checkingLoginStatus ? 'member.entry.checkingLoginStatus' : 'member.entry.checkLoginStatus'
+                : session.busy ? 'member.busy' : 'member.entry.login')}
+            </button>
           </form>}
         </>}
       </div>

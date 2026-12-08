@@ -93,7 +93,8 @@ export function useSavedLoginDraft(session: MembershipSessionView, actions: Memb
 
 type Draft = ReturnType<typeof useSavedLoginDraft>
 type Props = Pick<MemberSurfaceProps, 't' | 'memberActions'> & {
-  draft: Draft; disabled: boolean
+  draft: Draft
+  disabled: boolean
 }
 
 /** Place the shared menu in the form flow so it cannot cover the next field. */
@@ -132,17 +133,20 @@ export function SavedLoginFields({ draft: d, disabled, memberActions, t }: Props
         placeholder={t('member.entry.phonePlaceholder')} value={d.phone} disabled={disabled}
         role="combobox" aria-autocomplete="list" aria-expanded={d.open} aria-controls={d.open && !d.loading && !d.managing ? `${id}-choices` : undefined}
         aria-activedescendant={d.open && !d.managing && d.choices[d.activeIndex] ? `${id}-choice-${d.activeIndex}` : undefined}
-        onFocus={() => { if (skipFocusRead.current) skipFocusRead.current = false; else void d.loadChoices() }} onClick={() => void d.loadChoices()}
-        onChange={event => d.editPhone(event.target.value)}
-        onBlur={event => { if (!(event.relatedTarget instanceof Node) || !popup.current?.contains(event.relatedTarget)) d.close() }}
-        onKeyDown={event => {
+        onFocus={() => { if (skipFocusRead.current) skipFocusRead.current = false; else void d.loadChoices() }} onClick={(
+        ) => void d.loadChoices()}
+        onChange={(event) => { d.editPhone(event.target.value) }}
+        onBlur={(event) => { if (!(event.relatedTarget instanceof Node) || !popup.current?.contains(event.relatedTarget)) d.close() }}
+        onKeyDown={(event) => {
           if (event.key === 'Escape' && d.open) { event.preventDefault(); event.stopPropagation(); d.close() }
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             if (!d.open) void d.loadChoices('explicit')
             else if (d.choices.length) {
               const next = (d.activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + d.choices.length) % d.choices.length
-              d.setActiveIndex(next); document.getElementById(`${id}-choice-${next}`)?.scrollIntoView?.({ block: 'nearest' })
+              d.setActiveIndex(next)
+              const choice = document.getElementById(`${id}-choice-${next}`)
+              if (typeof choice?.scrollIntoView === 'function') choice.scrollIntoView({ block: 'nearest' })
             }
           }
           if (event.key === 'Enter' && d.open) {
@@ -157,7 +161,7 @@ export function SavedLoginFields({ draft: d, disabled, memberActions, t }: Props
           }
         }}/>
       {memberActions.getSavedLoginChoices && <button type="button" aria-label={t('member.saved.show')}
-        aria-expanded={d.open} disabled={disabled} onMouseDown={event => event.preventDefault()}
+        aria-expanded={d.open} disabled={disabled} onMouseDown={(event) => { event.preventDefault() }}
         onClick={() => { if (d.open) d.close(); else void d.loadChoices('explicit') }}>⌄</button>}
     </div>
     {d.notice && <div className={css.note}>
@@ -168,31 +172,31 @@ export function SavedLoginFields({ draft: d, disabled, memberActions, t }: Props
       </button>}
     </div>}
     {d.open && <MenuSurface ref={popup} className={css.savedPopover}
-      onBlur={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) d.close() }}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss() } }}>
+      onBlur={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) d.close() }}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss() } }}>
       {d.loading ? <p role="status">{t('member.busy')}</p>
         : d.managing ? <div className={css.savedManagement}>
-        <div className={css.savedManagementHeading}><strong>{t('member.saved.manage')}</strong>
-          <button type="button" onClick={dismiss}>{t('member.saved.close')}</button></div>
-        {d.choices.map(account => <div className={css.savedManageRow} key={account.id}>
-          <span>{account.phone}</span><button type="button" disabled={disabled || forgetting}
-            onClick={() => setForget(account.id)}>{t('member.remember.forget')}</button>
-          {forget === account.id && <div className={css.savedConfirm}><span>{t('member.saved.forgetConfirm')}</span>
-            <button type="button" disabled={disabled || forgetting} onClick={() => void remove()}>{t('member.saved.confirm')}</button>
-            <button type="button" disabled={forgetting} onClick={() => setForget(undefined)}>{t('member.saved.cancel')}</button></div>}
-        </div>)}
-        {failed && <p role="alert">{t('member.loginFailed')}</p>}
-      </div> : <>
-        <div id={`${id}-choices`} role="listbox" aria-label={t('member.saved.choose')}>
-          {d.choices.map((account, index) => <div role="option" id={`${id}-choice-${index}`} key={account.id}
-            aria-selected={index === d.activeIndex} className={css.savedOption}
-            onMouseDown={event => event.preventDefault()} onClick={() => choose(account)}>
-            <span>{account.phone}</span>{account.needsPassword && <small>{t('member.entry.passwordPlaceholder')}</small>}
+          <div className={css.savedManagementHeading}><strong>{t('member.saved.manage')}</strong>
+            <button type="button" onClick={dismiss}>{t('member.saved.close')}</button></div>
+          {d.choices.map(account => <div className={css.savedManageRow} key={account.id}>
+            <span>{account.phone}</span><button type="button" disabled={disabled || forgetting}
+              onClick={() => { setForget(account.id) }}>{t('member.remember.forget')}</button>
+            {forget === account.id && <div className={css.savedConfirm}><span>{t('member.saved.forgetConfirm')}</span>
+              <button type="button" disabled={disabled || forgetting} onClick={() => void remove()}>{t('member.saved.confirm')}</button>
+              <button type="button" disabled={forgetting} onClick={() => { setForget(undefined) }}>{t('member.saved.cancel')}</button></div>}
           </div>)}
-        </div>
-        <button data-manage-saved className={css.savedManageButton} type="button" onMouseDown={event => event.preventDefault()}
-          onClick={() => { d.setManaging(true); setForget(undefined); setFailed(false) }}>{t('member.saved.manage')}</button>
-      </>}
+          {failed && <p role="alert">{t('member.loginFailed')}</p>}
+        </div> : <>
+          <div id={`${id}-choices`} role="listbox" aria-label={t('member.saved.choose')}>
+            {d.choices.map((account, index) => <div role="option" id={`${id}-choice-${index}`} key={account.id}
+              aria-selected={index === d.activeIndex} className={css.savedOption}
+              onMouseDown={(event) => { event.preventDefault() }} onClick={() => { choose(account) }}>
+              <span>{account.phone}</span>{account.needsPassword && <small>{t('member.entry.passwordPlaceholder')}</small>}
+            </div>)}
+          </div>
+          <button data-manage-saved className={css.savedManageButton} type="button" onMouseDown={(event) => { event.preventDefault() }}
+            onClick={() => { d.setManaging(true); setForget(undefined); setFailed(false) }}>{t('member.saved.manage')}</button>
+        </>}
     </MenuSurface>}
     <label className={css.label} htmlFor={`${id}-password`}>{t('member.password')}</label>
     <div className={css.input}>
@@ -200,9 +204,9 @@ export function SavedLoginFields({ draft: d, disabled, memberActions, t }: Props
         value={d.password} data-saved-credential-ready={!!d.saved || undefined}
         aria-label={d.saved ? t('member.saved.passwordReady') : undefined}
         placeholder={d.saved ? '••••••••' : t('member.entry.passwordPlaceholder')} disabled={disabled}
-        onChange={event => d.editPassword(event.target.value)}/>
+        onChange={(event) => { d.editPassword(event.target.value) }}/>
       <button type="button" aria-label={t(shown ? 'member.entry.hidePassword' : 'member.entry.showPassword')}
-        aria-pressed={!d.saved && shown} disabled={disabled || !!d.saved} onClick={() => setShown(!shown)}>
+        aria-pressed={!d.saved && shown} disabled={disabled || !!d.saved} onClick={() => { setShown(!shown) }}>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </div>

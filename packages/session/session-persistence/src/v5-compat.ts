@@ -64,6 +64,7 @@ export type SessionV5CompatibilityRefusal =
 /** A fail-closed logical-artifact compatibility refusal. */
 export class SessionV5CompatibilityError extends Error {
   override readonly name = 'SessionV5CompatibilityError'
+  /** Stable category describing why a historical session could not be loaded. */
   readonly reason: SessionV5CompatibilityRefusal
 
   /** @param reason - stable refusal category without credential or member values. */
@@ -130,6 +131,13 @@ function requireRecord(value: unknown, subject: string): Record<string, unknown>
   return value
 }
 
+function checkedEventTypes(value?: ReadonlySet<string> | null): ReadonlySet<string> {
+  if (!(value instanceof Set) && typeof value?.has !== 'function') {
+    refuse('MALFORMED_ARTIFACT', 'knownEventTypes must be a read-only set of installed event types')
+  }
+  return value
+}
+
 function requireCount(value: unknown, subject: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) {
     refuse('MALFORMED_ARTIFACT', `${subject} must be a non-negative safe integer`)
@@ -182,7 +190,7 @@ export function snapshotAccountOwner(value: unknown): AccountOwner | undefined {
     || typeof owner['platformOrigin'] !== 'string'
     || typeof owner['memberId'] !== 'string'
     || owner['memberId'].length === 0
-    || /[\s\u0000-\u001f\u007f]/u.test(owner['memberId'])) {
+    || /\s|[\u0000-\u001f\u007f]/u.test(owner['memberId'])) {
     refuse('MALFORMED_ARTIFACT', 'accountOwner must contain only platformOrigin and a non-empty memberId')
   }
   const platformOrigin = owner['platformOrigin']
@@ -291,12 +299,11 @@ export function readV5CompatibilitySnapshot(
   input: unknown,
   options: V5CompatibilityReadOptions,
 ): V5CompatibilitySnapshot {
-  if (options.migration !== 'v5-only' && options.migration !== 'v4-to-v5') {
+  const { migration } = options
+  if (!['v5-only', 'v4-to-v5'].includes(migration)) {
     refuse('MALFORMED_ARTIFACT', 'an explicit v5-only or v4-to-v5 migration policy is required')
   }
-  if (!(options.knownEventTypes instanceof Set) && typeof options.knownEventTypes?.has !== 'function') {
-    refuse('MALFORMED_ARTIFACT', 'knownEventTypes must be a read-only set of installed event types')
-  }
+  const knownEventTypes = checkedEventTypes(options.knownEventTypes)
   const callerOwner = snapshotAccountOwner(options.accountOwner)
   const artifact = requireRecord(input, 'session artifact')
   const rawHeader = requireRecord(artifact['header'], 'session header')
@@ -306,7 +313,7 @@ export function readV5CompatibilitySnapshot(
   }
   if (version > 5) refuse('UNSUPPORTED_VERSION', 'session uses a future format; refusing before reading events')
   if (version !== 4 && version !== 5) refuse('UNSUPPORTED_VERSION', 'session format is outside this V4/V5 compatibility slice')
-  if (version === 4 && options.migration === 'v5-only') {
+  if (version === 4 && migration === 'v5-only') {
     refuse('MIGRATION_REQUIRED', 'V4 input requires an explicit v4-to-v5 read policy')
   }
 
@@ -326,7 +333,7 @@ export function readV5CompatibilitySnapshot(
   }
 
   if (!Array.isArray(artifact['events'])) refuse('MALFORMED_ARTIFACT', 'session events must be an array')
-  const events = artifact['events'].map((event, index) => restoreEvent(event, index, options.knownEventTypes))
+  const events = artifact['events'].map((event, index) => restoreEvent(event, index, knownEventTypes))
   const inheritedEventCount = requireCount(artifact['inheritedEventCount'], 'session inheritedEventCount')
   if (inheritedEventCount > events.length) {
     refuse('MALFORMED_ARTIFACT', 'session inheritedEventCount exceeds its events')
@@ -336,7 +343,7 @@ export function readV5CompatibilitySnapshot(
   }
   let lastInheritedMarker: number | undefined
   for (const event of events) {
-    if (event.type !== 'session/end-seed' || !options.knownEventTypes.has(event.type) || !isRecord(event.data)) continue
+    if (event.type !== 'session/end-seed' || !knownEventTypes.has(event.type) || !isRecord(event.data)) continue
     if (event.data['inherited'] === true) lastInheritedMarker = event.seq
   }
   if (header.isSeeded && lastInheritedMarker !== inheritedEventCount) {

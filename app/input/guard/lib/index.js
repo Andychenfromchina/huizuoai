@@ -61,13 +61,22 @@ const LOCAL_EXEC_CAPABILITIES = '内置运行时已核对：Node 24.19.0（$BAIS
 function registerLocalTools(ctx, policy, unavailable) {
   ctx.tools.register({
     name: LOCAL_EXEC,
-    description: '三选一：command+workdir 执行本地处理，local_edit 对材料做 H264 High/AAC 有界裁剪，source_hash 只读取指定本地文件并返回 SHA256；不可混用。local_edit 由Host选择固定运行时、权限与独占输出，不接受编码器或FFmpeg参数，返回COMPLETED_LOCAL不代表发布就绪。使用$BAISHANG_OUTPUT_DIR作为默认产物位置；显式指定普通本地目录时直接使用该目录，保留原素材和旧文件。返回output_root。命令环境提供 App 内置 $BAISHANG_FFMPEG、$BAISHANG_FFPROBE、$BAISHANG_NODE，技能目录 $BAISHANG_SKILLS_ROOT 和受管工作目录 $BAISHANG_WORKSPACE，用这些变量代替猜测的路径。当前目录保持Host内部工具，不能作为模型直接调用的付款或发布授权。\n' + LOCAL_EXEC_CAPABILITIES,
+    description: '四选一：command+workdir 执行本地处理，local_edit 对材料做 H264 High/AAC 有界裁剪，source_hash 只读取指定本地文件并返回 SHA256，normalize_audio_clock_clm 可对源哈希已匹配且严格摄取判定为音频时钟异常的素材，在用户确认后重建样本时钟；不可混用。local_edit 由Host选择固定运行时、权限与独占输出，不接受编码器或FFmpeg参数，返回COMPLETED_LOCAL不代表发布就绪。使用$BAISHANG_OUTPUT_DIR作为默认产物位置；显式指定普通本地目录时直接使用该目录，保留原素材和旧文件。返回output_root。命令环境提供 App 内置 $BAISHANG_FFMPEG、$BAISHANG_FFPROBE、$BAISHANG_NODE，技能目录 $BAISHANG_SKILLS_ROOT 和受管工作目录 $BAISHANG_WORKSPACE，用这些变量代替猜测的路径。当前目录保持Host内部工具，不能作为模型直接调用的付款或发布授权。\n' + LOCAL_EXEC_CAPABILITIES,
     parameters: parameterSchemaSpecToJsonSchema({
       taskId: { type: 'string', description: 'Existing business task_id used only to group delivery updates in this session; never an execution grant.' },
       command: { type: 'string', description: 'Command branch only; requires workdir and excludes local_edit. Never Host maintenance.' },
       workdir: { type: 'string', description: 'Required with command only. Any existing local directory accessible under macOS permissions; the configured material directory is only a default collection path.' },
       outputDirectory: { type: 'string', description: 'Optional ordinary local output directory. Command output uses this directory directly; default output is grouped by task. Preserve source files.' },
       timeoutMs: { type: 'integer', description: 'Command branch only: 1–900000 ms; default 120000.' },
+      source_hash: { type: 'object', description: 'Exclusive Host source hash read. Resolves an ordinary local file alias, protects private paths and returns SHA256 in stdout without a shell.',
+        properties: { path: { type: 'string', required: true, description: 'Absolute user-supplied local source path.' } }, additionalProperties: false },
+      normalize_audio_clock_clm: { type: 'object', description: 'Exclusive controlled AAC clock normalization. Requires explicit outputDirectory; no command, caller runtime or original-operation fields. Preserves decoded samples, not original packet timing. No automatic render or publishing.',
+        properties: {
+          asset_path: {type: 'string', required: true, description: 'Absolute original local media path; never overwritten.'},
+          source_sha256: {type: 'string', required: true, description: 'Expected SHA256; Host binds and rechecks real source bytes.'},
+          clock_policy: {type: 'string', required: true, enum: ['preserve_decoded_samples']},
+          acknowledge_clock_reconstruction: {type: 'boolean', required: true, enum: [true], description: 'Explicitly acknowledge changed packet timing; original pauses/lip sync are not asserted.'},
+        }, additionalProperties: false },
       source_hash: { type: 'object', description: 'Exclusive Host source hash read. Resolves an ordinary local file alias, protects private paths and returns SHA256 in stdout without a shell.',
         properties: { path: { type: 'string', required: true, description: 'Absolute user-supplied local source path.' } }, additionalProperties: false },
       local_edit: { type: 'object', description: 'Exclusive bounded H264 High/AAC trim; do not supply command, workdir or timeoutMs. No publishing authority.',
@@ -83,12 +92,27 @@ function registerLocalTools(ctx, policy, unavailable) {
       if (!args || typeof args !== "object" || Array.isArray(args)) return localExec(policy, args, exec.signal);
       const {taskId, ...commandArgs} = args;
       if (taskId !== undefined && (typeof taskId !== 'string' || !taskId.trim() || taskId.length > 512 || /[\u0000-\u001f\u007f]/u.test(taskId))) throw Error('DELIVERY_TASK_ID_INVALID');
-      return localExec(policy, commandArgs, exec.signal);
+      if (!Object.hasOwn(commandArgs, 'normalize_audio_clock_clm')) return localExec(policy, commandArgs, exec.signal);
+      return localExec(policy, commandArgs, exec.signal, async source => {
+        const questions = ctx.get('userQuestions');
+        if (!questions || !exec.agent) return false;
+        const approve = '同意重建';
+        const id = 'audio-clock-' + source.sha256;
+        const result = await questions.ask({
+          agent: exec.agent, signal: exec.signal,
+          questions: [{ id, question: '是否为该素材重建音频时钟并另存工作副本？',
+            detail: source.path + '\nSHA-256 ' + source.sha256 + '\n将保留解码采样，停顿与口型同步需另行核验。',
+            options: [{ label: approve }, { label: '保留原片' }],
+            intent: {kind:'approval', approve, reject:'保留原片'} }],
+        });
+        const answer = result.answers.find(item => item.id === id);
+        return answer?.selected.length === 1 && answer.selected[0] === approve;
+      });
     },
   });
   ctx.tools.register({
     name: 'baishang_maintenance_handoff',
-    description: '生成维护回执，由既有外部调度读取；未收到真实ACK不得声称总技术已接单。保留原业务任务，不安装、不重启、不自行发送。',
+    description: '在当前会话保存本地维护回执，可查看或导出。保留原业务任务，不安装、不重启、不自行发送。',
     parameters: parameterSchemaSpecToJsonSchema({ summary: { type: 'string', required: true, description: 'Sanitized issue summary; no credentials or shell command.' } }),
     output: { schema: { type: 'object' }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     execute(args, exec) {

@@ -18,8 +18,11 @@
   en: 6ee072ffebd2eb38
   zh: 6a8723d13f443d51
 /deepseek-ai-dsh-api-gateway/client-service-clientremote-ctx-key-remote:
-  en: 0916113cdbe794fb
-  zh: 14893c2cba95bfd6
+  en: a79becc24b314fad
+  zh: 186b62ce458fc2a8
+/deepseek-ai-dsh-api-gateway/application-event-admission:
+  en: d11d062a73bc5aca
+  zh: 7b1021285c085cee
 /deepseek-ai-dsh-api-gateway/model-experience:
   en: 6cb309d3378f035d
   zh: 998042a02ee32850

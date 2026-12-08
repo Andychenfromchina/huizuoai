@@ -1,13 +1,13 @@
 /** V4→V5 owner-header successor; no event coordinate or payload rewriting. */
 import {
-  SessionFormatError, SessionFormatUnsupportedMigrationError, isSessionFormatJsonObject, sessionFormatCount,
+  SessionFormatError, SessionFormatUnsupportedMigrationError, isSessionFormatJsonObject,
 } from '@deepseek-ai/dsh-session-format'
 import type {
   SessionFormatArtifact, SessionFormatCodec, SessionFormatCurrentEncoder, SessionFormatHeader,
   SessionFormatMigration, SessionFormatEvent, SessionFormatJsonObject, SessionFormatMigrationContext, SessionFormatRecovery,
 } from '@deepseek-ai/dsh-session-format'
 import {
-  releasedV4SessionFormatCodec as nativeV4SessionFormatCodec, assertReleasedV4Header, restoreReleasedV4Artifact,
+  releasedV4SessionFormatCodec as nativeV4SessionFormatCodec, assertReleasedV4Header, restoreReleasedV4Artifact, validateDeliveryAccepted,
 } from '@deepseek-ai/dsh-session-format-v3-to-v4'
 import { SOURCE_V4_EVENT_TYPES } from './source-event-types.ts'
 
@@ -20,7 +20,7 @@ function assertV5AccountOwner(owner: unknown): asserts owner is SessionFormatJso
   if (owner === undefined) return
   if (!isSessionFormatJsonObject(owner) || Object.keys(owner).length !== 2
     || typeof owner['platformOrigin'] !== 'string' || typeof owner['memberId'] !== 'string'
-    || !owner['memberId'] || /[\s\u0000-\u001f\u007f]/u.test(owner['memberId'])) {
+    || !owner['memberId'] || /\s|[\u0000-\u001f\u007f]/u.test(owner['memberId'])) {
     throw new SessionFormatError('format v5 accountOwner must contain only platformOrigin and a non-empty memberId')
   }
   const url = URL.parse(owner['platformOrigin'])
@@ -72,7 +72,11 @@ function asReleasedV4(header: unknown): SessionFormatHeader {
   return value as SessionFormatHeader
 }
 
-/** Validate V5 ownership and metadata without inferring any missing account owner. */
+/**
+ * Validate V5 ownership and metadata without inferring any missing account owner.
+ * @param header - Header value read from persisted session data.
+ * @returns Narrows the value to a released session header after its checks succeed.
+ */
 export function assertReleasedV5Header(header: unknown): asserts header is SessionFormatHeader {
   const accountOwner = isSessionFormatJsonObject(header) ? header['accountOwner'] : undefined
   assertReleasedV4Header(asReleasedV4(header))
@@ -115,20 +119,6 @@ export const releasedV5SessionFormatCodec = Object.freeze({
 } satisfies SessionFormatCodec & SessionFormatCurrentEncoder)
 
 const deliveryType = 'session-log-deepseek/delivery-accepted'
-/** Validate a generation's active watermark before it becomes historical. */
-function activeDeliveryId(event: SessionFormatEvent, currentVersion: 4 | 5): string | undefined {
-  if (event.type !== deliveryType) return undefined
-  const data = event.data
-  if (!isSessionFormatJsonObject(data)) throw new SessionFormatError('delivery-accepted data must be an object')
-  const version = sessionFormatCount(data['sessionFormatVersion'] === undefined ? 0 : data['sessionFormatVersion'], 'delivery sessionFormatVersion')
-  if (version !== currentVersion) return undefined
-  const throughSeq = sessionFormatCount(data['throughSeq'], 'delivery throughSeq')
-  if (throughSeq >= event.seq) throw new SessionFormatError('delivery throughSeq must precede its marker')
-  const id = data['sessionId']
-  if (typeof id !== 'string' || id.length === 0) throw new SessionFormatError('delivery requires a nonempty Session id')
-  return id
-}
-
 /** Omit only the legacy Ark result's own-run presentation pointer; never mutate stored events. */
 function projectLegacyArkCommandSources(artifact: SessionFormatArtifact, knownEventTypes: ReadonlySet<string>): SessionFormatArtifact {
   if (!knownEventTypes.has('command/run') || !knownEventTypes.has('command/done')) return artifact
@@ -171,13 +161,13 @@ export function restoreReleasedV5Artifact(artifact: SessionFormatArtifact, known
   // V4 relationship validation must not treat historical v4 watermarks as active v5 coordinates.
   for (const event of artifact.events) {
     if (event.type !== deliveryType || !knownEventTypes.has(deliveryType)) continue
-    const id = activeDeliveryId(event, 5)
+    const id = validateDeliveryAccepted(event, 5)
     if (id !== undefined && !(artifact.header.parentSession !== undefined && event.seq < artifact.inheritedEventCount)
       && id !== artifact.header.id) throw new SessionFormatError('current-generation delivery marker names the wrong Session')
   }
   // The released restorer checks unknown required records; retain only this known name for admission,
   // then mask its version to historical for the relationship pass without mutating stored records.
-  const events = artifact.events.map(event => {
+  const events = artifact.events.map((event) => {
     if (event.type !== deliveryType || !knownEventTypes.has(deliveryType) || !isSessionFormatJsonObject(event.data)) return event
     return { ...event, data: { ...event.data, sessionFormatVersion: 0 } }
   })
@@ -187,6 +177,39 @@ export function restoreReleasedV5Artifact(artifact: SessionFormatArtifact, known
   const restored = restoreReleasedV4Artifact({ ...projected, header: asReleasedV4(artifact.header) }, knownEventTypes)
   return { ...restored, header: artifact.header,
     events: restored.events.map((event, index) => event.type === deliveryType ? artifact.events[index] as SessionFormatEvent : event) }
+}
+
+const v4JobFields = ['jobId', 'owner', 'kind', 'label', 'startedAt', 'toolCall']
+const v4SettledFields = [...v4JobFields, 'finishedAt', 'status', 'cause', 'producerReported', 'detail']
+
+function hasOnlyFields(object: SessionFormatJsonObject, fields: readonly string[]): boolean {
+  return Object.keys(object).every(key => fields.includes(key))
+}
+
+/** Validate the closed log-only roots registered after the original V4 source pin. */
+function reviewedV4SourceEvent(event: SessionFormatEvent): boolean {
+  const { type, data } = event
+  if (type !== 'job/registered' && type !== 'job/settled' && type !== 'working-directory/change') return false
+  const invalid = () => new SessionFormatError('invalid released v4 record: ' + type)
+  if (!hasOnlyFields(event, ['type', 'seq', 'time', 'data', 'ignorable'])
+    || event['ignorable'] !== undefined && event['ignorable'] !== true || !isSessionFormatJsonObject(data)) throw invalid()
+  if (type === 'working-directory/change') {
+    if (typeof data['cwd'] !== 'string' || !hasOnlyFields(data, ['cwd'])) throw invalid()
+    return true
+  }
+  if (!hasOnlyFields(data, type === 'job/registered' ? v4JobFields : v4SettledFields)
+    || !['jobId', 'owner', 'kind', 'label'].every(key => typeof data[key] === 'string')
+    || !Number.isFinite(data['startedAt'])) throw invalid()
+  const toolCall = data['toolCall']
+  if (toolCall !== undefined && (!isSessionFormatJsonObject(toolCall)
+    || !hasOnlyFields(toolCall, ['callId', 'rootCallId'])
+    || typeof toolCall['callId'] !== 'string' || typeof toolCall['rootCallId'] !== 'string')) throw invalid()
+  if (type === 'job/settled' && (!Number.isFinite(data['finishedAt'])
+    || !['completed', 'failed', 'killed'].some(value => value === data['status'])
+    || !['producer', 'kill', 'teardown'].some(value => value === data['cause'])
+    || typeof data['producerReported'] !== 'boolean'
+    || data['detail'] !== undefined && typeof data['detail'] !== 'string')) throw invalid()
+  return true
 }
 
 /** Identity event conversion with per-artifact counters and exact inherited cut. */
@@ -206,10 +229,10 @@ export const sessionFormatV4ToV5 = Object.freeze({
     let foreignDeliverySeq: number | undefined
     const transformEvent = (event: SessionFormatEvent, context: SessionFormatMigrationContext): void => {
       if (event.seq !== count++) throw new SessionFormatError('v4-to-v5 requires dense source events')
-      if (!SOURCE_V4_EVENT_TYPES.has(event.type) && event['ignorable'] !== true) {
+      if (!SOURCE_V4_EVENT_TYPES.has(event.type) && !reviewedV4SourceEvent(event) && event['ignorable'] !== true) {
         throw new SessionFormatUnsupportedMigrationError('v4-to-v5 unknown required event: ' + event.type)
       }
-      const deliveryId = activeDeliveryId(event, 4)
+      const deliveryId = validateDeliveryAccepted(event, 4)
       if (event.type === deliveryType && isSessionFormatJsonObject(event.data) && event.data['sessionFormatVersion'] === 5) {
         throw new SessionFormatUnsupportedMigrationError('format v4 delivery marker claims target format v5')
       }

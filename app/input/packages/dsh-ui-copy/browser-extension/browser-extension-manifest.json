@@ -1,7 +1,7 @@
 {
   "schema_version": "baishang-browser-extension-bundle.v1",
   "extension_version": "0.1.4",
-  "tree_sha256": "062acbc2ca4c792a0d16950d25667a6cba9759064ada2348ce9f614d694cda8b",
+  "tree_sha256": "b9fcda3fdd839e56e27ca28b01b82ea95a20164f6bcacf2eab41fcf45507944b",
   "files": [
     {
       "path": "LICENSE.upstream",
@@ -65,8 +65,8 @@
     },
     {
       "path": "manifest.json",
-      "size": 1414,
-      "sha256": "eb9449ea9f6835d3b3bdf0f1426e43188be1e396ac72c4b1af4528099c865c84"
+      "size": 1380,
+      "sha256": "83df95e834369de73485a68d9f34469a7719e4a9371e97e04f691afbabeb1ed9"
     },
     {
       "path": "panel/assets/deepseek-256.png",
@@ -80,8 +80,8 @@
     },
     {
       "path": "panel/assets/index.js",
-      "size": 431660,
-      "sha256": "2088f29f8f22cd837aaf797fe1b2fb5d0813fca000f76dffb6f128398742d00d"
+      "size": 422637,
+      "sha256": "565388d08f47de3d7e19fe7cb783c5fff6f00c03d41ba906db0e65fe7983c71d"
     },
     {
       "path": "panel/index.html",

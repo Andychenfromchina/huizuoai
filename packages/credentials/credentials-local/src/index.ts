@@ -65,7 +65,7 @@ const PRODUCT_REF = /^BAISHANG_(MODEL|VIDEO)_/
 
 /** Host-captured authority; never accepted from a Client credential form. */
 export interface ProviderCredentialAuthority {
-  accountOwner: { platformOrigin: string, memberId: string }
+  accountOwner: { platformOrigin: string; memberId: string }
   assertCurrent: () => void
   operationId?: string
 }
@@ -82,13 +82,16 @@ type ProviderCredentialRead = ProviderCredentialAuthority & { ref: CredentialRef
 interface CredentialSecureStorage {
   storageKind: string
   read(input: ProviderCredentialRead): Promise<{ status: 'missing' } | {
-    status: 'found', accountOwner: ProviderCredentialAuthority['accountOwner'], ref: string, value: string
+    status: 'found'
+    accountOwner: ProviderCredentialAuthority['accountOwner']
+    ref: string
+    value: string
   }>
   queryWrite(input: ProviderCredentialRead & { operationId: string }): Promise<ProviderCredentialReceipt>
-  writeOnce(input: ProviderCredentialRead & { operationId: string, value: string }): Promise<ProviderCredentialReceipt>
+  writeOnce(input: ProviderCredentialRead & { operationId: string; value: string }): Promise<ProviderCredentialReceipt>
 }
 
-function credentialFailure(code: string): Error & { code: string, commit: 'not_attempted' } {
+function credentialFailure(code: string): Error & { code: string; commit: 'not_attempted' } {
   return Object.assign(new Error(code), { code, commit: 'not_attempted' as const })
 }
 
@@ -667,6 +670,12 @@ export class LocalCredentialProvider extends CredentialProvider {
     return store
   }
 
+  /**
+   * Resolve the credential from its configured source for the authorized caller.
+   * @param ref - Credential reference to resolve.
+   * @param authority - Bound provider and member scope for product credentials.
+   * @returns The resolved value and source, if configured.
+   */
   override async resolve(ref: CredentialRef, authority?: ProviderCredentialAuthority): Promise<ResolvedCredential | undefined> {
     if (PRODUCT_REF.test(ref)) {
       const input = providerCredentialInput(ref, authority)
@@ -682,6 +691,12 @@ export class LocalCredentialProvider extends CredentialProvider {
     return Promise.resolve(undefined)
   }
 
+  /**
+   * Inspect credential availability without returning its value.
+   * @param ref - Credential reference to inspect.
+   * @param authority - Bound provider and member scope for product credentials.
+   * @returns Availability, source, and write capability.
+   */
   override async describe(ref: CredentialRef, authority?: ProviderCredentialAuthority): Promise<CredentialInfo> {
     if (PRODUCT_REF.test(ref)) {
       const input = providerCredentialInput(ref, authority)
@@ -711,14 +726,32 @@ export class LocalCredentialProvider extends CredentialProvider {
     await this.write(ref, undefined)
   }
 
-  /** Reconcile the original native operation; never interpret uncertainty as permission to resend. */
+  /**
+   * Reconcile the original native operation; never interpret uncertainty as permission to resend.
+   * @param ref - Credential reference whose stored value or receipt is requested.
+   * @param operationId - Original operation identifier used to retrieve the matching receipt.
+   * @param authority - Member and provider authority for accessing this credential.
+   * @returns Recorded outcome of the identified credential write.
+   */
   async queryWrite(ref: CredentialRef, operationId: string, authority: ProviderCredentialAuthority): Promise<ProviderCredentialReceipt> {
     const input = providerCredentialInput(ref, authority)
     return this.secureStorage().queryWrite({ ...input, operationId })
   }
 
-  /** The native service owns write-once enforcement, owner checks and its durable receipt. */
-  async writeOnce(ref: CredentialRef, value: string, operationId: string, authority: ProviderCredentialAuthority): Promise<ProviderCredentialReceipt> {
+  /**
+   * The native service owns write-once enforcement, owner checks and its durable receipt.
+   * @param ref - Credential reference whose stored value or receipt is requested.
+   * @param value - Credential value for this authorized write.
+   * @param operationId - Original operation identifier used to retrieve the matching receipt.
+   * @param authority - Member and provider authority for accessing this credential.
+   * @returns Receipt for this write or its already recorded result.
+   */
+  async writeOnce(
+    ref: CredentialRef,
+    value: string,
+    operationId: string,
+    authority: ProviderCredentialAuthority,
+  ): Promise<ProviderCredentialReceipt> {
     const input = providerCredentialInput(ref, authority)
     return this.secureStorage().writeOnce({ ...input, operationId, value })
   }

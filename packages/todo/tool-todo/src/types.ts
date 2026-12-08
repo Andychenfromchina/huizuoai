@@ -27,6 +27,9 @@ export interface TodoItem {
   status: 'pending' | 'in_progress' | 'completed'
 }
 
+/** Recorded end of the last turn that owned the displayed checklist. */
+export type TodoTurnEnd = 'ended' | 'interrupted'
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /** Whole-list snapshot; latest write wins on replay. Log-only UI state; never derived history. */
@@ -44,5 +47,7 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
      * exclusion mark so the pre-first-write value stays expressible.
      */
     todos: SessionProjectionSummaryExcluded<TodoItem[]> | null
+    /** Cleared by the next turn/start, independently of connection and window state. */
+    todoTurnEnd: SessionProjectionSummaryExcluded<TodoTurnEnd> | null
   }
 }

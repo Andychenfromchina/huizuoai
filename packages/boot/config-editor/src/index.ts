@@ -54,7 +54,9 @@ export class ConfigEditor extends Service {
     const overridden = new Set(loaded.patches.filter(patch => patch.insert === undefined && Object.hasOwn(patch, 'config')).map(patch => patch.id))
     const composed = new Map<string, EntryOptions>()
     if (entries.some(entry => !overridden.has(entry.options.id))) {
-      for (const row of flatten(composeEntries([...loaded.layers.map(layer => layer.patches), [...profile.defaults ?? []], loaded.patches]))) {
+      for (const row of flatten(
+        composeEntries([...loaded.layers.map(layer => layer.patches), [...profile.defaults ?? []], loaded.patches]),
+      )) {
         if (!composed.has(row.id)) composed.set(row.id, row)
       }
     }

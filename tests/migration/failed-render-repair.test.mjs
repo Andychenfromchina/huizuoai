@@ -34,8 +34,26 @@ async function failed(t,{replacements,ingest=false}={}){
   renderInput:{request,requestSha256:hash(request),argsSha256:hash(f.pipeline.data.args),humanSource:f.pipeline.data.humanSource,
    ownerKey:hash(f.header.accountOwner),settingsSha256:f.pipeline.data.settingsSnapshot.sha256}}];
  Object.assign(f.env,{join,config:{root:input.outputRoot},writerControl:{async assertFailedSettings(){proof++;}}});
- return Object.assign(f,{control,proof:()=>proof});
+ return Object.assign(f,{hostControl:f.control,control,proof:()=>proof});
 }
+test('failed render repair matches the original input recorded by ingest',async t=>{
+ for(const variant of ['normalized','legacy','different-hash','different-path','null-original'])await t.test(variant,async t=>{
+  const f=await failed(t);
+  const snapshot=f.bound.snapshot, source=structuredClone(snapshot.source);
+  if(variant!=='legacy'){
+   snapshot.ingest={originalSource:source};
+   snapshot.source={...source,path:source.path+'.working.mov',sha256:'0'.repeat(64)};
+   if(variant==='different-hash')source.sha256='1'.repeat(64);
+   if(variant==='different-path')source.path+='.other';
+   if(variant==='null-original'){snapshot.source=source;snapshot.ingest.originalSource=null;}
+  }
+  f.bound.requestDigest=f.settings.sha256(snapshot);
+  const scope=f.hostControl.captureWork(f.bound);
+  assert.equal(Boolean(scope),variant==='normalized'||variant==='legacy');
+  if(scope)scope.check();
+  assert.equal(f.stats().allocations,0);
+ });
+});
 test('failed render repair reads its frozen input without requiring a success receipt',async t=>{
  const f=await failed(t);
  await assert.rejects(f.settingsScope.run(f.rec.settingsSnapshots[f.pipeline.id],()=>f.engine.repairWork(f.request,f.bound,undefined,f.control)),e=>e.code==='CONTROLLED_BEFORE_MEDIA');
@@ -97,6 +115,55 @@ test('reading a failed version verifies its ingest once and checks cancellation 
  controller.abort();
  await assert.rejects(passes[0].assertTick());
 });
+test('pre-freeze local repair requires the same adopted ASR, private snapshot and unused writer',async t=>{
+ for(const variant of ['recover','old-operation','missing-claim','writer-started','unsettled','changed-snapshot','late-writer','bad-runtime','bad-content','bad-display','bad-revision','bad-clip','changed-editing'])await t.test(variant,async t=>{
+  const f=await failed(t,{ingest:true}), {task,reservation}=f.bound, id=f.engine.identity();
+  const {snapshot,source,content}=f.originalInput;
+  const pin={path:source.path,sha256:source.sha256},runtime={ffmpeg:pin,ffprobe:pin};
+  const selection={sourceBinding:snapshot.sourceBinding,selected:{defaultsRevision:snapshot.defaultsRevision}};
+  const evidence={transcript:content.transcripts[0]};
+  const attempt={attemptId:'adopted',stage:'ADOPTED',hostAdopted:true,
+   writer:{pid:process.pid,instanceId:f.engine.bootId},result:{processSettled:variant!=='unsettled'},evidence};
+  const prior=f.engineState.tasks[JSON.stringify([task.sessionId,task.taskId])];
+  prior.versions=[]; prior.renderOperations=variant==='missing-claim'?{}:{original:{attempts:[{phase:'EFFECTS_POSSIBLE'}]}};
+  const oldClaim=structuredClone(prior.renderOperations);
+  f.engine.store.readAuthority=f.engine.store.read;
+  f.engine.asrRecord=async()=>({task,operationId:'original',ownerKey:id.ownerKey,cwd:f.bound.cwd,
+   render:reservation,currentAttemptId:attempt.attemptId,attempts:[attempt],selection,intentDigest:styleSha256(selection)});
+  const frozen={task,source,content,runtime,asr:evidence,styles:snapshot.styles,targets:snapshot.targets,
+   fonts:snapshot.fonts,rendererIdentity:snapshot.rendererIdentity,ingest:snapshot.ingest};
+  const revision={originalMaster:pin,baseTranscriptRefs:content.transcripts,replacements:[{wordIndex:1,text:'字'}]};
+  const display={schemaVersion:1,basis:'TRANSCRIPT_WORDS',bindingSha256:source.sha256,units:[{sourceIndex:0,sourceSha256:source.sha256,text:'字'}]};
+  Object.assign(frozen,{subtitleRevision:revision,subtitleDisplay:display});
+  if(variant==='bad-runtime')frozen.runtime={ffmpeg:pin};
+  if(variant==='bad-content')frozen.content={...content,transcripts:[{path:17,sha256:source.sha256}]};
+  if(variant==='bad-display')frozen.subtitleDisplay={...display,units:[{...display.units[0],text:17}]};
+  if(variant==='bad-revision')frozen.subtitleRevision={...revision,replacements:[{wordIndex:'1',text:'字'}]};
+  if(variant==='bad-clip')frozen.clip={startSeconds:1,endSeconds:0};
+  if(variant==='changed-editing')frozen.editing={audio:{music:{mode:'none'}}};
+  Object.assign(f.bound,{snapshot:frozen,requestDigest:styleSha256(frozen),ingestMemoTimedOut:true});
+  const old=join(f.bound.cwd,'media-output','run-original');
+  await fs.mkdir(old);await fs.writeFile(join(old,'snapshot.json'),canonicalJson(snapshot));
+  f.engine.store.readSnapshot=async()=>variant==='changed-snapshot'?{...snapshot,id:'other'}:structuredClone(snapshot);
+  f.engine.bindings.assertContentReadPath=(path)=>assert.ok(path.startsWith(f.bound.cwd+'/'));
+  let writerStarted=variant==='writer-started';
+  f.control.assertWriterNotPrepared=async()=>{if(writerStarted)throw Object.assign(Error('already prepared'),{code:'EXECUTION_BINDING_UNAVAILABLE'});};
+  if(variant==='old-operation'){
+   await assert.rejects(f.engine.repairWork({...f.request,operationId:'original'},f.bound,undefined,f.control),{code:'EXECUTION_ALREADY_RESERVED'});
+  }else{
+   const read=()=>f.engine.readWork(f.bound,id,undefined,f.control,new AbortController().signal,false);
+   if(variant==='recover'||variant==='late-writer'){
+    const original=await read();assert.deepEqual(original.source,source);assert.deepEqual(original.input.snapshot,snapshot);
+    assert.deepEqual(original.input.subtitleRevision,revision);assert.deepEqual(original.input.subtitleDisplay,display);
+    writerStarted=variant==='late-writer';
+    if(writerStarted)await assert.rejects(original.access(),{code:'EXECUTION_BINDING_UNAVAILABLE'});
+    else await original.access(false);
+   }else await assert.rejects(read(),{code:variant==='changed-snapshot'?'SNAPSHOT_CHANGED':variant==='changed-editing'?'SOURCE_CHANGED':'EXECUTION_BINDING_UNAVAILABLE'});
+  }
+  assert.deepEqual(prior.renderOperations,oldClaim);assert.equal(f.stats().allocations,0);
+ });
+});
+
 async function writerFixture(t,{cancelled=false}={}){
  const root=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'failed-writer-read-')));t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const runRoot=join(root,'run'),recordRoot=join(root,'records'),control=join(runRoot,'.writer-control');

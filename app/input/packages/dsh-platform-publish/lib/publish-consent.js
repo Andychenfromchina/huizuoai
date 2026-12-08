@@ -3,7 +3,7 @@ import { canonicalDigest, PlatformBridgeError, isRecord, normalizeHumanCommandTe
 import { isDirectHumanSource, publishEventText } from './publish-task-dialogue-authority.js';
 import { sessionEvents } from './publish-session-authority.js';
 import { isChatCancellation, chatCancellationScope } from './chat-cancellation.js';
-import { isTaskPublishClause, taskClauses } from '../../dsh-delivery-results/lib/task-language.js';
+import { isOriginalTaskContinuation, isTaskPublishClause, taskClauses, classifyTaskInstruction, TASK_INSTRUCTION } from '../../dsh-delivery-results/lib/task-language.js';
 
 const SCHEMA = 'publish-user-consent.v1';
 const fail = (code, message) => { throw new PlatformBridgeError(code, message, 409); };
@@ -21,6 +21,11 @@ export function publishConsentDecision(text, platforms) {
   let command = publishDecisionText(text);
   // A reply may repeat the destinations on the visible preview. Keep that
   // ordinary wording within the existing card rather than losing the reply.
+  const single = command.match(/^(?:请)?(?:确认|同意)(?:只|仅)?(?:发|发布)(?:到|至)?(快手|抖音|视频号|微信视频号)(?:一次)?$/u);
+  if (single) {
+    const platform = {快手:'kuaishou',抖音:'douyin',视频号:'wechat_channels',微信视频号:'wechat_channels'}[single[1]];
+    return platforms?.length === 1 && platforms[0] === platform ? 'APPROVE' : null;
+  }
   const destination = command.match(/^(.*?)(?:到|至)\s*(.+)$/u);
   if (destination) {
     const names = {抖音:'douyin',快手:'kuaishou',视频号:'wechat_channels',微信视频号:'wechat_channels'};
@@ -46,6 +51,8 @@ function humanPublishCommand(text) {
   // original text and digest bound to the task. A short consent reply has a
   // deliberately different grammar (publishConsentDecision stays unchanged).
   return normalizeHumanCommandText(text)
+    // Work/version binding uses the original native text. Classify the action on its noun.
+    .replace(/(作品|视频|成片)\s*\d{12}(?:\s*[-－]?\s*[vV]\s*[1-9]\d*)?\s*(?=(?:同时|重新)?(?:发布|发到|上传)|(?:到|至))/gu, '$1')
     .replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/gu, ' ')
     .replace(/^\s*>[^\n]*(?:\n|$)/gmu, ' ')
     .replace(/<(attachment|untrusted_text|file|document)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/giu, ' ')
@@ -68,7 +75,8 @@ const NAME_LIST = `(?:${NAMES})(?:(?:\\s*[、,，和与及跟/]\\s*)?(?:${NAMES}
 const EVERY_PLATFORM = /(?:全部|所有|三个|3个|每个|各个)平台|(?<![安完健齐])全平台/u;
 const DESTINATION = `(?:${NAME_LIST}|${EVERY_PLATFORM.source})`;
 const PUBLISH_THEN_NAMES = new RegExp(`(?:发布|发|上传|投)(?:[^，。！？,.!?、；;\\n]{0,8}?(?:到|去|在|上))?\\s*(${DESTINATION})`, 'giu');
-const NAMES_THEN_PUBLISH = new RegExp(`(${DESTINATION})\\s*(?:都|也|再|上)?\\s*(?:公开)?(?:立即)?(?:发布|发|上传)`, 'giu');
+const LIMITED_CONTINUATION = new RegExp('继续\\s*(?:只|仅)\\s*(?=(?:发布|发|上传|投稿)(?:到|至)?\\s*(?:' + NAMES + '))', 'giu');
+const NAMES_THEN_PUBLISH = new RegExp(`(${DESTINATION})\\s*(?:都|也|再|上)?\\s*(?:公开)?(?:立即)?(?:重新|重复|再次|重)?(?:发布|发|上传)`, 'giu');
 const NOT_THERE = /不要|不用|不发|别发|先别|除了|其他|其它|以外|之外|除去|排除/u;
 export function platformsNamedByUser(text, offered, { requireAction = false } = {}) {
   if (typeof text !== 'string' || !Array.isArray(offered)) return [];
@@ -92,6 +100,21 @@ export function platformsNamedByUser(text, offered, { requireAction = false } = 
   return offered.filter(platform => named.has(platform));
 }
 
+/**
+ * Platforms on which a human message asks to publish an already published work one more time.
+ * Only an outright republication instruction counts; continuing or checking a publication names none.
+ * @param {string} text Host-bound text of the human message.
+ * @param {string[]} offered Platforms the publication call may act on.
+ * @returns {string[]} The offered platforms the instruction covers: the ones it names, or every offered one when it
+ *   names no platform. A message that mentions platforms without binding them to the instruction covers none.
+ */
+export function intentionalRepublishPlatforms(text, offered) {
+  if (typeof text !== 'string' || !Array.isArray(offered)) return [];
+  if (!classifyTaskInstruction(text).actions.some(action => action.type === TASK_INSTRUCTION.INTENTIONAL_REPUBLISH)) return [];
+  const named = platformsNamedByUser(text, offered, { requireAction: true });
+  if (named.length) return named;
+  return NOT_THERE.test(text) || PLATFORM_WORDS.some(([, words]) => new RegExp(words, 'iu').test(text)) ? [] : [...offered];
+}
 export function isHumanPublishTask(text) {
   const command = humanPublishCommand(text);
   if (!command || isChatCancellation(command) || publishConsentDecision(command) === 'REVOKE') return false;
@@ -125,6 +148,89 @@ export function productionPublishPlatforms(human, requested) {
   if (!isHumanPublishTask(instruction)) return [];
   const named = platformsNamedByUser(instruction, PLATFORM_WORDS.map(([id]) => id), {requireAction:true});
   return requested.filter(id => !hold?.platforms.includes(id) && (!named.length || named.includes(id)));
+}
+
+/**
+ * Whether a message is the user's explicit instruction to continue a publication ("继续", "继续发布抖音"). A hold or
+ * cancellation in the same message, a question, or an instruction to continue local work is not one.
+ * @param {string} text  The human message.
+ * @returns {boolean}
+ */
+export function isExplicitPublishContinuation(text) {
+  if (typeof text !== 'string') return false;
+  // Read “继续只发抖音” like “继续发抖音”. Destination checks use the original wording.
+  const reading = classifyTaskInstruction(text.replace(LIMITED_CONTINUATION, '继续'));
+  return !reading.holds.all && !reading.holds.publish && reading.actions.length > 0 &&
+    reading.actions.every(action => [TASK_INSTRUCTION.RESUME, TASK_INSTRUCTION.RESUME_PUBLISH].includes(action.type));
+}
+
+// A request to review the card narrows this turn to the existing preview flow.
+// Keep that condition separate from the destination and the later approval.
+const REVIEW_CARD = /(?:先|只|仅|请|再|重新)*(?:展示|显示|出示|给我看|让我看|看看|查看|生成|提供|打开|预览|出)[^，,；;。！？!?\n]*?(?:确认卡|预览卡?|确认摘要)/u;
+export function requestsPublishPreview(text) {
+  return taskClauses(humanPublishCommand(text), { splitDataLabels: false }).some(clause => {
+    const match = REVIEW_CARD.exec(clause);
+    return match && !/(?:不要|不用|无需|不必|别)\s*$/u.test(clause.slice(0, match.index));
+  });
+}
+
+// A status embedded next to the command is evidence about another destination,
+// never an instruction to retry there. Unknown named clauses stay ambiguous.
+const REPORTED_PLATFORM = new RegExp('(' + NAMES + ')\\s*(?:(?:已经?|刚刚?)\\s*(?:提交|发布|上传|发)(?:成功|完成|过)?|(?:提交|发布|上传|发)(?:成功|完成|过|了)|(?:还在|正在|已进入)审核)了?', 'giu');
+const CONTINUATION_TARGET = new RegExp('(?:只|仅)?\\s*(?:发布|发|上传|投稿|publish|post|upload)?\\s*(?:到|至|to)?\\s*('
+  + NAME_LIST + ')(?:(?:这|那|原|该)(?:个|条|段|份)?(?:视频|作品|成片)|(?:现有|已有|原来|原)?\\s*草稿\\s*的?)?(?:也|都)?(?:继续)?(?:发布|发|上传)?[吧！!。\\s]*$', 'iu');
+const HAS_PLATFORM = new RegExp(NAMES, 'iu');
+// A clause that only reports an existing draft for one platform is a fact about that platform's
+// original draft, never a directive to publish there.
+const DRAFT_EXISTS = new RegExp('^\\s*(' + NAMES + ')\\s*(?:的)?\\s*(?:发布|发|上传|投稿)?\\s*草稿\\s*(?:已经?|已)?\\s*(?:有|存在|保存)\\s*(?:了|着|呢)?\\s*$', 'iu');
+
+export function matchesContinuationPlatform(text, platform) {
+  const command = normalizeHumanCommandText(text);
+  if (!isExplicitPublishContinuation(text)) {
+    const clauses = taskClauses(command, { splitDataLabels: false });
+    const directives = clauses.filter(clause => !DRAFT_EXISTS.test(clause));
+    // A message that only reports an existing draft authorizes nothing. A hold or a cancellation
+    // keeps its own refusal downstream and is not read here.
+    if (clauses.length > 0 && directives.length === 0) return false;
+    const named = platformsNamedByUser(directives.join('，'), PLATFORM_WORDS.map(([name]) => name), { requireAction: true });
+    return !named.length || named.includes(platform);
+  }
+  const hold = chatCancellationScope(command);
+  if (hold && (!hold.platforms || hold.platforms.includes(platform))) return false;
+  const includes = names => platformsNamedByUser('发布' + names, [platform]).length > 0;
+  for (const status of command.matchAll(REPORTED_PLATFORM)) if (includes(status[1])) return false;
+
+  // Reuse the original-task grammar for “继续” before a list or in the prior
+  // clause. Each named directive can only narrow the already approved card.
+  let matched = false;
+  for (const clause of taskClauses(command.replace(REPORTED_PLATFORM, '，').replace(REVIEW_CARD, ''), { keepConnectives: true })) {
+    if (chatCancellationScope(clause)) continue;
+    const draft = DRAFT_EXISTS.exec(clause);
+    if (draft) {
+      // The reported draft binds only that platform's original-draft continuation; it never becomes
+      // a publish request for that platform or any other.
+      if (!includes(draft[1])) return false;
+      matched = true;
+      continue;
+    }
+    if (!HAS_PLATFORM.test(clause)) {
+      // Only a plain continuation can omit a destination. Keep quoted text,
+      // unknown destinations and instructions to wait out of this fallback.
+      const resume = clause.replace(/(?:做完|发布(?:原任务)?|发|上传|投稿|\s+(?:the\s+)?(?:publish|publishing|posting|upload))[吧！!。\s]*$/iu, '');
+      if (!isOriginalTaskContinuation(resume)) return false;
+      continue;
+    }
+    const target = CONTINUATION_TARGET.exec(clause);
+    if (!target || !includes(target[1])) return false;
+    const lead = clause.slice(0, target.index).trim();
+    // Only an already matched draft-continuation target may carry the “继续原作品” lead; every other
+    // lead keeps the original-task grammar, so queries, plain descriptions and other destinations stay refused.
+    const draftTarget = /草稿/u.test(clause.slice(target.index));
+    const originalWorkLead = /^(?:请|麻烦)?\s*(?:继续|接着|再)\s*原作品$/u.test(lead);
+    if (lead && !isOriginalTaskContinuation(lead) && !(draftTarget && originalWorkLead)) return false;
+    matched = true;
+  }
+  return matched || !HAS_PLATFORM.test(command);
 }
 
 export function isDirectHumanPublishTask(text) {
@@ -220,11 +326,14 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     }
     if (!decision) {
       // A later reply to an unrelated question must not silently approve an old preview.
-      if (waiting && !waiting.confirmed && waiting.key === member.key && event.seq > waiting.afterSeq) pending.delete(session.id);
+      if (waiting && !waiting.confirmed && waiting.key === member.key && event.seq > waiting.afterSeq) {
+        if (waiting.reviewMessageId) waiting.redisplay = true;
+        else pending.delete(session.id);
+      }
       return Promise.resolve();
     }
     const approving = decision === 'APPROVE' || decision === 'APPROVE_AND_REMEMBER';
-    if (approving && (!waiting || waiting.confirmed || waiting.key !== member.key || event.seq <= waiting.afterSeq)) return Promise.resolve();
+    if (approving && (!waiting || waiting.redisplay || waiting.confirmed || waiting.key !== member.key || event.seq <= waiting.afterSeq)) return Promise.resolve();
     // Revoke synchronously, before any await or store queue, so in-flight writers stop.
     if (!approving) {
       cancelled.set(session.id, event.seq);
@@ -259,6 +368,7 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
           clickingUser: { id: member.accountOwner.memberId, channel: 'native-user-message' } });
         waiting.confirmed = true;
         waiting.confirmationSeq = event.seq;
+        waiting.confirmationMessageId = event.data.id;
         waiting.revision = remembered?.revision ?? null;
         cards.set(waiting.card.card_id, waiting);
       }
@@ -274,10 +384,109 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     member.assertCurrent();
     return { member, remembered: await read(member) };
   }
-  function rememberPending(exec, member, card, scheduleExecution = null) {
+  // Only the requirement to review survives restart. A saved preference,
+  // an old locator and the audit copies of cards never confirm the new card.
+  const reviewKey = (member, card) => 'baishang-platform-publish/review-' +
+    canonicalDigest([member.key, card.session_id, card.manifest_sha256]);
+  function reviewState(record) {
+    if (record === undefined || record === null) return { requests: {}, reviewed: [] };
+    const state = record.kind === 'grant' && record.payload;
+    if (!isRecord(state?.requests) || Object.values(state.requests).some(id => typeof id !== 'string' || !id)
+      || !Array.isArray(state.reviewed) || state.reviewed.some(id => typeof id !== 'string' || !id))
+      fail('PUBLISH_CONSENT_INVALID', '待核对的发布预览记录无效');
+    return state;
+  }
+  const selectedReviews = (state, platforms) =>
+    Object.fromEntries(platforms.filter(p => state.requests[p]).map(p => [p, state.requests[p]]));
+  async function readReview(member, card) {
+    const state = reviewState(await member.store.readRecord(reviewKey(member, card)));
+    member.assertCurrent();
+    return state;
+  }
+  async function saveReviews(member, card, requests, previous, reviewed = []) {
+    await member.store.modifyRecord(reviewKey(member, card), record => {
+      member.assertCurrent();
+      const state = reviewState(record);
+      const next = { ...state.requests };
+      for (const platform of card.platforms) {
+        if (previous && next[platform] !== previous[platform])
+          fail('PUBLISH_CONSENT_REVOKED', '待核对的发布预览已变化，请重新展示');
+        if (requests[platform]) next[platform] = requests[platform];
+        else delete next[platform];
+      }
+      return { kind: 'grant', payload: { requests: next, reviewed: [...new Set([...state.reviewed, ...reviewed])] } };
+    });
+    const saved = await readReview(member, card);
+    if (canonicalDigest(selectedReviews(saved, card.platforms)) !== canonicalDigest(requests)
+      || reviewed.some(id => !saved.reviewed.includes(id)))
+      fail('PUBLISH_CONSENT_SAVE_UNCONFIRMED', '待核对的发布预览未能保存');
+  }
+  // Preflight can return a login wait before a replacement card exists.
+  // Keep the old origin for that wait, but never spend its confirmation.
+  const pendingWrites = new Map();
+  async function flushReview(member, card) {
+    const key = reviewKey(member, card);
+    const requests = pendingWrites.get(key);
+    if (!requests) return;
+    await saveReviews(member, { ...card, platforms: Object.keys(requests) }, requests);
+    if (pendingWrites.get(key) === requests) pendingWrites.delete(key);
+  }
+  async function requestReview(member, card, messageId) {
+    for (const entry of cards.values()) if (entry.key === member.key && entry.card.session_id === card.session_id &&
+      entry.card.manifest_sha256 === card.manifest_sha256 && entry.card.platforms.some(p => card.platforms.includes(p)) &&
+      entry.reviewMessageId !== messageId) {
+      entry.replacePreview = true;
+      entry.redisplay = true;
+    }
+    const key = reviewKey(member, card);
+    pendingWrites.set(key, { ...pendingWrites.get(key), ...Object.fromEntries(card.platforms.map(p => [p, messageId])) });
+    await flushReview(member, card);
+  }
+  async function rememberPublishCard(exec, member, card, scheduleExecution, messageId) {
+    // Retry an interrupted write before offering a card, never as consent.
+    await flushReview(member, card);
+    let requests = selectedReviews(await readReview(member, card), card.platforms);
+    if (messageId && card.platforms.some(p => requests[p] !== messageId)) {
+      // A deliberate mode change may have produced a new manifest.
+      await requestReview(member, card, messageId);
+      requests = selectedReviews(await readReview(member, card), card.platforms);
+    }
+    for (const id of new Set(Object.values(requests))) {
+      const event = sessionEvents(exec.agent.session)?.find(e => e.data?.id === id && nativeEvent(exec, e));
+      if (!event || !requestsPublishPreview(publishEventText(event)))
+        fail('PUBLISH_CONSENT_INVALID', '原会话的预览请求尚未核实，请重新要求展示');
+    }
+    const entry = rememberPending(exec, member, card, scheduleExecution, Object.values(requests)[0]);
+    entry.reviews = requests;
+    return entry;
+  }
+  async function finishReview(member, entry, platforms, resumeTask, hasRecoveryMessage) {
+    const card = { ...entry.card, platforms };
+    const state = await readReview(member, card);
+    const requests = selectedReviews(state, platforms);
+    // A reviewed resume uses the fresh reply's attempt key. Never fall back
+    // to an unused initial key on an unrelated turn, even after restart.
+    const reviewed = resumeTask ? platforms.map(p => canonicalDigest([resumeTask, p])) : [];
+    if (!Object.keys(requests).length) {
+      if (!hasRecoveryMessage && reviewed.some(id => state.reviewed.includes(id)))
+        fail('DIRECT_PUBLISH_MESSAGE_ALREADY_CONSUMED', '原稿已按确认消息续办，不能用无关消息再次执行');
+      return;
+    }
+    if (!entry.confirmationMessageId || platforms.some(p => requests[p] !== entry.reviews?.[p]))
+      fail('PUBLISH_CONSENT_REVOKED', '仍有待核对的发布预览，请重新展示并确认');
+    await saveReviews(member, card, {}, requests, reviewed);
+  }
+  function rememberPending(exec, member, card, scheduleExecution = null, reviewMessageId = null) {
     member.assertCurrent();
     const entry = { key: member.key, member, card, afterSeq: Math.max(-1, ...sessionEvents(exec.agent.session).map(e => e.seq)), confirmed: false,
       scheduleExecution };
+    if (reviewMessageId) {
+      entry.previewOnly = true;
+      entry.reviewMessageId = reviewMessageId;
+      // An older locator for this work cannot supersede a requested review.
+      for (const [id, old] of cards) if (old.key === member.key && old.card.session_id === card.session_id &&
+        old.card.manifest_sha256 === card.manifest_sha256 && old.card.platforms.some(p => card.platforms.includes(p))) cards.delete(id);
+    }
     pending.set(exec.agent.id, entry);
     cards.set(card.card_id, entry);
     return entry;
@@ -293,7 +502,10 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
     if (entry.key !== member.key || entry.card.session_id !== exec.agent.id) return null;
     entry.member.assertCurrent();
     const latest = sessionEvents(exec.agent.session)?.findLast(e => nativeEvent(exec, e));
-    if (entry.confirmed && !args.confirmationId && latest?.seq > entry.confirmationSeq) return null;
+    // A human may continue this occurrence after login without spelling out a
+    // card ID. The caller still checks the live occurrence, draft and account.
+    if (entry.confirmed && !args.confirmationId && latest?.seq > entry.confirmationSeq &&
+        !(entry.scheduleExecution && isExplicitPublishContinuation(publishEventText(latest)))) return null;
     if (args.confirmationId && args.confirmationId !== entry.card.card_id) fail('PUBLISH_CARD_SESSION_MISMATCH', '发布确认不属于当前待发布作品');
     if (!entry.confirmed && pending.get(exec.agent.id) !== entry) {
       // Reopening an original preview only waits for a new reply. It cannot
@@ -331,7 +543,7 @@ export function createPublishConsent({ ctx, sessionAuthority, intentAuthority })
       if (!event || event.seq <= seq) fail('PUBLISH_CANCELLED_IN_CHAT', '用户已取消本次任务，请等待新的发布请求');
     }
   }
-  return Object.freeze({ capture, sync, observe, rememberPending, pendingCard, bind, assertTaskActive,
+  return Object.freeze({ capture, sync, observe, rememberPending, requestReview, rememberPublishCard, finishReview, pendingCard, bind, assertTaskActive,
     async approvePlan(exec, member, card) {
       const event = sessionEvents(exec.agent.session)?.findLast(e => nativeEvent(exec, e));
       if (!event) fail('PUBLISH_PLAN_OWNER_INVALID', '计划授权需要当前用户消息');

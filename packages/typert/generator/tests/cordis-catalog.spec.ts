@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import ts from 'typescript'
 import {
   projectCordisCatalog,
   renderInheritedPage,
@@ -66,12 +67,15 @@ describe('Typert-backed Cordis catalog', () => {
   it('reproduces every committed catalog artifact byte for byte', { timeout: 480_000 }, () => {
     const { projector, model } = projection()
     const expected = (path: string): string => readFileSync(join(workspaceRoot, path), 'utf8')
+    const hostKeys = new Set(model.services.map(service => service.key))
+    const clientServices = clientProjection().model.services.filter(service => !hostKeys.has(service.key))
+    const services = [...model.services, ...clientServices]
 
     expect(renderInheritedPage(CORDIS_CATALOG_POLICY)).toBe(expected('docs/cordis-api/inherited.md'))
     for (const page of [...new Set([...Object.values(SERVICE_PAGE), ...Object.values(EVENT_SCOPE_PAGE)])].sort()) {
       const region = renderPageRegion(
         page,
-        [...model.services].filter(s => SERVICE_PAGE[s.key] === page),
+        services.filter(s => SERVICE_PAGE[s.key] === page),
         [...model.events].filter(e => EVENT_SCOPE_PAGE[e.scope] === page),
         CORDIS_CATALOG_POLICY,
       )
@@ -89,6 +93,17 @@ describe('Typert-backed Cordis catalog', () => {
     expect(projector.renderRuntimeApi(model)).toBe(
       expected('packages/extensions/tool-cordis/src/api-catalog.ts'),
     )
+  })
+
+  it('keeps the video service method signatures valid when inline options span several lines', () => {
+    const bindings = projection().model.services.find(service => service.type === 'VideoSettingsBindings')
+    expect(bindings).toBeDefined()
+    for (const name of ['prepareGeneration', 'lookupExecution', 'render']) {
+      const signature = bindings?.methods.find(method => method.signature.startsWith(name + '(') || method.signature.startsWith(name + '?('))
+      expect(signature, name).toBeDefined()
+      const result = ts.transpileModule(`interface Bindings { ${signature?.signature} }`, { reportDiagnostics: true })
+      expect(result.diagnostics, name).toEqual([])
+    }
   })
 
   it('includes referenced framework enums in the runtime declaration closure', () => {

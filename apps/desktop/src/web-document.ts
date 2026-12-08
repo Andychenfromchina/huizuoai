@@ -1,6 +1,8 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
+import { request as httpRequest, type IncomingMessage } from 'node:http'
+import { Readable, Writable } from 'node:stream'
 
 const MIME: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -64,6 +66,33 @@ const WITHHELD_RESPONSE_HEADERS = [
 /** Host routes whose responses carry immutable cache headers keyed by a per-process revision. */
 const PLUGIN_BUNDLE_PATH = /^\/plugins\//u
 
+// Command RPCs return their first headers only when the command settles. The media
+// worker owns its deadline; Node fetch's five-minute header wait can cut it short.
+async function forwardCommand(request: Request, target: URL, headers: Headers): Promise<Response> {
+  headers.set('accept-encoding', 'identity')
+  const response = Promise.withResolvers<IncomingMessage>()
+  const upstream = httpRequest(target, {
+    method: request.method, headers: Object.fromEntries(headers), signal: request.signal,
+  }, response.resolve)
+  upstream.once('error', response.reject)
+  if (request.body) {
+    void request.body.pipeTo(Writable.toWeb(upstream)).catch((cause: unknown) => {
+      upstream.destroy(cause instanceof Error ? cause : new Error('Host command request body failed', { cause }))
+    })
+  } else upstream.end()
+  const message = await response.promise
+  const outgoing = new Headers()
+  for (const [name, values] of Object.entries(message.headersDistinct)) {
+    for (const value of values ?? []) outgoing.append(name, value)
+  }
+  const status = message.statusCode ?? 200
+  if (status === 204 || status === 205 || status === 304) {
+    message.resume()
+    return new Response(null, { status, headers: outgoing })
+  }
+  return new Response(Readable.toWeb(message) as ReadableStream<Uint8Array>, { status, headers: outgoing })
+}
+
 /**
  * Forward local application requests to its authenticated Host, preserving streaming and cancellation.
  * Plugin bundle responses lose their `cache-control` for `no-store`: the Host marks them immutable
@@ -93,7 +122,8 @@ export async function forwardWebRequest(request: Request, host: string, cookie: 
   headers.set('origin', target.origin)
   headers.set('sec-fetch-site', 'same-origin')
   const init = { method: request.method, headers, body: request.body, signal: request.signal, duplex: 'half', redirect: 'manual' as const }
-  const response = await fetch(target, init)
+  const response = request.method === 'POST' && source.pathname === '/api/commands/execute'
+    ? await forwardCommand(request, target, headers) : await fetch(target, init)
   const outgoing = new Headers(response.headers)
   // Chromium uses the length of an identity byte range to build the media seekable timeline.
   // An encoded response may have been decompressed by fetch, invalidating its wire length.

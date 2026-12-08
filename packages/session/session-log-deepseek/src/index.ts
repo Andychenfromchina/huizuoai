@@ -12,6 +12,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {} from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 import { KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type {
+  AccountOwner,
   Session,
   SessionEvent,
   SessionId,
@@ -49,9 +50,17 @@ export interface Config {
   enabled: Volatile<boolean> | boolean
   /** Account, receiver and earliest event time for an explicit opt-in; historical enablement alone is not consent. */
   consent?: {
+    /** Earliest session event time covered by the opt-in, in Unix milliseconds. */
     readonly at: number
+    /** Official provider selected to receive the session log. */
     readonly receiver: 'deepseek-official'
-    readonly accountOwner: { readonly platformOrigin: string; readonly memberId: string }
+    /** Member whose sessions may contribute events under this opt-in. */
+    readonly accountOwner: {
+      /** Origin of the membership platform that identifies the member. */
+      readonly platformOrigin: string
+      /** Member identifier at that origin, matched against the session owner. */
+      readonly memberId: string
+    }
   }
   /**
    * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
@@ -196,6 +205,12 @@ export function acceptedThrough(session: Session): SessionSeqCursor {
   return throughSeq
 }
 
+// The configuration schema accepts a receiver string; only the official receiver may use the member's opt-in.
+function matchesConsent(consent: { receiver: string; accountOwner: AccountOwner }, owner?: AccountOwner): boolean {
+  return consent.receiver === 'deepseek-official' && owner !== undefined
+    && owner.platformOrigin === consent.accountOwner.platformOrigin && owner.memberId === consent.accountOwner.memberId
+}
+
 /** Incremental Session-log contributor with caller-owned upload exclusions. */
 export class SessionLogDeepSeekService extends Service {
   static inject = inject
@@ -213,9 +228,7 @@ export class SessionLogDeepSeekService extends Service {
         const session = ctx.sessions.get(brandString<SessionId>(request.sessionId))
         if (session === undefined) return undefined
         const consent = config.consent
-        if (consent === undefined || consent.receiver !== 'deepseek-official'
-          || session.header.accountOwner?.platformOrigin !== consent.accountOwner.platformOrigin
-          || session.header.accountOwner.memberId !== consent.accountOwner.memberId) return undefined
+        if (consent === undefined || !matchesConsent(consent, session.header.accountOwner)) return undefined
         const upload: SessionLogUploadRequest = {
           sessionId: session.id,
           ...request.purpose === undefined ? {} : { purpose: request.purpose },

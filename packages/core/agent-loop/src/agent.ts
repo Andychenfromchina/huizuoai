@@ -66,7 +66,7 @@ type Phase =
 type StepEndReason = Extract<TurnEndReason, { kind: 'completed' | 'max-tokens' }>
 
 type PreparedStep =
-  | { kind: 'reject' }
+  | Extract<PreStepDecision, { kind: 'reject' }>
   | {
     kind: 'enter'
     messages: UserMessage[]
@@ -323,7 +323,7 @@ export class ReactLoopAgent implements Agent {
           throw new Error(`agent "${this.id}": agent/pre-step proposed "${proposedSelection.provider}/${proposedSelection.model}" after route capture fixed "${selection.provider}/${selection.model}"`)
         }
         if (proposedSelection.reasoningEffortSource === 'user' && proposedSelection.reasoningEffort === undefined) {
-          throw new Error(`agent "${this.id}": agent/pre-step user effort provenance requires a reasoning effort`)
+          throw new Error(`agent "${this.id}": agent/pre-step reasoningEffortSource=user requires reasoningEffort`)
         }
         const current = this.model.current()
         const currentIsCaptured = current !== undefined
@@ -372,7 +372,7 @@ export class ReactLoopAgent implements Agent {
         const step = phase.step + 1
         const decision = await this.preStep(target, { turn, step })
         if (decision.kind === 'reject') {
-          turnEnds = { kind: 'blocked' }
+          turnEnds = decision.code === undefined ? { kind: 'blocked' } : { kind: 'blocked', code: decision.code }
           return false
         }
         try {

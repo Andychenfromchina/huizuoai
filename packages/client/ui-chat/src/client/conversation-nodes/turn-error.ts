@@ -1,8 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {
-  ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, TurnErrorNode,
+  ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, StepLocation, TurnErrorNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { assistantStreamHasVisibleContent, assistantStreamHasVisibleText } from '@deepseek-ai/dsh-llm/assistant-stream'
 import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
+import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import { chatNode } from './common.ts'
 import { displayFailure } from './event-projection.ts'
 
@@ -23,10 +25,34 @@ interface TurnErrorState {
   }
 }
 
-function lastStep(context: ConversationNodeContext<TurnErrorState>): number {
+function lastStep(context: ConversationNodeContext<TurnErrorState>): StepLocation | undefined {
   const location = context.start?.location ?? context.matches[0]?.location
-  if (location?.kind !== 'turn' && location?.kind !== 'step') return 0
-  return location.turn.steps.at(-1)?.step ?? 0
+  if (location?.kind !== 'turn' && location?.kind !== 'step') return undefined
+  return location.turn.steps.at(-1)
+}
+
+const legacyPartialReply = '已收到部分回复，后续内容中断。'
+
+/** Older membership streams counted reasoning as reply text. Only the failed step can confirm what was visible. */
+function historicalMessage(
+  context: ConversationNodeContext<TurnErrorState>, failure: NonNullable<TurnErrorState['failure']>,
+  step: StepLocation | undefined,
+): string {
+  if (failure.code !== 'TRANSPORT' || !failure.message.startsWith(legacyPartialReply)) return failure.message
+  const lastAttempt = context.matches.findLast(({ event }) =>
+    (event.type === 'assistant/attempt' || event.type === 'llm/retry') && event.data.step === step?.step,
+  )?.event
+  const assistant = step?.data.get('assistant-step')
+  let stage = '模型回复连接中断。'
+  if (assistant?.status === 'interrupted') {
+    if (hasAssistantReplyContent(assistant.blocks)) return failure.message
+    if (assistant.blocks.length > 0) stage = '连接已中断，尚未收到回复正文。'
+  } else if (lastAttempt?.type === 'assistant/attempt' && assistant?.status !== 'settled') {
+    const stream = Array.isArray(lastAttempt.data.stream) ? lastAttempt.data.stream : []
+    if (assistantStreamHasVisibleText(stream)) return failure.message
+    if (assistantStreamHasVisibleContent(stream)) stage = '连接已中断，尚未收到回复正文。'
+  }
+  return stage + failure.message.slice(legacyPartialReply.length)
 }
 
 /**
@@ -81,6 +107,7 @@ export const turnErrorDefinition: ConversationNodeDefinition<TurnErrorState> = {
   target: 'chat',
   match: (event) => {
     if (event.type === 'turn/start') return { id: String(event.data.turn), role: 'start' }
+    if (event.type === 'assistant/attempt' || event.type === 'llm/retry') return { id: String(event.data.turn), role: 'update' }
     if (event.type === 'turn/end' && endFailure(event.data.reason) !== undefined) {
       return { id: String(event.data.turn), role: 'update' }
     }
@@ -98,13 +125,14 @@ export const turnErrorDefinition: ConversationNodeDefinition<TurnErrorState> = {
     const state = context.state ?? fallbackState(context)
     if (state?.failure === undefined) return null
     const failure = state.failure
+    const step = lastStep(context)
     const node: TurnErrorNode = {
       kind: 'turn-error',
       seq: failure.seq,
       time: failure.time,
       turn: state.turn,
-      step: lastStep(context),
-      message: failure.message,
+      step: step?.step ?? 0,
+      message: historicalMessage(context, failure, step),
       ...failure.code === undefined ? {} : { code: failure.code },
     }
     return chatNode(context, 'turn-error', node.seq, node, { groupTree: 'turn' })

@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write tests/migration/golden/unknown-fields/README.md
+/golden-unknown-fields-fixtures-desktop-batch-class-unknown-fields:
+  en: 53f5831642b07149
+  zh: 6c95689e539fb588

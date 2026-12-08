@@ -41,13 +41,91 @@ for(const action of ['patchDraft','resetDraft','copyStyle','saveDefault','applyT
  assert.deepEqual(await f.engine.store.read(f.ownerKey,()=>{}),before,'rejected model request must not write');
  const allowed=await f.engine.call(request);assert.equal(allowed.ok,true,JSON.stringify(allowed));
 });
+for (const orientation of ['vertical', 'horizontal']) {
+  test(`cover copy saves and reopens only the selected ${orientation} drafts`, async t => {
+    const { engine } = await fixture(t);
+    const ownerEpoch = 'epoch';
+    const source = { kind: 'cover', platform: 'douyin', orientation };
+    const opened = await engine.call({ action: 'openDraft', ownerEpoch, target: source, scope: 'defaults' });
+    assert.equal(opened.ok, true);
+    const edited = await engine.call({
+      action: 'patchDraft', ownerEpoch,
+      ref: { draftId: opened.draft.draftId, version: opened.draft.version },
+      patch: { title: { y: 0.61 } },
+    });
+    assert.equal(edited.ok, true);
+    const targets = ['wechat_channels', 'kuaishou'].map(platform => ({ ...source, platform }));
+    const before = await engine.call({ action: 'read' });
+    assert.equal(before.ok, true);
+    const previous = await engine.call({ action: 'openDraft', ownerEpoch, target: targets[0], scope: 'defaults' });
+    assert.equal(previous.ok, true);
+    const copied = await engine.call({
+      action: 'copyStyle', ownerEpoch, ref: { draftId: edited.draft.draftId, version: edited.draft.version }, targets,
+    });
+    assert.equal(copied.ok, true);
+    assert.deepEqual(copied.drafts.map(draft => draft.target), targets);
+    const subtitle = await engine.call({ action: 'openDraft', ownerEpoch, target: { kind: 'subtitle' }, scope: 'defaults' });
+    const subtitleEdit = await engine.call({
+      action: 'patchDraft', ownerEpoch, ref: { draftId: subtitle.draft.draftId, version: subtitle.draft.version },
+      patch: { fontSizePx: 47 },
+    });
+    const subtitleSave = await engine.call({
+      action: 'saveDefault', ownerEpoch, ref: { draftId: subtitleEdit.draft.draftId, version: subtitleEdit.draft.version },
+      expectedRevision: subtitleEdit.draft.baseRevision,
+    });
+    assert.equal(subtitleSave.ok, true, JSON.stringify(subtitleSave.error));
+    for (const draft of copied.drafts) {
+      const saved = await engine.call({
+        action: 'saveDefault', ownerEpoch, ref: { draftId: draft.draftId, version: draft.version },
+        expectedRevision: draft.baseRevision,
+      });
+      assert.equal(saved.ok, true, JSON.stringify(saved.error));
+      const reopened = await engine.call({ action: 'openDraft', ownerEpoch, target: draft.target, scope: 'defaults' });
+      assert.equal(reopened.ok, true);
+      assert.equal(reopened.draft.style.title.y, 0.61);
+      assert.deepEqual(reopened.draft.style.canvas, before.styles.covers[draft.target.platform][orientation].canvas);
+    }
+    const stale = await engine.call({
+      action: 'saveDefault', ownerEpoch, ref: { draftId: previous.draft.draftId, version: previous.draft.version },
+      expectedRevision: previous.draft.baseRevision,
+    });
+    assert.equal(stale.error.code, 'DEFAULTS_CONFLICT');
+    const after = await engine.call({ action: 'read' });
+    assert.equal(after.ok, true);
+    assert.equal(after.styles.subtitle.fontSizePx, 47);
+    const other = orientation === 'vertical' ? 'horizontal' : 'vertical';
+    for (const { platform } of targets) assert.deepEqual(after.styles.covers[platform][other], before.styles.covers[platform][other]);
+    assert.deepEqual(after.styles.covers.douyin, before.styles.covers.douyin);
+  });
+}
+
+test('an unchanged cover draft saved by Build 109 can still be committed', async t => {
+  const { engine, ownerKey } = await fixture(t);
+  const ownerEpoch = 'epoch';
+  const opened = await engine.call({ action: 'openDraft', ownerEpoch, target: { kind: 'cover', platform: 'douyin', orientation: 'vertical' }, scope: 'defaults' });
+  assert.equal(opened.ok, true);
+  const edited = await engine.call({
+    action: 'patchDraft', ownerEpoch, ref: { draftId: opened.draft.draftId, version: opened.draft.version }, patch: { title: { y: 0.62 } },
+  });
+  assert.equal(edited.ok, true);
+  const ref = { draftId: edited.draft.draftId, version: edited.draft.version };
+  const save = { action: 'saveDefault', ownerEpoch, ref, expectedRevision: opened.defaultsRevision };
+  assert.notEqual(edited.draft.baseRevision, opened.defaultsRevision);
+  assert.equal((await engine.call(save)).error.code, 'DEFAULTS_CONFLICT');
+  // Build 109 stored the entire defaults hash on each cover draft.
+  await engine.store.update(ownerKey, () => {}, state => { state.drafts[ref.draftId].baseRevision = opened.defaultsRevision; });
+  const saved = await engine.call(save);
+  assert.equal(saved.ok, true, JSON.stringify(saved.error));
+  assert.equal(saved.styles.covers.douyin.vertical.title.y, 0.62);
+});
+
 test('cover model authority keeps native subtitle draft edits and saves',async t=>{
  const f=await fixture(t),opened=await f.dispatch({action:'openDraft',ownerEpoch:'epoch',target:{kind:'subtitle'},scope:'defaults'});
  assert.equal(opened.ok,true);const patched=await f.dispatch({action:'patchDraft',ownerEpoch:'epoch',ref:{draftId:opened.draft.draftId,version:opened.draft.version},patch:{fontSizePx:47}});
  assert.equal(patched.ok,true,JSON.stringify(patched));const saved=await f.dispatch({action:'saveDefault',ownerEpoch:'epoch',ref:{draftId:patched.draft.draftId,version:patched.draft.version},expectedRevision:patched.draft.baseRevision});
  assert.equal(saved.ok,true,JSON.stringify(saved));assert.equal(saved.styles.subtitle.fontSizePx,47);
 });
-test('cover model authority native video_cards preserves its caller tool provenance',async t=>{
+test('cover model authority native video_cards preserves its originating tool call',async t=>{
  const f=await fixture(t),request={action:'repair',ownerEpoch:'epoch',workId:'work',version:1,operationId:'same-operation'};let seen;
  await f.dispatch(request,'video_cards',{engine:f.engine,async workCall(_request,caller){seen=caller;return {ok:true,action:'repair'};}});
  assert.equal(seen.sessionId,'session');assert.deepEqual(seen.tool,{name:'video_cards',args:{request}});
@@ -115,18 +193,18 @@ test('cover publication recovery forwards the revalidated original output proof 
  await assert.rejects(f.engine.recoverPublication(f.request,f.reservation,'request-digest',undefined,f.id,undefined,new AbortController().signal,f.trusted,undefined,0),{code:'CONTROLLED_AFTER_PREPARE'});
  assert.deepEqual(JSON.parse(prepared.manifest).video,{path:'../old-video/final.mp4',sha256:f.video.sha256});
 });
-for(const action of ['list','detail','files','resumeGeneration','reviseSubtitle'])test('cover caller provenance keeps native '+action+' request and original session',async t=>{
+for(const action of ['list','detail','files','resumeGeneration','reviseSubtitle'])test('cover caller binding keeps native '+action+' request and original session',async t=>{
  const f=await fixture(t),request={action,ownerEpoch:'epoch',...(action==='list'?{}:{workId:'work',version:1}),...(action==='reviseSubtitle'?{operationId:'same-operation',replacements:[{wordIndex:0,text:'文字'}]}:{})};let seen;
  const response=await f.dispatch(request,'video_cards',{engine:f.engine,async workCall(actual,caller){seen={actual,caller};return {ok:true,action};}});
  assert.equal(response.ok,true);assert.deepEqual(seen.actual,request);assert.deepEqual(seen.caller,{sessionId:'session',tool:{name:'video_cards',args:{request}}});
 });
-test('cover caller provenance keeps the actual original reviseSubtitle authority and renderer path',async t=>{
+test('cover caller binding keeps the actual original reviseSubtitle authority and renderer path',async t=>{
  const f=await cardScopeFixture(t,'reviseSubtitle'),{safeError,RequestValidationError}=await import('../../packages/settings/video-settings/src/validation.ts');
  const receiver={engine:f.engine,workCall:(request,caller,signal)=>f.services.videoWorks.call(request,caller,signal)};
  await assert.rejects(nativeExecute.call(receiver,{request:f.request},{agent:{session:{id:f.bound.task.sessionId}},callId:'native-revise',signal:f.f.signal.signal},'video_cards',safeError,RequestValidationError),{code:'CONTROLLED_BEFORE_MEDIA'});
  assert.equal(f.stats().allocations,1);
 });
-test('cover caller provenance keeps real work detail and files owner/session authorization',async t=>{
+test('cover caller binding keeps real work detail and files owner/session authorization',async t=>{
  const f=await workFixture(t,{registry:true}),n=await fixture(t);
  for(const action of ['detail','files']){
   const request={action,ownerEpoch:'epoch',workId:'work',version:1};
@@ -134,4 +212,227 @@ test('cover caller provenance keeps real work detail and files owner/session aut
   assert.equal(result.ok,true,JSON.stringify(result));
  }
  assert.equal(f.paidCalls(),0);
+});
+
+
+test('the normal works service returns the known local binding and preserves member refusal',async t=>{
+ const start=source.indexOf('  private async workCall('),end=source.indexOf('\n  /**',start);
+ assert.ok(start>=0 && end>start);
+ const method=source.slice(start,end).replace('private async workCall','async workCall');
+ const {safeError}=await import('../../packages/settings/video-settings/src/validation.ts');
+ const {VideoSettingsStoreError}=await import('../../packages/settings/video-settings/src/store.ts');
+ const Service=new Function('safeError','VideoSettingsStoreError','return '+stripTypeScriptTypes('class Service {'+method+'}'))(safeError,VideoSettingsStoreError);
+ const service=new Service(),request={action:'repair'};
+ for(const [code,missingBinding,field] of [['LOCAL_RENDER_BINDING_UNAVAILABLE','writer','binding.writer'],['MEMBERSHIP_LOGIN_REQUIRED',undefined,'binding.member'],
+  ['MEMBER_CHANGED',undefined,'binding.member'],['LOCAL_RENDER_BINDING_UNAVAILABLE','unexpected',undefined]]){
+  service.engine={bindings:{works(){throw Object.assign(Error(),{code,missingBinding});}}};
+  const r=await service.workCall(request);assert.equal(r.error.code,code);assert.equal(r.error.field,field);
+  if(missingBinding==='writer')assert.match(r.error.message,/写入器/);
+ }
+ for(const phase of ['mismatched-existing-manifest','lost-registration-ack'])await t.test(phase,async t=>{
+  const f=await cardScopeFixture(t);f.request.recoveryOnly=true;
+  const code=phase==='lost-registration-ack'?'RENDER_COMMIT_UNKNOWN':'RENDER_COMMIT_EVIDENCE_MISMATCH';
+  let recoveries=0,registrations=0;
+  f.engine.bindings.lookupExecution=async input=>({reservation:{workId:'work',version:2,operationId:input.operationId,
+    reservationId:'original',status:'PROCESSING'},requestDigest:'a'.repeat(64),snapshot:{task:f.bound.task},
+    inputAuthorityRevision:0,inputUploadBindings:[],inputAuthorityDependencies:[],assertCurrent:async()=>{}});
+  f.engine.bindings.recoverArtifactPublication=async()=>{
+    recoveries++;
+    if(phase==='mismatched-existing-manifest')throw Object.assign(Error(),{code});
+    return {receipt:{work_id:'work'},artifactPublication:{}};
+  };
+  f.engine.bindings.ingestExecution=async()=>{registrations++;throw Error('acknowledgement lost');};
+  service.engine={bindings:{works:()=>f.run()}};
+  const response=await service.workCall(f.request);assert.equal(response.error.code,code);
+  assert.match(response.error.message,phase==='lost-registration-ack'?/尚未确认/:/清单.*不符/);
+  assert.equal(recoveries,1);assert.equal(registrations,phase==='lost-registration-ack'?1:0);
+  assert.equal(f.stats().allocations,0);assert.equal(f.reserveInput,undefined);
+ });
+});
+
+for (const [label, title, ready] of [
+  ['cover title only', undefined, false],
+  ['four-character placeholder', '客户到了', false],
+  ['punctuated draft', '陈总，客户到了', false],
+  ['explicit short title', '陈总客户到了', true],
+]) test('registration of an independent video channel short title: '+label, async t => {
+  const f = await publicationFixture(t);
+  f.input.content.title = '客户到了';
+  const cover = {kind:'cover', role:'portrait_3_4', platform:'wechat_channels', orientation:'vertical', path:'cover.png', sha256:'c'.repeat(64)};
+  const artifacts = [cover];
+  if (title !== undefined) {
+    const copy = {title, description:'陈总，客户到了。好，我马上过去。'};
+    f.input.content.platformCopy = {wechat_channels: copy};
+    const path = 'wechat_channels-copy.json';
+    await f.fs.writeFile(join(f.run,path), JSON.stringify(copy));
+    const {createHash} = await import('node:crypto');
+    const sha256 = createHash('sha256').update(await f.fs.readFile(join(f.run,path))).digest('hex');
+    artifacts.push({kind:'text', role:'platform-copy', platform:'wechat_channels', path, sha256});
+  }
+  f.engine.verifyResult = async () => structuredClone(artifacts);
+  const output = await f.generate();
+  const manifest = JSON.parse(output.manifest);
+  const channel = manifest.platforms.wechat_channels;
+  assert.deepEqual(channel.copy, ready ? {path: artifacts[1].path, sha256:artifacts[1].sha256} : undefined);
+  assert.equal(channel.short_title_status, ready ? undefined : 'NEEDS_INPUT');
+  assert.equal(manifest.video.sha256, f.video.sha256);
+  assert.equal(channel.covers.portrait_3_4.sha256, cover.sha256);
+  assert.deepEqual(output.receipt.artifacts, artifacts);
+});
+
+test('explicit copy-only revision adds a missing platform to its exact registered work version', async t => {
+  const f = await cardScopeFixture(t);
+  const path = join(f.bound.receipt.output_root, 'subtitled-final.mp4');
+  const bytes = Buffer.from('registered local film');
+  await f.f.fs.writeFile(path, bytes);
+  const video = {kind:'video', path, sha256:f.f.hash(bytes)};
+  f.bound.artifacts.push(video);
+  const original = structuredClone(f.bound);
+  const copy = {wechat_channels:{title:'客户到了大陈马上来',description:'陈总，客户到了。好，我马上过去。'}};
+  const request = {...f.request, coverRevision:{platformCopy:copy}};
+  const render = [];
+  f.engine.render = async (request, _id, _caller, _signal, trusted) => {
+    render.push({request, trusted});
+    return {action:'render', render:{version:2}};
+  };
+  const repair = req => f.engine.repairWork(req, f.bound, undefined, {async assertCurrent() {}});
+  await assert.rejects(repair({...request,version:2}), {code:'EXECUTION_BINDING_UNAVAILABLE'});
+  assert.equal(render.length,0);
+  const result = await repair(request);
+  assert.equal(result.version,2);
+  assert.equal(render.length,1);
+  assert.equal(render[0].request.redoOfVersion, request.version);
+  assert.deepEqual(render[0].trusted.content.platformCopy, copy);
+  assert.deepEqual(render[0].trusted.publicationVideo, {workId:request.workId,version:request.version,path,sha256:video.sha256});
+  assert.deepEqual(f.bound, original);
+});
+
+for (const [title, draft] of [['客户到了',false],['客户，到了',true]]) {
+  test('subtitle correction keeps the bound local draft and the old short title: '+title, async t => {
+    const f = await cardScopeFixture(t,'reviseSubtitle');
+    const {canonicalJson} = await import('../../packages/settings/video-settings/src/style.ts');
+    const input = structuredClone(f.originalInput);
+    input.content.platformCopy = {wechat_channels:{title,description:'原作品文案'}};
+    if (draft) input.content.wechatTitleDraft = true;
+    const bytes = canonicalJson(input);
+    await f.f.fs.writeFile(join(f.bound.receipt.output_root,'host-request.json'),bytes);
+    f.bound.receipt.request_sha256 = f.f.hash(bytes);
+    const before = structuredClone(f.bound);
+    let selected;
+    f.engine.render = async (req, _id, _caller, _signal, trusted) => {
+      selected = {req,trusted};
+      return {action:'render',render:{version:2}};
+    };
+    const response = await f.engine.repairWork(f.request,f.bound,undefined,{async assertCurrent() {}});
+    assert.equal(response.version,2);
+    assert.deepEqual(selected.trusted.content.platformCopy,input.content.platformCopy);
+    assert.equal(selected.trusted.content.wechatTitleDraft,input.content.wechatTitleDraft);
+    assert.equal(selected.trusted.workActionRequest.action,'reviseSubtitle');
+    assert.deepEqual(selected.trusted.workActionRequest.replacements,f.request.replacements);
+    assert.deepEqual(f.bound,before);
+  });
+}
+
+for (const selectedCopy of ['absent','draft','authored']) {
+  test('subtitle correction with an earlier video reads copy from the selected version: '+selectedCopy, async t => {
+    const f = await cardScopeFixture(t,'reviseSubtitle');
+    const {canonicalJson} = await import('../../packages/settings/video-settings/src/style.ts');
+    const input=structuredClone(f.originalInput);
+    const oldCopy={wechat_channels:{title:'原版独立短标题',description:'祖先版本正文'}};
+    input.content.platformCopy=oldCopy;
+    const raw=canonicalJson(input);f.bound.receipt.request_sha256=f.f.hash(raw);
+    await f.f.fs.writeFile(join(f.bound.receipt.output_root,'host-request.json'),raw);
+    const selected=structuredClone(f.bound), version=2;
+    selected.reservation.version=version;
+    selected.subtitleSourceVersion=1;
+    const content={title:'客户到了',subtitle:'大陈马上来'};
+    if(selectedCopy!=='absent')content.platformCopy={wechat_channels:{title:selectedCopy==='draft'?'客户，到了':'客户到了大陈马上来',description:'所选版本正文'}};
+    if(selectedCopy==='draft')content.wechatTitleDraft=true;
+    selected.snapshot.content=content;
+    const original=structuredClone(selected);
+    let rendered;
+    f.engine.render=async (_req,_id,_caller,_signal,trusted)=>{
+      rendered=trusted.content;
+      return {action:'render',render:{version:3}};
+    };
+    const result=await f.engine.repairWork({...f.request,version},selected,undefined,{async assertCurrent(){},async readBase(v){assert.equal(v,1);return f.bound;}});
+    assert.equal(result.version,3);
+    assert.deepEqual(rendered.platformCopy,content.platformCopy);
+    assert.equal(rendered.wechatTitleDraft,content.wechatTitleDraft);
+    assert.deepEqual(selected,original);
+  });
+}
+
+for (const title of ['客户到了吗','客 户 到 了','客'.repeat(17)]) {
+  test('explicit short title correction rejects an unusable replacement before saving: '+title, async t=>{
+    const f=await cardScopeFixture(t);
+    const request={...f.request,coverRevision:{platformCopy:{wechat_channels:{title,description:'原独立正文'}}}};
+    const path=join(f.bound.receipt.output_root,'subtitled-final.mp4');
+    const bytes=Buffer.from('registered local film');
+    await f.f.fs.writeFile(path,bytes);
+    f.bound.artifacts.push({kind:'video',path,sha256:f.f.hash(bytes)});
+    const original=structuredClone(f.bound);
+    let rendered=0;
+    f.engine.render=async()=>{rendered++;return {action:'render',render:{version:2}};};
+    await assert.rejects(f.engine.repairWork(request,f.bound,undefined,{async assertCurrent(){}}), err=>
+      err.code==='INVALID_REQUEST'&&err.field==='request.coverRevision.platformCopy.wechat_channels.title'&&err.expected.includes('6'));
+    assert.equal(rendered,0);
+    assert.equal(f.stats().allocations,0);
+    assert.deepEqual(f.bound,original);
+  });
+}
+
+test('confirmed publication checks the original font against the current package', async t => {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { dirname } = await import('node:path');
+  const { createHash } = await import('node:crypto');
+  const { createDefaultStyles } = await import('../../packages/settings/video-settings/src/style.ts');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'publication-fonts-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pin = async (filename, contents) => {
+    await mkdir(dirname(filename), { recursive: true });
+    await writeFile(filename, contents);
+    return { path: filename, sha256: createHash('sha256').update(contents).digest('hex') };
+  };
+  const bundle = async name => {
+    const app = join(root, name, '汇作AI.app/Contents/Resources/baishang-entry/app/input');
+    const bin = join(app, 'packages/dsh-media-runtime-darwin-arm64/bin');
+    const path = join(app, 'preset/skills/video-ip-cover-packaging/assets/fonts/Black.otf');
+    return {
+      runtime: { ffmpeg: await pin(join(bin, 'ffmpeg'), 'encoder'), ffprobe: await pin(join(bin, 'ffprobe'), 'probe') },
+      font: { fontId: 'classic-cover-title', faceIndex: 0, family: 'Example', style: 'Black', ...await pin(path, 'font') },
+    };
+  };
+  const old = await bundle('old'), active = await bundle('current');
+  const styles = createDefaultStyles();
+  styles.subtitle.fontId = old.font.fontId;
+  styles.subtitle.enabled = true;
+  const rendererIdentity = { schemaVersion: 1, files: [] };
+  const engine = Object.create(VideoSettingsEngine.prototype);
+  const caps = { fonts: [active.font], rendererIdentity };
+  engine.bindings = { runtime: active.runtime, capabilities: async () => caps };
+  const input = {
+    snapshot: { styles, targets: [{ kind: 'subtitle' }], fonts: [old.font], rendererIdentity },
+    content: {}, runtime: old.runtime, source: await pin(join(root, 'source'), 'source'),
+  };
+  const ordinary = { check() {} };
+  const confirmed = { ...ordinary, confirmedWriter: { rendererSha256: styleSha256(rendererIdentity) } };
+  const verify = (request, id) => engine.verifyInput(request, id, undefined, async () => {});
+  const withFont = font => ({ ...input, snapshot: { ...input.snapshot, fonts: [font] } });
+  await t.test('checked package relocation', () => verify(input, confirmed));
+  await t.test('ordinary input remains path bound', () => assert.rejects(verify(input, ordinary), { code: 'FONT_CHANGED' }));
+  await t.test('wrong historical renderer', () => assert.rejects(verify(input, { ...confirmed, confirmedWriter: { rendererSha256: '0'.repeat(64) } }), { code: 'RENDERER_CHANGED' }));
+  await t.test('mismatched face metadata', () => assert.rejects(verify(withFont({ ...old.font, faceIndex: 1 }), confirmed), { code: 'FONT_CHANGED' }));
+  await t.test('external font with identical bytes', async () => {
+    const other = await pin(join(root, 'outside', 'Black.otf'), 'font');
+    await assert.rejects(verify(withFont({ ...old.font, ...other }), confirmed), { code: 'FONT_CHANGED' });
+  });
+  await t.test('unrelated runtime root with identical binary', async () => {
+    const ffmpeg = await pin(join(root, 'ffmpeg'), 'encoder');
+    await assert.rejects(verify({ ...input, runtime: { ...old.runtime, ffmpeg } }, confirmed), { code: 'FONT_CHANGED' });
+  });
+  await t.test('tampered original bytes', async () => {
+    await writeFile(old.font.path, 'altered');
+    await assert.rejects(verify(input, confirmed), { code: 'SOURCE_CHANGED' });
+  });
 });

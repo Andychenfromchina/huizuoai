@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,readFile,writeFile,copyFile,symlink} from 'node:fs/promises';
-import {join,relative,resolve} from 'node:path';
+import {mkdir,readFile,writeFile,copyFile,symlink,unlink} from 'node:fs/promises';
+import {dirname,join,relative,resolve} from 'node:path';
 import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier,context,next){
  if(specifier==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};
@@ -47,6 +47,38 @@ async function fixture(t,versionNumber=4){
  const read=options=>readPublicationPreview({work,version,reference,check,...options});
  return {f,work,version,video,manifest,manifestPath,run,reference,binding,save,read};
 }
+
+test('a retained partial cover revision lists the parent portrait on the delivery card without changing its publish manifest',async t=>{
+ const f=await fixture(t,2),{work,version:child}=f,parent=work.versions[0];
+ const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
+ const {VideoWorkStore,digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+ const owner={memberId:'member',platformOrigin:'https://fixture.invalid'},header={id:work.task.sessionId,cwd:work.cwd,accountOwner:owner};
+ const bindings={root:join(work.cwd,'card-state'),captureOwner:()=>({accountOwner:owner,ownerEpoch:'epoch',assertCurrent(){}}),session:()=>header};
+ const store=new VideoWorkStore(join(bindings.root,'video-works')),service=createVideoWorks({getBindings:()=>bindings,workspaceRoot:work.cwd,
+  sessionQuery:{listSessions:async()=>[header],readSession:async()=>({session:header,events:[],inheritedEventCount:0})}});
+ t.after(()=>service.close());
+ work.grants={session:{enabled:true,revision:1}};work.title='旧作品';work.displayId='original';
+ const portrait=f.f.receipt.artifacts.find(a=>a.kind==='cover');
+ Object.assign(parent,{operationId:f.f.receipt.operation_id,receipt:{...f.f.receipt,work_id:work.workId}});
+ const portraitPath=relative(work.cwd,join(f.f.run,portrait.path));
+ parent.artifacts.push({...portrait,path:portraitPath});
+ const landscape=child.artifacts[1],landscapeTarget={kind:'cover',platform:'douyin',orientation:'horizontal'};
+ child.artifacts=[landscape];child.snapshot.targets=[landscapeTarget];
+ child.identities.workActionRequest.targets=[landscapeTarget];
+ const declaration={...landscape,path:relative(f.run,resolve(work.cwd,landscape.path))};
+ child.receipt={...parent.receipt,output_root:f.run,version:2,redo_of_version:1,operation_id:child.operationId,artifacts:[declaration]};
+ for(const v of [parent,child])v.requestDigest=digest(v.snapshot);
+ const raw=await readFile(f.manifestPath);
+ const readCard=async()=>{
+  await store.update(digest(owner),()=>{},state=>{state.works[work.workId]=work;});
+  const result=await service.call({action:'detail',projection:'basic',workId:work.workId,version:2,ownerEpoch:'epoch'},{sessionId:'session'});
+  return result.work.delivery.artifacts.map(file=>file.relativePath);
+ };
+ assert.ok((await readCard()).includes(portraitPath));
+ child.receipt.redo_of_version=99;
+ assert.ok(!(await readCard()).includes(portraitPath));
+ assert.deepEqual(await readFile(f.manifestPath),raw);
+});
 
 test('cover publication lineage: direct and consecutive cover revisions preview the unchanged master',async t=>{
  for(const version of [2,4])await t.test('V'+version,async t=>{
@@ -137,6 +169,60 @@ test('cover publication lineage: real owned card repair supplies the private mas
  await assert.rejects(f.run(),{code:'CONTROLLED_BEFORE_RENDER'});assert.ok(proof);
 });
 
+test('missing cover targets keep the declared parent cover and video byte pins at the normal repair boundary',async t=>{
+ const f=await cardScopeFixture(t),final=await bindSubtitleFinal(f);
+ const cover={kind:'cover',platform:'douyin',orientation:'vertical',path:'existing-douyin.png',sha256:hash('original cover')};
+ await writeFile(join(f.bound.receipt.output_root,cover.path),'original cover');
+ f.bound.receipt.artifacts.push(cover);
+ f.bound.artifacts.push({...cover,path:join(f.bound.receipt.output_root,cover.path)});
+ const targets=['douyin','wechat_channels','kuaishou'].flatMap(platform=>['vertical','horizontal'].map(orientation=>({kind:'cover',platform,orientation})))
+  .filter(t=>t.platform!==cover.platform||t.orientation!==cover.orientation);
+ Object.assign(f.request,{coverRevision:{},targets});
+ f.engine.render=async(request,id,caller,signal,trusted)=>{
+  assert.deepEqual(request.targets,targets);
+  assert.equal(trusted.publicationVideo.sha256,final.sha256);
+  assert.deepEqual(trusted.subtitleCoverPins,[{platform:cover.platform,orientation:cover.orientation,path:join(f.bound.receipt.output_root,cover.path),
+   sha256:cover.sha256,snapshotSha256:f.bound.receipt.snapshot.sha256}]);
+  throw Object.assign(Error('CONTROLLED_MISSING_COVER_RENDER'),{code:'CONTROLLED_MISSING_COVER_RENDER'});
+ };
+ await assert.rejects(f.run(),{code:'CONTROLLED_MISSING_COVER_RENDER'});
+});
+
+test('a cover supplement previews five current covers, the exact parent portrait and the unchanged film',async t=>{
+ const f=await fixture(t,3),parent=f.work.versions[1],child=f.version;
+ const portrait=parent.artifacts[0],path=resolve(f.work.cwd,portrait.path),ownerRun=dirname(path);
+ const snap='a'.repeat(64),childSnap='b'.repeat(64);
+ parent.artifacts=[portrait];parent.receipt={output_root:ownerRun,snapshot:{sha256:snap},artifacts:[{...portrait,path:'portrait.png'}]};
+ const pin={platform:'douyin',orientation:'vertical',path,sha256:portrait.sha256,snapshotSha256:snap};
+ const targets=['douyin','wechat_channels','kuaishou'].flatMap(platform=>['vertical','horizontal'].map(orientation=>({kind:'cover',platform,orientation})))
+   .filter(t=>t.platform!==pin.platform||t.orientation!==pin.orientation);
+ child.snapshot.targets=targets;child.snapshot.subtitleCoverPins=[pin];child.identities.workActionRequest={...child.identities.workActionRequest,coverRevision:{},targets};
+ child.artifacts=[];f.manifest.artifacts=[];child.receipt={output_root:f.run,snapshot:{sha256:childSnap},artifacts:f.manifest.artifacts};
+ for(const platform of ['douyin','wechat_channels','kuaishou']) f.manifest.platforms[platform]={...f.manifest.platforms.douyin,covers:{}};
+ f.manifest.platforms.douyin.covers.portrait_3_4={path:relative(f.run,path),sha256:pin.sha256,snapshot_sha256:snap,orientation:'vertical'};
+ for(const target of targets){
+  const name=target.platform+'-'+target.orientation+'.png';
+  await copyFile(path,join(f.run,name));const declaration={...target,path:name,sha256:pin.sha256};
+  f.manifest.artifacts.push(declaration);child.artifacts.push({...declaration,path:relative(f.work.cwd,join(f.run,name))});
+  f.manifest.platforms[target.platform].covers[target.orientation==='vertical'?'portrait_3_4':'landscape_4_3']={
+   path:name,sha256:pin.sha256,snapshot_sha256:childSnap,orientation:target.orientation};
+ }
+ await f.save();
+ const {inheritedCopyCovers}=await import('../../app/input/packages/dsh-delivery-results/lib/cover-revision.js');
+ assert.deepEqual(inheritedCopyCovers(f.work,child).map(a=>a.pin),[pin]);
+ for(const platform of ['douyin','wechat_channels','kuaishou']){
+  f.binding.platform=platform;
+  const observed=await f.read();
+  assert.equal(observed.video.sha256,f.video.sha256);
+  assert.equal(observed.portraitCover.realPath,platform==='douyin'?path:join(f.run,platform+'-vertical.png'));
+  assert.equal(observed.landscapeCover.realPath,join(f.run,platform+'-horizontal.png'));
+ }
+ f.manifest.platforms.douyin.covers.portrait_3_4.path='portrait.png';
+ await f.save();await assert.rejects(f.read(),{code:'PUBLICATION_ARTIFACT_MISMATCH'});
+ child.snapshot.subtitleCoverPins=[{...pin,path:join(f.run,'portrait.png')}];
+ assert.throws(()=>inheritedCopyCovers(f.work,child),{code:'COVER_VERSION_BINDING_INVALID'});
+});
+
 const staleProjection44=JSON.parse(await readFile(new URL('./fixtures/original-cover-version-binding-20261116.json',import.meta.url),'utf8'));
 test('cover publication lineage: a receipt-backed completed master outranks its stale failed projection',()=>{
  const {work,pending}=structuredClone(staleProjection44),base=work.versions[0];
@@ -221,10 +307,20 @@ test('card preview binds native draft fields and refuses altered covers or 17-ch
 });
 
 test('music changes keep the selected cover version as parent and use its media editing baseline',async t=>{
+ for(const combined of [false,true])await t.test(combined?'music with cover titles and subtitle edits':'music alone',async t=>{
  const f=await cardScopeFixture(t,'repair','music-work',undefined,true),media=f.bound;
  const parent={...structuredClone(media),subtitleSourceVersion:1,reservation:{...media.reservation,version:2,operationId:'cover'},
-   snapshot:{task:media.task,targets:[],content:{title:'新封面'}},artifacts:[]};
+   snapshot:{task:media.task,targets:[],content:{title:'新封面'},source:media.snapshot.source,styles:f.originalInput.snapshot.styles},artifacts:[]};
  parent.receipt.version=2;parent.receipt.operation_id='cover';parent.receipt.redo_of_version=1;parent.receipt.artifacts=[];
+ if(combined){
+  const dir=parent.receipt.output_root,edit=JSON.stringify({source:media.snapshot.source,comparison:{frameRate:'25/1'}});
+  const result=JSON.stringify({cleanCoverFrame:{sourceFrame:4,parentSha256:media.snapshot.source.sha256},
+    sourceSha256:'c'.repeat(64),requestSha256:parent.receipt.request_sha256});
+  await writeFile(join(dir,'old-editing.json'),edit);await writeFile(join(dir,'render-result.json'),result);
+  parent.snapshot.source={...media.snapshot.source,sha256:'c'.repeat(64),frameSeconds:0};
+  parent.snapshot.coverSource={editing:{path:join(dir,'old-editing.json'),sha256:hash(edit)}};
+  parent.receipt.facts={rendererResult:{path:'render-result.json',sha256:hash(result)}};
+ }
  for(const platform of ['douyin','wechat_channels','kuaishou'])for(const orientation of ['vertical','horizontal']){
   const path=platform+'-'+orientation+'.png',bytes=Buffer.from(path),sha256=hash(bytes);
   await writeFile(join(parent.receipt.output_root,path),bytes);
@@ -237,7 +333,8 @@ test('music changes keep the selected cover version as parent and use its media 
  const draft={draftId:'music',version:1,target:{kind:'editing'},style,scope:'task',task:{...media.task}};
  f.engineState.drafts.music=draft;
  f.engineState.draftGrants={[media.task.sessionId]:['music']};
- const request={...f.request,version:2,musicOnly:true,draftRefs:[{draftId:'music',version:1}]};
+ const request={...f.request,version:2,draftRefs:[{draftId:'music',version:1}],...(combined?{action:'reviseSubtitle',
+   coverTitles:{title:'当前素材',subtitle:'新副标题'},replacements:[{wordIndex:0,text:'您好，'}]}:{musicOnly:true})};
  const {videoWorksRequest}=await import('../../packages/settings/video-settings/src/remote-codecs.ts');
  assert.equal(videoWorksRequest.safeParse(request).success,true);assert.equal(videoWorksRequest.safeParse({...request,targets:[{kind:'cover'}]}).success,false);
  delete f.engine.editing;
@@ -253,10 +350,21 @@ test('music changes keep the selected cover version as parent and use its media 
  track.sessionId=media.task.sessionId;await assert.rejects(run(),{code:'CONTROLLED_BEFORE_MEDIA'});
  const saved=f.state.works.work.versions.at(-1);
  assert.equal(saved.baseVersion,2);assert.equal(saved.version,3);assert.equal(saved.snapshot.source.sha256,media.snapshot.source.sha256);
- assert.equal(saved.snapshot.content.title,'新封面');assert.deepEqual(saved.snapshot.subtitleCoverPins.map(c=>c.sha256),parent.artifacts.map(c=>c.sha256));
- assert.deepEqual(saved.snapshot.targets.map(t=>t.kind),['subtitle','editing']);
- assert.deepEqual(saved.snapshot.styles.editing.audio.music,style.audio.music);assert.deepEqual(saved.identities.workActionRequest.musicOnly,true);
+ if(combined){
+  assert.equal(saved.snapshot.content.title,'当前素材');assert.equal(saved.snapshot.content.subtitle,'新副标题');
+  assert.equal(saved.snapshot.source.frameSeconds,4/25);
+  assert.equal(saved.snapshot.subtitleDisplay.units[0].text,'您好，');
+  assert.equal(saved.snapshot.subtitleCoverPins,undefined);
+  assert.deepEqual(saved.snapshot.targets.filter(t=>t.kind==='cover'),parent.receipt.artifacts.map(({platform,orientation})=>({kind:'cover',platform,orientation})));
+  assert.deepEqual(saved.identities.workActionRequest.coverTitles,request.coverTitles);
+  assert.equal(f.state.works.work.versions.length,3);assert.equal(f.stats().allocations,1);
+ }else{
+  assert.equal(saved.snapshot.content.title,'新封面');assert.deepEqual(saved.snapshot.subtitleCoverPins.map(c=>c.sha256),parent.artifacts.map(c=>c.sha256));
+  assert.deepEqual(saved.snapshot.targets.map(t=>t.kind),['subtitle','editing']);assert.equal(saved.identities.workActionRequest.musicOnly,true);
+ }
+ assert.deepEqual(saved.snapshot.styles.editing.audio.music,style.audio.music);
  assert.deepEqual(saved.snapshot.editing.audio.music,{mode:'selected',volume:.7,resource:f.originalInput.content.wav});
+ });
 });
 
 test('subtitles use the media parent and reserve a child of the selected cover version with six unchanged files',async t=>{
@@ -293,4 +401,136 @@ test('rebuilding a subtitle version keeps the bound cover references in the rend
  await assert.rejects(f.settingsScope.run(f.rec.settingsSnapshots[f.pipeline.id],()=>
    f.engine.repairWork(f.request,f.bound,{sessionId:f.bound.task.sessionId},control)),{code:'CAPTURED_RESERVATION'});
  assert.deepEqual(f.reserveInput.snapshot.subtitleCoverPins,pins);
+});
+
+test('archived cover version reads receipt metadata after its inherited master disappears',async t=>{
+ const {readArchivedPublicationBindings}=await import('../../app/input/packages/dsh-delivery-results/lib/work-tool-binding.js');
+ const f=await fixture(t),root=join(f.f.cwd,'publisher'),receipts=join(root,'direct-human-receipts');
+ await mkdir(receipts,{recursive:true,mode:0o700});
+ await unlink(resolve(f.work.cwd,f.video.path));
+ const b=f.binding;
+ Object.assign(b,{rootIntentId:'a'.repeat(64),intentId:'b'.repeat(64)});
+ const direct={schema_version:'baishang-direct-human-publish-receipt.v3',intent_id:b.intentId,requested_platforms:['douyin'],
+   task_child:{schema_version:'baishang-publish-task-child.v1',root_id:b.rootIntentId,intent_id:b.intentId,platform:'douyin',attempt:1}};
+ const write=async()=>{
+  const pins={package_id:b.packageId,source_video_sha256:b.videoSha256,manifest_sha256:b.manifestSha256,manifest_path:f.reference.manifestPath};
+  Object.assign(direct,pins);Object.assign(direct.task_child,pins);
+  const bytes=JSON.stringify(direct);await writeFile(join(receipts,b.intentId+'.json'),bytes);
+  b.originalReceiptSha256=hash(bytes);
+ };
+ f.version.identities.publications=[b];f.version.publicationPreviews=[f.reference];
+ const read=(check=()=>{})=>readArchivedPublicationBindings({work:f.work,version:f.version,check,publishReceiptRoot:root});
+ await write();const [row]=await read();assert.equal(row.intentId,b.rootIntentId);assert.equal(row.accounts.douyin,b.account);
+ await assert.rejects(f.read(),'missing video still prevents preview');
+ const video=f.manifest.video;delete f.manifest.video;
+ for(const source of ['final_video','artifacts']) {
+  if(source==='final_video')f.manifest.final_video=video;
+  else {delete f.manifest.final_video;f.manifest.artifacts.push({...video,kind:'video',role:'final-video'});}
+  await f.save();await write();assert.equal((await read())[0].videoSha256,b.videoSha256);
+ }
+ for(const field of ['workId','taskId','version','videoSha256','account','originalReceiptSha256']) {
+   const old=b[field];b[field]=field==='version'?3:'other';
+   await assert.rejects(read(),{code:'PUBLICATION_BINDING_CHANGED'},field);b[field]=old;
+ }
+ direct.task_child.root_id='c'.repeat(64);await write();
+ await assert.rejects(read(),{code:'PUBLICATION_BINDING_CHANGED'});
+ direct.task_child.root_id=b.rootIntentId;await write();
+ await assert.rejects(read(()=>{throw Object.assign(Error('MEMBER_CHANGED'),{code:'MEMBER_CHANGED'});}),{code:'MEMBER_CHANGED'});
+ await unlink(join(receipts,b.intentId+'.json'));assert.deepEqual(await read(),[]);
+});
+
+test('cover-only lineage preserves only the selected parent’s unchanged Channels draft',()=>{
+  const {work,pending}=structuredClone(staleProjection44);
+  const base=work.versions[0];
+  base.snapshot.content.platformCopy.wechat_channels.title='客户，到了';
+  base.snapshot.content.wechatTitleDraft=true;
+  pending.snapshot.content.platformCopy=structuredClone(base.snapshot.content.platformCopy);
+  pending.snapshot.content.wechatTitleDraft=true;
+  const read=()=>inheritedCoverVideo(work,pending,{pending:true});
+  assert.equal(read().artifact.sha256,base.artifacts[0].sha256);
+  base.snapshot.content.wechatTitleDraft=false;
+  assert.throws(read,{code:'COVER_VERSION_BINDING_INVALID'});
+  base.snapshot.content.wechatTitleDraft=true;
+  pending.snapshot.content.platformCopy.wechat_channels.title='借用其他标题';
+  assert.throws(read,{code:'COVER_VERSION_BINDING_INVALID'});
+});
+
+test('copy-only lineage requires exactly the requested new copy, a known platform and the bound source video',()=>{
+  const original=structuredClone(staleProjection44);
+  delete original.work.versions[0].snapshot.content.platformCopy;
+  const request=original.pending.identities.workActionRequest,copy={wechat_channels:{title:'客户到了大陈马上来',description:'原对白'}};
+  request.coverRevision={platformCopy:copy};
+  original.pending.snapshot.content.platformCopy=structuredClone(copy);
+  const read=fixture=>inheritedCoverVideo(fixture.work,fixture.pending,{pending:true});
+  assert.equal(read(original).artifact.sha256,original.work.versions[0].artifacts[0].sha256);
+  for(const change of [
+    f=>{f.pending.snapshot.content.platformCopy.wechat_channels.title='未经提交的文案';},
+    f=>{const {coverRevision}=f.pending.identities.workActionRequest;coverRevision.platformCopy.other=coverRevision.platformCopy.wechat_channels;},
+    f=>{f.pending.identities.workActionRequest.coverRevision.title='同时改动封面';},
+    f=>{f.pending.snapshot.source.sha256='a'.repeat(64);},
+  ]){
+    const f=structuredClone(original);
+    change(f);
+    assert.throws(()=>read(f),{code:'COVER_VERSION_BINDING_INVALID'});
+  }
+});
+
+for(const field of ['platform','orientation','snapshotSha256'])test('read and retain a sparse cover without inferring '+field,async t=>{
+ const f=await cardScopeFixture(t,'repair');
+ const file=join(f.bound.receipt.output_root,'portrait.png');
+ const bytes=Buffer.from('original-cover'),sha256=hash(bytes);
+ await writeFile(file,bytes);
+ const pins=[{platform:'douyin',orientation:'vertical',path:file,sha256,snapshotSha256:'c'.repeat(64)}];
+ delete pins[0][field];
+ f.bound.snapshot.subtitleCoverPins=pins;
+ f.bound.artifacts.push({kind:'cover',path:file,sha256});
+ f.hook(stage=>{if(stage==='reserve')throw Object.assign(Error('CAPTURED_RESERVATION'),{code:'CAPTURED_RESERVATION'});});
+ const control={signal:f.f.signal.signal,assertCurrent:async()=>f.f.captured.assertCurrent()};
+ await assert.rejects(f.settingsScope.run(f.rec.settingsSnapshots[f.pipeline.id],()=>
+   f.engine.repairWork(f.request,f.bound,{sessionId:f.bound.task.sessionId},control)),{code:'CAPTURED_RESERVATION'});
+ assert.deepEqual(f.reserveInput.snapshot.subtitleCoverPins,pins);
+});
+
+for (const omit of ['none','platform','orientation','snapshotSha256']) test('new manifest requires all retained cover metadata '+omit, async t => {
+ const f=await cardScopeFixture(t);
+ const file=join(f.bound.receipt.output_root,'source-portrait.png'),bytes='original-rendered-cover';
+ await writeFile(file,bytes);
+ const pin={platform:'douyin',orientation:'vertical',path:file,sha256:hash(bytes),snapshotSha256:'d'.repeat(64)};
+ if(omit!=='none')delete pin[omit];
+ const old=structuredClone(pin),input=f.originalInput;
+ const {matchesReusedCoverMappings}=await import('../../app/input/packages/dsh-delivery-results/lib/cover-revision.js');
+ f.engine.verifyResult=async()=>f.bound.receipt.artifacts;
+ await writeFile(join(input.outputRoot,'snapshot.json'),canonical(input.snapshot));
+ const req={task:f.bound.task,redoOfVersion:1};
+ const result={warnings:[],measurements:{},requestFileSha256:'f'.repeat(64),evidence:{sha256:'c'.repeat(64)}};
+ const reservation={...f.bound.reservation,displayId:'display',version:2};
+ const call=f.engine.publicationReceipt(req,reservation,input,result,f.bound.requestDigest,undefined,{check(){}},undefined,undefined,{subtitleCoverPins:[pin]});
+ if(omit==='none') {
+  const issued=await call;const manifest=JSON.parse(issued.manifest);
+  assert.equal(matchesReusedCoverMappings(manifest.platforms,input.outputRoot,[pin]),true);
+  assert.deepEqual(manifest.platforms.douyin.covers.portrait_3_4,{path:'source-portrait.png',orientation:'vertical',sha256:pin.sha256,snapshot_sha256:pin.snapshotSha256});
+ }else{
+  await assert.rejects(call,{code:omit==='snapshotSha256'?'COVER_VERSION_BINDING_INVALID':'INVALID_STYLE'});
+ }
+ assert.deepEqual(pin,old);
+ assert.deepEqual(await readFile(file),Buffer.from(bytes));
+});
+
+test('a requested replacement never consumes unrelated archived cover metadata from the same version',async t=>{
+ const f=await cardScopeFixture(t);await bindSubtitleFinal(f);
+ const target={kind:'cover',platform:'douyin',orientation:'vertical'};
+ const cover={...target,path:'existing-douyin.png',sha256:hash('original cover')};
+ await writeFile(join(f.bound.receipt.output_root,cover.path),'original cover');
+ f.bound.receipt.artifacts.push(cover);
+ f.bound.artifacts.push({...cover,path:join(f.bound.receipt.output_root,cover.path)});
+ const archived=[{legacyNote:'uninterpreted old entry'}];f.bound.snapshot.subtitleCoverPins=structuredClone(archived);
+ Object.assign(f.request,{coverRevision:{},targets:[target]});
+ f.engine.render=async(request,id,caller,signal,trusted)=>{
+  assert.deepEqual(request.targets,[target]);assert.equal(trusted.subtitleCoverPins,undefined);
+  throw Object.assign(Error('BEFORE_REPLACEMENT_RENDER'),{code:'BEFORE_REPLACEMENT_RENDER'});
+ };
+ const control={signal:f.f.signal.signal,assertCurrent:async()=>f.f.captured.assertCurrent()};
+ await assert.rejects(f.settingsScope.run(f.rec.settingsSnapshots[f.pipeline.id],()=>
+  f.engine.repairWork(f.request,f.bound,{sessionId:f.bound.task.sessionId},control)),{code:'BEFORE_REPLACEMENT_RENDER'});
+ assert.deepEqual(f.bound.snapshot.subtitleCoverPins,archived);
 });

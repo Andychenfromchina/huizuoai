@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lookup } from 'node:dns/promises';
+import { lookup, resolve4, resolve6 } from 'node:dns/promises';
 import { constants, lstatSync, unlinkSync } from 'node:fs';
 import { link, lstat, open, realpath, statfs } from 'node:fs/promises';
 import https from 'node:https';
@@ -124,25 +124,48 @@ export async function secureMediaFetch(raw, { signal, headers = {}, assertCurren
   await check();
   const safeHeaders = { 'accept-encoding': 'identity' };
   for (const name of ['range', 'if-range']) if (headers[name]) safeHeaders[name] = headers[name];
-  // Use Node's normal TLS/certificate/SNI handling. Filter the DNS lookup used
-  // by that socket, rather than building a separate DNS-to-TLS identity protocol.
-  const publicLookup = (hostname, options, callback) => {
-    Promise.resolve().then(async () => {
-      await check();
-      let addresses;
-      try { addresses = await (deps.lookup ?? lookup)(hostname, { ...options, all: true }); }
-      catch { throw new MediaDownloadError('DOWNLOAD_NETWORK_ERROR'); }
-      await check();
-      if (!addresses.length) destinationFailure('DNS_EMPTY');
-      if (addresses.some(a => !publicAddress(a.address))) destinationFailure('DNS_NON_PUBLIC');
-      if (addresses.some(a => isIP(a.address) !== a.family)) destinationFailure('DNS_FAMILY_MISMATCH');
-      return addresses;
-    }).then(addresses => options.all ? callback(null, addresses) :
-      callback(null, addresses[0].address, addresses[0].family), error => callback(safeError(error)));
+  const {proxyRouteFor}=await import('@deepseek-ai/dsh-http-proxy');
+  const route=proxyRouteFor(url);
+  // Check the DNS result that will actually be dialled. A tunnel to the name
+  // would permit the proxy to resolve a different endpoint after this check.
+  async function addressesFor(hostname,options) {
+    await check();
+    let addresses;
+    try { addresses=await (deps.lookup??lookup)(hostname,{...options,all:true}); }
+    catch { throw new MediaDownloadError('DOWNLOAD_NETWORK_ERROR'); }
+    await check();
+    if(route.proxied&&addresses.length&&addresses.every(({address,family})=>family===4&&isIP(address)===4&&/^198\.(18|19)\./u.test(address))){
+      // getaddrinfo may use synthetic addresses. Retry only this documented fake-IP
+      // range via the system's configured recursive DNS servers, once for each family.
+      const resolveFamily=async (family,query)=>{
+        try { return (await query(hostname)).map(address=>({address,family})); }
+        catch(error){if(error?.code==='ENODATA')return [];destinationFailure('DNS_NON_PUBLIC');}
+      };
+      const results=await Promise.all([resolveFamily(4,deps.resolve4??resolve4),resolveFamily(6,deps.resolve6??resolve6)]);
+      await check();addresses=results.flat();
+    }
+    if(!addresses.length)destinationFailure('DNS_EMPTY');
+    if(addresses.some(a=>!publicAddress(a.address)))destinationFailure('DNS_NON_PUBLIC');
+    if(addresses.some(a=>isIP(a.address)!==a.family))destinationFailure('DNS_FAMILY_MISMATCH');
+    return addresses;
+  }
+  const publicLookup=(hostname,options,callback)=>{
+    addressesFor(hostname,options).then(addresses=>options.all?callback(null,addresses):
+      callback(null,addresses[0].address,addresses[0].family),error=>callback(safeError(error)));
   };
+  const connection={agent:false,lookup:publicLookup};
+  if(route.proxied){
+    const original=url.hostname.replace(/^\[|\]$/gu,'');
+    connection.hostname=isIP(original)?original:(await addressesFor(original,{}))[0].address;
+    // CONNECT uses the checked IP, while TLS and HTTP still identify the original URL.
+    connection.agent=new https.Agent({keepAlive:false,proxyEnv:{https_proxy:route.proxy}});
+    connection.servername=isIP(original)?'':original;
+    safeHeaders.host=url.host;
+  }
+  await check();
   return new Promise((resolveResponse, reject) => {
-    const req = (deps.request ?? https.request)(url, { method: 'GET', agent: false,
-      rejectUnauthorized: true, lookup: publicLookup, headers: safeHeaders, signal }, response => {
+    const req = (deps.request ?? https.request)(url, { method: 'GET', ...connection,
+      rejectUnauthorized: true, headers: safeHeaders, signal }, response => {
       resolveResponse({ status: response.statusCode,
         headers: { get: key => response.headers[key.toLowerCase()] ?? null }, body: response });
     });

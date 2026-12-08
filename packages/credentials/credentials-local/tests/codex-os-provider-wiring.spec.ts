@@ -3,40 +3,39 @@ import { Context } from '@deepseek-ai/cordis'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialRef, type CredentialInfo, type CredentialRef, type ResolvedCredential } from '@deepseek-ai/dsh-credentials'
+import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 // Product startup uses this exact module. Only its native pipe exchange is a
 // test boundary; no installed profile, Keychain or supplier is accessed here.
 const productStoreUrl = new URL('../../../../app/credential-os-store.mjs', import.meta.url)
-const { createCredentialOSStore } = await import(productStoreUrl.href)
 const OWNER = { platformOrigin: 'https://bot8.ssslemon.com', memberId: 'fixture-owner' }
 const VIDEO = credentialRef(`BAISHANG_VIDEO_${'A'.repeat(32)}_API_KEY`)
 const MODEL = credentialRef(`BAISHANG_MODEL_${'B'.repeat(32)}_API_KEY`)
-type Auth = { accountOwner: typeof OWNER, assertCurrent: () => void, operationId?: string }
-type Receipt = { accountOwner: typeof OWNER, ref: string, operationId: string, status: string }
-interface ProductCredentials {
-  resolve(ref: CredentialRef, auth?: Auth): Promise<ResolvedCredential | undefined>
-  describe(ref: CredentialRef, auth?: Auth): Promise<CredentialInfo>
-  queryWrite(ref: CredentialRef, operationId: string, auth: Auth): Promise<Receipt>
-  writeOnce(ref: CredentialRef, value: string, operationId: string, auth: Auth): Promise<Receipt>
-  set(ref: CredentialRef, value: string): Promise<void>
-  unset(ref: CredentialRef): Promise<void>
+type Auth = { accountOwner: typeof OWNER; assertCurrent: () => void; operationId?: string }
+type WireRequest = { action: string; accountOwner?: typeof OWNER; ref?: string; operationId?: string; valueBase64?: string }
+type WireReply = { exitCode: number; stdout: string }
+type StoreModule = {
+  createCredentialOSStore: (ctx: Context, exchange: (request: WireRequest, beforeSend: () => void) => Promise<WireReply>) => {
+    initialize(): Promise<void>
+    service: object
+    dispose(): void
+  }
 }
-type WireRequest = { action: string, accountOwner?: typeof OWNER, ref?: string, operationId?: string, valueBase64?: string }
-type WireReply = { exitCode: number, stdout: string }
-const cleanups: Array<() => Promise<void>> = []
+const { createCredentialOSStore } = await import(productStoreUrl.href) as StoreModule
+const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => { while (cleanups.length) await cleanups.pop()!() })
 function deferred() {
   let resolve!: () => void
-  const promise = new Promise<void>(done => { resolve = done })
+  const promise = new Promise<void>((done) => { resolve = done })
   return { promise, resolve }
 }
 const ok = (value: object): WireReply => ({ exitCode: 0, stdout: JSON.stringify({ ok: true, ...value }) })
 const found = (request: WireRequest): WireReply => ok({ status: 'found', accountOwner: request.accountOwner,
   ref: request.ref, valueBase64: Buffer.from('synthetic-private-value').toString('base64') })
 
-async function setup(options: { file?: string, native?: boolean,
+async function setup(options: { file?: string
+  native?: boolean
   exchange?: (request: WireRequest) => Promise<WireReply> } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-credentials-local-os-wiring-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
@@ -46,14 +45,15 @@ async function setup(options: { file?: string, native?: boolean,
   const fiber = ctx.plugin(LocalCredentialProvider, { path, watch: false })
   cleanups.push(async () => { await fiber.dispose() })
   await fiber
-  const credentials = ctx.credentials as unknown as ProductCredentials
+  const credentials = ctx.credentials
+  if (!(credentials instanceof LocalCredentialProvider)) throw new Error('LocalCredentialProvider was not mounted')
   let generation = 0
   const capture = (accountOwner = OWNER): Auth => {
     const expected = generation
     return { accountOwner, assertCurrent() { if (generation !== expected) throw new Error('MEMBER_CHANGED') } }
   }
   ctx.provide('membershipSession', { captureBusinessSession: () => capture() })
-  const authorized: Array<{ ref: string, mode: string, operationId?: string }> = []
+  const authorized: Array<{ ref: string; mode: string; operationId?: string }> = []
   const authority = { async authorizeCredentialRef(ref: string, mode: string, auth: Auth, operationId?: string) {
     auth.assertCurrent()
     if (![VIDEO, MODEL].includes(ref as CredentialRef)) throw new Error('CREDENTIAL_NOT_OWNED')
@@ -74,7 +74,7 @@ async function setup(options: { file?: string, native?: boolean,
     })
     await store.initialize()
     ctx.provide('credentialSecureStorage', store.service)
-    cleanups.push(async () => { store.dispose() })
+    cleanups.push(() => { store.dispose() })
   }
   return { ctx, credentials, capture, sent, authorized, path, refresh() { generation++ } }
 }
@@ -116,7 +116,7 @@ describe('normal credentials provider to owner-bound native store', () => {
 
   it('discards a read if the same member generation changes while the native reply is pending', async () => {
     const entered = deferred(), release = deferred()
-    const f = await setup({ exchange: async request => { entered.resolve(); await release.promise; return found(request) } })
+    const f = await setup({ exchange: async (request) => { entered.resolve(); await release.promise; return found(request) } })
     const result = f.credentials.resolve(VIDEO, f.capture())
     await entered.promise
     f.refresh(); release.resolve()
@@ -131,7 +131,7 @@ describe('normal credentials provider to owner-bound native store', () => {
   })
 
   it('preserves unknown writes and queries the original operation without a second write', async () => {
-    const f = await setup({ exchange: async request => {
+    const f = await setup({ exchange: async (request) => {
       if (request.action === 'writeOnce') throw new Error('synthetic lost native reply')
       return ok({ accountOwner: request.accountOwner, ref: request.ref, operationId: request.operationId, status: 'not-attempted' })
     } })

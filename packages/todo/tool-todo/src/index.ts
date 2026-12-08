@@ -10,7 +10,7 @@ import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { TodoItem } from './types.ts'
+import type { TodoItem, TodoTurnEnd } from './types.ts'
 // Type-only: resolves the required ctx.sessionProjections service declaration.
 import type {} from '@deepseek-ai/dsh-session-projection'
 // The `todos` projection-key declaration lives in src/types.ts (its one home);
@@ -132,6 +132,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
     wire: { viewSchema: todosProjectionSchema, view: state => state, summary: false },
     stateVersion: 2,
+  })
+  const turnEndSchema = zod.enum(['ended', 'interrupted']).nullable()
+  await ctx.sessionProjections.register<'todoTurnEnd', TodoTurnEnd | null>({
+    key: 'todoTurnEnd',
+    stateSchema: turnEndSchema,
+    init: () => null,
+    apply: (state, event) => {
+      if (event.type === 'turn/start') return null
+      if (event.type === 'turn/end') return event.data.reason.kind === 'aborted' ? 'interrupted' : 'ended'
+      return state
+    },
+    wire: { viewSchema: turnEndSchema, view: state => state, summary: false },
+    stateVersion: 1,
   })
   ctx.tools.register(defineTool({
     name: 'todo_write',

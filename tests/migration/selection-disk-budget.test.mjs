@@ -85,7 +85,7 @@ test('original source analysis scratch is retained and time-stretched output cha
 });
 test('actual preparation counts selected transcript words and checks identities after reading',async()=>{
  const code=readFileSync(media+'video-settings.mjs','utf8');
- const body=code.slice(code.indexOf('export async function prepareVideoSettings('),code.indexOf('export async function renderVideoSettings(')).replace('export ','');
+ const body=code.slice(code.indexOf('function transcriptPins('),code.indexOf('export async function renderVideoSettings(')).replace('export ','');
  const words=[{start:1,end:2},{start:732,end:733},{start:780,end:781}];
  const x=structuredClone(input);x.snapshot.fonts=[];x.snapshot.rendererIdentity={};x.runtime={ffmpeg:{path:'/ffmpeg'},ffprobe:{path:'/ffprobe'}};x.content.transcripts=[{path:'/transcript'}];
  let changed=false,reads=0,checks=0;

@@ -110,10 +110,10 @@ it('keeps an edge-anchored flyout in the viewport and dismisses it on an outside
 })
 
 const mainMenu = () => within(screen.getByRole('group', { name: t('member.menuTitle') }))
-const signOut = () => mainMenu().getByRole('button', { name: t('member.logout') }) as HTMLButtonElement
+const signOut = () => mainMenu().getByRole<HTMLButtonElement>('button', { name: t('member.logout') })
 
 it('signs the current member out once from the last row of the main popup and closes the member view', async () => {
-  const pending = Promise.withResolvers<void>()
+  const pending = Promise.withResolvers<undefined>()
   const logout = vi.fn(() => pending.promise)
   const { openAccountSwitch, view } = setup(false, { logout })
   const row = signOut()
@@ -127,8 +127,10 @@ it('signs the current member out once from the last row of the main popup and cl
   expect(signOut().disabled).toBe(true)
   expect(signOut().getAttribute('aria-busy')).toBe('true')
   expect(view.getSnapshot().page).toBe('overview')
-  pending.resolve()
-  await waitFor(() => expect(screen.queryByRole('group', { name: t('member.menuTitle') })).toBeNull())
+  pending.resolve(undefined)
+  await waitFor(() => {
+    expect(screen.queryByRole('group', { name: t('member.menuTitle') })).toBeNull()
+  })
   expect(view.getSnapshot()).toMatchObject({ page: null, owner: null })
   expect(logout).toHaveBeenCalledTimes(1)
   expect(openAccountSwitch).not.toHaveBeenCalled()
@@ -143,7 +145,9 @@ it('keeps the popup open with the failure notice when signing out fails, and all
   expect(signOut().getAttribute('aria-busy')).toBe('false')
   expect(view.getSnapshot().page).toBe('overview')
   fireEvent.click(signOut())
-  await waitFor(() => expect(screen.queryByRole('group', { name: t('member.menuTitle') })).toBeNull())
+  await waitFor(() => {
+    expect(screen.queryByRole('group', { name: t('member.menuTitle') })).toBeNull()
+  })
   expect(logout.mock.calls).toEqual([['fixture'], ['fixture']])
 })
 

@@ -58,6 +58,9 @@
     },
     {
       "path": "../ui-tool"
+    },
+    {
+      "path": "../../util/crypto"
     }
   ]
 }

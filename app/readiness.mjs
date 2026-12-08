@@ -7,22 +7,40 @@ import {symbols} from '@deepseek-ai/cordis';
 import {matchCharacterSelector} from './input/packages/dsh-character-settings/lib/role-store.js';
 const identity=value=>value?.[symbols.original]??value;
 const fail=code=>{throw Object.assign(new Error(code),{code});};
-const item=(id,state,code,page='video-settings',subject)=>({id,state,code,page,...(subject?{subject}:{})});
+const DIRECTORY_NAMES = { materials_folder: '素材目录', output_folder: '成片输出目录', storage: '附件存储目录' };
+const DIRECTORY_ERRORS = {
+  SOURCE_NOT_FOUND: '不存在或路径中包含非目录项。',
+  MEDIA_DIRECTORY_NOT_CONFIGURED: '尚未设置。',
+  MEDIA_DIRECTORY_PERMISSION_DENIED: '没有访问权限。',
+  MEDIA_DIRECTORY_CHANGED: '已变更，请重新选择。',
+  MEDIA_DIRECTORY_UNAVAILABLE: '暂时无法访问。',
+};
+const ROLE_DETAILS = {
+  ROLE_NOT_FOUND: name => `未找到已保存的角色「${name}」，请到「短剧角色」核对名称。`,
+  ROLE_ASSETS_INCOMPLETE: name => `角色「${name}」尚未同时配置真人形象与声音，请到「短剧角色」补齐。`,
+};
+const item=(id,state,code,page='video-settings',subject)=>{
+  const detail=state!=='blocked' ? undefined
+    : Object.hasOwn(DIRECTORY_NAMES,id) && DIRECTORY_ERRORS[code] ? DIRECTORY_NAMES[id]+DIRECTORY_ERRORS[code]
+    : subject!==undefined && ROLE_DETAILS[code] ? ROLE_DETAILS[code](subject) : undefined;
+  return {id,state,code,page,...(subject!==undefined?{subject}:{}),...(detail?{detail}:{})};
+};
 const codeOf=(value,fallback)=>/^[A-Z][A-Z0-9_]{2,63}$/.test(value??'')?value:fallback;
 // R71 / PRD R1.3 + R8 (chat B): the readiness budget stays 10 s (F05). A check that fails or runs out of time carries
 // where its time went: the stage it was in, when each stage began, and how many caller checks each stage made. This is
 // a diagnostic for logs and the diagnostics bundle only; it is never member text and never part of a route answer.
 export const READINESS_BUDGET_MS=10000,READINESS_DIAGNOSTIC_SCHEMA='huizuo-readiness-diagnostic.v1';
 const MAX_FAILURES=8;
-function stageClock(){
+function stageClock(onProgress){
   const t0=performance.now(),rows=[],at=()=>Math.round(performance.now()-t0);
   return {
-    enter(stage){rows.push({stage,atMs:at(),checks:0});},
+    enter(stage){rows.push({stage,component:stage,atMs:at(),checks:0});onProgress?.(stage,stage);},
+    component(name){const row=rows.at(-1);row.component=name;onProgress?.(row.stage,name);},
     // A caller check inside a stage (mediaReadiness calls it while it works): proof the stage was still moving.
     tick(){const row=rows.at(-1);if(row){row.checks++;row.lastCheckMs=at();}},
     diagnostic(error,request,required){
       const code=codeOf(error?.code,error?.name==='TimeoutError'?'READINESS_TIMEOUT':error?.name==='AbortError'?'READINESS_ABORTED':'READINESS_FAILED');
-      return {schema:READINESS_DIAGNOSTIC_SCHEMA,code,elapsedMs:at(),budgetMs:READINESS_BUDGET_MS,stage:rows.at(-1)?.stage??'start',
+      return {schema:READINESS_DIAGNOSTIC_SCHEMA,code,elapsedMs:at(),budgetMs:READINESS_BUDGET_MS,stage:rows.at(-1)?.stage??'start',component:rows.at(-1)?.component??'start',
         stages:rows.map(row=>({...row})),pipeline:request?.pipeline??null,
         requirements:required?{fontIds:required.fontIds.length,asr:required.asr,autoEditor:required.autoEditor}:null};
     },
@@ -73,7 +91,7 @@ export function mountReadiness(ctx,bindings,{root}={}){
     if(required!==undefined&&(!required||Object.keys(required).some(key=>!['fontIds','asr','autoEditor'].includes(key))
       ||!Array.isArray(required.fontIds)||required.fontIds.length>128||required.fontIds.some(id=>typeof id!=='string'||!id||id.length>256)
       ||typeof required.asr!=='boolean'||typeof required.autoEditor!=='boolean'))fail('READINESS_INVALID');
-    const clock=stageClock();let owner;
+    const clock=stageClock(options.onProgress);let owner;
     try{
     const {signal,check,wait,captured}=capture(options);owner=captured.accountOwner;
     const ticked=()=>{clock.tick();check();};
@@ -95,7 +113,7 @@ export function mountReadiness(ctx,bindings,{root}={}){
       items.push(required&&!wanted.size?item('fonts','ready','FONTS_NOT_REQUIRED'):!Array.isArray(fonts)?item('fonts','unknown','FONTS_UNCHECKED'):[...wanted].some(id=>!available.has(id))?item('fonts','blocked','FONT_UNAVAILABLE'):
         !required&&!fonts.some(x=>x.available!==false&&x.chineseRecommended===true)?item('fonts','blocked','FONT_NO_CHINESE'):item('fonts','ready','FONTS_AVAILABLE'));
       clock.enter('media');let media;
-      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:ticked,cwd:services.sessions?.get(options.sessionId)?.header?.cwd,...(required?{requirements:required}:{}),directories:{
+      try{media=await wait(()=>bindings.mediaReadiness(captured,{signal,assertCurrent:ticked,onComponent:name=>clock.component(name),cwd:services.sessions?.get(options.sessionId)?.header?.cwd,...(required?{requirements:required}:{}),directories:{
         materials:options.materialsDirectory??services.baishangLocalMaterials?.get?.('baishang-local-materials')?.root??null,
         output:options.outputDirectory??null}}));}catch{check();}
       for(const [needed,id,row] of [[required?.asr,'asr',media?.dependencies],[required?.autoEditor,'auto_editor',media?.autoEditor]])if(needed)
@@ -107,7 +125,7 @@ export function mountReadiness(ctx,bindings,{root}={}){
       }
     }
     clock.enter('generation');let generation;
-    try{generation=await wait(()=>bindings.generationReadiness(captured,{signal,roles:request.pipeline==='generation'?(request.roles??[]):[]}));}catch{check();}
+    try{generation=await wait(()=>bindings.generationReadiness(captured,{signal,rendererOnly:request.pipeline==='edit',onComponent:name=>clock.component(name),roles:request.pipeline==='generation'?(request.roles??[]):[]}));}catch{check();}
     const ffmpeg=generation?.ffmpeg;
     items.push(item('renderer',ffmpeg?.state==='ready'?'ready':ffmpeg?.state==='blocked'?'blocked':'unknown',codeOf(ffmpeg?.code,ffmpeg?.state==='ready'?'RENDERER_READY':'FFMPEG_UNAVAILABLE')));
     if(request.pipeline==='generation')for(const key of ['provider','credential','policy','catalog']){
@@ -181,7 +199,7 @@ function safeResult(result,cached=false){
     const legacyAccount=cached&&row?.id==='model_reachable'&&row.page==='account';
     if(!/^[a-z_]{1,32}$/.test(row?.id)||!['ready','blocked','unknown'].includes(row.state)||!codeOf(row.code)||
       !legacyAccount&&!['video-settings','models','characters'].includes(row.page)||row.subject!==undefined&&(typeof row.subject!=='string'||row.subject.length>128))fail('READINESS_HISTORY_INVALID');
-    return {id:row.id,state:row.state,code:row.code,page:row.page,...(row.subject!==undefined?{subject:row.subject}:{})};
+    return item(row.id,row.state,row.code,row.page,row.subject);
   })};
 }
 function createLastResults(root){

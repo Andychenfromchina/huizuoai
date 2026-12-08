@@ -1,5 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
+import { SessionFormatUnsupportedError } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -49,7 +51,11 @@ describe('current event admission at EOF', () => {
   it.each([{ surfaceOp: 'append' }, { sourceEventSeqs: [] }])('refuses unknown required metadata %j without truncating a provider append', async (metadata) => {
     const event = { type: 'future/required', seq: 0, time: 1, data: {}, ...metadata }
     const bytes = Buffer.from([header, event].map(row => JSON.stringify(row)).join('\n') + '\n')
-    expect(scanLog(bytes)).toMatchObject({ events: [event], committedBytes: bytes.length })
+    const codec = sessionFormatCatalog.createRestore(header, { recovery: 'strict', validation: 'transformed' })
+    codec.decodeRow(event)
+    expect(codec.finish().events).toEqual([event])
+    const reason = `session "${id}" contains event type "${event.type}" (seq ${event.seq}) unknown to this harness and not marked ignorable`
+    expect(() => scanLog(bytes)).toThrow(reason)
     const path = await store(bytes)
     const sourceStat = await stat(path)
     for (const access of ['read', 'write'] as const) {
@@ -62,7 +68,10 @@ describe('current event admission at EOF', () => {
           await handle.close()
         }
       }
-      await expect(operation()).rejects.toThrow('unknown to this harness and not marked ignorable')
+      const rejected = operation()
+      await expect(rejected).rejects.toBeInstanceOf(SessionFormatUnsupportedError)
+      await expect(rejected).rejects.toThrow(reason)
+      await expect(rejected).rejects.toMatchObject({ location: { kind: 'jsonl', path } })
       expect(await readFile(path)).toEqual(bytes)
       expect(await stat(path)).toMatchObject({ dev: sourceStat.dev, ino: sourceStat.ino })
     }

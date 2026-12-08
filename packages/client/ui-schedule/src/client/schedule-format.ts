@@ -351,10 +351,11 @@ export function formatScheduleFrequency(
  * @param scheduledAt - durable UTC target.
  * @param locale - BCP-47 locale owning the month name, day order, and clock.
  * @param timeZone - IANA zone of the task's own rule, or undefined for the browser zone.
+ * @param precise - Include seconds and milliseconds on observed delivery and read times.
  * @returns the localized month, day, and time, with the year when it is not the
  * current one, or the raw instant when the value cannot be parsed.
  */
-export function formatScheduleNextRun(scheduledAt: string, locale: string, timeZone?: string): string {
+export function formatScheduleNextRun(scheduledAt: string, locale: string, timeZone?: string, precise = false): string {
   const at = Date.parse(scheduledAt)
   if (Number.isNaN(at)) return scheduledAt
   const zone = timeZone === undefined ? {} : { timeZone }
@@ -365,6 +366,7 @@ export function formatScheduleNextRun(scheduledAt: string, locale: string, timeZ
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
+    ...(precise ? { second: '2-digit' as const, fractionalSecondDigits: 3 as const } : {}),
     ...zone,
   }).format(at)
 }
@@ -510,4 +512,31 @@ export function orderScheduleRecords<T extends ScheduleRecord>(records: readonly
     if (leftOverdue !== rightOverdue) return Number(rightOverdue) - Number(leftOverdue)
     return leftTime - rightTime || left.index - right.index
   }).map(({ record }) => record)
+}
+
+/**
+ * Display an occurrence in its saved rule zone, Beijing time and device time.
+ * @param at - Timestamp read from the schedule or delivery receipt.
+ * @param locale - Locale for clock and calendar formatting.
+ * @param ruleZone - IANA identifier retained from the rule when available.
+ * @param precise - Include subsecond detail for recorded delivery times.
+ * @returns The clock readings with zone labels, or the original invalid timestamp.
+ */
+export function formatOccurrenceZones(at: string, locale: string, ruleZone?: string, precise = false): string {
+  const instant = Date.parse(at)
+  if (!Number.isFinite(instant)) return at
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const places = new Set([ruleZone, 'Asia/Shanghai', deviceZone])
+  const values: string[] = []
+  for (const timeZone of places) {
+    if (!timeZone) continue
+    try {
+      const time = new Intl.DateTimeFormat(locale, { timeZone, month: '2-digit', day: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(precise ? { second: '2-digit', fractionalSecondDigits: 3 } : {}),
+      }).format(instant)
+      const offset = zoneOffsetLabel(timeZone, instant, 'UTC')
+      values.push([timeZone, offset, time].filter(Boolean).join(' '))
+    } catch { /* A retired or invalid rule zone does not hide the other clocks. */ }
+  }
+  return values.join(' · ') || at
 }

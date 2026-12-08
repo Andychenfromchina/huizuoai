@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+汇作将 `BAISHANG_MODEL_*` 和 `BAISHANG_VIDEO_*` 引用保存到按会员归属登记的原生存储。Host 在调用 `resolve` 和 `describe` 时提供捕获的会员身份。保留引用通过原待办操作执行 `writeOnce`，用 `queryWrite` 核对写入结果。普通 `set`、`unset` 会拒绝这些引用。原生存储锁定或不可用时返回错误，只有查明记录缺失时才返回 `configured: false`。下述文件和环境变量查找顺序适用于其他引用。
+
 本包为组合提供本地凭据存储：API 密钥与其他机密只需保存一次，之后每个按名引用它们的请求都会用到。常用路径是显式的：加载存储、通过配置界面或 `ctx.credentials` 保存密钥，然后在需要时由产品解析。
 
 ### 何时使用

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { classicEditing, classicGeneration, validateEditing, validateGeneration, patchPreferences } from './editing.js'
 import { SUBTITLE_RATIOS } from './types.ts'
-import type { AdditionalSubtitleRatio, SubtitleRatio, Canvas, Change, CoverStyle, JsonValue, Orientation, Style, Styles, SubtitleStyle, Target } from './types.ts'
+import type { AdditionalSubtitleRatio, SubtitleRatio, Canvas, Change, CoverPatch, CoverStyle, JsonValue, Orientation, Style, Styles, SubtitleStyle, Target } from './types.ts'
 
 const DEFAULT_SUBTITLE_STROKE_PX = 15
 
@@ -14,15 +14,21 @@ export const SUBTITLE_CANVASES: Readonly<Record<SubtitleRatio, Canvas>> = Object
 
 export const DEFAULT_PLATFORMS = ['wechat_channels', 'douyin', 'kuaishou'] as const
 /** Shared bounds of the current local renderer, not platform format requirements. */
-export const STYLE_LIMITS = Object.freeze({ canvasMinWidth: 160, canvasMinHeight: 120, canvasSide: 4096, canvasPixels: 16_777_216, fontSizePx: 4096, strokePx: 128, lines: 8, subtitleChars: 120, lineSpacingPx: 1024 })
+export const STYLE_LIMITS = Object.freeze(
+  {
+    canvasMinWidth: 160, canvasMinHeight: 120, canvasSide: 4096, canvasPixels: 16_777_216,
+    fontSizePx: 4096, strokePx: 128, lines: 8, subtitleChars: 120, lineSpacingPx: 1024,
+  },
+)
 
 function invalid(path: string, reason: string): never {
   throw Object.assign(new Error(`${path}: ${reason}`), { code: 'INVALID_STYLE', field: path, expected: reason })
 }
 
 function record(value: unknown, path: string): Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)
-    || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) invalid(path, 'expected a plain object')
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid(path, 'expected a plain object')
+  const prototype: unknown = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) invalid(path, 'expected a plain object')
   if (Reflect.ownKeys(value).some(key => typeof key !== 'string')) invalid(path, 'symbol fields are not supported')
   for (const descriptor of Object.values(Object.getOwnPropertyDescriptors(value))) {
     if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) invalid(path, 'expected enumerable data fields')
@@ -47,7 +53,10 @@ const color: Rule = (value, path) => {
   if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) invalid(path, 'expected #RRGGBB')
 }
 const fraction = number(0, 1)
-const canvasShape: Shape = { width: number(STYLE_LIMITS.canvasMinWidth, STYLE_LIMITS.canvasSide, true), height: number(STYLE_LIMITS.canvasMinHeight, STYLE_LIMITS.canvasSide, true) }
+const canvasShape: Shape = {
+  width: number(STYLE_LIMITS.canvasMinWidth, STYLE_LIMITS.canvasSide, true),
+  height: number(STYLE_LIMITS.canvasMinHeight, STYLE_LIMITS.canvasSide, true),
+}
 const strokeShape: Shape = { enabled: boolean, color, widthPx: number(0, STYLE_LIMITS.strokePx) }
 const textShape: Shape = {
   fontId: font, sizeMode: choice('classic-fit', 'manual'), fontSizePx: number(1, STYLE_LIMITS.fontSizePx),
@@ -57,7 +66,8 @@ const textShape: Shape = {
 const subtitleShape: Shape = {
   enabled: boolean, referenceCanvas: canvasShape, fontId: font, fontSizePx: number(1, STYLE_LIMITS.fontSizePx),
   color, stroke: strokeShape, x: fraction, y: fraction, align: choice('left', 'center', 'right'),
-  maxLines: number(1, STYLE_LIMITS.lines, true), maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true), lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
+  maxLines: number(1, STYLE_LIMITS.lines, true), maxCharsPerLine: number(1, STYLE_LIMITS.subtitleChars, true),
+  lineSpacingPx: number(0, STYLE_LIMITS.lineSpacingPx),
   safeLeft: fraction, safeRight: fraction, overflow: choice('warn', 'wrap', 'fit-font'),
 }
 const coverShape: Shape = {
@@ -139,7 +149,7 @@ export function validateStyle(target: Target, value: unknown): Style {
     validCanvas(subtitle.referenceCanvas, 'style.referenceCanvas')
     if (valid.ratio) {
       const [width, height] = valid.ratio.split(':').map(Number)
-      if (subtitle.referenceCanvas.width * height! !== subtitle.referenceCanvas.height * width!) invalid('style.referenceCanvas', 'canvas does not match subtitle ratio')
+      if (height === undefined || width === undefined || subtitle.referenceCanvas.width * height !== subtitle.referenceCanvas.height * width) invalid('style.referenceCanvas', 'canvas does not match subtitle ratio')
     }
     if (subtitle.safeLeft + subtitle.safeRight >= 1) invalid('style.safeLeft', 'safe margins leave no text width')
   } else {
@@ -187,7 +197,15 @@ export function classicStyle(target: Target): Style {
       color: platformCover ? subtitleColor : '#F2C650',
       stroke: { enabled: true, color: platformCover ? strokeColor : '#121212', widthPx: platformCover ? 15 : 3 },
       align: 'center', x: 0.5, y: 0.6, maxLines: 1, lineSpacingPx: 0, positionMode: 'after-title', gapEm: 1.25 },
-    titleAnchor: 'classic-reference', textMaxWidth: 0.97, safeInset: platformCover ? 0.1 : 0, overflow: 'warn',
+    titleAnchor: 'classic-reference', textMaxWidth: 0.97, safeInset: platformCover ? 0.1 : 0,
+    overflow: platformCover ? 'fit-font' : 'warn',
+  }
+}
+
+function classicCoverStyles(platform: string): Record<Orientation, CoverStyle> {
+  return {
+    vertical: classicStyle({ kind: 'cover', platform, orientation: 'vertical' }) as CoverStyle,
+    horizontal: classicStyle({ kind: 'cover', platform, orientation: 'horizontal' }) as CoverStyle,
   }
 }
 
@@ -196,10 +214,7 @@ export function createDefaultStyles(platforms: readonly string[] = DEFAULT_PLATF
   const covers: Styles['covers'] = {}
   for (const platform of platforms) {
     platformId(platform)
-    covers[platform] = {
-      vertical: classicStyle({ kind: 'cover', platform, orientation: 'vertical' }) as CoverStyle,
-      horizontal: classicStyle({ kind: 'cover', platform, orientation: 'horizontal' }) as CoverStyle,
-    }
+    covers[platform] = classicCoverStyles(platform)
   }
   return subtitleDefaults({ schemaVersion: 1, subtitle: classicStyle({ kind: 'subtitle' }) as SubtitleStyle, covers })
 }
@@ -244,7 +259,10 @@ export function getStyle(styles: Styles, target: Target): Style {
   const valid = validateTarget(target)
   if (valid.kind === 'editing' || valid.kind === 'generation') return validateStyle(valid, styles[valid.kind] ?? classicStyle(valid))
   return valid.kind === 'subtitle' ? validateStyle(valid, !valid.ratio || valid.ratio === '9:16' ? styles.subtitle : styles.subtitleRatios?.[valid.ratio] ?? classicStyle(valid))
-    : validateStyle(valid, Object.hasOwn(styles.covers, valid.platform) ? styles.covers[valid.platform]![valid.orientation] : classicStyle(valid))
+    : validateStyle(
+      valid,
+      Object.hasOwn(styles.covers, valid.platform) ? styles.covers[valid.platform]?.[valid.orientation] : classicStyle(valid),
+    )
 }
 
 export function setStyle(styles: Styles, target: Target, value: unknown): Styles {
@@ -258,8 +276,8 @@ export function setStyle(styles: Styles, target: Target, value: unknown): Styles
   else if (valid.kind === 'editing') updated.editing = validateEditing(style)
   else if (valid.kind === 'generation') updated.generation = validateGeneration(style)
   else {
-    updated.covers[valid.platform] ??= createDefaultStyles([valid.platform]).covers[valid.platform]!
-    updated.covers[valid.platform]![valid.orientation] = style as CoverStyle
+    const covers = updated.covers[valid.platform] ??= classicCoverStyles(valid.platform)
+    covers[valid.orientation] = style as CoverStyle
   }
   return updated
 }
@@ -276,7 +294,21 @@ export function patchStyle(target: Target, style: Style, patch: unknown): Style 
     for (const [key, value] of Object.entries(record(changed, 'patch'))) result[key] = merge(result[key], value)
     return result
   }
-  return validateStyle(valid, merge(base, patch))
+  const result = validateStyle(valid, merge(base, patch))
+  if (valid.kind === 'cover' && 'canvas' in result) {
+    // Selecting an alignment places the corresponding ink edge on the text area.
+    // Drag operations and saved/imported positions supply their own anchor.
+    const changes = patch as CoverPatch
+    const width = result.canvas.width
+    const inset = Math.ceil(width * Math.max(result.safeInset, (1 - result.textMaxWidth) / 2))
+    for (const role of ['title', 'subtitle'] as const) {
+      const change = changes[role]
+      if (change?.align !== undefined && change.x === undefined) {
+        result[role].x = change.align === 'left' ? inset / width : change.align === 'right' ? (width - inset) / width : .5
+      }
+    }
+  }
+  return result
 }
 
 /** Copy only within the same module, retaining target canvas and normalized layout. */
@@ -324,7 +356,7 @@ export function canonicalJson(value: unknown): string {
   const serialize = (current: unknown): string => {
     if (current === null || typeof current === 'string' || typeof current === 'boolean') return JSON.stringify(current)
     if (typeof current === 'number' && Number.isFinite(current)) return JSON.stringify(current)
-    if (typeof current !== 'object' || current === null) invalid('json', 'expected a lossless JSON value')
+    if (typeof current !== 'object') invalid('json', 'expected a lossless JSON value')
     if (ancestors.has(current)) invalid('json', 'cyclic data')
     ancestors.add(current)
     try {

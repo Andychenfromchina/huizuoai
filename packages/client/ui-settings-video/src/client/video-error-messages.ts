@@ -1,5 +1,12 @@
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { zh } from './locales.ts'
+
+type ErrorTranslator = PropsLocale<'settings.video'>['t']
+
 /** Chinese presentation only. Host owns validation, retry policy and operation identity. */
+import { mediaDiskPathMessages } from '@deepseek-ai/dsh-video-settings/disk-error-messages'
 import { errorFieldPaths, schemaExpectations } from './video-error-contract.ts'
+/** Member-facing explanations for recognized video operation error codes. */
 export const videoErrorMessages = {
   METADATA_LIST_TIMEOUT: '视频卡片列表读取超过120秒，已结束本次等待。可点击“重新读取”继续只读加载；原任务、版本和文件均保留。',
   METADATA_DETAIL_BASIC_TIMEOUT: '视频卡片详情读取超时，可重新读取；原任务、版本和文件均保留。',
@@ -94,6 +101,7 @@ export const videoErrorMessages = {
   TASK_BASELINE_MIGRATION_REQUIRED: '旧任务缺少当前所需基线，请交维护处理并保留历史。',
   TASK_BINDING_CONFLICT: '任务绑定与当前上下文冲突，请核对原任务。',
   TASK_CREATION_TOOL_REQUIRED: '请通过现有任务创建入口取得真实任务，再继续制作。',
+  TASK_EXECUTION_UNTRUSTED: '本次操作与原任务的执行记录尚未对应。请在原作品卡核对版本和操作记录。',
   TASK_HISTORY_UNAVAILABLE: '任务历史暂不可用，请保留当前记录，不要新建替代任务。',
   TASK_NOT_OWNED: '此任务不属于当前账号或会话，请打开对应的任务。',
   TASK_VERSION_NOT_FOUND: '未找到指定版本，请读取原任务的有效版本。',
@@ -121,15 +129,21 @@ export const videoErrorMessages = {
   MEDIA_UPLOAD_SIZE_INVALID: '无法确认素材大小，尚未开始上传，请重新选择原素材。',
   MEDIA_UPLOAD_SIZE_MISMATCH: '素材大小在读取中发生变化，上传已停止，请核对原素材。',
   MEDIA_UPLOAD_SESSION_CHANGED: '上传期间账号或对话已变化，请在原账号下核对素材。',
-  EDIT_DISK_SPACE_CHECK_FAILED: '无法读取磁盘空间，上传前检查未通过，请检查目录权限。',
+  EDIT_DISK_SPACE_CHECK_FAILED: '无法完成本次磁盘检查。',
   RENDER_TIMEOUT: '本地媒体处理超时，请查看原任务状态。',
 } as const
 
-/** Unknown codes never expose arbitrary worker messages, paths or credentials. */
-export function videoErrorMessage(code: unknown): string {
+/**
+ * Unknown codes never expose arbitrary worker messages, paths or credentials.
+ * @param code - Reported video error code.
+ * @param t - Optional translator for the active video settings locale.
+ * @returns Member-facing text for the supplied error code.
+ */
+export function videoErrorMessage(code: unknown, t?: ErrorTranslator): string {
+  if (code === 'EDIT_DISK_SPACE_LOW' && t) return t('errorDiskLow')
   return typeof code === 'string' && Object.hasOwn(videoErrorMessages, code)
     ? videoErrorMessages[code as keyof typeof videoErrorMessages]
-    : '操作未完成，暂未识别具体原因；请保留原任务和结果并联系维护。'
+    : (t?.('errorUnknownReason') ?? zh.errorUnknownReason)
 }
 
 /** Trusted public media expectations; payload text never supplies these values. */
@@ -179,17 +193,38 @@ const basicExpectations: Record<string, string> = {
 }
 const validationHint = '按 expected 修正该字段后，使用原操作标识重试。'
 const queryHint = '先查询原操作状态；不要更换操作标识或自动重试。'
+const geometryInteger = '(-?[0-9]{1,10}|未知)'
+const geometryRatio = '([0-9]{1,10}:[0-9]{1,10}|未知)'
+const geometryMessage = new RegExp(
+  '^素材画面几何校验未通过：(画面宽高|像素比例|显示比例|旋转矩阵数量|旋转矩阵格式|旋转角度与矩阵一致性)；'
+  + `实际 width=${geometryInteger}，height=${geometryInteger}，matrixCount=${geometryInteger}，rotation=${geometryInteger}，`
+  + `sar=${geometryRatio}，dar=${geometryRatio}。$`,
+)
 const preserveHint = '核对当前任务和素材；保留原操作标识及错误记录。'
 
-/** Display a closed projection, never worker messages or arbitrary optional text. No action is dispatched. */
-export function videoErrorDetails(value: unknown) {
+/**
+ * Display a closed projection, never worker messages or arbitrary optional text. No action is dispatched.
+ * @param value - Failure received from a video operation.
+ * @param t - Optional translator for the active video settings locale.
+ * @returns Sanitized fields that are safe to display with the error.
+ */
+export function videoErrorDetails(value: unknown, t?: ErrorTranslator): {
+  message: string
+  field: string | undefined
+  expected: string | undefined
+  received_type: string | undefined
+  stage: string | undefined
+  operationId: string | undefined
+  hint: string | undefined
+  correctable: boolean
+} {
   let error: Record<string, unknown> = {}
   try {
-    if (value !== null && typeof value === 'object'
-      && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+    const prototype: unknown = value !== null && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined
+    if (value !== null && typeof value === 'object' && (prototype === Object.prototype || prototype === null)) {
       const descriptors = Object.getOwnPropertyDescriptors(value)
-      if (Reflect.ownKeys(descriptors).every(key => typeof key === 'string'
-        && descriptors[key]!.enumerable && Object.hasOwn(descriptors[key]!, 'value'))) {
+      if (Object.getOwnPropertySymbols(descriptors).length === 0
+        && Object.values(descriptors).every(descriptor => descriptor.enumerable && Object.hasOwn(descriptor, 'value'))) {
         error = Object.fromEntries(Object.entries(descriptors).map(([key, descriptor]) => [key, descriptor.value]))
       }
     }
@@ -198,7 +233,7 @@ export function videoErrorDetails(value: unknown) {
   const geometryExpected = '有效画面宽高、正像素比例或相符显示比例、最多一个且角度一致的正交旋转矩阵'
   if (error.code === 'EDIT_INGEST_CLOCK_INVALID' && error.field === 'video.geometry'
     && error.expected === geometryExpected && typeof error.message === 'string'
-    && /^素材画面几何校验未通过：(画面宽高|像素比例|显示比例|旋转矩阵数量|旋转矩阵格式|旋转角度与矩阵一致性)；实际 width=(-?[0-9]{1,10}|未知)，height=(-?[0-9]{1,10}|未知)，matrixCount=(-?[0-9]{1,10}|未知)，rotation=(-?[0-9]{1,10}|未知)，sar=([0-9]{1,10}:[0-9]{1,10}|未知)，dar=([0-9]{1,10}:[0-9]{1,10}|未知)。$/.test(error.message)) {
+    && geometryMessage.test(error.message)) {
     return { message: error.message, field: 'video.geometry', expected: geometryExpected,
       received_type: undefined, stage: undefined, operationId: undefined, hint: preserveHint, correctable: false }
   }
@@ -234,13 +269,21 @@ export function videoErrorDetails(value: unknown) {
   const hint = execution !== 'NOT_STARTED' && validation ? queryHint : known && (error.hint === queryHint || error.hint === preserveHint) ? error.hint
     : correctable && field !== undefined && error.hint === validationHint
       ? '可修正该字段；再次提交仍须保留原操作标识并通过原入口校验，不会自动重试。' : undefined
-  return { message: videoErrorMessage(error.code), field, expected, received_type, stage, operationId, hint,
+  const diskMessage = error.code === 'EDIT_DISK_SPACE_CHECK_FAILED' && typeof error.field === 'string' && Object.hasOwn(mediaDiskPathMessages, error.field)
+    ? mediaDiskPathMessages[error.field] : undefined
+  const message = diskMessage ?? videoErrorMessage(error.code, t)
+  return { message, field, expected, received_type, stage, operationId, hint,
     correctable: correctable && field !== undefined }
 }
 
-/** Shared by existing settings and direct-JS delivery consumers. */
-export function videoErrorText(value: unknown): string {
-  const result = videoErrorDetails(value)
+/**
+ * Shared by existing settings and direct-JS delivery consumers.
+ * @param value - Failure whose validated fields are to be displayed.
+ * @param t - Optional translator for the active video settings locale.
+ * @returns Display text assembled from the validated error fields.
+ */
+export function videoErrorText(value: unknown, t?: ErrorTranslator): string {
+  const result = videoErrorDetails(value, t)
   return [result.message, result.field === undefined ? undefined : '字段：' + result.field,
     result.expected === undefined ? undefined : '要求：' + result.expected,
     result.received_type === undefined ? undefined : '收到类型：' + result.received_type,
@@ -248,13 +291,21 @@ export function videoErrorText(value: unknown): string {
     result.operationId === undefined ? undefined : '原操作：' + result.operationId, result.hint].filter(Boolean).join('；')
 }
 
-/** Only bounded disk facts from the upload boundary are public; arbitrary transport text stays hidden. */
-export function mediaUploadErrorMessage(code: unknown, details?: unknown): string {
-  const message = videoErrorMessage(code)
+/**
+ * Only bounded disk facts from the upload boundary are public; arbitrary transport text stays hidden.
+ * @param code - Reported upload error code.
+ * @param details - Additional diagnostic fields reported with the media upload failure.
+ * @param t - Optional translator for the active video settings locale.
+ * @returns Media upload failure message including known disk requirements.
+ */
+export function mediaUploadErrorMessage(code: unknown, details?: unknown, t?: ErrorTranslator): string {
+  const message = videoErrorMessage(code, t)
   if (code !== 'EDIT_DISK_SPACE_LOW' || details === null || typeof details !== 'object') return message
-  const required = Object.getOwnPropertyDescriptor(details, 'requiredBytes')?.value as unknown
-  const available = Object.getOwnPropertyDescriptor(details, 'availableBytes')?.value as unknown
+  const required: unknown = Object.getOwnPropertyDescriptor(details, 'requiredBytes')?.value
+  const available: unknown = Object.getOwnPropertyDescriptor(details, 'availableBytes')?.value
   if (typeof required !== 'number' || !Number.isSafeInteger(required) || required < 0
     || typeof available !== 'number' || !Number.isSafeInteger(available) || available < 0) return message
-  return `${message}所需 ${(required / 1000000000).toFixed(2)} GB，当前可用 ${(available / 1000000000).toFixed(2)} GB。`
+  const sizes = { message, required: (required / 1000000000).toFixed(2), available: (available / 1000000000).toFixed(2) }
+  return t?.('errorDiskCapacity', sizes)
+    ?? zh.errorDiskCapacity.replace('{message}', message).replace('{required}', sizes.required).replace('{available}', sizes.available)
 }

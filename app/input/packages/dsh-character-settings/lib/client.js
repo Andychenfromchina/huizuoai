@@ -15,10 +15,71 @@ window.__ModuleLoader__.load({
     const NEW_ROLE = "__new__";
 
     const VIDEO_ROUTE = "/api/baishang/video-providers";
-    const VIDEO_MODELS = ["doubao-seedance-2-0-260128", "doubao-seedance-2-5-260628"];
+    const FLASH_MODEL = "doubao-seedance-2-5-flash-261115";
+    const VIDEO_MODELS = [FLASH_MODEL, "doubao-seedance-2-5-260628", "doubao-seedance-2-0-260128"];
+    const videoModelLabel = model => ({
+      [FLASH_MODEL]: "Seedance 2.5 Flash", [VIDEO_MODELS[1]]: "Seedance 2.5", [VIDEO_MODELS[2]]: "Seedance 2.0"
+    })[model] ?? model;
+    const profileDraft = (profile, defaults) => ({
+      name: profile?.name ?? "", model: profile?.model ?? FLASH_MODEL, endpointId: profile?.endpointId ?? "",
+      ...(profile?.flashPreset || (!profile && defaults) ? {flashPreset:{...(profile?.flashPreset ?? defaults)}} : {})
+    });
 
-    const videoModelLabel = model => model === VIDEO_MODELS[0] ? "Seedance 2.0" : model === VIDEO_MODELS[1] ? "Seedance 2.5" : model;
-
+    function FlashControls({ preset, change, disabled, t }) {
+      const label = value => ({adaptive:t("presetAdaptive"), fixed:t("presetFixed"), auto:t("presetAuto"),
+        on:t("presetOn"),off:t("presetOff")})[value] ?? value;
+      const options = (key, values, selected, select) => h("div", {className:"bs-preset-options"},
+        values.map(value => h("label", {className:"bs-preset-option", key:String(value)},
+          h("input", {type:"radio", name:"flash-"+key, value:String(value), checked:value===selected,
+            onChange:()=>select(value), disabled}), h("span", null,
+            key==="ratio" && h("i",{"aria-hidden":true,className:"bs-aspect-icon",style:{aspectRatio:value==="adaptive"?"1":value.replace(":","/")}}),
+            key==="seconds"?String(value)+"s":label(value)))));
+      const group = (key,title,...children) => h("fieldset",{className:"bs-preset-group",key},h("legend",null,t(title)),...children);
+      const set = (key,value) => change({...preset,[key]:value});
+      const secondsTrack = React.useRef(null);
+      const [arrows,setArrows] = React.useState({earlier:false,later:false});
+      const updateArrows = () => {
+        const track=secondsTrack.current;
+        if (track?.clientWidth) setArrows({earlier:track.scrollLeft>1,later:track.scrollLeft+track.clientWidth<track.scrollWidth-1});
+      };
+      const alignSeconds = () => {
+        const track=secondsTrack.current, selected=track?.querySelector("input:checked")?.parentElement;
+        if (!selected || !track.clientWidth) return;
+        const left=selected.getBoundingClientRect().left-track.getBoundingClientRect().left;
+        if (left<0) track.scrollLeft+=left;
+        else if (left+selected.offsetWidth>track.clientWidth) track.scrollLeft+=left+selected.offsetWidth-track.clientWidth;
+        updateArrows();
+      };
+      React.useLayoutEffect(()=>{
+        alignSeconds();
+        window.addEventListener("resize",alignSeconds);
+        return ()=>window.removeEventListener("resize",alignSeconds);
+      },[preset.seconds,preset.duration]);
+      const scrollSeconds = direction => {
+        const track=secondsTrack.current;
+        if (track) { track.scrollLeft+=direction*track.clientWidth; updateArrows(); }
+      };
+      return h("details",{className:"bs-flash-controls",onToggle:event=>{if(event.currentTarget.open)alignSeconds();},
+        onKeyDown:event=>{
+          if(event.key==="Escape" && event.currentTarget.open){
+            event.preventDefault();event.currentTarget.open=false;event.currentTarget.querySelector("summary").focus();
+          }
+        }},
+        h("summary",null,h("strong",null,t("presetTitle")),h("span",{className:"bs-flash-summary"},[
+          label(preset.ratio),preset.resolution.toUpperCase(),preset.format.toUpperCase(),
+          preset.duration===-1?t("presetAuto"):preset.duration+t("presetSec"),t(preset.generateAudio?"presetVoiced":"presetSilent"),preset.count+t("presetItems")
+        ].join("｜"))),
+        group("ratio","presetRatio",options("ratio",["21:9","16:9","4:3","1:1","3:4","9:16","adaptive"],preset.ratio,v=>set("ratio",v))),
+        group("resolution","presetResolution",options("resolution",["480P","720P"],preset.resolution.toUpperCase(),v=>set("resolution",v.toLowerCase()))),
+        group("format","presetFormat",options("format",["MP4","MOV"],preset.format.toUpperCase(),v=>set("format",v.toLowerCase()))),
+        group("duration","presetDuration",options("duration",["fixed","auto"],preset.duration===-1?"auto":"fixed",v=>set("duration",v==="auto"?-1:preset.seconds)),
+          preset.duration!==-1 && h("div",{className:"bs-seconds-picker"},
+            h("button",{type:"button",disabled:!arrows.earlier,"aria-label":t("shorterDurations"),onClick:()=>scrollSeconds(-1)},"‹"),
+            h("div",{ref:secondsTrack,onScroll:updateArrows,className:"bs-seconds-track"},options("seconds",Array.from({length:27},(_,i)=>i+4),preset.seconds,v=>change({...preset,seconds:v,duration:v}))),
+            h("button",{type:"button",disabled:!arrows.later,"aria-label":t("longerDurations"),onClick:()=>scrollSeconds(1)},"›"))),
+        group("sound","presetAudio",options("audio",["on","off"],preset.generateAudio?"on":"off",v=>set("generateAudio",v==="on"))),
+        group("count","presetCount",options("count",[1,2,3,4,5,6,7,8],preset.count,v=>set("count",v))));
+    }
     async function videoCatalog(signal) {
       const response = await fetch(VIDEO_ROUTE, { cache: "no-store", credentials: "same-origin", signal });
       const body = await response.json();
@@ -29,12 +90,14 @@ window.__ModuleLoader__.load({
     const roleVideoProfile = (catalog, binding) => catalog?.providers.find(item => binding?.arkProviderConfigId
         ? item.id === binding.arkProviderConfigId && item.credentialRef === binding.arkProviderCredentialRef
         : item.id === catalog.defaultConfigId);
+    const manualArkRole = character => character && !character.builtinAssets && !character.publicAssets && !character.providerSelection
+      && (character.roleType === "real" || character.personConfigured);
     function RoleVideoModel({ catalog, binding, disabled, openSection, t }) {
       const profile = roleVideoProfile(catalog, binding);
       const available = profile?.credential?.configured === true && VIDEO_MODELS.includes(profile.model);
       return h("div", { className: "bs-section-copy" },
-        h("p", null, t("videoModel") + ": ", available ? t("videoArk") + " · " + videoModelLabel(profile.model)
-          : t(catalog ? binding?.arkProviderConfigId ? "videoOldBinding" : "roleVideoDefaultMissing" : "videoLoadFailed")),
+        binding ? h("p", null, t("videoModel") + ": " + (available ? t("videoArk") + " · " + videoModelLabel(profile.model)
+          : t(catalog ? binding.arkProviderConfigId ? "videoOldBinding" : "roleVideoDefaultMissing" : "videoLoadFailed"))) : null,
         h("button", { type: "button", className: "bs-button bs-button-secondary", disabled,
           onClick: () => openSection("models") }, t("roleChangeVideoModel")));
     }
@@ -141,7 +204,8 @@ window.__ModuleLoader__.load({
           throw new Error('videoOperationConflict');
         return row;
       };
-      const copyDraft = draft => ({ name: draft.name, model: draft.model, endpointId: draft.endpointId });
+      const copyDraft = draft => ({ name: draft.name, model: draft.model, endpointId: draft.endpointId,
+        ...(draft.flashPreset ? {flashPreset:Object.fromEntries(['ratio','resolution','format','duration','seconds','generateAudio','count'].map(k=>[k,draft.flashPreset[k]]))} : {}) });
       const copyAttempt = row => ({ editing: row.editing, draft: copyDraft(row.draft), operationId: row.operationId,
         revision: row.revision, phase: row.phase, rotateCredential: row.rotateCredential ?? null,
         pending: row.pending && { operationId: row.pending.operationId, status: row.pending.status,
@@ -179,7 +243,7 @@ window.__ModuleLoader__.load({
         if (payload.action === 'read-operation' && response.status === 404 && body?.ok === false
           && body.error?.code === 'OPERATION_NOT_FOUND') throw new Error('videoOriginalAbsent');
         if (!response.ok || body?.ok !== true) {
-          const error = new Error(response.status === 409 ? 'videoConflict' : response.status === 403 ? 'videoRequestDenied' : 'videoSaveUnknown');
+          const error = new Error(body?.error?.code === 'MODEL_MISMATCH' ? 'videoEndpointWrong' : response.status === 409 ? 'videoConflict' : response.status === 403 ? 'videoRequestDenied' : 'videoSaveUnknown');
           error.code = body?.error?.code; throw error;
         }
         if (!/^[a-f0-9]{64}$/.test(body.revision) || !validPending(body.pending, payload.operationId)) throw new Error('videoSaveUnknown');
@@ -224,6 +288,7 @@ window.__ModuleLoader__.load({
         const result = await post(who, { action: previous ? 'replace-pending' : row.editing === 'new' ? 'create' : 'update',
           operationId: row.operationId, expectedRevision: row.revision,
           name: row.draft.name.trim(), model: row.draft.model, endpointId: row.draft.endpointId.trim() || null,
+          ...(row.draft.flashPreset ? {flashPreset:row.draft.flashPreset} : {}),
           ...(previous ? { previousOperationId: row.previous.operationId, configId: previous.configId,
             pendingRevision: previous.revision, baseActiveRevision: previous.baseActiveRevision, rotateCredential: row.rotateCredential }
             : row.editing === 'new' ? { kind: 'volcengine-ark' } : { id: row.editing, rotateCredential: row.rotateCredential }) });
@@ -308,7 +373,7 @@ window.__ModuleLoader__.load({
                 if (row.phase !== 'active') throw new Error('videoSaveUnknown');
                 return start(target === 'new' ? row.pending.configId : target, row.revision);
               }
-              if (reason?.code === 'REVISION_CONFLICT') {
+              if (reason?.code === 'REVISION_CONFLICT' || reason?.code === 'MODEL_MISMATCH') {
                 row = write(who, previous ? { ...previous, editor: { editing: target, draft } }
                   : { editing: target, draft, editor: { editing: target, draft },
                     operationId: null, revision: null, phase: 'draft', pending: null });
@@ -430,9 +495,11 @@ window.__ModuleLoader__.load({
       const requestVersion = React.useRef(0);
       const alive = React.useRef(true);
       const currentProvider = catalog?.providers.find(profile => profile.id === editing);
-      const originalDraft = { name: currentProvider?.name ?? '', model: currentProvider?.model ?? VIDEO_MODELS[0], endpointId: currentProvider?.endpointId ?? '' };
+      const originalDraft = profileDraft(currentProvider,catalog?.flashDefaults);
       const pendingOperation = Boolean(operation && operation.phase !== 'active');
-      const dirty = Boolean(keyDraft || (editing && JSON.stringify(draft) !== JSON.stringify(originalDraft)));
+      const [replaceKey,setReplaceKey] = React.useState(false);
+      const [reloadTarget,setReloadTarget] = React.useState(null);
+      const dirty = Boolean(keyDraft || replaceKey || (editing && JSON.stringify(draft) !== JSON.stringify(originalDraft)));
       useEditorLeaveGuard(registerLeaveGuard, () => {
         if (locked.current || busy) { window.alert(t('videoOperationBusy')); return false; }
         if (!dirty && !pendingOperation) return true;
@@ -484,18 +551,26 @@ window.__ModuleLoader__.load({
         }
         catch { if (alive.current) setError(t("videoJournalUnavailable")); }
       };
-      const beginEdit = (profile) => {
-        if (dirty && !window.confirm(t('providerLeaveDiscard'))) return;
+      const beginEdit = (profile, discard = false) => {
+        if (!discard && dirty && !window.confirm(t('providerLeaveDiscard'))) return;
         providerSave.clearPausedKey();
         setError(null); setFeedback(null); setKeyDraft(""); setKeyChanged(false); setEditorHidden(false); setRemoveArmed(null);
-        setAdvancedOpen(invalidEndpoint(profile?.endpointId ?? "")); setEndpointError(invalidEndpoint(profile?.endpointId ?? ""));
+        setReplaceKey(false); setAdvancedOpen(Boolean(profile?.endpointId)); setEndpointError(invalidEndpoint(profile?.endpointId ?? ""));
         setEditing(profile?.id ?? "new");
-        void remember({ name: profile?.name ?? "", model: profile?.model ?? VIDEO_MODELS[0], endpointId: profile?.endpointId ?? "" }, profile?.id ?? "new", true);
+        void remember(profileDraft(profile,catalog?.flashDefaults), profile?.id ?? "new", true);
       };
+      React.useEffect(()=>{
+        if (!catalog || loading || editing || restored?.invalid) return;
+        const selected = catalog.providers.find(p=>p.id===reloadTarget)
+          ?? catalog.providers.find(p=>p.id===catalog.defaultConfigId) ?? catalog.providers[0];
+        beginEdit(selected, true);
+      },[catalog,loading,editing,reloadTarget]);
+
       const save = async (event) => {
         event.preventDefault();
         if (locked.current || !catalog || !editing) return;
         const key = keyDraft.trim();
+        if (replaceKey && !key) { setError(t('videoKeyRequired')); return; }
         if (invalidEndpoint(draft.endpointId)) { setEndpointError(true); setAdvancedOpen(true); }
         if (!draft.name.trim() || draft.name.length > 64 || !VIDEO_MODELS.includes(draft.model)
           || invalidEndpoint(draft.endpointId)
@@ -518,7 +593,7 @@ window.__ModuleLoader__.load({
               onKeySubmitted: () => { if (alive.current) setKeyChanged(false); } });
           if (alive.current) {
             setOperation(saved); setKeyDraft(""); setKeyChanged(false); providerSave.clearPausedKey();
-            setFeedback(t('videoSaved')); setEditing(null); setEditorHidden(false); void refresh();
+            setFeedback(t('videoSaved')); setReloadTarget(saved.pending.configId); setReplaceKey(false); setEditing(null); setEditorHidden(false); void refresh();
           }
         } catch (reason) {
           if (alive.current) {
@@ -531,7 +606,7 @@ window.__ModuleLoader__.load({
             } catch {}
             setError(t(["videoOperationConflict","videoConflict","videoSecureUnavailable","videoWriteUnknown",
               "videoJournalUnavailable","videoKeyRequired","videoInvalid","memberUnavailable","videoRequestDenied",
-              "videoPendingChanged"].includes(reason?.message) ? reason.message : "videoSaveUnknown"));
+              "videoPendingChanged","videoEndpointWrong"].includes(reason?.message) ? reason.message : "videoSaveUnknown"));
             void refresh(true);
           }
         } finally { locked.current = false; if (alive.current) setBusy(false); }
@@ -550,69 +625,138 @@ window.__ModuleLoader__.load({
         locked.current = true; requestVersion.current += 1; setLoading(false); setBusy(true); setError(null); setFeedback(null);
         try {
           const next = await post({ action, id: profile.id, expectedRevision: catalog.revision });
-          if (alive.current) { setCatalog(next); setRemoveArmed(null); setFeedback(t("videoSaved")); }
+          if (alive.current) { setCatalog(next); setRemoveArmed(null); setFeedback(t("videoSaved")); if (action==="remove") setEditing(null); }
         } catch (reason) {
           // The server may have committed even when its response was lost.
           // Reconcile using a read only; never repeat the mutation.
-          await refresh();
-          if (alive.current) setError(t(reason?.message === "conflict" ? "videoConflict" : "videoSaveFailed"));
+          const latest = await refresh();
+          if (alive.current) {
+            if (action === "set-default" && latest?.defaultConfigId === profile.id) setFeedback(t("videoSaved"));
+            else setError(t(reason?.message === "conflict" ? "videoConflict" : "videoSaveFailed"));
+          }
         } finally { locked.current = false; if (alive.current) setBusy(false); }
       };
       const input = (label, key, props = {}) => h("label", { className: "bs-field" },
         h("span", { className: "bs-label" }, t(label)),
         h("input", { className: "bs-input", value: draft[key], disabled: busy, ...props,
           onChange: event => void remember({ ...draft, [key]: event.target.value }) }));
-      return h("section", { className: "bs-character-page bs-section bs-video-providers", "aria-label": t("videoTitle") },
-        h("div", { className: "bs-section-head" },
-          h("h3", { className: "bs-section-title" }, t("videoTitle")),
-          h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: busy || loading, onClick: () => void refresh() }, t("videoRefresh"))),
-        loading && !catalog ? h("p", { role: "status" }, t("loading")) : null,
-        error ? h("p", { className: "bs-page-error", role: "alert" }, error) : null,
-        feedback ? h("p", { role: "status" }, feedback) : null,
-        catalog?.providers.length ? h("div", { className: "bs-provider-list bs-role-scroll" }, ...catalog.providers.map(profile => h("section", { className: "bs-section", key: profile.id, "data-video-profile": profile.id },
-          h("h4", null, profile.name),
-          h("p", { className: "bs-section-copy" }, t("videoArk"), " · ", videoModelLabel(profile.model) ?? t("videoLegacyModel"),
-            profile.readOnly ? " · " + t("videoLegacyReadonly") : "",
-            profile.id === catalog.defaultConfigId ? " · " + t("videoDefault") : ""),
-          h("p", { className: "bs-status" }, t(profile.credential?.configured === true ? "configured" : profile.credential?.configured === false ? "notConfigured" : "statusError")),
-          h("p", { className: "bs-status" }, t("videoUnverified")),
-          h(ProviderImpact, { profile, revision: catalog.revision, busy: busy || loading, openSection, t }),
-          h("div", { className: "bs-actions-right" },
-            profile.readOnly ? null : h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: busy || Boolean(operation && operation.phase !== "active"), onClick: () => beginEdit(profile) }, t("videoEdit")),
-            profile.id === catalog.defaultConfigId ? null : h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: busy || profile.credential?.configured !== true, onClick: () => void mutate("set-default", profile) }, t("videoSetDefault")),
-            profile.readOnly || profile.id === catalog.defaultConfigId ? null : h("button", { type: "button", className: "bs-button bs-button-danger", disabled: busy, onClick: () => void mutate("remove", profile) }, t(removeArmed === profile.id ? "videoConfirmRemove" : "videoRemove"))
-          )))) : null,
-        editing && !editorHidden ? h("form", { className: "bs-section bs-provider-editor", onSubmit: save, "aria-label": t("videoEdit") },
-          h("div", { className: "bs-role-scroll bs-provider-fields" },
-          h("div", { className: "bs-form-row" }, input("videoName", "name", { required: true, maxLength: 64 }),
-          h("label", { className: "bs-field" }, h("span", { className: "bs-label" }, t("videoProvider")),
-            h("select", { className: "bs-input", value: "volcengine-ark", disabled: true }, h("option", { value: "volcengine-ark" }, t("videoArk"))))),
-          h("label", { className: "bs-field" }, h("span", { className: "bs-label" }, t("videoModel")),
-            h("select", { className: "bs-input", value: draft.model, disabled: busy, onChange: event => void remember({ ...draft, model: event.target.value }) },
-              ...VIDEO_MODELS.map(model => h("option", { value: model, key: model }, videoModelLabel(model))))),
-          h("label", { className: "bs-field" }, h("span", { className: "bs-label" }, t("videoKey")),
-            h("input", { className: "bs-input", type: "password", value: keyDraft, autoComplete: "new-password", spellCheck: false, disabled: busy,
-              onChange: event => { setKeyDraft(event.target.value); setKeyChanged(true); } })),
-          h("p", { className: "bs-section-copy" }, t("videoKeyHint")),
-          h("details", { className: "bs-provider-advanced", open: advancedOpen, onToggle: event => setAdvancedOpen(event.currentTarget.open) },
-            h("summary", null, t("videoAdvanced"), h("span", { className: "bs-provider-endpoint-summary" },
-              draft.endpointId.trim() || t("videoEndpoint"))),
-            input("videoEndpoint", "endpointId", { placeholder: "ep-...", maxLength: 103, "aria-invalid": endpointError || undefined }),
-            endpointError ? h("p", { className: "bs-section-copy", role: "alert" }, t("videoEndpointInvalid")) : null),
-          h("p", { className: "bs-section-copy" }, t("videoSecureHint")),
-          operation ? h("p", { className: pendingOperation ? "bs-provider-pending" : undefined, role: "status" }, operationText(operation)) : null,
-          ),
-          h("div", { className: "bs-fixed-actions" },
-          h("span", { className: "bs-provider-save-note" }, t("videoNoGeneration")),
-          h("div", { className: "bs-actions-right" },
-          h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: busy, onClick: cancelEdit }, t("cancel")),
-          h("button", { type: "submit", className: "bs-button bs-button-primary", disabled: busy }, t("videoSave"))))
-        ) : h("div", { className: "bs-fixed-actions" }, h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: busy || !catalog, onClick: () => { if (editorHidden) setEditorHidden(false); else if (pendingOperation) setEditing(operation.editing); else beginEdit(null); } }, t(editorHidden || pendingOperation ? "videoEdit" : "videoAdd")))
-      );
+      const hasKey=currentProvider?.credential?.configured===true;
+      const newKey=Boolean(keyDraft.trim());
+      const credentialState = newKey ? "keyPendingSave" : replaceKey ? "keyReplacing" : hasKey ? "keyConfigured"
+        : currentProvider && currentProvider.credential==null ? "statusError" : "keyNotConfigured";
+      const knownEndpointModel = !replaceKey && !newKey && currentProvider?.endpointId && draft.endpointId.trim()===currentProvider.endpointId
+        ? currentProvider.endpointModel : null;
+      const wrongEndpointModel = knownEndpointModel && knownEndpointModel!==draft.model;
+      const proof = !wrongEndpointModel && hasKey && !replaceKey && !newKey && (draft.endpointId.trim() || null) === currentProvider.endpointId
+        && currentProvider.verification?.filter(v=>v.connectionMatched===true && v.modelId===draft.model &&
+          v.endpointId===currentProvider.endpointId && v.credentialRef===currentProvider.credentialRef)
+          .sort((a,b)=>b.verifiedAt-a.verifiedAt || Number(b.status==="failed")-Number(a.status==="failed"))[0]?.status==="passed";
+      const verificationState = proof ? "keyVerified" : !hasKey&&!newKey&&!currentProvider ? "keyUnverified" : "keyNeedsVerify";
+      const availableModels=VIDEO_MODELS.filter(model=>catalog?.availableModels?.includes(model) ?? true);
+      const preset=draft.flashPreset ?? catalog?.flashDefaults;
+      const actionsLocked=busy || pendingOperation || currentProvider?.readOnly;
+      return h("section", { className:"bs-character-page bs-section bs-video-providers", "aria-label":t("videoTitle") },
+        h("div",{className:"bs-section-head"},h("h3",{className:"bs-section-title"},t("videoTitle")),
+          h("div",{className:"bs-actions-right"},
+            h("button",{type:"button",className:"bs-button bs-button-secondary",disabled:busy||loading,onClick:()=>void refresh()},t("videoRefresh")),
+            h("button",{type:"button",className:"bs-button bs-button-secondary",disabled:busy||loading||pendingOperation,onClick:()=>beginEdit(null)},t("videoAdd")))),
+        loading && !catalog ? h("p",{role:"status"},t("loading")) : null,
+        error ? h("p",{className:"bs-page-error",role:"alert"},error) : null,
+        feedback ? h("p",{role:"status"},feedback) : null,
+        catalog && h("div",{className:"bs-section-head bs-provider-heading"},
+          h("h4",null,t(editing==="new"?"profileNew":dirty?"profileDraft":"profileSaved")),
+          dirty && h("small",null,t("profileUnsaved")),
+          (catalog.providers.length>1 || editing==="new" && catalog.providers.length>0) &&
+          h("select",{className:"bs-input",value:editing ?? "",disabled:busy||pendingOperation,"aria-label":t("profileSwitch"),
+            onChange:e=>{const p=catalog.providers.find(x=>x.id===e.target.value);if(p)beginEdit(p);}},
+            editing==="new"&&h("option",{value:"new"},t("profileNew")),
+            catalog.providers.map(p=>h("option",{key:p.id,value:p.id},p.name+(p.id===catalog.defaultConfigId?" · "+t("videoDefault"):"")))),
+          currentProvider && editing!=="new" && h("button",{className:"bs-button bs-button-secondary",type:"button",
+            disabled:actionsLocked||dirty||!hasKey||editing===catalog.defaultConfigId,
+            onClick:()=>void mutate("set-default",currentProvider)},
+            t(editing===catalog.defaultConfigId?"profileDefault":"videoSetDefault"))),
+        editing && !editorHidden ? h("form",{className:"bs-section bs-provider-editor",onSubmit:save,"aria-label":t("videoEdit")},
+          h("div",{className:"bs-role-scroll bs-provider-fields"},
+            h("div",{className:"bs-form-row"},input("videoName","name",{required:true,maxLength:64}),
+              h("label",{className:"bs-field"},h("span",{className:"bs-label"},t("videoProvider")),h("input",{className:"bs-input",readOnly:true,value:t("videoArk")}))),
+            h("fieldset",{className:"bs-model-field"},h("legend",null,t("videoModel")),
+              h("div",{className:"bs-model-options"},availableModels.map(model=>h("label",{className:"bs-model-choice",key:model},
+                h("span",null,model===FLASH_MODEL && h("small",null,t("videoDefault")),
+                  h("input",{type:"radio",name:"video-provider-model","aria-label":videoModelLabel(model),value:model,checked:draft.model===model,disabled:busy,
+                    onChange:()=>void remember({...draft,model})})),h("strong",null,videoModelLabel(model)),
+                h("small",null,t(["flashDesc","standardDesc","classicDesc"][VIDEO_MODELS.indexOf(model)])))))),
+            draft.model===FLASH_MODEL && preset && h(FlashControls,{preset,disabled:busy,t,change:flashPreset=>void remember({...draft,flashPreset})}),
+            h("div",{className:"bs-key-heading"},h("strong",null,t("videoKey")),h("span",{role:"status","aria-live":"polite"},
+              t(credentialState)," · ",t(verificationState))),
+            wrongEndpointModel && h("p",{role:"alert",className:"bs-page-error"},t("videoEndpointWrong")," ",videoModelLabel(knownEndpointModel)),
+            currentProvider && h(ProviderImpact,{profile:currentProvider,revision:catalog.revision,busy:busy||loading,openSection,t}),
+            hasKey && !replaceKey && !newKey
+              ? h("div", {className:"bs-key-line"},h("span",null,t("keyRetained")),
+                  h("button",{type:"button",className:"bs-button bs-button-secondary",disabled:busy,onClick:()=>setReplaceKey(true)},t("keyReplace")))
+              : h("div",{className:"bs-key-line"},h("input",{className:"bs-input",type:"password","aria-label":t("videoKey"),
+                  value:keyDraft,autoComplete:"new-password",spellCheck:false,disabled:busy,
+                  onChange:e=>{setKeyDraft(e.target.value);setKeyChanged(true);}}),
+                hasKey && h("button",{type:"button",className:"bs-button bs-button-secondary",disabled:busy,
+                  onClick:()=>{setKeyDraft("");setKeyChanged(false);setReplaceKey(false);providerSave.clearPausedKey();}},t("keyKeep"))),
+            h("p",{className:"bs-section-copy"},t("videoSecureHint")),
+            h("details",{className:"bs-provider-advanced",open:advancedOpen,onToggle:e=>setAdvancedOpen(e.currentTarget.open)},
+              h("summary",null,t("videoAdvanced"),h("span",{className:"bs-provider-endpoint-summary"},draft.endpointId.trim() || t("videoEndpoint"))),
+              input("videoEndpoint","endpointId",{placeholder:"ep-...",maxLength:103,"aria-invalid":endpointError||undefined}),
+              h("p",null,draft.endpointId.trim()?t("endpointCheck")+" "+videoModelLabel(draft.model):t("endpointUses")+" "+draft.model),
+              endpointError && h("p",{role:"alert"},t("videoEndpointInvalid")),
+              currentProvider && h("div",{className:"bs-actions-right"},
+                h("button",{className:"bs-button bs-button-danger",type:"button",disabled:actionsLocked||editing===catalog.defaultConfigId,onClick:()=>void mutate("remove",currentProvider)},t(removeArmed===editing?"videoConfirmRemove":"videoRemove")))),
+            operation && h("p",{role:"status"},operationText(operation))),
+          h("div",{className:"bs-fixed-actions"},h("span",{className:"bs-provider-save-note"},t("videoNoGeneration")),
+            h("button",{type:"button",className:"bs-button bs-button-secondary",disabled:busy||!dirty&&!pendingOperation,onClick:cancelEdit},t("cancel")),
+            h("button",{type:"submit",className:"bs-button bs-button-primary",disabled:busy||!dirty&&!pendingOperation},t("videoSave"))))
+          : editorHidden && h("div",{className:"bs-fixed-actions"},
+              h("button",{type:"button",className:"bs-button bs-button-primary",onClick:()=>setEditorHidden(false)},t("draftContinue")),
+              h("button",{type:"button",className:"bs-button bs-button-secondary",disabled:pendingOperation,
+                onClick:()=>beginEdit(currentProvider??catalog.providers.find(p=>p.id===catalog.defaultConfigId)??catalog.providers[0],true)},t("draftDiscard"))));
+
     }
 
 
     const zh = {
+      shorterDurations:"查看更短时长",longerDurations:"查看更长时长",keyConfigured:"已配置",keyNotConfigured:"未配置",videoEndpointWrong:"接入点绑定的型号与当前选择不符。请修改型号或接入点。",
+      profileNew: "新建配置",
+      profileDraft: "配置草稿",
+      profileSaved: "已保存配置",
+      profileUnsaved: "未保存",
+      profileSwitch: "切换配置",
+      profileDefault: "默认配置",
+      keyRetained: "沿用已保存凭据",
+      keyReplace: "更换凭据",
+      keyKeep: "沿用原凭据",
+      keyVerified: "已验证",
+      keyUnverified: "未验证",
+      keyNeedsVerify: "待验证",
+      keyPendingSave: "待保存",
+      keyReplacing: "待更换",
+      endpointCheck: "请核对接入点绑定的型号为",
+      endpointUses: "留空时使用模型 ID",
+      draftContinue: "继续编辑",
+      draftDiscard: "放弃草稿",
+      flashDesc: "最高 720P · 4–30 秒",
+      standardDesc: "标准版 · 4–30 秒",
+      classicDesc: "标准版 · 4–15 秒",
+      presetAdaptive: "智能",
+      presetFixed: "按秒数",
+      presetAuto: "智能时长",
+      presetOn: "开",
+      presetOff: "关",
+      presetTitle: "视频生成默认设置",
+      presetSec: "秒",
+      presetVoiced: "有声",
+      presetSilent: "无声",
+      presetItems: "条",
+      presetRatio: "视频比例",
+      presetResolution: "分辨率",
+      presetFormat: "视频格式",
+      presetDuration: "视频时长",
+      presetAudio: "输出声音",
+      presetCount: "生成数量",
       returnWorkspace: "返回工作区", providerLeaveDiscard: "当前视频模型有未保存编辑，确定继续？", roleLeaveBusy: "当前角色操作尚未完成，请处理原操作后再离开。",
       videoOperationConflict: "编辑已在其他页面更改，请重新打开。",
       videoActivatedParameters: "配置已保存。",
@@ -639,10 +783,10 @@ window.__ModuleLoader__.load({
       videoQueryOperation: "保存",
       videoResumeOperation: "编辑",
       videoUnverified: "模型未验证；配置或凭据已保存不代表可调用。",
-      videoTitle: "视频生成模型",
+      videoTitle: "视频模型设置",
       videoRefresh: "刷新配置",
       videoDescription: "使用你自己的方舟账户生成视频，费用由视频提供商向你收取。保存配置不会生成视频。",
-      videoAdd: "+添加视频模型提供商",
+      videoAdd: "新建配置",
       videoArk: "方舟",
       roleChangeVideoModel: "更改视频模型",
       roleVideoDefaultMissing: "可先保存角色；生成前请在视频模型页设置默认方舟配置。",
@@ -660,7 +804,7 @@ window.__ModuleLoader__.load({
       videoSave: "保存",
       videoSaved: "配置已保存",
       videoDefault: "默认配置",
-      videoSetDefault: "设为默认",
+      videoSetDefault: "设为默认配置",
       videoRemove: "移除配置",
       videoConfirmRemove: "确认移除配置",
       videoLegacyReadonly: "旧配置，只读",
@@ -759,6 +903,44 @@ window.__ModuleLoader__.load({
     };
 
     const en = {
+      shorterDurations:"Shorter durations",longerDurations:"Longer durations",keyConfigured:"Configured",keyNotConfigured:"Not configured",videoEndpointWrong:"This endpoint is bound to a different model. Update the model or endpoint.",
+      profileNew: "New configuration",
+      profileDraft: "Configuration draft",
+      profileSaved: "Saved configuration",
+      profileUnsaved: "Unsaved",
+      profileSwitch: "Switch configuration",
+      profileDefault: "Default configuration",
+      keyRetained: "Use saved credential",
+      keyReplace: "Replace credential",
+      keyKeep: "Keep saved credential",
+      keyVerified: "Verified",
+      keyUnverified: "Unverified",
+      keyNeedsVerify: "Pending verification",
+      keyPendingSave: "Pending save",
+      keyReplacing: "Pending replacement",
+      endpointCheck: "Check the endpoint is bound to",
+      endpointUses: "Default model ID",
+      draftContinue: "Continue editing",
+      draftDiscard: "Discard draft",
+      flashDesc: "Up to 720p · 4–30 s",
+      standardDesc: "Standard · 4–30 s",
+      classicDesc: "Standard · 4–15 s",
+      presetAdaptive: "Adaptive",
+      presetFixed: "Fixed",
+      presetAuto: "Auto duration",
+      presetOn: "On",
+      presetOff: "Off",
+      presetTitle: "Video generation defaults",
+      presetSec: " s",
+      presetVoiced: "Audio",
+      presetSilent: "Silent",
+      presetItems: " items",
+      presetRatio: "Aspect ratio",
+      presetResolution: "Resolution",
+      presetFormat: "Video format",
+      presetDuration: "Duration",
+      presetAudio: "Output audio",
+      presetCount: "Count",
       ...zh,
       returnWorkspace: "Back to workspace", providerLeaveDiscard: "This video model has unsaved edits. Continue?", roleLeaveBusy: "The current role operation is unfinished. Resolve the original operation before leaving.",
       videoOperationConflict: "Edits changed in another page. Reopen this page.",
@@ -791,7 +973,7 @@ window.__ModuleLoader__.load({
       videoTitle: "Video generation models",
       videoRefresh: "Refresh configuration",
       videoDescription: "Generate videos with your own Ark account and pay the video provider directly. Saving does not generate a video.",
-      videoAdd: "+Add video model provider",
+      videoAdd: "New configuration",
       videoArk: "Volcengine Ark",
       roleChangeVideoModel: "Change video model",
       roleVideoDefaultMissing: "Save the character first; choose a default Ark configuration before generating.",
@@ -1026,6 +1208,10 @@ window.__ModuleLoader__.load({
       .bs-video-providers>.bs-fixed-actions{margin-top:auto}
       .bs-character-main .bs-provider-editor{display:flex;flex-direction:column;flex:1;min-height:0;padding:0;gap:0;border:0}
       .bs-video-providers:has(.bs-provider-editor)>.bs-provider-list{flex:0 1 auto;max-height:30%;min-height:0}.bs-provider-fields{display:flex;flex-direction:column;gap:12px}
+      .bs-provider-heading{justify-content:flex-start;align-items:center;gap:10px;flex-wrap:wrap}.bs-provider-heading select{width:auto;max-width:100%}.bs-provider-heading h4,.bs-model-field{margin:0}.bs-model-field,.bs-preset-group{padding:0;border:0;min-width:0}.bs-model-field legend,.bs-preset-group legend{margin:0 0 8px;font-weight:600}
+      .bs-model-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.bs-model-choice,.bs-flash-controls{padding:12px;border:1px solid var(--dsw-alias-border-l2,#dcdfe6);border-radius:10px}.bs-model-choice{display:grid;gap:6px;cursor:pointer}.bs-model-choice>span,.bs-key-heading,.bs-key-line,.bs-flash-controls>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bs-model-choice input{margin-left:auto;accent-color:var(--dsw-alias-brand,#356fd3)}.bs-model-choice:has(input:checked){border-color:var(--dsw-alias-brand,#356fd3);background:color-mix(in srgb,#5d85ce 8%,transparent)}.bs-key-heading{justify-content:flex-start}.bs-key-line>.bs-input{flex:1 1 180px}
+      .bs-flash-controls>summary{cursor:pointer}.bs-flash-summary{font-size:12px;overflow-wrap:anywhere}.bs-flash-controls[open] .bs-preset-group{margin-top:14px}.bs-preset-options{display:flex;gap:6px;flex-wrap:wrap}.bs-preset-option{position:relative;cursor:pointer}.bs-preset-option input{position:absolute;opacity:0}.bs-preset-option span{display:block;padding:3px 8px;border-radius:5px;border:1px solid var(--dsw-alias-border-l2,#dcdfe6)}.bs-preset-option:has(input:checked) span,.bs-preset-option:focus-within span{border-color:var(--dsw-alias-brand,#356fd3);background:color-mix(in srgb,#5d85ce 12%,transparent)}.bs-preset-options+.bs-preset-options{margin-top:6px}
+      .bs-seconds-picker{display:flex;align-items:center;gap:5px;margin-top:8px}.bs-seconds-track{flex:1;overflow-x:auto;scrollbar-width:thin}.bs-seconds-track .bs-preset-options{flex-wrap:nowrap}.bs-seconds-picker>button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}.bs-aspect-icon{display:inline-block;width:12px;max-height:15px;margin-right:5px;border:1px solid currentColor;vertical-align:middle;border-radius:2px}
       .bs-provider-fields>.bs-section-copy{margin:0}.bs-provider-advanced{border:1px solid var(--dsw-alias-border-l2,#e8e9ec);border-radius:9px;padding:12px;min-width:0}.bs-provider-advanced>summary{cursor:pointer;overflow-wrap:anywhere}.bs-provider-advanced>summary:focus-visible{outline:2px solid #4d8aff;outline-offset:3px}.bs-provider-advanced>.bs-field{margin-top:12px}.bs-provider-endpoint-summary{margin-left:12px;color:var(--dsw-alias-label-tertiary,#7c828c);overflow-wrap:anywhere}
       .bs-provider-pending{margin:0;padding:12px;border:1px solid color-mix(in srgb,#ba8b31 35%,transparent);border-radius:9px;background:color-mix(in srgb,#ba8b31 8%,transparent);overflow-wrap:anywhere}.bs-provider-save-note{margin-right:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#7c828c)}.bs-video-providers .bs-fixed-actions>.bs-actions-right{margin-left:auto;min-width:0;max-width:100%}.bs-video-providers .bs-fixed-actions button{height:auto;min-height:36px;white-space:normal;overflow-wrap:anywhere}
       .bs-character-content>.bs-feedback,.bs-character-content>.bs-page-error,.bs-video-providers>.bs-page-error{flex:none;max-height:96px;overflow:auto;margin:6px 0}
@@ -1472,8 +1658,7 @@ window.__ModuleLoader__.load({
         h("p", null, assets.voice.name),
         h("button", { type: "button", className: "bs-button bs-button-secondary", disabled: !active || loading, onClick: () => { void play(); } }, t(loading ? "loading" : playing ? "publicPause" : "publicListen")),
         h("audio", { ref: audio, preload: "none", onEnded: () => stop(), onError: () => { stop(); setError(true); } }),
-        error ? h("p", { role: "alert" }, t("publicBuiltinPreviewMissing")) : null,
-        h("p", { role: "status" }, t("publicBuiltinDraft")));
+        error ? h("p", { role: "alert" }, t("publicBuiltinPreviewMissing")) : null);
     }
     function RolePortrait({ character, active, t }) {
       const image = character.referenceImage;
@@ -1512,7 +1697,7 @@ window.__ModuleLoader__.load({
           CURRENT_PROVIDER_NOT_CHECKED: "roleProviderUnchecked" }[reason];
         return key ? t(key) : reason;
       };
-      const modelLabel = builtin ? t("roleDefaultModel") : profile?.name || t("roleProviderUnknown");
+      const manual = manualArkRole(character);
       return h("aside", { className: "bs-library-inspector", "data-role-inspector": character.id, "aria-label": t("roleDetails") },
         h("header", null, h("h3", null, t("roleDetails")), h("span", { className: "bs-badge" }, t("roleCardType_" + category))),
         h("div", { className: "bs-role-detail-scroll" },
@@ -1521,12 +1706,13 @@ window.__ModuleLoader__.load({
             h("div", { className: "bs-role-identity" }, h("strong", null, character.name),
               h("p", { className: "bs-role-position", title: character.description || undefined }, character.description || t("roleCategory_" + category)),
               h("div", { className: "bs-role-model-meta" },
-                h("span", { title: configured ? profile.name + " · " + videoModelLabel(profile.model) : undefined }, modelLabel),
+                !builtin && !manual ? h("span", { title: configured ? profile.name + " · " + videoModelLabel(profile.model) : undefined },
+                  profile?.name || t("roleProviderUnknown")) : null,
                 h("span", { className: "bs-role-asset-id", tabIndex: 0, title: assetId || undefined,
                   "aria-label": t("roleAssetId") + ": " + (assetId ?? t("roleNotProvided")) }, t("roleAssetId") + ": " + (assetId ?? t("roleNotProvided")))))),
-          videoConfigState === "loading" ? h("p", { className: "bs-section-copy", role: "status" }, t("loading")) : !configured ? h("div", { className: "bs-role-detail-warning", role: "alert" },
+          !manual && (videoConfigState === "loading" ? h("p", { className: "bs-section-copy", role: "status" }, t("loading")) : !configured ? h("div", { className: "bs-role-detail-warning", role: "alert" },
             h("p", null, t(videoConfigState === "error" ? "videoLoadFailed" : builtin ? "roleDefaultUnavailable" : "videoOldBinding")),
-            h("button", { type: "button", className: "bs-text-action", disabled, onClick: () => openSection("models") }, t("roleOpenModels"))) : null,
+            h("button", { type: "button", className: "bs-text-action", disabled, onClick: () => openSection("models") }, t("roleOpenModels"))) : null),
           issues.length ? h("div", { className: "bs-role-detail-warning", role: "status" }, issues.map(reason => h("p", { key: reason }, reasonText(reason)))) : null,
           h("section", { className: "bs-role-materials", "aria-label": t("roleAppearanceAndVoice") },
             h("h4", null, t("roleAppearanceAndVoice")),
@@ -1538,16 +1724,15 @@ window.__ModuleLoader__.load({
               assets ? h(BuiltinRoleSummary, { assets, source: builtin ? BUILTIN_SOURCE : "REMOTE", selection: character.providerSelection,
                 active: active && !disabled, compact: true, t }) : h("p", { className: "bs-section-copy" }, t("roleVoicePreviewUnavailable")))),
           h("details", { className: "bs-role-detail-disclosure" },
-            h("summary", null, h("strong", null, t("roleInformation")), h("span", null, t("roleInformationHint"))),
+            h("summary", null, h("strong", null, t("roleInformation"))),
             h("dl", { className: "bs-library-facts" },
               h("dt", null, t("description")), h("dd", null, character.description || t("roleNotProvided")),
               h("dt", null, t("publicTags")), h("dd", null, character.personalityTags?.join(" · ") || t("roleNotProvided")),
               h("dt", null, t("publicNotes")), h("dd", null, character.usageNotes || t("roleNotProvided")))),
           h("details", { className: "bs-role-detail-disclosure" },
-            h("summary", null, h("strong", null, t("roleMaterialInformation")), h("span", null, t("roleMaterialInformationHint"))),
+            h("summary", null, h("strong", null, t("roleMaterialInformation"))),
             h("dl", { className: "bs-library-facts" },
               h("dt", null, t("publicSource")), h("dd", null, t(builtin ? "publicBuiltinSource" : character.publicAssets ? "publicRemoteSource" : "roleLocalReference")),
-              h("dt", null, t("roleActualCall")), h("dd", null, t("callUnverified")),
               category !== "public" || character.doubaoVoiceConfigured ? h(React.Fragment, null,
                 h("dt", null, t("doubaoVoiceId")), h("dd", null, t(character.doubaoVoiceConfigured === true ? "bound" : "unbound"))) : null))),
         h("footer", { className: "bs-role-detail-footer" }, editButton(character)),
@@ -1633,7 +1818,7 @@ window.__ModuleLoader__.load({
       const currentPage = page.key === key ? page : { key, items: [], status: "IDLE", nextCursor: null, hasMore: false, visible: 8 };
       return { query, setQuery, filters, setFilters, filterNames, page: currentPage, more, retry: () => load(currentPage.items.length > 0) };
     }
-    Object.assign(zh, { filledPending: '填写状态待检查', impactInspect: '查看更换 Key 的影响', impactRoles: '关联角色', impactPlans: '关联方案草稿', impactUnknown: '未知', impactUnavailable: '影响范围暂不可用，请重新读取后再核对。', impactScope: '仅统计当前会员的角色库和生成方案草稿；既有任务快照保持不变。', impactTargetUnavailable: '所选角色已不可用，请重新读取影响清单。', CREDENTIAL_CHANGE_REQUIRES_RECHECK: '更换凭据后需重新检查', CREDENTIAL_REFERENCE_CHANGED: '凭据引用已变化', PROVIDER_BINDING_CHANGED: '提供商绑定已变化', PROVIDER_REMOVED: '提供商已移除', PROVIDER_IMPACT_UNAVAILABLE: '提供商影响尚未确认' });
+    Object.assign(zh, { filledPending: '填写状态待检查', impactInspect: '查看更换影响', impactRoles: '关联角色', impactPlans: '关联方案草稿', impactUnknown: '未知', impactUnavailable: '影响范围暂不可用，请重新读取后再核对。', impactScope: '仅统计当前会员的角色库和生成方案草稿；既有任务快照保持不变。', impactTargetUnavailable: '所选角色已不可用，请重新读取影响清单。', CREDENTIAL_CHANGE_REQUIRES_RECHECK: '更换凭据后需重新检查', CREDENTIAL_REFERENCE_CHANGED: '凭据引用已变化', PROVIDER_BINDING_CHANGED: '提供商绑定已变化', PROVIDER_REMOVED: '提供商已移除', PROVIDER_IMPACT_UNAVAILABLE: '提供商影响尚未确认' });
     Object.assign(en, { filledPending: 'Filled state not checked', impactInspect: 'Inspect key-change impact', impactRoles: 'Related roles', impactPlans: 'Related plan drafts', impactUnknown: 'Unknown', impactUnavailable: 'Impact is unavailable. Read it again before proceeding.', impactScope: 'Only the current member role catalog and generation drafts are counted. Existing task snapshots stay unchanged.', impactTargetUnavailable: 'The selected role is unavailable. Read the impact list again.', CREDENTIAL_CHANGE_REQUIRES_RECHECK: 'Recheck after changing credentials', CREDENTIAL_REFERENCE_CHANGED: 'Credential reference changed', PROVIDER_BINDING_CHANGED: 'Provider binding changed', PROVIDER_REMOVED: 'Provider removed', PROVIDER_IMPACT_UNAVAILABLE: 'Provider impact is unconfirmed' });
 
     /** Read-only validation of this exact draft; never a save or invocation receipt. */
@@ -1667,10 +1852,10 @@ window.__ModuleLoader__.load({
         finally { clearTimeout(timer); if (request.current === control) request.current = null; }
       };
       return h('div', null,
-        h('ol', { 'aria-label': t('readinessLevels') },
-          h('li', null, t(current?.readiness ? current.readiness.filled.state === 'complete' ? 'filled' : 'notFilled' : 'filledPending')),
-          h('li', null, current?.readiness ? t(current.readiness.local.state === 'ready' ? 'publicLocalReady' : 'publicLocalBlocked') : t('localCheckPending')),
-          h('li', null, t('callUnverified'))),
+        current?.readiness ? h('ul', { 'aria-label': t('readinessLevels') },
+          h('li', null, t(current.readiness.filled.state === 'complete' ? 'filled' : 'notFilled')),
+          h('li', null, t(current.readiness.local.state === 'ready' ? 'publicLocalReady' : 'publicLocalBlocked')),
+          h('li', null, t('callUnverified'))) : null,
         current?.readiness ? h('ul', null, [...current.readiness.filled.reasons, ...current.readiness.local.reasons].map((reason, index) => h('li', { key: index }, reason))) : null,
         current?.status === 'error' ? h('p', { role: 'alert' }, t('inspectRoleFailed')) : null,
         h('button', { type: 'button', className: 'bs-button bs-button-secondary', disabled: !active || busy || unknown || current?.status === 'checking', onClick: inspect },
@@ -1871,8 +2056,7 @@ window.__ModuleLoader__.load({
               button(t("publicPreviousPage"), () => changePage(pageNumber - 1), pageNumber === 0 || page.page.status === "LOADING"),
               h("span", { role: "status" }, (pageNumber + 1) + (builtin ? "/" + Math.max(1, Math.ceil(page.page.total / 24)) : "")),
               button(t("resourceNextPage"), () => changePage(pageNumber + 1), page.page.status === "LOADING" || fillingPage
-                || (pageNumber + 1) * 24 >= page.page.items.length && !page.page.hasMore)) : null),
-          step === 1 ? h("p", { className: "bs-section-copy" }, t("publicReferenceOnly")) : null)
+                || (pageNumber + 1) * 24 >= page.page.items.length && !page.page.hasMore)) : null))
           : h("div", { className: "bs-public-info" }, h("div", null,
             field(t("name"), h("input", { className: "bs-input", value: draft.name, maxLength: 64, disabled: busy || unknown, onChange: event => patch({ name: event.target.value }) })),
             field(t("description"), h("textarea", { className: "bs-textarea", value: draft.description, maxLength: 500, disabled: busy || unknown, onChange: event => patch({ description: event.target.value }) })),
@@ -1883,8 +2067,7 @@ window.__ModuleLoader__.load({
             !builtin ? field(t("doubaoVoiceId"), h("input", { className: "bs-input", value: draft.doubaoVoiceId, disabled: busy || unknown, onChange: event => patch({ doubaoVoiceId: event.target.value }) })) : null),
             h("aside", { className: "bs-public-summary" }, h("h4", null, t("publicBeforeSave")), image(avatar?.selectedImage?.previewRef, avatar?.catalogVersion),
               !builtin ? h("p", null, chosenProvider?.name) : null, h("p", null, avatar?.name), h("p", null, voice?.name),
-              builtin ? h("p", { role: "status" }, t("publicBuiltinDraft"))
-                : h(RoleReadiness, { draft, revision, active, busy, unknown, t }))),
+              !builtin ? h(RoleReadiness, { draft, revision, active, busy, unknown, t }) : null)),
         unknown ? h("div", { role: "alert" }, t("publicSaveUnknown"), button(t("publicReadOperation"), onReadback, busy)) : null),
         h("footer", { className: "bs-public-footer" },
           h("div", { className: "bs-public-selection" },
@@ -2273,7 +2456,8 @@ window.__ModuleLoader__.load({
     }
 
     Object.assign(zh, {
-      realArkFirst: "请先在方舟完成认证，再填写素材ID",
+      roleIncluded: "范围内", roleExcluded: "已排除", roleExcludeConfig: "排除", roleRestoreConfig: "恢复",
+      roleAssetOrigin: "形象和声音的来源配置", roleScopeSettings: "适用配置",
       realDoubaoOptional: "豆包真人配音声音ID（可选，与视频参考声音独立）",
       realNotes: "角色定位与备注",
       realPickReference: "选择本地图片",
@@ -2286,7 +2470,8 @@ window.__ModuleLoader__.load({
       realDraft: "本地角色草稿"
     });
     Object.assign(en, {
-      realArkFirst: "Complete identity verification in Ark before entering asset IDs.",
+      roleIncluded: "In scope", roleExcluded: "Excluded", roleExcludeConfig: "Exclude", roleRestoreConfig: "Restore",
+      roleAssetOrigin: "Source configuration for the avatar and voice", roleScopeSettings: "Eligible configurations",
       realDoubaoOptional: "Doubao narration voice ID (optional; separate from the video reference voice)",
       realNotes: "Character role and notes",
       realPickReference: "Choose local image",
@@ -2355,14 +2540,12 @@ window.__ModuleLoader__.load({
           h("dt", null, t("rolePortraitAsset")), h("dd", null, bindingState("arkPersonId", "personConfigured", "clearArkPersonId")),
           h("dt", null, t("roleVideoVoice")), h("dd", null, bindingState("arkVoiceId", "voiceConfigured", "clearArkVoiceId")),
           h("dt", null, t("doubaoVoiceId")), h("dd", null, bindingState("doubaoVoiceId", "doubaoVoiceConfigured", "clearDoubaoVoiceId")),
-          h("dt", null, t("realVideoBinding")), h("dd", null, t(profile && projectedVideoReady(draft) ? "realVideoComplete" : "realVideoIncomplete")),
-          h("dt", null, t("roleActualCall")), h("dd", null, t("callUnverified"))));
+          h("dt", null, t("realVideoBinding")), h("dd", null, t(profile && projectedVideoReady(draft) ? "realVideoComplete" : "realVideoIncomplete"))));
       return h("section", { className: "bs-public-wizard bs-real-wizard", "aria-label": t("roleAddReal") },
         h("ol", { className: "bs-public-steps bs-real-steps", "aria-label": t("publicSteps") },
           ["publicAvatar", "publicVoice", "publicInfo"].map((key, index) =>
             h("li", { key, "aria-current": step === index ? "step" : undefined }, h("span", null, index + 1), t(key)))),
         h("div", { className: "bs-role-scroll" },
-          h("p", { className: "bs-section-copy" }, t("realArkFirst")),
           step === 0 ? h("div", { className: "bs-real-columns" },
             h("section", { className: "bs-real-fields", "aria-label": t("personId") },
               field(t("videoAssetProvider"), h("select", { className: "bs-input", value: binding,
@@ -2783,7 +2966,7 @@ window.__ModuleLoader__.load({
         } catch { if (alive.current) showFeedback(t("publicConfigError"), true); }
         finally { clearTimeout(timer); rebindRequest.current = null; if (alive.current) setBusy(false); }
       };
-      const saveRole = async () => {
+      const saveRole = async ({ arkConfigExclusion } = {}) => {
         if (saveLock.current || pendingSave.current || pendingImage.current || !catalog) return;
         const tagValues = draft.personalityTags ?? [];
         if ((draft.personalityTagInput ?? "").trim() || tagValues.length > 8 || new Set(tagValues).size !== tagValues.length || tagValues.some(value => !value || Array.from(value).length > 24)
@@ -2795,7 +2978,7 @@ window.__ModuleLoader__.load({
         try {
           const revision = catalog.revision;
           const digestBody = JSON.parse(JSON.stringify({ expectedRevision: revision, action,
-            ...(action === "updateCharacter" ? { id: selectedId } : {}), character: rolePayload(draft) }));
+            ...(action === "updateCharacter" ? { id: selectedId } : {}), character: arkConfigExclusion ? { arkConfigExclusion } : rolePayload(draft) }));
           pending = { digestBody, body: { ...digestBody, operationId: crypto.randomUUID() }, referenceImage: stagedImage, originalImage: selected?.referenceImage ?? null,
             editor: { catalog, selectedId, editing, creationType, draft, baseline } };
           pendingSave.current = pending; session.pendingRole = pending;
@@ -2805,11 +2988,14 @@ window.__ModuleLoader__.load({
           if (!alive.current) return;
           if (!response.ok || !body.ok) {
             const code = body.ok === false && body.error?.code;
-            const rejected = response.status === 422 && ["REQUIRED", "INVALID_ASSET_ID", "INVALID_ROLE_TYPE", "LIMIT_REACHED"].includes(code)
+            const bindingRejected = arkConfigExclusion && (response.status === 409
+              && ["CONFIG_OWNERSHIP_UNCONFIRMED", "PROVIDER_BINDING_CHANGED", "CREDENTIAL_NOT_CONFIGURED", "VIDEO_BINDING_INCOMPLETE"].includes(code)
+              || response.status === 503 && code === "PROVIDER_SERVICE_UNAVAILABLE");
+            const rejected = bindingRejected || response.status === 422 && ["REQUIRED", "INVALID_ASSET_ID", "INVALID_ROLE_TYPE", "LIMIT_REACHED"].includes(code)
               || response.status === 409 && ["DUPLICATE_NAME", "ASSET_PROVIDER_REBIND_REQUIRED", "REAL_ROLE_SOURCE_CONFLICT"].includes(code);
             if (rejected && pendingSave.current === pending) {
               pendingSave.current = null; if (session.pendingRole === pending) session.pendingRole = null; setUnknown(false);
-              showFeedback(t(code === "DUPLICATE_NAME" ? "realDuplicateName" : code === "ASSET_PROVIDER_REBIND_REQUIRED" ? "videoRebindRequired" : "realSaveRejected"), true);
+              showFeedback(bindingRejected ? body.error.message : t(code === "DUPLICATE_NAME" ? "realDuplicateName" : code === "ASSET_PROVIDER_REBIND_REQUIRED" ? "videoRebindRequired" : "realSaveRejected"), true);
               return;
             }
             throw new Error("WRITE_UNKNOWN");
@@ -3029,11 +3215,11 @@ window.__ModuleLoader__.load({
         editor = h("div", { className: "bs-empty" },
           h("div", { className: "bs-empty-mark", "aria-hidden": true }, "角"),
           h("strong", null, t("emptyTitle")),
-          h("p", null, t("emptyDescription")),
           h("button", { className: "bs-button bs-button-primary", type: "button", disabled: operationBusy, onClick: () => choose(NEW_ROLE) }, t("createRole"))
         );
       } else {
         const newRole = selectedId === NEW_ROLE;
+        const manual = manualArkRole(selected);
         const personBound = !draft.clearArkPersonId && (draft.personConfigured || draft.arkPersonId.trim().length > 0);
         const voiceBound = !draft.clearArkVoiceId && (draft.voiceConfigured || draft.arkVoiceId.trim().length > 0);
         const doubaoVoiceBound = !draft.clearDoubaoVoiceId && (draft.doubaoVoiceConfigured || draft.doubaoVoiceId.trim().length > 0);
@@ -3045,14 +3231,10 @@ window.__ModuleLoader__.load({
               h("span", { className: `bs-badge${ready ? " is-ready" : ""}` }, ready ? t("ready") : t("draft"))
             )
           ),
-          h(RoleVideoModel, { catalog: videoConfig, binding: draft.builtinAssets ? null : draft, disabled: manualBusy, openSection, t }),
+          !manual ? h(RoleVideoModel, { catalog: videoConfig, binding: draft.builtinAssets ? null : draft, disabled: manualBusy, openSection, t }) : null,
           !draft.builtinAssets && videoProviders?.some(profile => profile.id === draft.arkProviderConfigId && profile.credentialRef !== draft.arkProviderCredentialRef)
             ? h("p", { className: "bs-page-error", role: "status" }, t("keyChanged")) : null,
-          dirty && !draft.builtinAssets ? h(RoleReadiness, { draft, revision: catalog.revision, roleId: selected?.id, active, busy: operationBusy, unknown, t }) :
-          h("ol", { className: "bs-section-copy", "aria-label": t("readinessLevels") },
-            h("li", null, t(selected?.readiness?.filled?.state === "complete" ? "filled" : "notFilled")),
-            h("li", null, selected?.readiness ? t(selected.readiness.local.state === "ready" ? "publicLocalReady" : "publicLocalBlocked") : t("localCheckPending")),
-            h("li", null, t("callUnverified"))),
+          dirty && !draft.builtinAssets ? h(RoleReadiness, { draft, revision: catalog.revision, roleId: selected?.id, active, busy: operationBusy, unknown, t }) : null,
           props.roleAI ? h(RoleAIPanel, { ai: props.roleAI, state: aiState, roleId: selected?.id, revision: catalog.revision,
             active, dirty, busy: operationBusy, onCatalog: acceptAICatalog, renderSlot: props.renderSlot, SessionProvider: props.SessionProvider, t })
             : null,
@@ -3118,22 +3300,34 @@ window.__ModuleLoader__.load({
             )),
             !draft.builtinAssets ? h('details', { className: 'bs-field-full' }, h('summary', null, t('roleAdvanced')),
               h('div', { className: 'bs-form-row' },
-            field(t("videoAssetProvider"), h("div", null,
+            manual ? h("fieldset", { className: "bs-field bs-field-full" },
+              h("legend", null, t("roleScopeSettings")),
+              !videoProviders ? h("p", { role: "status" }, t("videoLoadFailed")) : videoProviders.map(profile => {
+                const excluded = selected.arkExcludedConfigIds?.includes(profile.id) === true;
+                const action = t(excluded ? "roleRestoreConfig" : "roleExcludeConfig");
+                return h("div", { className: "bs-asset-actions", key: profile.id },
+                  h("span", null, profile.name + " · " + t(excluded ? "roleExcluded" : "roleIncluded")),
+                  h("button", { type: "button", className: "bs-button bs-button-secondary",
+                    "aria-label": action + " " + profile.name,
+                    disabled: dirty || manualBusy || profile.ownership !== "owned",
+                    onClick: () => saveRole({ arkConfigExclusion: { configId: profile.id, revision: profile.revision,
+                      credentialRef: profile.credentialRef, excluded: !excluded } }) }, action));
+              })) : null,
+            field(t(manual ? "roleAssetOrigin" : "videoAssetProvider"), h("div", null,
               h("select", { className: "bs-input", value: JSON.stringify([draft.arkProviderConfigId, draft.arkProviderCredentialRef]), disabled: manualBusy || !videoProviders,
-                "aria-label": t("videoAssetProvider"),
+                "aria-label": t(manual ? "roleAssetOrigin" : "videoAssetProvider"),
                 onChange: event => {
                   const profile = videoProviders.find(entry => JSON.stringify([entry.id, entry.credentialRef]) === event.target.value);
-                  if (profile) {
-                    if (draft.providerSelection) void rebindPublicRole(profile);
-                    else setDraft(current => ({ ...current, arkProviderConfigId: profile.id, arkProviderCredentialRef: profile.credentialRef }));
-                  }
+                  if (!profile) return;
+                  if (draft.providerSelection) void rebindPublicRole(profile);
+                  else setDraft(current => ({ ...current, arkProviderConfigId: profile.id, arkProviderCredentialRef: profile.credentialRef }));
                 } },
                 !videoProviders?.some(profile => profile.id === draft.arkProviderConfigId && profile.credentialRef === draft.arkProviderCredentialRef)
                   ? h("option", { value: JSON.stringify([draft.arkProviderConfigId, draft.arkProviderCredentialRef]) }, t(videoProviders?.some(profile => profile.id === draft.arkProviderConfigId) ? "videoOldBinding" : "videoMissingProvider")) : null,
                 ...(videoProviders ?? []).map(profile => h("option", { value: JSON.stringify([profile.id, profile.credentialRef]), key: profile.id }, profile.name))),
               draft.providerSelection ? h("button", { className: "bs-button bs-button-secondary", type: "button", disabled: manualBusy || !videoProviders?.some(profile => profile.id === draft.arkProviderConfigId && profile.credentialRef === draft.arkProviderCredentialRef),
                 onClick: () => { const profile = videoProviders.find(item => item.id === draft.arkProviderConfigId && item.credentialRef === draft.arkProviderCredentialRef); if (profile) void rebindPublicRole(profile); } }, t("publicRebindExisting")) : null,
-              h("p", { className: "bs-section-copy" }, t(videoProviders ? "videoAssetHint" : "videoLoadFailed"))
+              !videoProviders ? h("p", { role: "status" }, t("videoLoadFailed")) : null
             )),
             field(bindingLabel(t("personId"), personBound, t), h("div", { className: "bs-asset-field" },
               h("input", {
@@ -3184,9 +3378,7 @@ window.__ModuleLoader__.load({
           h("div", { className: "bs-form-row" },
             h(RoleTags, { draft, setDraft, disabled: manualBusy, t }),
             field(t("publicNotes"), h("textarea", { className: "bs-textarea", value: draft.usageNotes ?? "", disabled: manualBusy,
-              onChange: event => updateDraft("usageNotes", event.target.value) }))),
-          !ready && draft.builtinAssets?.source !== BUILTIN_SOURCE ? h("p", { className: "bs-form-note" }, t(draft.roleType === "real" ? "realIncomplete" : "readiness")) : null,
-          null),
+              onChange: event => updateDraft("usageNotes", event.target.value) })))),
           h("div", { className: "bs-editor-actions" },
             !newRole ? h("button", {
               className: `bs-button bs-button-danger${deleteArmed ? " is-confirm" : ""}`,
@@ -3262,7 +3454,6 @@ window.__ModuleLoader__.load({
                   h("span", { className: "bs-badge" }, t("roleCardType_" + roleCategory(character))))))),
             !visibleCharacters.length ? h("li", { className: "bs-library-empty" },
               h("strong", null, t(characters.length ? "roleNoResults" : "emptyTitle")),
-              h("p", null, t(characters.length ? "rolePickVisible" : "emptyDescription")),
               (roleQuery || roleStatus !== "all" || roleKind !== "all") ? h("button", { className: "bs-button bs-button-secondary", type: "button", onClick: clearFilters }, t("publicClearFilters")) : null) : null),
           visibleSelected ? h(RoleDetailInspector, { key: visibleSelected.id, character: visibleSelected, videoConfig, videoConfigState,
             active, disabled: operationBusy, openSection, editButton, t })
@@ -3495,6 +3686,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (navigation?.roleId) setTab('characterLibrary');
         else if (navigation?.draftId) setTab('generationPlan');
+        else if (navigation?.tab === 'videoModels') setTab('videoModels');
       }, [navigation]);
       return h("section", { className: "bs-character-page bs-character-main" },
         h("header", { className: "bs-drama-header" },
@@ -3519,7 +3711,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "bs-drama-panel", role: "tabpanel", id: id + "-localResources-panel", "aria-labelledby": id + "-localResources", hidden: tab !== "localResources" },
           h(ResourcePanel, { ...props, active: tab === "localResources" })),
         tab === "generationPlan" ? h("section", { className: "bs-role-scroll", role: "region", "aria-label": t("generationPlan") },
-          renderSlot("settings.characters.plan", { view: "plan", active: true, openSection, navigation })) : null);
+          renderSlot("settings.characters.plan", { view: "plan", active: true, openSection: openRoleSection, navigation })) : null);
     }
 
     const inject = ["slots", "locale", "remote", "remote.credentials", "uiWorkspace", "layout"];

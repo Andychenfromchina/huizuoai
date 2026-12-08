@@ -1105,9 +1105,26 @@ var DeepSeekFileStore = class {
 * @param onComment - optional transport-activity callback; comments never enter the yielded payload stream.
 * @returns each event's data payload in arrival order, the `[DONE]` sentinel last.
 */
+/**
+* The server contract carries every upstream failure in one in-band `event: error` frame, because the
+* response headers are already sent as an early 200. It is never model content: it becomes a typed error
+* that the caller reconciles read-only against the original requestId.
+*/
+function inbandStreamError(data) {
+	let payload;
+	try { payload = JSON.parse(data); } catch { payload = void 0; }
+	const detail = payload && typeof payload === "object" && payload.error && typeof payload.error === "object" ? payload.error : {};
+	const status = Number.isInteger(detail.httpStatus) ? detail.httpStatus : void 0;
+	const cause = Object.assign(new Error(typeof data === "string" && data ? data : "in-band error"), { inband: detail });
+	return new LlmError(`upstream in-band error${status === void 0 ? "" : ` (HTTP ${status})`}`, "UPSTREAM_INBAND_ERROR", {
+		cause,
+		...status === void 0 ? {} : { status }
+	});
+}
 async function* parseSse(stream, onComment) {
 	const events = stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream({ onComment }));
-	for await (const { data } of events) {
+	for await (const { data, event } of events) {
+		if (event === "error") throw inbandStreamError(data);
 		yield data;
 		if (data === "[DONE]") return;
 	}
@@ -1615,8 +1632,9 @@ var DeepSeekAdapter = class extends LlmAdapter {
 			const userId = this.config.resolveUserId();
 			const consumer = new AbortController();
 			const watchdog = __addDisposableResource(env_1, idleWatchdog(options.signal === void 0 ? consumer.signal : AbortSignal.any([options.signal, consumer.signal]), connection.streamIdleTimeoutMs, STREAM_IDLE_TIMEOUT_CODE), false);
-			const iterator = this.request(options, watchdog.signal, connection, apiKey, userId, attachments, () => {
+			const iterator = this.request(options, watchdog.signal, connection, apiKey, userId, attachments, (comment) => {
 				watchdog.pulse();
+				this.config.onSseComment?.(comment);
 			})[Symbol.asyncIterator]();
 			let exhausted = false;
 			try {

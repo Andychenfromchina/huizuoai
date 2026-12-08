@@ -155,7 +155,7 @@ interface ScopedPtcStart {
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'experimental-auto-review'
 /** Complete host services required before Auto may be advertised. */
-export const inject = ['approval', 'llm', 'permissionPresets', 'sessions', 'tools', 'workingDirectory']
+export const inject = ['agents', 'approval', 'llm', 'permissionPresets', 'sessions', 'tools', 'workingDirectory']
 
 /** Return JSON text for one immutable logged value. */
 function json(value: unknown): string {
@@ -404,6 +404,7 @@ function shownSchemaKey(mode: CallMode, scopedKey: string): string {
  * @returns the exact route, environment, and history ending with the pending call.
  */
 function snapshotAutoReview(
+  ctx: Context,
   agent: Agent,
   exec: ToolExecution,
   cwd: string,
@@ -592,11 +593,11 @@ function snapshotAutoReview(
     },
   })
   const assertCurrent = (): void => {
-    if (session.eventAt(pendingEvent.seq) !== pendingEvent || session.eventAt(currentRootCall.seq) !== currentRootCall
-      || session.eventAt(stepStart.seq) !== stepStart || session.eventAt(turnStart.seq) !== turnStart
-      || session.snapshotEvents().some(event => event.type === 'step/end'
-        && event.data.turn === currentStep.turn && event.data.step === currentStep.step
-        || event.type === 'turn/end' && event.data.turn === currentStep.turn)) {
+    // Stored events are immutable. The live Session and the original start positions bind this request to its pending step.
+    const boundary = ctx.agents.turnBoundaryOf(session)
+    if (ctx.sessions.get(session.id) !== session || agent.session !== session ||
+        boundary.openTurnStartSeq !== turnStart.seq || boundary.lastStepStartSeq !== stepStart.seq ||
+        boundary.lastStepBoundary?.kind !== 'start' || boundary.lastStepBoundary.seq !== stepStart.seq) {
       throw new Error('auto-review: the original pending tool or turn is no longer current')
     }
   }
@@ -712,7 +713,7 @@ async function classifyRisk(
   shown: ShownSchemas,
 ): Promise<AutoReviewDecision> {
   const cwd = await ctx.workingDirectory.ensure(agent, signal)
-  const snapshot = snapshotAutoReview(agent, exec, cwd, shown)
+  const snapshot = snapshotAutoReview(ctx, agent, exec, cwd, shown)
   shown.set(snapshot.pending.key, snapshot.pending.schema)
   // This review prompt is sent only through ctx.llm.stream and never enters a Session log.
   // The Session id also supplies provider routing and request-extension identity.

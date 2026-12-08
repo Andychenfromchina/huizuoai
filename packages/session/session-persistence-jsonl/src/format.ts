@@ -22,7 +22,7 @@ import type {
   SessionLogOffset as SessionLogOffsetType,
 } from '@deepseek-ai/dsh-session'
 import { parseSessionFormatLogFilename, sessionFormatLogFilename, SessionFormatUnsupportedMigrationError } from '@deepseek-ai/dsh-session-format'
-import type { SessionFormatEvent } from '@deepseek-ai/dsh-session-format'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '@deepseek-ai/dsh-session-format'
 import type { SessionFormatRecovery, SessionFormatRestore } from '@deepseek-ai/dsh-session-format'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
 import { assertV4RowAdmission } from '@deepseek-ai/dsh-session-format-v3-to-v4'
@@ -122,7 +122,7 @@ export function assertNoRetiredHeaderFields(value: unknown): void {
 export function toHeaderLine(
   header: SessionHeader,
   inheritedEventCount?: SessionLogOffsetType,
-): HeaderLine {
+): SessionFormatJsonObject {
   if (header.isSeeded && inheritedEventCount === undefined) {
     throw new Error('seeded session header requires an inherited event count')
   }
@@ -135,7 +135,7 @@ export function toHeaderLine(
     ...metadata,
     ...accountOwner === undefined ? {} : { accountOwner: { ...accountOwner } },
     delegationDepth: header.delegationDepth ?? 0,
-  }, cut) as unknown as HeaderLine
+  }, cut)
 }
 
 /**
@@ -144,12 +144,13 @@ export function toHeaderLine(
  * @returns logical Session metadata paired with the exact inherited prefix length.
  */
 function fromHeaderLine(line: HeaderLine): SessionStorageMetadata {
+  const accountOwner = snapshotAccountOwner(line.accountOwner)
   return {
     meta: {
       version: SESSION_FORMAT_VERSION,
       id: line.id,
       createdAt: line.createdAt,
-      ...line.accountOwner === undefined ? {} : { accountOwner: snapshotAccountOwner(line.accountOwner)! },
+      ...accountOwner === undefined ? {} : { accountOwner },
       ...line.cwd !== undefined ? { cwd: line.cwd } : {},
       ...line.parentSession !== undefined ? { parentSession: line.parentSession } : {},
       isSeeded: line.isSeeded,
@@ -342,7 +343,7 @@ interface SessionLogScan {
   inheritedEventCount: SessionLogOffsetType
   events: SessionEvent[]
   /** Decoded stored events before read-only projection, used only to recover torn frames. */
-  rawEvents: SessionEvent[]
+  rawEvents: readonly SessionFormatEvent[]
   committedBytes: number
 }
 
@@ -481,12 +482,20 @@ export class SessionLogScanner {
   finish(): SessionLogScan {
     this.finished = true
     const rawArtifact = this.restore.finish()
+    // The relationship checker reuses V4 internals. Report a required event
+    // outside the installed vocabulary against the actual current Session.
+    const unknown = rawArtifact.events.find(event => !KNOWN_SESSION_EVENT_TYPES.has(event.type) && event['ignorable'] !== true)
+    if (unknown !== undefined) {
+      throw new SessionFormatUnsupportedError(
+        `session "${this.meta.id}" contains event type "${unknown.type}" (seq ${unknown.seq}) unknown to this harness and not marked ignorable; refusing to interpret the log — it was likely written by a newer harness`,
+      )
+    }
     const artifact = restoreReleasedV5Artifact(rawArtifact, KNOWN_SESSION_EVENT_TYPES)
     return {
       meta: this.meta,
       inheritedEventCount: SessionLogOffset(artifact.inheritedEventCount),
       events: artifact.events as unknown as SessionEvent[],
-      rawEvents: rawArtifact.events as unknown as SessionEvent[],
+      rawEvents: rawArtifact.events,
       committedBytes: this.committedBytes,
     }
   }

@@ -182,20 +182,21 @@ export class InputTriggerController {
    * picks deliberately reuse the ordinary source callback and scoped input
    * mutation pipeline.
    * @param source - registered source name under `hit.trigger`.
-   * @param hit - synthetic hit carrying position and pick-time draft CAS.
+   * @param selection - synthetic hit carrying position and pick-time draft CAS.
    */
-  toggleSource(source: string, hit: TriggerHit): void {
+  toggleSource(source: string, selection: TriggerHit): void {
     if (this.disposed) return
     if (this.launcher.getSnapshot() === source && this.menu.getSnapshot().open) {
       this.dismiss()
       return
     }
-    const match = this.deps.roster.sources(hit.trigger).find(item => item.name === source)
+    const match = this.deps.roster.sources(selection.trigger).find(item => item.name === source)
     if (match === undefined) {
       this.dismiss()
       return
     }
     this.stopFetch()
+    const hit: TriggerHit = { ...selection, fromLauncher: true }
     this.hit = hit
     this.launcher.set(source)
     this.menu.set(seedGroups(this.menu.getSnapshot(), [match]))
@@ -546,6 +547,7 @@ export class InputTriggerController {
       void source
         .candidates(projection, {
           query: hit.query,
+          ...(hit.fromLauncher ? { fromLauncher: true } : {}),
           quoted: hit.quoted,
           position: hit.position,
           drilled: this.drilled,

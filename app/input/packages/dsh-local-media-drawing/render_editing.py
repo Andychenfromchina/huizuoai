@@ -456,8 +456,26 @@ def cover_frame_selection(seconds, segments, source_fps, output_fps, output_coun
 def selected_ranges(selection, fps, first, last):
     if selection is None:
         return [(first, last)]
-    fields(selection, ("mode", "ranges"), "selection")
+    fields(selection, ("mode", "ranges", "frameRanges"), "selection")
     enum(selection["mode"], ("keep", "remove", "keep-words"), "selection.mode")
+    sealed = selection.get("frameRanges")
+    if sealed is not None:
+        # A revision of a delivered version inherits that version's sealed integer half-open
+        # source frames; re-deriving them from seconds would drift with the rounding rule.
+        if not isinstance(sealed, list) or not 1 <= len(sealed) <= 10000:
+            raise ValueError("INVALID_STYLE: selection.frameRanges needs ordered frame intervals")
+        inherited = []
+        for pair in sealed:
+            if not isinstance(pair, list) or len(pair) != 2 or not all(
+                    isinstance(frame, int) and not isinstance(frame, bool) for frame in pair):
+                raise ValueError("INVALID_STYLE: selection.frameRanges needs integer frame pairs")
+            left, right = pair[0], pair[1]
+            if left < first or right > last:
+                raise ValueError("INVALID_STYLE: selection.frameRanges must stay inside the source")
+            if left >= right or inherited and left <= inherited[-1][1]:
+                raise ValueError("INVALID_STYLE: selection.frameRanges must be ordered and non-overlapping")
+            inherited.append((left, right))
+        return inherited
     ranges = selection["ranges"]
     if not isinstance(ranges, list) or not 1 <= len(ranges) <= 10000:
         raise ValueError("INVALID_STYLE: selection needs ordered ranges")
@@ -532,8 +550,8 @@ def plan_cuts(pcm, words, fps, frame_count, settings, clip=None, *, candidate_cu
     first, last = clip if clip is not None else (0, frame_count)
     selected = selected_ranges(settings.get("selection"), fps, first, last)
     duration = sum(b - a for a, b in selected) / fps
+    spans = []
     if candidate_cuts is None:
-        spans = []
         for start, end in selected:
             sample_first, sample_last = round(start / fps * RATE), round(end / fps * RATE)
             spans.extend((a + sample_first / RATE, b + sample_first / RATE) for a, b in quiet_spans(pcm[sample_first:sample_last]))
@@ -550,19 +568,10 @@ def plan_cuts(pcm, words, fps, frame_count, settings, clip=None, *, candidate_cu
                     if b > right:
                         reduced.append((right, b))
             spans = reduced
-        cuts = []
-        for a, b in spans:
-            amount = max(0, b - a - PACE[settings["pace"]]) * PAUSE[settings["pause"]]
-            if b - a < .3 or amount <= 0:
-                continue
-            start = math.ceil((a + (b - a - amount) / 2) * fps - 1e-8)
-            end = math.floor((b - (b - a - amount) / 2) * fps + 1e-8)
-            if end > start:
-                cuts.append([start, end])
     else:
         # The bound Auto-Editor proposal already passed the word-margin guard.
         # Intersect it with the user's selection; never run a second quiet pass.
-        cuts, previous = [], 0
+        previous = 0
         for start, end in candidate_cuts:
             if (type(start) is not int or type(end) is not int or
                     not previous <= start < end <= frame_count or
@@ -573,21 +582,35 @@ def plan_cuts(pcm, words, fps, frame_count, settings, clip=None, *, candidate_cu
             for first, last in selected:
                 a, b = max(start, first), min(end, last)
                 if a < b:
-                    cuts.append([a, b])
+                    spans.append((a / fps, b / fps))
+    cuts = []
+    for a, b in spans:
+        amount = max(0, b - a - PACE[settings["pace"]]) * PAUSE[settings["pause"]]
+        if b - a < .3 or amount <= 0:
+            continue
+        start = math.ceil((a + (b - a - amount) / 2) * fps - 1e-8)
+        end = math.floor((b - (b - a - amount) / 2) * fps + 1e-8)
+        if end > start:
+            cuts.append([start, end])
     available = sum(b - a for a, b in cuts)
     target = settings["targetDuration"]
     if target["mode"] == "range":
         speed = settings.get("speed", 1)
         low, high = target["minSeconds"] * speed, target["maxSeconds"] * speed
-        max_remove = min(available, math.floor((duration - low) * fps + 1e-8))
         min_remove = max(0, math.ceil((duration - high) * fps - 1e-8))
+        budget = max(available, min_remove)
+        if candidate_cuts is not None and min_remove > available:
+            # Shorten safe pauses further only when the requested maximum duration requires it.
+            cuts = [[round(a * fps), round(b * fps)] for a, b in spans]
+            available = sum(b - a for a, b in cuts)
+        max_remove = min(available, math.floor((duration - low) * fps + 1e-8))
         if max_remove < min_remove:
             raise ValueError("DURATION_UNACHIEVABLE: " + json.dumps({
                 "achievableMinSeconds": (duration - available / fps) / speed, "achievableMaxSeconds": duration / speed,
                 "requestedMinSeconds": target["minSeconds"], "requestedMaxSeconds": target["maxSeconds"],
                 "frameDurationSeconds": 1 / (fps * speed),
                 "reason": "No whole-frame duration is inside the requested range using only safe quiet-span cuts."}))
-        budget = max_remove
+        budget = min(budget, max_remove)
         limited = []
         for a, b in cuts:
             length = min(b - a, budget)
@@ -608,7 +631,34 @@ def plan_cuts(pcm, words, fps, frame_count, settings, clip=None, *, candidate_cu
         raise ValueError("EDIT_EMPTY_OUTPUT")
     return cuts, segments
 
+def refuse_unsupported_selection(request):
+    """§10/T21: a selection field at the wrong layer must never be silently dropped.
+
+    The original incident ignored a top-level selection and rendered the full video anyway. This
+    gate runs inside settings_of, before any probe, scratch directory or render, so a wrong-layer
+    request renders nothing and names the public path instead. The internal word-clock mode stays
+    bound to a validated dialogue plan and can never arrive as a public parameter.
+    """
+    if "selection" in request:
+        raise ValueError("EDIT_SELECTION_WRONG_LAYER: " + json.dumps({
+            "field": "selection", "expected": "editing.selection",
+            "required": {"mode": "keep", "pause": "preserve"},
+            "message": "选段字段必须写在 editing.selection 下；公开入口用 mode=keep、pause=preserve。"
+        }, ensure_ascii=False))
+    editing = request.get("editing")
+    selection = editing.get("selection") if isinstance(editing, dict) else None
+    if isinstance(selection, dict) and selection.get("mode") == "keep-words":
+        plan = (request.get("snapshot") or {}).get("dialoguePlan")
+        if not (isinstance(plan, dict) and selection == {"mode": "keep-words", "ranges": plan.get("ranges")}):
+            raise ValueError("EDIT_SELECTION_INTERNAL_MODE: " + json.dumps({
+                "field": "editing.selection.mode", "requested": "keep-words",
+                "publicModes": ["keep", "remove"],
+                "message": "keep-words 是内部词表通道，不能作为公开参数；公开入口用 mode=keep。"
+            }, ensure_ascii=False))
+
+
 def settings_of(request):
+    refuse_unsupported_selection(request)
     settings = request.get("editing")
     if settings is None:
         settings = {"pace": "natural", "pause": "preserve", "targetDuration": {"mode": "smart"},
@@ -616,7 +666,9 @@ def settings_of(request):
                     "music": {"mode": "none"}}}
     refuse_unsupported_color(settings, request.get("runtime"))
     settings = copy.deepcopy(settings)
-    fields(settings, ("pace", "pause", "targetDuration", "color", "audio", *( ["outputSize"] if "outputSize" in settings else []), *(["crop"] if "crop" in settings else []), *(["selection"] if "selection" in settings else []), *(["outputEncoding"] if "outputEncoding" in settings else []), *(["speed"] if "speed" in settings else [])), "editing")
+    fields(settings, ("pace", "pause", "targetDuration", "color", "audio", *(key for key in ("outputSize", "outputAspectRatio", "crop", "selection", "outputEncoding", "speed") if key in settings)), "editing")
+    if "outputAspectRatio" in settings:
+        enum(settings["outputAspectRatio"], ("4:3", "9:16"), "editing.outputAspectRatio")
     if "speed" in settings:
         number(settings["speed"], "speed", .25, 4)
     if "outputEncoding" in settings:
@@ -1049,12 +1101,24 @@ def prepare_edit(request, root, command, *, scratch=None):
         if min(width, height) < 2 or x + width > source_width or y + height > source_height:
             raise ValueError("INVALID_STYLE: crop is empty or outside the working picture")
         crop_filter = f",crop={width}:{height}:{x}:{y}"
-    if settings.get("outputSize"):
-        size = settings["outputSize"]
+    size = settings.get("outputSize")
+    canvas_filter = ""
+    if settings.get("outputAspectRatio"):
+        rw, rh = map(int, settings["outputAspectRatio"].split(":"))
+        long_edge = max(width, height)
+        bounds = size or {"width": long_edge, "height": long_edge}
+        unit = min(bounds["width"] // (2 * rw), bounds["height"] // (2 * rh)) * 2
+        if not size:
+            unit = max(unit, 2 * math.ceil(max(160 / (2 * rw), 120 / (2 * rh))))
+        width, height = unit * rw, unit * rh
+        canvas_filter = (f",scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1"
+                         f",pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black")
+    elif size:
         factor = min(Fraction(size["width"], width), Fraction(size["height"], height))
         width, height = 2 * int(width * factor / 2), 2 * int(height * factor / 2)
         if width < 160 or height < 120:
             raise ValueError("INVALID_STYLE: outputSize cannot preserve this aspect within supported canvas")
+        canvas_filter = f",scale={width}:{height}:reset_sar=1"
     if width < 160 or height < 120:
         raise ValueError("INVALID_STYLE: output canvas needs at least 160 by 120 pixels; select a larger region or explicit outputSize")
     number(width * height, "pixels", 1, 16777216)
@@ -1170,7 +1234,7 @@ def prepare_edit(request, root, command, *, scratch=None):
         # video's analysis PCM, then checked every transcript's WAV SHA/samples.
         from auto_editor_planner import plan_auto_editor
         auto_editor = plan_auto_editor(request["source"], executable, pause_words, subtitle_words=words if pause_asr else (),
-            fps=str(fps_ratio), frame_count=count,
+            fps=str(fps_ratio), frame_count=count, analysis_samples=len(analysis),
             words_source_identity={"path": str(source), "sha256": request["source"]["sha256"],
                                    "bytes": source.stat().st_size}, run=run)
         auto_editor["runtime"] = executable
@@ -1362,7 +1426,7 @@ def prepare_edit(request, root, command, *, scratch=None):
         raise ValueError("EDIT_COLOR_MAPPING_NOT_VERIFIED")
     color_graph = (color_filters(factors, filters, pivot, input_color, (source_width, source_height), bit_depth=output_depth)
                    if apply_color else "null")
-    visual_graph = color_graph + crop_filter + (f",scale={width}:{height}:reset_sar=1" if settings.get("outputSize") else "")
+    visual_graph = color_graph + crop_filter + canvas_filter
     clipped = sum(not -32768 <= round(value * original_gain +
                   (music[i] if i < len(music) else 0) * music_gain) <= 32767
                   for i, value in enumerate(selected_pcm)) if original_gain > 1 or music_gain else 0

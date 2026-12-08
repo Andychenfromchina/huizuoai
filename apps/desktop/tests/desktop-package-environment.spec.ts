@@ -454,7 +454,9 @@ describe('existing macOS keychain package configuration', () => {
         DSH_DESKTOP_MACOS_CERTIFICATE_SHA1: certificateSha1,
       }
       expect(() => { validateDesktopPackageEnvironment(environment, MACOS) }).toThrow(/require DSH_DESKTOP_MACOS_USE_EXISTING_KEYCHAIN=1/u)
-      expect(() => { validateDesktopPackageEnvironment(localMacOSPackageEnvironment(environment), MACOS, { unsigned: true }) }).not.toThrow()
+      expect(
+        () => { validateDesktopPackageEnvironment(localMacOSPackageEnvironment(environment), MACOS, { unsigned: true }) },
+      ).not.toThrow()
     })
   })
 })
@@ -466,7 +468,7 @@ describe('Huizuo public signed-package configuration', () => {
     ...Object.entries(MAC_IDENTITY).map(([name, value]) => `${name}='${value}'`),
     'APPLE_KEYCHAIN_PROFILE=huizuo-notary',
     'DSH_DESKTOP_MACOS_USE_EXISTING_KEYCHAIN=1',
-    `DSH_DESKTOP_MACOS_CERTIFICATE_SHA1=${'4B73C106B6E98E47E8EA2DA383BE8D0F7ADC9D18'}`,
+    'DSH_DESKTOP_MACOS_CERTIFICATE_SHA1=4B73C106B6E98E47E8EA2DA383BE8D0F7ADC9D18',
   ]
 
   it('loads only the explicitly selected public product file through the normal parser and validator', async () => {

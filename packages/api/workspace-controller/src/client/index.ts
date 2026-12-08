@@ -53,34 +53,27 @@ export function apply(ctx: Context): void {
   const disposals = new Set<Promise<void>>()
   const stop = (): void => {
     generation++
-    if (control) {
-      const disposal = control.dispose()
-      disposals.add(disposal)
-      void disposal.then(() => { disposals.delete(disposal) }, () => {
-        disposals.delete(disposal)
-        console.error('[workspace-controller] read stream teardown failed')
-      })
-    }
+    control?.trackDisposal(disposals, () => { console.error('[workspace-controller] read stream teardown failed') })
     control = undefined
   }
   const start = (): void => {
     const current = generation
     const accept: WorkspaceFollowSink = {
-      replaceBaseline: value => { if (current === generation) model.replaceBaseline(value) },
-      upsertView: value => { if (current === generation) model.upsertView(value) },
-      removeView: value => { if (current === generation) model.removeView(value) },
-      replaceOrder: value => { if (current === generation) model.replaceOrder(value) },
-      replaceArchived: value => { if (current === generation) model.replaceArchived(value) },
-      replacePinned: value => { if (current === generation) model.replacePinned(value) },
+      replaceBaseline: (value) => { if (current === generation) model.replaceBaseline(value) },
+      upsertView: (value) => { if (current === generation) model.upsertView(value) },
+      removeView: (value) => { if (current === generation) model.removeView(value) },
+      replaceOrder: (value) => { if (current === generation) model.replaceOrder(value) },
+      replaceArchived: (value) => { if (current === generation) model.replaceArchived(value) },
+      replacePinned: (value) => { if (current === generation) model.replacePinned(value) },
     }
     control = createWorkspaceStateStream(ctx.remote, {
       accept,
       carrierFailed: () => { if (current === generation) model.handleCarrierFailure() },
-      failed: error => { if (current === generation) model.handleStreamFailure(error) },
+      failed: (error) => { if (current === generation) model.handleStreamFailure(error) },
     })
     control.start()
   }
-  new WorkspaceController(ctx, model, next => {
+  new WorkspaceController(ctx, model, (next) => {
     if (closed || allowed === next) return
     allowed = next
     stop()

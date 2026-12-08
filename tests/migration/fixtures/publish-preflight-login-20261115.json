@@ -1,0 +1,107 @@
+{
+  "sourceEvidenceSha256": "f5e3c961ba2375823a6e63e0aad9c66f5b3d77cfa2163ab830658f3474a4fa6f",
+  "originalPipelineId": "publish:8fa7917830b1",
+  "originalPlatforms": {
+    "douyin": {
+      "state": "PREFLIGHT",
+      "intentId": null,
+      "failures": {},
+      "looked": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+      "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+      "toolNext": "USER_LOGIN"
+    },
+    "wechat_channels": {
+      "state": "PREFLIGHT",
+      "intentId": null,
+      "failures": {},
+      "looked": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+      "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+      "toolNext": "USER_LOGIN"
+    },
+    "kuaishou": {
+      "state": "PREFLIGHT",
+      "intentId": null,
+      "failures": {},
+      "looked": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+      "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+      "toolNext": "USER_LOGIN"
+    }
+  },
+  "originalHostResults": [
+    {
+      "seq": 1315,
+      "result": {
+        "schema_version": "huizuo-publish-task.v1",
+        "overall": "RUNNING",
+        "status": null,
+        "error": null,
+        "blockedOn": null,
+        "nextAction": null,
+        "summary": null,
+        "card": null,
+        "next": "按各平台 next 处理：STATUS_READ_ONLY 只读核验，不重复提交；NEW_CARD/FIX_INPUT 如实告诉用户。",
+        "platforms": {
+          "douyin": {
+            "state": "PREFLIGHT",
+            "platform_state": "PREFLIGHT",
+            "may_have_submitted": false,
+            "publication": "NOT_SUBMITTED",
+            "next": "CONTINUE"
+          },
+          "wechat_channels": {
+            "state": "PREFLIGHT",
+            "platform_state": "PREFLIGHT",
+            "may_have_submitted": false,
+            "publication": "NOT_SUBMITTED",
+            "next": "CONTINUE"
+          },
+          "kuaishou": {
+            "state": "PREFLIGHT",
+            "platform_state": "PREFLIGHT",
+            "may_have_submitted": false,
+            "publication": "NOT_SUBMITTED",
+            "next": "CONTINUE"
+          }
+        }
+      }
+    },
+    {
+      "seq": 1323,
+      "result": {
+        "schema_version": "huizuo-publish-task.v1",
+        "overall": "RUNNING",
+        "status": null,
+        "error": null,
+        "blockedOn": null,
+        "nextAction": null,
+        "summary": null,
+        "card": null,
+        "next": "按各平台 next 处理：STATUS_READ_ONLY 只读核验，不重复提交；NEW_CARD/FIX_INPUT 如实告诉用户。",
+        "platforms": {
+          "douyin": {
+            "state": "PREFLIGHT",
+            "platform_state": "PREFLIGHT",
+            "may_have_submitted": false,
+            "publication": "NOT_SUBMITTED",
+            "next": "CONTINUE"
+          },
+          "wechat_channels": {
+            "state": "PREFLIGHT",
+            "platform_state": "PREFLIGHT",
+            "may_have_submitted": false,
+            "publication": "NOT_SUBMITTED",
+            "next": "CONTINUE"
+          },
+          "kuaishou": {
+            "state": "PREFLIGHT",
+            "platform_state": "PREFLIGHT",
+            "may_have_submitted": false,
+            "publication": "NOT_SUBMITTED",
+            "next": "CONTINUE"
+          }
+        }
+      }
+    }
+  ],
+  "scope": "Original normal Host results and durable platform rows. Inner publisher response rows are reconstructed from these persisted state/next/intent fields by the regression; no claim of a separately logged inner tool result."
+}

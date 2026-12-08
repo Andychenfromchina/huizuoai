@@ -3118,3 +3118,36 @@ it('keeps user cancellations and forked endings free of a failure row', () => {
     expect(node(snapshot(value), 'turn-error')).toBeUndefined()
   }
 })
+
+describe('legacy membership transport reply hints', () => {
+  const prefix = '已收到部分回复，后续内容中断。'
+  const suffix = '原请求状态待确认，可在关联请求中核对。（诊断码 UND_ERR_SOCKET）'
+  const reason = { kind: 'error', error: { code: 'TRANSPORT', message: prefix + suffix } }
+
+  it.each([
+    ['reasoning-delta', 'analysis', '连接已中断，尚未收到回复正文。'],
+    ['text-delta', 'visible reply', prefix],
+    ['text-delta', ' ', '模型回复连接中断。'],
+  ])('uses the failed step for %s/%s', (type, text, hint) => {
+    const value = assembler(packedInputs([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 9 }),
+      at(3, 'assistant/message', {
+        turn: 1, step: 9, message: assistantMessage('prior', 'Earlier answer'),
+      }, { surfaceOp: 'append' }),
+      at(4, 'step/end', { turn: 1, step: 9 }),
+      at(5, 'step/start', { turn: 1, step: 10 }),
+      at(6, 'assistant/live-chunk', { turn: 1, step: 10, chunk: { type, index: 0, text } }),
+      at(7, 'step/end', { turn: 1, step: 10 }),
+      at(8, 'turn/end', { turn: 1, reason }),
+    ]))
+    expect(node(snapshot(value), 'turn-error')?.data).toMatchObject({ step: 10, code: 'TRANSPORT', message: hint + suffix })
+  })
+
+  it('uses a neutral hint for a partial history window and preserves unrelated failures', () => {
+    const value = assembler([at(97, 'turn/end', { turn: 2, reason })], true)
+    expect(node(snapshot(value), 'turn-error')?.data).toMatchObject({ code: 'TRANSPORT', message: '模型回复连接中断。' + suffix })
+    const other = assembler([at(97, 'turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'TIMEOUT', message: prefix + suffix } } })], true)
+    expect(node(snapshot(other), 'turn-error')?.data).toMatchObject({ code: 'TIMEOUT', message: prefix + suffix })
+  })
+})

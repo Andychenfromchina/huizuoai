@@ -1,16 +1,16 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { classifyMessagesInputKind, type MembershipMessagesInputKind } from '../src/messages-input-kind.ts';
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { classifyMessagesInputKind, type MembershipMessagesInputKind } from '../src/messages-input-kind.ts'
 
-const text = { type: 'text', text: 'synthetic text' };
-const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } };
-const document = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA==' } };
-const file = { type: 'file', file_id: 'synthetic-file' };
+const text = { type: 'text', text: 'synthetic text' }
+const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }
+const document = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA==' } }
+const file = { type: 'file', file_id: 'synthetic-file' }
 const payload = (content: unknown, extra: Record<string, unknown> = {}) => ({
   model: 'deepseek-flash', stream: true, max_tokens: 32,
   messages: [{ role: 'user', content }], ...extra,
-});
-const result = (content: unknown) => ({ type: 'tool_result', tool_use_id: 'synthetic-tool', content });
+})
+const result = (content: unknown) => ({ type: 'tool_result', tool_use_id: 'synthetic-tool', content })
 const cases: Array<[string, Record<string, unknown>, MembershipMessagesInputKind]> = [
   ['plain Native text', payload([text]), 'text'],
   ['string content', payload('synthetic text'), 'text'],
@@ -77,11 +77,11 @@ const cases: Array<[string, Record<string, unknown>, MembershipMessagesInputKind
   ['unknown message role', payload([text], { messages: [{ role: 'future', content: [text] }] }), 'unknown'],
   ['missing messages', {}, 'unknown'],
   ['empty messages', { messages: [] }, 'unknown'],
-];
+]
 for (const [name, body, expected] of cases) {
   test(name, () => {
-    const before = JSON.stringify(body);
-    assert.equal(classifyMessagesInputKind(body), expected);
-    assert.equal(JSON.stringify(body), before, 'classification must not mutate the sealed body');
-  });
+    const before = JSON.stringify(body)
+    assert.equal(classifyMessagesInputKind(body), expected)
+    assert.equal(JSON.stringify(body), before, 'classification must not mutate the sealed body')
+  })
 }

@@ -50,6 +50,8 @@ export { REGION_BEGIN, REGION_END }
  * errors, so the partition can never silently drift from the service API.
  */
 export const SERVICE_PAGE: Record<string, string> = {
+  chatReplyProjection: 'conversation.md',
+  conversationWorkReference: 'conversation.md',
   headlessStartup: 'boot.md',
   translator: 'translation.md',
   cotTranslation: 'translation.md',
@@ -614,6 +616,13 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   GoalChanged: 'goal.md',
   GoalRef: 'goal.md',
   GoalView: 'goal.md',
+  TurnLocation: 'conversation.md',
+  ScheduleTask: 'schedule.md',
+  ChannelsReadAccountResult: 'schedule.md',
+  ScheduleRuntime: 'schedule.md',
+  ScheduleChannelsAccountRequest: 'schedule.md',
+  BindingInput: 'schedule.md',
+  ScheduleChannelsAccountResult: 'schedule.md',
   ScheduleCatalogEntry: 'schedule.md',
   ScheduleDeliveryReceipt: 'schedule.md',
   ScheduleDeliveryRecord: 'schedule.md',
@@ -884,6 +893,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   AuthorizationSettlement: 'credentials.md',
   AuthorizationStatus: 'credentials.md',
   CredentialRef: 'credentials.md',
+  CredentialWriteReceipt: 'credentials.md',
   CredentialKey: 'credentials.md',
   CredentialInfo: 'credentials.md',
   CredentialRecord: 'credentials.md',
@@ -973,6 +983,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   MembershipCancelResult: 'membership.md',
   MembershipConnectionCheckResult: 'membership.md',
   MembershipDisplay: 'membership.md',
+  SavedLoginChoice: 'membership.md',
   MembershipDisplayNotification: 'membership.md',
   MembershipLogoutResult: 'membership.md',
   MembershipOperationOutcome: 'membership.md',
@@ -982,9 +993,12 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   MembershipUsageRecoveryResult: 'membership.md',
   MembershipUsageReplayResult: 'membership.md',
   AsrPreparationRecord: 'video-settings.md',
+  OriginalRenderOperation: 'video-settings.md',
+  ConfirmedWriter: 'video-settings.md',
   AsrProcessing: 'video-settings.md',
   AsrResult: 'video-settings.md',
   AsrSelection: 'video-settings.md',
+  AuthoredCueRevisionProof: 'video-settings.md',
   BoundVideoExecution: 'video-settings.md',
   CapturedOwner: 'video-settings.md',
   ExecutionEvent: 'video-settings.md',
@@ -1401,7 +1415,13 @@ export function walkPartitionProblems(input: WalkPartitionInput, maps: WalkParti
  */
 export function computeOutputs(): [string, string][] {
   const { projector, model } = projectCordisCatalog(root, CORDIS_CATALOG_POLICY)
-  const services = [...model.services]
+  // These two browser contracts are declared and consumed on the Client face.
+  // Include their real declarations in the subsystem pages; the Host runtime
+  // catalog below still receives only the Host model.
+  const client = projectCordisCatalog(root, CORDIS_CATALOG_POLICY, 'client').model
+  const hostServices = new Set(model.services.map(service => service.key))
+  const services = [...model.services, ...client.services.filter(service =>
+    Object.hasOwn(SERVICE_PAGE, service.key) && !hostServices.has(service.key))]
   const events = [...model.events]
 
   const declaredKeys = new Map<string, string>()

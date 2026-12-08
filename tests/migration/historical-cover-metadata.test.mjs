@@ -41,6 +41,45 @@ test('historical cover declarations recover exact old resource identity without 
   assert.deepEqual(f.request,before);
   for(const pin of f.request.implementation.files.filter(x=>x.role in f.names))assert.equal(sha256(readFileSync(pin.path)),pin.sha256);
 });
+function movedAppFixture(t) {
+  const f=fixture(t),files=f.request.implementation.files;
+  const draw=files.find(file=>file.role==='draw-python'),before=draw.path.slice(0,-'draw.py'.length);
+  const packages=join(before,'relocated','汇作AI.app','Contents','Resources','baishang-entry','app','input','packages');
+  for(const file of files){
+    if(file.path.startsWith(before))file.path=join(packages,'dsh-local-media-drawing',file.path.slice(before.length));
+    if(['ffmpeg','ffprobe'].includes(file.role)){
+      const suffix=join('dsh-media-runtime-darwin-arm64','bin',file.role);
+      file.path=join(packages,suffix);
+      f.producer.runtime[file.role].path=join('/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/packages',suffix);
+    }
+  }
+  return f;
+}
+test('normal desktop relocation preserves the same recorded shipped tools for historical passthrough media',t=>{
+  const f=movedAppFixture(t),old=structuredClone(f.producer);
+  const result=ingestVerificationRequest(f.ingest,f.request,f.producer);
+  assert.equal(result.implementation.sha256,f.ingest.normalization.implementationSha256);
+  for(const role of ['ffmpeg','ffprobe'])assert.equal(result.implementation.files.find(file=>file.role===role).path,f.request.implementation.files.find(file=>file.role===role).path);
+  assert.deepEqual(f.producer,old);
+});
+for(const mutation of ['foreign-old-tool','foreign-active-tool','changed-tool-bytes','extra-runtime-field','changed-working-source','different-old-root'])test('desktop relocation rejects '+mutation,t=>{
+  const f=movedAppFixture(t);
+  if(mutation==='foreign-old-tool')f.producer.runtime.ffmpeg.path='/opt/local/bin/ffmpeg';
+  if(mutation==='foreign-active-tool')f.request.implementation.files.find(file=>file.role==='ffmpeg').path='/opt/local/bin/ffmpeg';
+  if(mutation==='changed-tool-bytes')f.producer.runtime.ffmpeg.sha256='c'.repeat(64);
+  if(mutation==='extra-runtime-field')f.producer.runtime.ffprobe.marker='x';
+  if(mutation==='changed-working-source')f.ingest.workingSource={...f.ingest.workingSource,path:'/some/other.mov'};
+  if(mutation==='different-old-root')f.producer.runtime.ffmpeg.path='/tmp/copied'+f.producer.runtime.ffmpeg.path;
+  assert.throws(()=>ingestVerificationRequest(f.ingest,f.request,f.producer),{code:'EDIT_INGEST_CONTRACT_INVALID'});
+});
+test('historical transformed media requires its own producer and reports the rejected pin',t=>{
+  const f=fixture(t);
+  f.ingest.normalization.mode='timeline-cfr';
+  f.ingest.workingSource={...f.ingest.originalSource,path:'/workspace/cache/working.mov'};
+  assert.throws(()=>ingestVerificationRequest(f.ingest,f.request,f.producer),{
+    code:'EDIT_INGEST_CONTRACT_INVALID',field:'ingest.normalization.implementationSha256',retryable:false,
+  });
+});
 for(const mutation of ['other-content','wrong-original-renderer','wrong-current-pin','wrong-schema'])test('historical cover declarations reject '+mutation,t=>{
   const f=fixture(t),pin=f.request.implementation.files.find(x=>x.role==='cover-profile-json');
   if(mutation==='wrong-original-renderer')f.producer.rendererIdentity.files.at(-1).sha256='e'.repeat(64);

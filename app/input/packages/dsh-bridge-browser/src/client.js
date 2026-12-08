@@ -22,6 +22,16 @@ window.__ModuleLoader__.load({
         'extension.openFailed': '扩展文件已准备，但安装指引未能完整打开，请重试',
         'extension.chromeMissingOpenFailed': '未找到 Chrome，安装指引也未完整打开；请安装 Chrome 后重试',
         'extension.note': '安装和连接状态以实际结果为准',
+        'extension.preparedBuild': '已准备构建',
+        'extension.packaged': '随桌面包提供',
+        'extension.distributionPending': 'Chrome 安装来源待核验',
+        'extension.copyMatch.MATCH': '准备目录与随包文件一致',
+        'extension.copyMatch.NAME_ONLY_DIFFERENCE': '准备目录与随包仅标识不同',
+        'extension.copyMatch.CONTENT_DIFFERENCE': '准备目录与随包内容不同',
+        'extension.copyMatch.PENDING_VERIFICATION': '准备目录内容待核验',
+        'extension.copyEvidence': '查看文件校验详情',
+        'extension.loadingUnverified': 'Chrome 加载待核验',
+        'extension.connectionUnverified': 'Host 连接待核验',
         'bridgeAddress.title': '浏览器桥地址',
         'bridgeAddress.help': '复制到本机 Chrome 扩展的「桥地址」设置',
         'bridgeAddress.copy': '复制',
@@ -45,6 +55,16 @@ window.__ModuleLoader__.load({
         'extension.openFailed': 'Files are ready, but the complete setup guide could not be opened. Try again.',
         'extension.chromeMissingOpenFailed': 'Chrome was not found and the setup guide could not be fully opened. Install Chrome and try again.',
         'extension.note': 'Installation and connectivity require separate verification.',
+        'extension.preparedBuild': 'Prepared build',
+        'extension.packaged': 'Included with the desktop app',
+        'extension.distributionPending': 'Chrome installation source unverified',
+        'extension.copyMatch.MATCH': 'Prepared files match the packaged copy',
+        'extension.copyMatch.NAME_ONLY_DIFFERENCE': 'Only the prepared copy identity differs',
+        'extension.copyMatch.CONTENT_DIFFERENCE': 'Prepared copy content differs',
+        'extension.copyMatch.PENDING_VERIFICATION': 'Prepared copy content unverified',
+        'extension.copyEvidence': 'View file verification details',
+        'extension.loadingUnverified': 'Chrome load unverified',
+        'extension.connectionUnverified': 'Host connection unverified',
         'bridgeAddress.title': 'Browser bridge address',
         'bridgeAddress.help': 'Copy into the local Chrome extension’s Bridge address setting.',
         'bridgeAddress.copy': 'Copy',
@@ -84,6 +104,20 @@ window.__ModuleLoader__.load({
       return url.href
     }
 
+    async function readPrepared(signal) {
+      const response = await fetch('/api/baishangBrowserExtension/status', {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(1_500)]),
+        credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      })
+      if (!response.ok) return null
+      const body = await response.json()
+      if (!['PREPARED_DIRECTORY_FOUND', 'FILES_PREPARED_PENDING_MANUAL_LOAD'].includes(body?.status)
+        || body.packagedChannel !== 'BUNDLED_DESKTOP_PACKAGE'
+        || typeof body.bundledVersion !== 'string' || !/^[a-f0-9]{64}$/.test(body.bundledTreeSha256 ?? '')) return null
+      return { extensionVersion: body.bundledVersion, treeSha256: body.bundledTreeSha256,
+        bundleMatch: body.bundleMatch, bundleMatchEvidence: body.bundleMatchEvidence }
+    }
+
     function installStyle() {
       if (typeof document === 'undefined') return () => {}
       if (document.querySelector(`style[data-plugin-css=${JSON.stringify(STYLE_ID)}]`)) return () => {}
@@ -105,11 +139,12 @@ window.__ModuleLoader__.load({
       return () => style.remove()
     }
 
-    function BrowserExtensionPage({ t, readAddress, installExtension, copyAddress }) {
+    function BrowserExtensionPage({ t, readAddress, readPrepared, installExtension, copyAddress }) {
       const [read, setRead] = React.useState({ status: 'loading', address: '' })
       const [attempt, setAttempt] = React.useState(0)
       const [copy, setCopy] = React.useState('idle')
       const [setup, setSetup] = React.useState('idle')
+      const [prepared, setPrepared] = React.useState(null)
       const alive = React.useRef(false)
       const installLocked = React.useRef(false)
       const copyLocked = React.useRef(false)
@@ -118,6 +153,14 @@ window.__ModuleLoader__.load({
         alive.current = true
         return () => { alive.current = false }
       }, [])
+      React.useEffect(() => {
+        if (!installExtension) return
+        const controller = new AbortController()
+        readPrepared(controller.signal).then(value => {
+          if (value && !controller.signal.aborted && !installLocked.current) setPrepared(previous => previous ?? value)
+        }).catch(() => { /* Setup remains available when the Host cannot recheck the prepared copy. */ })
+        return () => controller.abort()
+      }, [installExtension, readPrepared])
       React.useEffect(() => {
         const controller = new AbortController()
         setRead({ status: 'loading', address: '' })
@@ -160,9 +203,12 @@ window.__ModuleLoader__.load({
         if (!installExtension || installLocked.current) return
         installLocked.current = true
         setSetup('preparing')
+        setPrepared(null)
         try {
           const result = await installExtension()
           if (!alive.current) return
+          if (result.packagedChannel === 'BUNDLED_DESKTOP_PACKAGE'
+            && typeof result.extensionVersion === 'string' && /^[a-f0-9]{64}$/.test(result.treeSha256 ?? '')) setPrepared(result)
           setSetup(!result.chromeAvailable
             ? result.opened ? 'chromeMissing' : 'chromeMissingOpenFailed'
             : result.opened ? 'pending' : 'openFailed')
@@ -171,6 +217,9 @@ window.__ModuleLoader__.load({
         } finally { installLocked.current = false }
       }
 
+      const bundleMatch = ['MATCH', 'NAME_ONLY_DIFFERENCE', 'CONTENT_DIFFERENCE'].includes(prepared?.bundleMatch)
+        ? prepared.bundleMatch : 'PENDING_VERIFICATION'
+      const evidence = prepared?.bundleMatchEvidence
       return React.createElement('section', { className: 'dshExtensionPage', 'aria-label': t('extension.title') },
         React.createElement('h2', null, t('extension.title')),
         React.createElement('section', { className: 'dshExtensionSection', 'aria-label': t('extension.installTitle') },
@@ -184,7 +233,14 @@ window.__ModuleLoader__.load({
               onClick: () => void onInstall() }, t(setup === 'preparing' ? 'extension.preparing' : 'extension.install'))),
           React.createElement('p', { className: 'dshExtensionFeedback',
             role: ['failed', 'openFailed', 'chromeMissingOpenFailed'].includes(setup) ? 'alert' : 'status' },
-          !installExtension ? t('extension.unsupported') : setup !== 'idle' && setup !== 'preparing' ? t(`extension.${setup}`) : '')),
+          !installExtension ? t('extension.unsupported') : setup !== 'idle' && setup !== 'preparing' ? t(`extension.${setup}`) : ''),
+          prepared ? React.createElement('div', { className: 'dshExtensionHelp' },
+            React.createElement('div', null, t('extension.preparedBuild'), ' ', prepared.extensionVersion, ' · ', t('extension.packaged')),
+            React.createElement('div', null, t('extension.distributionPending'), ' · ', t(`extension.copyMatch.${bundleMatch}`)),
+            React.createElement('div', null, t('extension.loadingUnverified'), ' · ', t('extension.connectionUnverified')),
+            React.createElement('details', null, React.createElement('summary', null, t('extension.copyEvidence')),
+              React.createElement('code', null, prepared.treeSha256),
+              React.createElement('div', null, [...(evidence?.differing ?? []), ...(evidence?.extra ?? []), ...(evidence?.changedFields ?? [])].join(' · ')))) : null),
         React.createElement('section', { className: 'dshExtensionSection', 'aria-label': t('bridgeAddress.title') },
           React.createElement('h3', null, t('bridgeAddress.title')),
           React.createElement('p', { className: 'dshExtensionHelp' }, t('bridgeAddress.help')),
@@ -217,7 +273,7 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('settings.section', () => ctx.slots.register({
         name: 'settings.section', id: 'browser-extension', order: 60, locale: LOCALE_NS,
         label: () => t('extension.title'),
-        inject: () => ({ readAddress, installExtension, copyAddress: text => navigator.clipboard.writeText(text) }),
+        inject: () => ({ readAddress, readPrepared, installExtension, copyAddress: text => navigator.clipboard.writeText(text) }),
       }, BrowserExtensionPage))
     }
     return { apply, inject }

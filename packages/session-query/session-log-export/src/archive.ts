@@ -160,24 +160,24 @@ export async function readSessionLogText(
   signal?: AbortSignal,
   captured?: SessionLogReadAccess,
 ): Promise<string | undefined> {
-  const admission = captured === undefined ? persistence.captureAdmission?.() : captured.admission
-  const access = captured ?? {
-    admission,
-    assertCurrent(header?: SessionHeader, failure?: unknown) {
+  const admissionChecks: Partial<Pick<SessionPersistence, 'captureAdmission' | 'assertAdmission'>> = persistence
+  const admission = captured === undefined ? admissionChecks.captureAdmission?.() : captured.admission
+  const assertCurrent: SessionLogReadAccess['assertCurrent'] = captured
+    ? (...args) => { captured.assertCurrent(...args) }
+    : (header, failure) => {
       signal?.throwIfAborted()
-      persistence.assertAdmission?.(admission, header, failure)
-    },
-  }
+      admissionChecks.assertAdmission?.(admission, header, failure)
+    }
   const options = {
     ...signal === undefined ? {} : { signal },
     ...admission === undefined ? {} : { admission },
   }
-  access.assertCurrent()
+  assertCurrent()
   let handle: SessionHandle
   try {
     handle = await persistence.open(id, 'read', options)
   } catch (error) {
-    access.assertCurrent(undefined, error)
+    assertCurrent(undefined, error)
     // Absence is `open`'s decision; every other failure (corruption,
     // unsupported format, I/O, cancellation) stays fail-loud.
     if (error instanceof SessionPersistenceNotFoundError) return undefined
@@ -185,14 +185,14 @@ export async function readSessionLogText(
   }
   let content: string
   try {
-    access.assertCurrent(handle.header)
+    assertCurrent(handle.header)
     const { events } = await handle.read(0, undefined, options)
-    access.assertCurrent(handle.header)
+    assertCurrent(handle.header)
     content = serializeSessionLog(handle.header, events)
   } finally {
     await handle.close()
   }
-  access.assertCurrent(handle.header)
+  assertCurrent(handle.header)
   return content
 }
 

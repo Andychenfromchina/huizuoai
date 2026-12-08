@@ -155,7 +155,7 @@ async function raceAbortCall<T>(
   try {
     return await raceAbort(pending, signal, id)
   } catch (error: unknown) {
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the operation is awaited.
+    // The signal can abort while the operation is awaited.
     if (signal.aborted && releaseAbandoned !== undefined) {
       void pending.then(releaseAbandoned, () => undefined)
     }
@@ -547,7 +547,12 @@ export class AgentLoop extends Service implements AgentFactory {
       // receive all closing events. A failed final drain is retained here
       // rather than logged away.
       try {
-        await stored?.handle.close()
+        if (ready && detachSession !== undefined && stored?.handle.deferOwnerClose !== undefined) {
+          stored.handle.deferOwnerClose(detachSession)
+          detachSession = undefined
+        } else {
+          await stored?.handle.close()
+        }
       } catch (error: unknown) {
         failures.push(error)
       }
@@ -693,7 +698,13 @@ export class AgentLoop extends Service implements AgentFactory {
    * @returns the published running agent.
    */
   async create(id: SessionId, options: AgentOptions = {}, meta: Pick<SessionHeader, 'cwd'> = {}): Promise<Agent> {
-    return (await this.withOptionalPersistence(this.ctx, id, undefined, async (ownerCtx, persistence, admission, signal, releasePersistence) => {
+    return (await this.withOptionalPersistence(this.ctx, id, undefined, async (
+      ownerCtx,
+      persistence,
+      admission,
+      signal,
+      releasePersistence,
+    ) => {
       using preparation = SessionPreparation.create(this.runtime.ctx.sessions.prepare(id, {
         meta: admissionSessionMeta(meta, admission),
         eventState: undefined,
@@ -784,7 +795,7 @@ export class AgentLoop extends Service implements AgentFactory {
             } finally {
               // Retire the one-shot binding after draining. Its disposer waits
               // for this callback, so start it without joining our own inertia.
-              void Promise.resolve(dependency?.dispose()).catch(error => ownerCtx.logger.error(error))
+              void Promise.resolve(dependency?.dispose()).catch((error: unknown) => { ownerCtx.logger.error(error) })
             }
           }
         })
@@ -852,7 +863,13 @@ export class AgentLoop extends Service implements AgentFactory {
    * @returns the published handle.
    */
   async createAgent(ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> {
-    return this.withOptionalPersistence(ownerCtx, options.sessionId, options.signal, async (ownerCtx, backend, admission, signal, releasePersistence) => {
+    return this.withOptionalPersistence(ownerCtx, options.sessionId, options.signal, async (
+      ownerCtx,
+      backend,
+      admission,
+      signal,
+      releasePersistence,
+    ) => {
       const preparation = SessionPreparation.create(this.runtime.ctx.sessions.prepare(options.sessionId, {
         ...options.seed === undefined ? {} : { seed: options.seed },
         meta: admissionSessionMeta(options.meta, admission),

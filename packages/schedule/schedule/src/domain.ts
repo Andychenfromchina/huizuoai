@@ -1160,17 +1160,20 @@ const MANUAL_RUN_FRAMING = 'The user pressed Run now for this task. Carry out re
  * Render the fixed model framing for one due reminder or one Run now delivery.
  * @param record - Task identity, instruction, and delivered occurrence.
  * @param manualRunId - Identity of the Run now action; omitted for a timed occurrence.
+ * @param occurrenceAtLocal - The delivered occurrence in the stored rule’s time zone.
  * @returns Stable model-visible text with JSON-escaped dynamic fields.
  */
 export function renderReminderFraming(
   record: { readonly id: ScheduleIdType; readonly prompt: string; readonly scheduledAt: string },
   manualRunId?: string,
+  occurrenceAtLocal?: string,
 ): string {
   return [
     '[SCHEDULE REMINDER]',
     SCHEDULED_MESSAGE_FRAMING,
     `schedule_id_json: ${JSON.stringify(record.id)}`,
     `occurrence_at: ${record.scheduledAt}`,
+    ...(occurrenceAtLocal === undefined ? [] : [`occurrence_at_local: ${occurrenceAtLocal}`]),
     ...(manualRunId === undefined ? [] : [
       'trigger: manual_run_now',
       `run_id_json: ${JSON.stringify(manualRunId)}`,
@@ -1189,11 +1192,13 @@ export function renderRecurringReminderBatchFraming(
   reminders: readonly {
     readonly record: { readonly id: ScheduleIdType; readonly prompt: string }
     readonly occurrenceAt: string
+    readonly occurrenceAtLocal?: string
   }[],
 ): string {
-  const payload = reminders.map(({ record, occurrenceAt }) => ({
+  const payload = reminders.map(({ record, occurrenceAt, occurrenceAtLocal }) => ({
     schedule_id: record.id,
     occurrence_at: occurrenceAt,
+    occurrence_at_local: occurrenceAtLocal,
     reminder_prompt: record.prompt,
   }))
   return [

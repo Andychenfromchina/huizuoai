@@ -4,7 +4,7 @@ import { completedFile } from './asr-import.js';
 import { fail } from './contracts.js';
 const identity=s=>[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs,s.nlink].join(':');
 const directoryIdentity=path=>{const s=lstatSync(path);return [s.dev,s.ino].join(':');};
-// Only native, own-session tool events confer provenance. stdout is not authority.
+// Only a native tool event from the same session identifies the local run. stdout is not authority.
 export function localExecRunBinding(exec,callId,workspaceRoot) {
   const session=exec?.agent?.session;
   if(!session?.header?.id||session.header.parentSession||session.header.origin||

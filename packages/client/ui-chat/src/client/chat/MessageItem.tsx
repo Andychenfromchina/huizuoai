@@ -57,6 +57,26 @@ function failureMessage(
   if (code === 'INTERRUPTED') return t('message.failure.interrupted')
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
+  if (code === 'RECHARGE_REQUIRED' || code === 'MEMBER_RECHARGE_REQUIRED' || code === 'INSUFFICIENT_MEMBER_BALANCE') {
+    return t('message.failure.memberBalance')
+  }
+  // Older member SDK receipts stored the typed concurrency error under UNKNOWN.
+  if (code === 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED' || (code === 'UNKNOWN'
+    && message.startsWith('MEMBER_IN_FLIGHT_LIMIT_EXCEEDED [sdk.local_api;')
+    && message.endsWith(';code=MEMBER_IN_FLIGHT_LIMIT_EXCEEDED]'))) {
+    return t('message.failure.memberConcurrency')
+  }
+  if (code === 'MEMBERSHIP_API_FAILED' || code === 'UNKNOWN') {
+    const prefix = 'MEMBERSHIP_API_FAILED [sdk.local_api;operation=account_state;kind=transport;http=none;media=unknown;'
+      + 'stage=read;code=MEMBERSHIP_API_FAILED;cause='
+    const cause = message.startsWith(prefix) ? /^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN)\]$/u.exec(message.slice(prefix.length))?.[1] : undefined
+    if (cause === 'ECONNREFUSED') return t('message.failure.memberConnectionRefused')
+    if (cause === 'ENOTFOUND' || cause === 'EAI_AGAIN') return t('message.failure.memberDns')
+  }
+  if (code === 'PROXY_DISPATCH_UNKNOWN') return t('message.failure.memberProxyUnknown')
+  if (code === 'TIMEOUT' && message === 'Membership DeepSeek Messages request timed out') {
+    return t('message.failure.memberTimeout')
+  }
   return code === 'AUTH' ? t('message.failure.auth') : message
 }
 

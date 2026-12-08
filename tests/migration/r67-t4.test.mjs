@@ -182,7 +182,7 @@ r,d=dialogue_request();d['coverage']='selected-ranges';d['sentences']=[{'firstWo
 d['corrections']=[{'wordIndex':0,'originalText':'一','text':'壹','evidence':{'kind':'CONTEXT_ONLY','note':'outside selection'}}]
 rejected(lambda:dialogue.validate_dialogue_plan(r,words),'DIALOGUE_PLAN_INVALID')
 `],
- ['selected dialogue rejects cut-through words and forged provenance',String.raw`
+ ['selected dialogue rejects cut-through words and forged ASR evidence',String.raw`
 for mutation in ['cut','hash','wav','operation','coordinate','overlap']:
  r,d=dialogue_request();d['coverage']='selected-ranges';d['sentences']=[{'firstWordIndex':1,'lastWordIndex':1},{'firstWordIndex':3,'lastWordIndex':3}]
  if mutation=='cut':r['snapshot']['dialoguePlan']['ranges'][0]['startSeconds']=.3001

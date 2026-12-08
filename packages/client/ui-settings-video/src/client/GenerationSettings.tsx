@@ -1,4 +1,5 @@
 /** Plan and storyboard controls share the granted video-settings draft and conversation. */
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -21,15 +22,24 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** UI catalog projection of the existing character service, with its CAS revision. */
 export interface RolePreviewInput {
-  kind: 'avatar' | 'audio'; assetId: string; usage: 'image' | 'audio'
+  kind: 'avatar' | 'audio'
+  assetId: string
+  usage: 'image' | 'audio'
   binding: { configId: string; revision: string; credentialRef: string }
   scope: { region: string; project: string; identityRef: string; managementCredentialVersionRef: string }
 }
 export interface RoleChoices {
-  revision: string; accessKey: string
+  revision: string
+  accessKey: string
   defaultProvider?: NonNullable<GenerationPlan['provider']>
-  roles: { id: string; name: string; description?: string; imageUrl?: string; voiceName?: string
-    imagePreview?: RolePreviewInput; audioPreview?: RolePreviewInput }[]
+  flashPreset?: Pick<GenerationPlan, 'ratio'|'resolution'|'format'|'duration'|'generateAudio'|'count'>
+  roles: { id: string
+    name: string
+    description?: string
+    imageUrl?: string
+    voiceName?: string
+    imagePreview?: RolePreviewInput
+    audioPreview?: RolePreviewInput }[]
 }
 export interface RolePreview { url: string; expiresAt: number | null; signal: AbortSignal }
 /** UI view of the fixed generation-concurrency contract; account capacity is still unverified. */
@@ -56,16 +66,20 @@ export interface GenerationInjected extends VideoSettingsInjected {
   updatePlan: (change: (plan: GenerationPlan) => Partial<GenerationPlan>) => Promise<void>
   readGenerationReadiness: (signal: AbortSignal) => Promise<GenerationEnvironmentView>
   readGenerationConcurrency: (signal: AbortSignal) => Promise<GenerationConcurrencyView>
-  saveGenerationConcurrency?: (request: { ownerEpoch: string; expectedRevision: string; maxConcurrent: number; signal: AbortSignal }) => Promise<GenerationConcurrencyView>
+  saveGenerationConcurrency?: (
+    request: { ownerEpoch: string; expectedRevision: string; maxConcurrent: number; signal: AbortSignal },
+  ) => Promise<GenerationConcurrencyView>
 
 }
 type Props = PropsRuntime<'settings.characters.plan'> & PropsLocale<'settings.video'>
   & PropsRenderSlots<'settings.generation.conversation'> & InjectFace<GenerationInjected>
 
-const videoModels: Record<string, string> = {
-  'doubao-seedance-2-0-260128': 'Seedance 2.0',
-  'doubao-seedance-2-5-260628': 'Seedance 2.5',
-}
+export const flashVideoModel = 'doubao-seedance-2-5-flash-261115'
+const videoModels = new Map([
+  [flashVideoModel, 'Seedance 2.5 Flash'],
+  ['doubao-seedance-2-0-260128', 'Seedance 2.0'],
+  ['doubao-seedance-2-5-260628', 'Seedance 2.5'],
+])
 const providerKey = (value: NonNullable<GenerationPlan['provider']>): string =>
   JSON.stringify([value.configId, value.revision, value.model, value.endpointId ?? null])
 
@@ -74,7 +88,7 @@ export function generationPlanOptions(plan: GenerationPlan, inspection?: PlanIns
   const selected = plan.provider
   const configured = selected && inspection?.providerOptions.some(item => item.configured && providerKey(item) === providerKey(selected))
   const model = configured ? selected.model : undefined
-  const omni = model === 'doubao-seedance-2-5-260628'
+  const omni = model === 'doubao-seedance-2-5-260628' || model === flashVideoModel
   return {
     formats: omni ? ['mp4', 'mov'] as const : model === 'doubao-seedance-2-0-260128' ? ['mp4'] as const : [],
     taskTypes: omni ? ['auto', 'reference', 'edit', 'extend'] as const : [],
@@ -90,8 +104,10 @@ export function generationPresentationValues(value?: GenerationPresentation) {
 
 /** Explicit choices only: rendering defaults must not materialize them into saved preferences. */
 export function GenerationPresentationPreferences({ value, disabled, onChange, t }: {
-  value?: GenerationPresentation | undefined; disabled: boolean
-  onChange: (value: GenerationPresentation) => void; t: Props['t']
+  value?: GenerationPresentation | undefined
+  disabled: boolean
+  onChange: (value: GenerationPresentation) => void
+  t: Props['t']
 }) {
   const active = useRef(true)
   const latest = useRef({ disabled, onChange }); latest.current = { disabled, onChange }
@@ -158,7 +174,7 @@ export function generationReadinessReason(value: unknown) {
 }
 
 export function generationReadinessRows(value: PlanInspection['readiness'] | undefined) {
-  return (['filled', 'local', 'verified'] as const).map(key => {
+  return (['filled', 'local', 'verified'] as const).map((key) => {
     const check = value?.[key]
     const allowed = key === 'filled' ? ['complete', 'incomplete'] : key === 'local' ? ['ready', 'blocked'] : ['verified', 'unverified']
     return { key, state: check && allowed.includes(check.state) ? check.state : 'planUnchecked' as const,
@@ -183,7 +199,7 @@ export function generationEnvironmentView(value: unknown) {
   const keys = ['provider', 'credential', 'roles', 'ffmpeg'] as const
   const valid = record(value) && value.schemaVersion === 1 && (value.localState === 'ready' || value.localState === 'blocked')
     && value.providerVerification === 'NOT_RUN'
-  const rows = keys.map(key => {
+  const rows = keys.map((key) => {
     const check = valid ? value[key] : undefined
     const reason = record(check) ? reasons.find(([code]) => code === check.code)?.[1] : undefined
     const validCheck = record(check) && (check.state === 'ready' || check.state === 'blocked' || check.state === 'unknown')
@@ -206,14 +222,18 @@ export function generationEnvironmentView(value: unknown) {
 export type GenerationEnvironmentView = ReturnType<typeof generationEnvironmentView>
 
 export function GenerationEnvironmentReadiness({ ownerEpoch, read, enabled, openSection, t }: {
-  ownerEpoch?: string | undefined; read?: GenerationInjected['readGenerationReadiness'] | undefined
-  enabled: boolean; openSection: SettingsSectionOwnerProps['openSection']; t: Props['t']
+  ownerEpoch?: string | undefined
+  read?: GenerationInjected['readGenerationReadiness'] | undefined
+  enabled: boolean
+  openSection: SettingsSectionOwnerProps['openSection']
+  t: Props['t']
 }) {
   const [loaded, setLoaded] = useState<{ ownerEpoch: string; value: GenerationEnvironmentView }>()
   const [loading, setLoading] = useState(false)
   const control = useRef<AbortController>(), active = useRef(true)
   const latest = useRef({ ownerEpoch, read, enabled }); latest.current = { ownerEpoch, read, enabled }
-  const current = (): boolean => active.current && latest.current.enabled && latest.current.ownerEpoch === ownerEpoch && latest.current.read === read
+  const current = (): boolean => active.current && latest.current.enabled
+    && latest.current.ownerEpoch === ownerEpoch && latest.current.read === read
   const reload = async (): Promise<void> => {
     if (!read || !ownerEpoch || !enabled || !current() || control.current) return
     const operation = new AbortController(); control.current = operation; setLoaded(undefined); setLoading(true)
@@ -244,9 +264,9 @@ export function GenerationEnvironmentReadiness({ ownerEpoch, read, enabled, open
         {row.counts && <p>{t('environmentRoleCounts')}: {row.counts.ready} / {row.counts.total}</p>}
         {row.reason && <p>{t(row.reason)}</p>}
         {row.state !== 'ready' && (row.key === 'provider' || row.key === 'credential') &&
-          <Button variant="ghost" disabled={!enabled} onClick={() => openSection('models')}>{t('openModels')}</Button>}
+          <Button variant="ghost" disabled={!enabled} onClick={() => { openSection('models') }}>{t('openModels')}</Button>}
         {row.state !== 'ready' && row.key === 'roles' &&
-          <Button variant="ghost" disabled={!enabled} onClick={() => openSection('characters')}>{t('environmentOpenRoles')}</Button>}
+          <Button variant="ghost" disabled={!enabled} onClick={() => { openSection('characters') }}>{t('environmentOpenRoles')}</Button>}
       </dd>
     </div>)}</dl>
     <p>{t(view.providerVerification === 'NOT_RUN' ? 'environmentProviderNotRun' : 'environmentVerificationUnknown')}</p>
@@ -257,21 +277,27 @@ export function GenerationEnvironmentReadiness({ ownerEpoch, read, enabled, open
 }
 
 function Dialogue({ value, label, disabled, commit }: {
-  value: string; label: string; disabled: boolean; commit: (value: string) => void
+  value: string
+  label: string
+  disabled: boolean
+  commit: (value: string) => void
 }) {
   const [text, setText] = useState(value)
   const focused = useRef(false)
   useEffect(() => { if (!focused.current) setText(value) }, [value])
   return <label>{label}<textarea value={text} disabled={disabled}
-    onFocus={() => { focused.current = true }} onChange={event => { setText(event.currentTarget.value) }}
+    onFocus={() => { focused.current = true }} onChange={(event) => { setText(event.currentTarget.value) }}
     onBlur={() => { focused.current = false; if (text !== value) commit(text) }} /></label>
 }
 
 /** A saved preference and the effective account capacity are separate facts. */
 export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save, enabled = true, t }: {
-  view?: GenerationConcurrencyView | undefined; ownerEpoch?: string | undefined
+  view?: GenerationConcurrencyView | undefined
+  ownerEpoch?: string | undefined
   read?: GenerationInjected['readGenerationConcurrency'] | undefined
-  save?: GenerationInjected['saveGenerationConcurrency']; enabled?: boolean | undefined; t: Props['t']
+  save?: GenerationInjected['saveGenerationConcurrency']
+  enabled?: boolean | undefined
+  t: Props['t']
 }) {
   const [loaded, setLoaded] = useState(view)
   const current = ownerEpoch && isGenerationConcurrencyView(loaded, ownerEpoch) ? loaded : undefined
@@ -312,11 +338,12 @@ export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save,
   }, [ownerEpoch, read, save, enabled])
   const available = enabled && current !== undefined && typeof save === 'function'
   const persist = async (): Promise<void> => {
-    if (!available || !current || !save || pending.current || !validContext()
+    if (!available || pending.current || !validContext()
       || latestView.current !== fingerprint || JSON.stringify(current) !== fingerprint) return
     const maxConcurrent = generationConcurrencyInput(amount)
     if (maxConcurrent === null) { setMessage(t('generationConcurrencyInvalid')); return }
     const operation = { kind: 'save' as const, control: new AbortController() }; pending.current = operation
+    const currentSave = (): boolean => !operation.control.signal.aborted && validContext() && pending.current === operation
     setBusy(true); setMessage(undefined)
     try {
       const result = await save({ ownerEpoch: current.ownerEpoch, expectedRevision: current.revision, maxConcurrent,
@@ -327,7 +354,7 @@ export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save,
         throw new Error('GENERATION_CONCURRENCY_UNCONFIRMED')
       accept(result); setMessage(t('generationConcurrencySaved'))
     } catch (error) {
-      if (!operation.control.signal.aborted && validContext() && pending.current === operation) {
+      if (currentSave()) {
         clear()
         const changed = error instanceof Error && ['GENERATION_CONCURRENCY_CONFLICT', 'MEMBER_CHANGED'].includes(error.message)
         if (changed && read) {
@@ -335,7 +362,7 @@ export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save,
             const value = await read(operation.control.signal); operation.control.signal.throwIfAborted()
             if (!validContext() || pending.current !== operation) return
             accept(value); setMessage(t(error.message === 'MEMBER_CHANGED' ? 'generationConcurrencyChanged' : 'generationConcurrencyConflict'))
-          } catch { if (!operation.control.signal.aborted && validContext()) setMessage(t('generationConcurrencyReadFailed')) }
+          } catch { if (currentSave()) setMessage(t('generationConcurrencyReadFailed')) }
         } else setMessage(t('generationConcurrencySaveFailed'))
       }
     } finally { if (pending.current === operation) { pending.current = undefined; if (active.current) setBusy(false) } }
@@ -344,8 +371,8 @@ export function GenerationConcurrencyPreferences({ view, ownerEpoch, read, save,
     <fieldset disabled={busy || !available} aria-busy={busy}>
       <legend>{t('generationConcurrency')}</legend>
       <label>{t('configuredConcurrency')}<input inputMode="numeric" value={amount}
-        onChange={event => setAmount(event.currentTarget.value)} /></label>
-      <p>{t('effectiveConcurrency')}: {current?.effectiveMaxConcurrent ?? 'UNKNOWN'}</p>
+        onChange={(event) => { setAmount(event.currentTarget.value) }} /></label>
+      <p>{t('effectiveConcurrency')}: {current?.effectiveMaxConcurrent ?? t('impactUnknown')}</p>
       {current && <p>{t('providerLimitUnknown')}</p>}
       {!available && <p role="status">{t('generationConcurrencyUnavailable')}</p>}
       <Button type="button" onClick={() => { void persist() }}>{t('saveGenerationConcurrency')}</Button>
@@ -379,8 +406,10 @@ export function GenerationPlanLocation(props: PropsRuntime<'settings.characters.
 
 /** A keyed occurrence owns its request, expiry and media element. */
 function RoleImage({ role, catalog, load, missing }: {
-  role: RoleChoices['roles'][number] | undefined; catalog: RoleChoices | undefined
-  load: GenerationInjected['loadRolePreview']; missing: string
+  role: RoleChoices['roles'][number] | undefined
+  catalog: RoleChoices | undefined
+  load: GenerationInjected['loadRolePreview']
+  missing: string
 }) {
   const [src, setSrc] = useState(role?.imageUrl)
   const image = useRef<HTMLImageElement>(null)
@@ -392,7 +421,7 @@ function RoleImage({ role, catalog, load, missing }: {
     let expiry: ReturnType<typeof setTimeout> | undefined
     const clear = (): void => { image.current?.removeAttribute('src'); setSrc(undefined) }
     const timeout = setTimeout(() => { control.abort(); clear() }, 15000)
-    void load(catalog, role.id, 'image', control.signal).then(result => {
+    void load(catalog, role.id, 'image', control.signal).then((result) => {
       if (control.signal.aborted || result.signal.aborted || (result.expiresAt !== null && result.expiresAt <= Date.now())) return
       setSrc(result.url)
       result.signal.addEventListener('abort', clear, { once: true, signal: control.signal })
@@ -406,7 +435,11 @@ function RoleImage({ role, catalog, load, missing }: {
 }
 
 function RoleVoice({ role, catalog, load, t, onStart }: {
-  role: RoleChoices['roles'][number]; catalog: RoleChoices; load: GenerationInjected['loadRolePreview']; t: Props['t']; onStart: (control: AbortController) => void
+  role: RoleChoices['roles'][number]
+  catalog: RoleChoices
+  load: GenerationInjected['loadRolePreview']
+  t: Props['t']
+  onStart: (control: AbortController) => void
 }) {
   const audio = useRef<HTMLAudioElement>(null)
   const request = useRef<AbortController>()
@@ -439,7 +472,8 @@ function RoleVoice({ role, catalog, load, t, onStart }: {
       }
       audio.current.src = result.url
       await audio.current.play()
-      if (!control.signal.aborted) setStatus('playing')
+      control.signal.throwIfAborted()
+      setStatus('playing')
     } catch (error) {
       if (!control.signal.aborted) { stop(); setStatus(error instanceof Error && error.message === 'PREVIEW_UNAVAILABLE' ? 'unavailable' : 'failed') }
     } finally { clearTimeout(timeout) }
@@ -452,7 +486,7 @@ function RoleVoice({ role, catalog, load, t, onStart }: {
       <p role="status">{t(status === 'failed' ? 'roleVoiceFailed' : 'roleVoiceUnavailable')}</p>}
     <audio ref={audio} preload="none" onEnded={() => { stop(); setStatus('idle') }}
       onError={() => { stop(); setStatus('failed') }}
-      onPlay={event => { event.currentTarget.closest('aside')?.querySelectorAll('audio').forEach(item => { if (item !== event.currentTarget) item.pause() }) }}
+      onPlay={(event) => { event.currentTarget.closest('aside')?.querySelectorAll('audio').forEach((item) => { if (item !== event.currentTarget) item.pause() }) }}
       onPause={() => { if (request.current && !request.current.signal.aborted) { stop(); setStatus('idle') } }} />
   </div>
 }
@@ -486,14 +520,18 @@ export function GenerationSettings(props: Props) {
     const controller = new AbortController()
     setRoles(undefined); setRoleError(false); setUploading(false)
     if (!props.active) return
-    void props.loadRoles(controller.signal).then(next => { if (!controller.signal.aborted) setRoles({ key: roleKey, value: next }) })
+    void props.loadRoles(controller.signal).then((next) => { if (!controller.signal.aborted) setRoles({ key: roleKey, value: next }) })
       .catch(() => { if (!controller.signal.aborted) setRoleError(true) })
     return () => { controller.abort(); operation.current?.abort() }
   }, [roleKey, props.loadRoles])
-  useEffect(() => { if (props.active && draft !== undefined) void props.inspectPlan() }, [props.active, draft?.draftId, draft?.version, props.inspectPlan])
+  useEffect(
+    () => { if (props.active && draft !== undefined) void props.inspectPlan() },
+    [props.active, draft?.draftId, draft?.version, props.inspectPlan],
+  )
   useEffect(() => () => { void props.closeAI() }, [props.closeAI])
   useEffect(() => { operation.current?.abort(); setUploading(false) }, [state.identity?.ownerEpoch])
-  const models = generationModelChoices(inspection?.providerOptions ?? [], plan?.provider ?? null, roles?.defaultProvider)
+  const selectedProvider = plan?.provider
+  const models = generationModelChoices(inspection?.providerOptions ?? [], selectedProvider ?? null, roles?.defaultProvider)
   const planOptions = plan ? generationPlanOptions(plan, inspection) : undefined
   const initialModelKey = models.initial ? providerKey(models.initial) : null
   const initializedModel = useRef<string>()
@@ -503,10 +541,11 @@ export function GenerationSettings(props: Props) {
     const attempt = JSON.stringify([state.identity?.ownerEpoch, draft.draftId, initialModelKey])
     if (initializedModel.current === attempt) return
     initializedModel.current = attempt
-    void props.updatePlan(current => current !== plan || current.provider ? {} : { provider: {
-      configId: initial.configId, revision: initial.revision, model: initial.model,
-      ...(initial.endpointId === undefined ? {} : { endpointId: initial.endpointId }),
-    } })
+    void props.updatePlan(current => current !== plan || current.provider ? {} : {
+      ...(initial.model === flashVideoModel ? roles?.flashPreset : {}),
+      provider: { configId: initial.configId, revision: initial.revision, model: initial.model,
+        ...(initial.endpointId === undefined ? {} : { endpointId: initial.endpointId }) },
+    })
   }, [props.active, busy, state.identity?.ownerEpoch, draft?.draftId, initialModelKey, props.updatePlan])
   const patch = (value: Partial<GenerationPlan>): void => { void props.patch(value) }
   const validInput = (event: MouseEvent<HTMLButtonElement>): boolean => {
@@ -524,7 +563,8 @@ export function GenerationSettings(props: Props) {
     catch (reason) {
       if (!controller.signal.aborted) {
         const failure = reason as { videoSettingsError?: { code?: unknown; details?: unknown } } | null
-        setUploadError(mediaUploadErrorMessage(failure?.videoSettingsError?.code ?? (reason instanceof Error ? reason.message : undefined), failure?.videoSettingsError?.details))
+        const code = failure?.videoSettingsError?.code ?? (reason instanceof Error ? reason.message : undefined)
+        setUploadError(mediaUploadErrorMessage(code, failure?.videoSettingsError?.details, t))
       }
     }
     finally { if (operation.current === controller) { operation.current = undefined; setUploading(false) } }
@@ -533,61 +573,78 @@ export function GenerationSettings(props: Props) {
     <div className={css.mainPanel}>
       <header className={css.header}><h3>{t(view === 'plan' ? 'generationPlan' : 'storyboard')}</h3></header>
       <GenerationEnvironmentReadiness key={state.identity?.ownerEpoch}
-        ownerEpoch={state.identity?.ownerEpoch} read={props.readGenerationReadiness} enabled={props.active} openSection={props.openSection} t={t} />
-      {state.error !== undefined && <p role="alert" className={css.error}>{videoErrorText(state.error)}
+        ownerEpoch={state.identity?.ownerEpoch} read={props.readGenerationReadiness} enabled={props.active}
+        openSection={props.openSection} t={t} />
+      {state.error !== undefined && <p role="alert" className={css.error}>{videoErrorText(state.error, t)}
         <Button variant="ghost" onClick={() => { void props.refresh() }}>{t('refresh')}</Button></p>}
       {(roleError || uploadError) && <p role="alert" className={css.error}>{uploadError ?? t('rolesUnavailable')}</p>}
-      {plan === undefined || draft === undefined ? <p role="status">{t('working')}</p> : <div key={draft.draftId + ':' + reset}><div className={css.generationWorkspace}>
+      {plan === undefined || draft === undefined ? <p role="status">{t('working')}</p> : <div key={draft.draftId + ':' + String(reset)}><div className={css.generationWorkspace}>
         {view === 'plan' ? <div className={css.card}>
-          <ChoiceField label={t('videoModel')} value={plan.provider ? providerKey(plan.provider) : ''} disabled={busy || !inspection}
+          <ChoiceField label={t('videoModel')} value={selectedProvider ? providerKey(selectedProvider) : ''} disabled={busy || !inspection}
             options={[{ value: '', label: t('chooseModel'), disabled: true },
-              ...(plan.provider && !models.options.some(option => providerKey(option) === providerKey(plan.provider!))
-                ? [{ value: providerKey(plan.provider), label: Object.hasOwn(videoModels, plan.provider.model) ? videoModels[plan.provider.model]! : plan.provider.model, disabled: true }] : []),
-              ...models.options.map(option => ({ value: providerKey(option), label: videoModels[option.model] ?? option.model, disabled: !option.configured }))]}
-            onChange={key => {
+              ...(selectedProvider && !models.options.some(option => providerKey(option) === providerKey(selectedProvider))
+                ? [
+                  { value: providerKey(selectedProvider),
+                    label: videoModels.get(selectedProvider.model) ?? selectedProvider.model, disabled: true },
+                ] : []),
+              ...models.options.map(
+                option => ({ value: providerKey(option), label: videoModels.get(option.model) ?? option.model,
+                  disabled: !option.configured }),
+              )]}
+            onChange={(key) => {
               const option = models.options.find(item => item.configured && providerKey(item) === key)
-              if (option) patch({ provider: { configId: option.configId, revision: option.revision, model: option.model,
+              if (option) patch({ ...(option.model === flashVideoModel && roles?.defaultProvider?.configId === option.configId
+                && roles.defaultProvider.revision === option.revision ? roles.flashPreset : { count: 1 }),
+              provider: { configId: option.configId, revision: option.revision, model: option.model,
                 ...(option.endpointId === undefined ? {} : { endpointId: option.endpointId }) } })
             }} />
-          <Button variant="ghost" onClick={() => props.openSection('models')}>{t('openModels')}</Button>
+          <Button variant="ghost" onClick={() => { props.openSection('models') }}>{t('openModels')}</Button>
           <GenerationConcurrencyPreferences key={state.identity?.ownerKey} enabled={props.active}
             ownerEpoch={state.identity?.ownerKey} read={props.readGenerationConcurrency} save={props.saveGenerationConcurrency} t={t} />
           <ChoiceField label={t('aspectRatio')} value={plan.ratio} disabled={busy || !inspection?.capabilities.ratios.length}
             options={generationSpecChoices(inspection?.capabilities.ratios, plan.ratio, t('savedSpecUnavailable'))}
-            onChange={ratio => { if (inspection?.capabilities.ratios.includes(ratio)) patch({ ratio }) }} />
+            onChange={(ratio) => { if (inspection?.capabilities.ratios.includes(ratio)) patch({ ratio }) }} />
           <ChoiceField label={t('resolution')} value={plan.resolution} disabled={busy || !inspection?.capabilities.resolutions.length}
             options={generationSpecChoices(inspection?.capabilities.resolutions, plan.resolution, t('savedSpecUnavailable'))}
-            onChange={resolution => { if (inspection?.capabilities.resolutions.includes(resolution)) patch({ resolution }) }} />
+            onChange={(resolution) => { if (inspection?.capabilities.resolutions.includes(resolution)) patch({ resolution }) }} />
           <ChoiceField label={t('generationDuration')} value={plan.duration.mode} disabled={busy || !inspection}
             options={[{ value: 'fixed', label: t('fixedDuration') }, { value: 'auto', label: t('smart'), disabled: inspection?.capabilities.autoDuration !== true }]}
-            onChange={mode => patch({ duration: mode === 'auto' ? { mode } : { mode, seconds: inspection?.capabilities.minDurationSeconds ?? 5 } })} />
+            onChange={(mode) => {
+              patch({ duration: mode === 'auto' ? { mode } : { mode, seconds: inspection?.capabilities.minDurationSeconds ?? 5 } })
+            }} />
           {plan.duration.mode === 'fixed' && <NumberField label={t('generationDuration')} value={plan.duration.seconds}
             min={inspection?.capabilities.minDurationSeconds ?? 1} max={inspection?.capabilities.maxDurationSeconds ?? 600}
             step="any" unit={t('seconds')} invalid={t('invalidNumber')} disabled={busy || inspection?.capabilities.minDurationSeconds == null}
-            onChange={seconds => patch({ duration: { mode: 'fixed', seconds } })} />}
-          <Checkbox label={t('generateAudio')} checked={plan.generateAudio} disabled={busy} onChange={generateAudio => patch({ generateAudio })} />
+            onChange={(seconds) => { patch({ duration: { mode: 'fixed', seconds } }) }} />}
+          <Checkbox label={t('generateAudio')} checked={plan.generateAudio} disabled={busy} onChange={(generateAudio) => {
+            patch({ generateAudio })
+          }} />
           <GenerationPresentationPreferences key={JSON.stringify([state.identity?.ownerEpoch, draft.draftId])}
-            value={plan.presentation} disabled={busy || !props.active} onChange={presentation => patch({ presentation })} t={t} />
+            value={plan.presentation} disabled={busy || !props.active} onChange={(presentation) => { patch({ presentation }) }} t={t} />
           <ChoiceField label={t('outputFormat')} value={plan.format} disabled={busy || !props.active || !planOptions?.formats.length}
             options={generationSpecChoices(planOptions?.formats, plan.format, t('savedSpecUnavailable'))}
-            onChange={format => { if (planOptions?.formats.some(value => value === format) && (format === 'mp4' || format === 'mov')) patch({ format }) }} />
+            onChange={(format) => { if (planOptions?.formats.some(value => value === format) && (format === 'mp4' || format === 'mov')) patch({ format }) }} />
           <ChoiceField label={t('generationTaskType')} value={plan.taskType ?? 'auto'} disabled={busy || !props.active || !planOptions?.taskTypes.length}
             options={generationSpecChoices(planOptions?.taskTypes, plan.taskType ?? 'auto', t('savedSpecUnavailable')).map(item => ({
               ...item, label: item.value === 'auto' ? t('generationTaskAuto') : item.value === 'reference' ? t('generationTaskReference')
                 : item.value === 'edit' ? t('generationTaskEdit') : t('generationTaskExtend'),
             }))}
-            onChange={taskType => { if (planOptions?.taskTypes.some(value => value === taskType)
+            onChange={(taskType) => { if (planOptions?.taskTypes.some(value => value === taskType)
               && (taskType === 'auto' || taskType === 'reference' || taskType === 'edit' || taskType === 'extend')) patch({ taskType }) }} />
           {(['watermark', 'returnLastFrame'] as const).map(key =>
             <ChoiceField key={key} label={t(key)} value={plan[key] === undefined ? '' : String(plan[key])}
               disabled={busy || !props.active || !planOptions?.omni}
               options={[{ value: '', label: t('modelDefault'), disabled: true }, { value: 'true', label: t('generationEnabled') }, { value: 'false', label: t('generationDisabled') }]}
-              onChange={value => { if (planOptions?.omni && (value === 'true' || value === 'false')) patch({ [key]: value === 'true' }) }} />)}
-          <p>{t('generationCount')}: {plan.count}</p>
+              onChange={(value) => { if (planOptions?.omni && (value === 'true' || value === 'false')) patch({ [key]: value === 'true' }) }} />)}
+          {plan.provider?.model === flashVideoModel
+            ? <ChoiceField label={t('generationCount')} value={String(plan.count)} disabled={busy}
+              options={Array.from({ length:8 },(_,i)=>({ value:String(i+1),label:String(i+1) }))}
+              onChange={(value)=>{ patch({ count:Number(value) }) }} />
+            : <p>{t('generationCount')}: {plan.count}</p>}
           <fieldset><legend>{t('roles')}</legend>
             {roles?.roles.map(role => <Checkbox key={role.id} label={role.name}
               checked={plan.roles.some(item => item.roleId === role.id)} disabled={busy}
-              onChange={checked => { void props.updatePlan(current => ({ roles: checked
+              onChange={(checked) => { void props.updatePlan(current => ({ roles: checked
                 ? [...current.roles.filter(item => item.roleId !== role.id), { roleId: role.id, roleRevision: roles.revision }]
                 : current.roles.filter(item => item.roleId !== role.id) })) }} />)}
           </fieldset>
@@ -599,55 +656,62 @@ export function GenerationSettings(props: Props) {
                   ...item, label: item.value === 'first_frame' ? t('referenceFirstFrame') : item.value === 'last_frame' ? t('referenceLastFrame')
                     : item.value === 'reference_image' ? t('referenceImage') : item.value === 'reference_video' ? t('referenceVideo') : t('referenceAudio'),
                 }))]}
-              onChange={role => {
+              onChange={(role) => {
                 const selectedRole = referenceRoles[ref.kind].find(value => value === role)
                 if (!planOptions?.omni || role !== '' && selectedRole === undefined) return
-                void props.updatePlan((current: GenerationPlan) => ({ references: current.references.map(item => {
+                void props.updatePlan((current: GenerationPlan) => ({ references: current.references.map((item) => {
                   if (item.sourceId !== ref.sourceId || item.kind !== ref.kind) return item
-                  const { role: previousRole, ...original } = item
+                  const original = { ...item }
+                  delete original.role
                   return selectedRole === undefined ? original : { ...original, role: selectedRole }
                 }) }))
               }} />
             <Button variant="ghost" disabled={busy} onClick={() => { void props.updatePlan(current => ({
               references: current.references.filter(item => item.sourceId !== ref.sourceId),
-              shots: current.shots.map(shot => ({ ...shot, referenceSourceIds: shot.referenceSourceIds.filter(id => id !== ref.sourceId) })),
+              shots: current.shots.map(
+                shot => ({ ...shot, referenceSourceIds: shot.referenceSourceIds.filter(id => id !== ref.sourceId) }),
+              ),
             })) }}>{t('removeReference')}</Button>
           </li>)}</ul>
           <p>{t('generationReferenceHint')}</p>
-          <input ref={input} hidden type="file" accept="image/*,video/*,audio/*" disabled={busy} onChange={event => {
+          <input ref={input} hidden type="file" accept="image/*,video/*,audio/*" disabled={busy} onChange={(event) => {
             const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void pick(file)
           }} />
           <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>{t('chooseReference')}</Button>
         </div> : <div className={css.card}>
-          {plan.shots.map((shot, index) => <fieldset key={draft!.draftId + ':' + shot.id}><legend>{t('shot')} {index + 1}</legend>
+          {plan.shots.map((shot, index) => <fieldset key={draft.draftId + ':' + shot.id}><legend>{t('shot')} {index + 1}</legend>
             <ChoiceField label={t('shotRole')} value={shot.roleId ?? ''} disabled={busy}
               options={[{ value: '', label: t('noRole') }, ...(roles?.roles ?? []).filter(role => plan.roles.some(ref => ref.roleId === role.id)).map(role => ({ value: role.id, label: role.name }))]}
-              onChange={roleId => replaceShot(shot, { roleId: roleId || null })} />
+              onChange={(roleId) => { replaceShot(shot, { roleId: roleId || null }) }} />
             <ChoiceField label={t('voice')} value={shot.voice} disabled={busy}
               options={(['none', 'video', 'doubao'] as const).map(value => ({ value, label: t(value === 'none' ? 'noVoice' : value === 'video' ? 'videoVoice' : 'doubaoVoice'),
                 disabled: value !== 'none' && inspection?.capabilities.voices.includes(value) !== true }))}
-              onChange={voice => replaceShot(shot, { voice })} />
-            <Dialogue label={t('dialogue')} value={shot.text} disabled={busy} commit={text => replaceShot(shot, { text })} />
+              onChange={(voice) => { replaceShot(shot, { voice }) }} />
+            <Dialogue label={t('dialogue')} value={shot.text} disabled={busy} commit={(text) => { replaceShot(shot, { text }) }} />
             <Checkbox label={t('smartShotDuration')} checked={shot.durationSeconds === null} disabled={busy}
-              onChange={checked => replaceShot(shot, { durationSeconds: checked ? null : 1 })} />
+              onChange={(checked) => { replaceShot(shot, { durationSeconds: checked ? null : 1 }) }} />
             {shot.durationSeconds !== null && <NumberField label={t('generationDuration')} value={shot.durationSeconds} min={0.001} max={600}
-              step="any" unit={t('seconds')} invalid={t('invalidNumber')} disabled={busy} onChange={durationSeconds => replaceShot(shot, { durationSeconds })} />}
-            {plan.references.map(ref => <Checkbox key={ref.sourceId} label={ref.kind + ' · ' + (plan.references.indexOf(ref) + 1)}
+              step="any" unit={t('seconds')} invalid={t('invalidNumber')} disabled={busy} onChange={(durationSeconds) => {
+                replaceShot(shot, { durationSeconds })
+              }} />}
+            {plan.references.map((ref, position) => <Checkbox key={ref.sourceId} label={ref.kind + ' · ' + String(position + 1)}
               checked={shot.referenceSourceIds.includes(ref.sourceId)} disabled={busy}
-              onChange={checked => { void props.updatePlan(current => ({ shots: current.shots.map(item => item.id !== shot.id ? item : { ...item,
-                referenceSourceIds: checked ? [...new Set([...item.referenceSourceIds, ref.sourceId])]
-                  : item.referenceSourceIds.filter(id => id !== ref.sourceId) }) })) }} />)}
+              onChange={(checked) => { void props.updatePlan(current => ({ shots: current.shots.map(
+                item => item.id !== shot.id ? item : { ...item,
+                  referenceSourceIds: checked ? [...new Set([...item.referenceSourceIds, ref.sourceId])]
+                    : item.referenceSourceIds.filter(id => id !== ref.sourceId) }) })) }} />)}
             <Button variant="ghost" disabled={busy || index === 0} onClick={() => {
-              void props.updatePlan(current => {
+              void props.updatePlan((current) => {
                 const shots = [...current.shots], at = shots.findIndex(item => item.id === shot.id)
-                if (at > 0) [shots[at - 1], shots[at]] = [shots[at]!, shots[at - 1]!]
+                const moved = shots[at], previous = shots[at - 1]
+                if (moved && previous) [shots[at - 1], shots[at]] = [moved, previous]
                 return { shots }
               })
             }}>{t('moveUp')}</Button>
             <Button variant="ghost" disabled={busy} onClick={() => { void props.updatePlan(current => ({ shots: current.shots.filter(item => item.id !== shot.id) })) }}>{t('removeShot')}</Button>
           </fieldset>)}
           <Button variant="outline" disabled={busy} onClick={() => {
-            const id = crypto.randomUUID()
+            const id = randomUUID()
             void props.updatePlan(current => ({ shots: [...current.shots,
               { id, roleId: null, voice: 'none', text: '', durationSeconds: null, referenceSourceIds: [] }] }))
           }}>{t('addShot')}</Button>
@@ -663,15 +727,15 @@ export function GenerationSettings(props: Props) {
             <p>{inspection.preview.parameters.provider?.model ?? t('chooseModel')} · {inspection.preview.parameters.ratio} · {inspection.preview.parameters.resolution}</p>
             <h4>{t('selectedRoles')}</h4>
             {inspection.preview.parameters.roles.length === 0 ? <p>{t('unselectedRole')}</p> :
-              <ul className={css.roleSummaries}>{inspection.preview.parameters.roles.map(binding => {
+              <ul className={css.roleSummaries}>{inspection.preview.parameters.roles.map((binding) => {
                 const role = binding.roleRevision === roles?.revision ? roles.roles.find(item => item.id === binding.roleId) : undefined
                 return <li key={binding.roleId}><RoleImage role={role} catalog={roles} load={props.loadRolePreview} missing={t('boundImageMissing')} />
                   <div><strong>{role?.name ?? binding.roleId}</strong><p>{role?.description}</p>
                     <p>{t('voice')}: {role?.voiceName ?? t('boundVoiceUnknown')}</p>
                     {role && roles && <RoleVoice role={role} catalog={roles} load={props.loadRolePreview} t={t}
-                      onStart={control => { roleAudition.current?.abort(); roleAudition.current = control }} />}
+                      onStart={(control) => { roleAudition.current?.abort(); roleAudition.current = control }} />}
                     {!role && <p>{t('roleBindingUnverified')}</p>}
-                    <Button variant="ghost" onClick={() => props.openSection('characters', { roleId: binding.roleId })}>{t('viewRole')}</Button>
+                    <Button variant="ghost" onClick={() => { props.openSection('characters', { roleId: binding.roleId }) }}>{t('viewRole')}</Button>
                   </div></li>
               })}</ul>}
             <h4>{t('references')}</h4>
@@ -684,7 +748,7 @@ export function GenerationSettings(props: Props) {
                 <RoleImage role={role} catalog={roles} load={props.loadRolePreview} missing={t(shot.roleId === null ? 'unselectedRole' : 'boundImageMissing')} />
                 <p>{role?.name ?? (shot.roleId === null ? t('noRole') : t('roleBindingUnverified'))}</p>
                 <p>{t('voice')}: {t(shot.voice === 'none' ? 'noVoice' : shot.voice === 'video' ? 'videoVoice' : 'doubaoVoice')}</p>
-                <p>{shot.text}</p><p>{shot.durationSeconds === null ? t('smartShotDuration') : shot.durationSeconds + ' ' + t('seconds')}</p>
+                <p>{shot.text}</p><p>{shot.durationSeconds === null ? t('smartShotDuration') : String(shot.durationSeconds) + ' ' + t('seconds')}</p>
                 {shot.referenceSourceIds.length > 0 && <p>{t('referencePreviewMissing')}</p>}
               </li>
             })}</ol>
@@ -697,28 +761,28 @@ export function GenerationSettings(props: Props) {
             <ul>
               {inspection.affectedRoles.map(item => <li key={'role:' + item.roleId}>
                 {item.locator?.section === 'character' && item.locator.roleId === item.roleId
-                  ? <Button variant="ghost" onClick={() => props.openSection('characters', { roleId: item.roleId })}>{item.name ?? item.roleId}</Button>
+                  ? <Button variant="ghost" onClick={() => { props.openSection('characters', { roleId: item.roleId }) }}>{item.name ?? item.roleId}</Button>
                   : item.name ?? item.roleId}
                 <p>{t(generationReadinessReason(item.reason))}</p>
               </li>)}
-              {inspection.affectedPlans.map((item, index) => <li key={'plan:' + index}>
-                {item.draftId !== null && item.locator?.section === 'video-generation' && item.locator.draftId === item.draftId
-                  ? <Button variant="ghost" onClick={() => props.openSection('characters', { draftId: item.draftId! })}>{item.name ?? item.draftId}</Button>
-                  : item.name ?? item.draftId ?? t('impactUnknown')}
-                <p>{t(generationReadinessReason(item.reason))}</p>
+              {inspection.affectedPlans.map(({ draftId, locator, name, reason }, index) => <li key={'plan:' + String(index)}>
+                {draftId !== null && locator?.section === 'video-generation' && locator.draftId === draftId
+                  ? <Button variant="ghost" onClick={() => { props.openSection('characters', { draftId }) }}>{name ?? draftId}</Button>
+                  : name ?? draftId ?? t('impactUnknown')}
+                <p>{t(generationReadinessReason(reason))}</p>
               </li>)}
             </ul>
             {[...new Set([...inspection.capabilities.reasons, ...inspection.preview.warnings].map(generationReadinessReason))]
               .map(reason => <p key={reason} className={css.error}>{t(reason)}</p>)}
           </> : <p>{t('planUnchecked')}</p>}
         </aside></div>
-        <footer className={css.footer}>
-          <Button variant="ghost" disabled={uploading} onClick={() => { setReset(value => value + 1); void props.reset() }}>{t('resetCover')}</Button>
-          <Button variant="outline" disabled={uploading || state.inspecting} onClick={event => { if (validInput(event)) void props.inspectPlan() }}>{t('inspectPlan')}</Button>
-          <Button disabled={uploading} onClick={event => {
-            if (validInput(event)) void props.saveDefault()
-          }}>{t('saveDefault')}</Button>
-        </footer>
+      <footer className={css.footer}>
+        <Button variant="ghost" disabled={uploading} onClick={() => { setReset(value => value + 1); void props.reset() }}>{t('resetCover')}</Button>
+        <Button variant="outline" disabled={uploading || state.inspecting} onClick={(event) => { if (validInput(event)) void props.inspectPlan() }}>{t('inspectPlan')}</Button>
+        <Button disabled={uploading} onClick={(event) => {
+          if (validInput(event)) void props.saveDefault()
+        }}>{t('saveDefault')}</Button>
+      </footer>
       </div>}
     </div>
   </section>

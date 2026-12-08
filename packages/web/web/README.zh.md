@@ -144,9 +144,9 @@ const fetchOffered = await ctx.web.fetchReady('deepseek-official')
 
 -----
 
-<a id="model-experience"></a>
 可信应用可通过 `registerSearchAdmission()` 注册唯一搜索准入策略。该策略在选择服务商、检查可用性、解析凭据及网络请求之前执行；撤销策略后搜索保持关闭，直到注册新策略。未启用策略的普通安装保留原选择行为，URL 抓取不受影响。
 
+<a id="model-experience"></a>
 ## 模型体验
 
 间接地，通过 `dsh-tool-web`：该工具把 seam 规范化的搜索结果与抓取正文渲染给模型，并且不让 `searchReady()` 或 `fetchReady()` 回答 false 的模型步骤准入 `web_search` 或 `web_fetch`，而本服务不贡献任何提示词或 schema。

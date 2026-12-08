@@ -1,0 +1,64 @@
+[
+  {
+    "sessionId": "session-5710aee6-b1f9-4169-8a49-9203bf5a95a9",
+    "humanSeq": 791,
+    "callSeq": 812,
+    "human": {
+      "content": [
+        {
+          "type": "text",
+          "text": "基于原作品 202611140002 的 V1 校对词，仅将三处“三家”修正为“商家”、一处“管轍”修正为“广州”。独立 large-v3 二次识别已给出这些纠正，不声明人工听核。先核对原 V1 校对词，通过原任务的 produce_video 使用 redoOfVersion:1，subtitleFixes 为 [{\"from\":\"三\",\"to\":\"商\"},{\"from\":\"管\",\"to\":\"广\"},{\"from\":\"轍\",\"to\":\"州\"}]，生成同作品新 V3，保留旧版本。沿用原选段、音轨、时长、保存样式、8.008 秒源帧及已有封面文案；让继承的抖音横竖封面使用当前安装版本的渲染程序重出。本轮只修字幕和封面，不发布、不重新 ASR、不重复提交供应商任务。完成后给出新成片和两张封面实际文件。"
+        }
+      ],
+      "source": {
+        "kind": "user",
+        "rpcId": "68149188-845e-4028-939a-fbc668d2c1ea",
+        "clientTimeZone": "Asia/Shanghai"
+      },
+      "role": "user",
+      "id": "8f679f46-4005-4fc6-b83d-040fb887f5fd"
+    },
+    "call": {
+      "turn": 21,
+      "step": 3,
+      "callId": "call_00_XFoDY5qLmSzXJqwUiKNH7338",
+      "name": "produce_video",
+      "arguments": "{\"covers\": [{\"orientation\": \"vertical\", \"platform\": \"douyin\"}, {\"orientation\": \"horizontal\", \"platform\": \"douyin\"}], \"redoOfVersion\": 1, \"subtitleFixes\": [{\"from\": \"三\", \"to\": \"商\"}, {\"from\": \"管\", \"to\": \"广\"}, {\"from\": \"轍\", \"to\": \"州\"}]}"
+    }
+  },
+  {
+    "sessionId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4",
+    "humanSeq": 968,
+    "callSeq": 973,
+    "human": {
+      "content": [
+        {
+          "type": "text",
+          "text": "修复封面排版：原作品 202611140001 的 V3 已完成，但封面视觉不合格。现在基于同一作品最新版本，用当前安装版本制作新的 V4，仅重做抖音横版和竖版封面，保留 V1–V3。标题仍为“天亮之前”，副标题仍为“两个人的清晨从两杯咖啡开始”，仍取原视频第 8 秒；使用用户当前保存的抖音横竖封面设置，字号、坐标、行距、字体和描边不得通过草稿或模型覆盖。通过正常 produce_video 的 coverOnly/newVersion 流程重新生成本次封面所需草稿，不复用旧渲染结果或旧资源快照。原 edited-final.mp4 必须原样继承，不重新生成视频、不提交供应商、不发布。请返回新版本两张实际封面、manifest 和继承视频。"
+        }
+      ],
+      "source": {
+        "kind": "user",
+        "rpcId": "617fe926-1f13-435d-9013-b137ba60277c",
+        "clientTimeZone": "Asia/Shanghai"
+      },
+      "role": "user",
+      "id": "9d0c3eeb-17b9-4b7d-b2ad-3c6e8120a559"
+    },
+    "call": {
+      "turn": 31,
+      "step": 1,
+      "callId": "call_00_OebvVSsMKrgZvxxLZyZd7505",
+      "name": "produce_video",
+      "arguments": "{\"coverFrameSeconds\": 8, \"coverOnly\": true, \"coverSubtitle\": \"两个人的清晨从两杯咖啡开始\", \"covers\": [{\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"douyin\"}], \"newVersion\": true, \"title\": \"天亮之前\"}"
+    },
+    "scopedCall": {
+      "turn": 31,
+      "step": 2,
+      "callId": "call_00_CZFybg8J19QzPFGEATxJ6464",
+      "name": "produce_video",
+      "arguments": "{\"coverFrameSeconds\": 8, \"coverOnly\": true, \"coverSubtitle\": \"两个人的清晨从两杯咖啡开始\", \"covers\": [{\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"douyin\"}], \"newVersion\": true, \"source\": \"/Users/andy/Documents/视频素材/media-output/run-LGT2yN/editing/edited-final.mp4\", \"title\": \"天亮之前\"}"
+    },
+    "scopedCallSeq": 982
+  }
+]

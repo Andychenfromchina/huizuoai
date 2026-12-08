@@ -16,6 +16,17 @@ import type {} from '@deepseek-ai/dsh-plugin-market/types'
 import type {} from '@deepseek-ai/dsh-schedule/client'
 import type { TypertForwardableEventEntry } from '@deepseek-ai/dsh-typert-protocol'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * A run report advanced its revision; listeners may reread that exact report.
+     * @mode emit
+     * @param event - report identity and new revision.
+     */
+    'runReport/updated'(event: { sessionId: SessionId; runId: string; revision: number }): void
+  }
+}
+
 /**
  * Host events this application forwards without renaming. The explicit mode is
  * both the Host dispatch strategy and the legal key set of `ctx.remote.$on`.
@@ -55,5 +66,6 @@ export const API_REMOTE_FORWARDED_EVENTS = [
   { event: 'plugin-market/changed', mode: 'emit' },
   { event: 'settings/document-updated', mode: 'emit' },
   { event: 'schedule/changed', mode: 'emit' },
+  { event: 'runReport/updated', mode: 'emit', resources: { session: notice => notice.sessionId } },
   { event: 'user-questions/request', mode: 'waterfall' },
 ] as const satisfies readonly TypertForwardableEventEntry[]

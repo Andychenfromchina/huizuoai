@@ -22,7 +22,10 @@ export function movedPosition(point: Position, dx: number, dy: number, width: nu
  * @returns an accessible guide over the actual media canvas.
  */
 export function PositionHandle({ position, label, disabled, onCommit }: {
-  position: Position; label: string; disabled: boolean; onCommit: (position: Position) => void
+  position: Position
+  label: string
+  disabled: boolean
+  onCommit: (position: Position) => void
 }) {
   const start = useRef<{ x: number; y: number; width: number; height: number; pointerId: number }>()
   const [ghost, setGhost] = useState<Position>()
@@ -35,7 +38,7 @@ export function PositionHandle({ position, label, disabled, onCommit }: {
   const cancel = (): void => { start.current = undefined; setGhost(undefined) }
   return <button type="button" className={css.dragHandle} aria-label={label} disabled={disabled}
     style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%` }}
-    onPointerDown={event => {
+    onPointerDown={(event) => {
       if (event.button !== 0) return
       const rect = event.currentTarget.parentElement?.getBoundingClientRect()
       if (rect === undefined || rect.width <= 0 || rect.height <= 0) return
@@ -44,15 +47,15 @@ export function PositionHandle({ position, label, disabled, onCommit }: {
       event.currentTarget.setPointerCapture(event.pointerId)
       start.current = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height, pointerId: event.pointerId }
     }}
-    onPointerMove={event => { const next = move(event); if (next !== undefined) setGhost(next) }}
-    onPointerUp={event => {
+    onPointerMove={(event) => { const next = move(event); if (next !== undefined) setGhost(next) }}
+    onPointerUp={(event) => {
       const next = move(event)
       cancel()
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
       if (next !== undefined) onCommit(next)
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}
-    onKeyDown={event => {
+    onKeyDown={(event) => {
       if (event.key === 'Escape') { cancel(); return }
       const delta = event.shiftKey ? 0.01 : 0.001
       const dx = event.key === 'ArrowLeft' ? -delta : event.key === 'ArrowRight' ? delta : 0

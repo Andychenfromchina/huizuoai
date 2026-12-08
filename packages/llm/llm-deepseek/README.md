@@ -11,12 +11,6 @@ English | [中文](README.zh.md)
 
 Provide the shared DeepSeek Messages transport, request configuration, and model capabilities. Compose [API-key](../llm-deepseek-api-key/README.md) or [account](../llm-deepseek-account/README.md) plugins for authentication, model discovery, and provider registration. Valid settings changes affect subsequent calls while in-flight calls retain their configuration. This package can run beside the [pi-ai adapter](../llm-pi-ai/README.md).
 
-`resolveAuth(connection)` returns the provider-owned authentication headers and an optional failure callback bound to that request’s credential. Messages and Files send those headers without selecting a credential mode. Upload reuse is isolated by endpoint and a hash of the authentication headers; raw credentials are not persisted.
-
-Trusted Host composition may construct one adapter instance with `messagesFetch`, `imageTransport: inline-only`, and `requireCompleteUsage`. The membership route uses these seams to authorize the final inline-image payload and require billable usage evidence; ordinary API-key and account providers omit them and keep native authentication, Files-first image transport, retry, and missing-usage behavior.
-
-`requireCompleteUsage` requires an explicit input counter and a valid `output_tokens` counter in the last `message_delta`. An initial or earlier output counter cannot substitute for final evidence; an explicitly reported final zero remains valid. A response with a settled `stop_reason` and fully closed blocks can finish when the transport omits the empty `message_stop`; a missing stop reason, an open block, invalid tool JSON, or missing final usage still fails. The check runs before emitting usage or finish, so the membership wrapper preserves a possibly sent request as unknown instead of settling an inferred zero. These are trusted Host hooks, not user configuration fields.
-
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -30,6 +24,12 @@ Trusted Host composition may construct one adapter instance with `messagesFetch`
 
 <a id="use-this-package"></a>
 ## Use this package
+
+`resolveAuth(connection)` returns the provider-owned authentication headers and an optional failure callback bound to that request’s credential. Messages and Files send those headers without selecting a credential mode. Upload reuse is isolated by endpoint and a hash of the authentication headers; raw credentials are not persisted.
+
+Trusted Host composition may construct one adapter instance with `messagesFetch`, `imageTransport: inline-only`, and `requireCompleteUsage`. The membership route uses these seams to authorize the final inline-image payload and require billable usage evidence; ordinary API-key and account providers omit them and keep native authentication, Files-first image transport, retry, and missing-usage behavior.
+
+`requireCompleteUsage` requires an explicit input counter and a valid `output_tokens` counter in the last `message_delta`. An initial or earlier output counter cannot substitute for final evidence; an explicitly reported final zero remains valid. A response with a settled `stop_reason` and fully closed blocks can finish when the transport omits the empty `message_stop`; a missing stop reason, an open block, invalid tool JSON, or missing final usage still fails. The check runs before emitting usage or finish, so the membership wrapper preserves a possibly sent request as unknown instead of settling an inferred zero. These are trusted Host hooks, not user configuration fields.
 
 This package exports the transport library; the provider plugins register routes with the harness LLM service. It captures connection options from Config references once per operation.
 

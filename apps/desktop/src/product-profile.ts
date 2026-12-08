@@ -20,6 +20,12 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isProfilePathsModule(value: unknown): value is {
+  fillProfilePlaceholders(profile: unknown, roots: Record<string, string>, options: { homeDir: string }): unknown
+} {
+  return record(value) && typeof value.fillProfilePlaceholders === 'function'
+}
+
 function readTemplate(directory: string, name: string): string {
   const path = join(directory, name)
   if (!lstatSync(path).isFile()) throw new Error(`desktop product: template is not a regular file: ${name}`)
@@ -41,7 +47,7 @@ const WORKSPACE_RESOURCES = [
   { source: 'app/input/preset/skills/ark-seedance-video-generation/references/official-doc-index.json', target: '.dsh/skills/ark-seedance-video-generation/references/official-doc-index.json', bytes: 3509, sha256: '011ba1029a4291f03e5b5eef91be0ffe1b75d6a693e71184b5c1e367750ef323', retained: { bytes: 30299, sha256: 'cc568747fcc29d3bcb4c0cfd3742f264dab2259ea6b82c23592500aea586f956' } },
 ] as const
 
-type DirectoryPin = { path: string, stat: Stats }
+type DirectoryPin = { path: string; stat: Stats }
 
 function sameDirectory(before: Stats, after: Stats): boolean {
   return after.isDirectory() && !after.isSymbolicLink() && before.dev === after.dev
@@ -52,7 +58,10 @@ function sameDirectory(before: Stats, after: Stats): boolean {
 function directoryChain(path: string, privateRoot?: string, allowMissing = false): DirectoryPin[] {
   if (!isAbsolute(path) || resolve(path) !== path || path.includes('\0')) throw new Error('desktop product: invalid resource directory')
   const names = [path]
-  while (dirname(names[0]!) !== names[0]) names.unshift(dirname(names[0]!))
+  for (let current = path; dirname(current) !== current;) {
+    current = dirname(current)
+    names.unshift(current)
+  }
   const pins: DirectoryPin[] = []
   for (const name of names) {
     let stat: Stats
@@ -82,7 +91,17 @@ function sameFile(before: Stats, after: Stats): boolean {
     && before.size === after.size && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs
 }
 
-function readResource(path: string, expected: { bytes: number, sha256: string }, owned: boolean, absent = false): { bytes: Buffer, stat: Stats } | undefined {
+type ResourceFile = { bytes: Buffer; stat: Stats }
+type ResourcePin = { bytes: number; sha256: string }
+
+function readResource(path: string, expected: ResourcePin, owned: boolean): ResourceFile
+function readResource(path: string, expected: ResourcePin, owned: boolean, absent: boolean): ResourceFile | undefined
+function readResource(
+  path: string,
+  expected: { bytes: number; sha256: string },
+  owned: boolean,
+  absent = false,
+): { bytes: Buffer; stat: Stats } | undefined {
   let before: Stats
   try { before = lstatSync(path) } catch (error) {
     if (absent && (error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
@@ -111,7 +130,13 @@ function readResource(path: string, expected: { bytes: number, sha256: string },
 }
 
 /** Only this fixed legacy mirror may remain for original v1 tasks. V6 reads signed bundle contracts. */
-function readWorkspaceResource(path: string, resource: typeof WORKSPACE_RESOURCES[number], absent = false): { bytes: Buffer, stat: Stats } | undefined {
+function readWorkspaceResource(path: string, resource: typeof WORKSPACE_RESOURCES[number]): ResourceFile
+function readWorkspaceResource(path: string, resource: typeof WORKSPACE_RESOURCES[number], absent: true): ResourceFile | undefined
+function readWorkspaceResource(
+  path: string,
+  resource: typeof WORKSPACE_RESOURCES[number],
+  absent = false,
+): { bytes: Buffer; stat: Stats } | undefined {
   const retained = 'retained' in resource ? resource.retained : undefined
   const size = lstatSync(path, { throwIfNoEntry: false })?.size
   return readResource(path, retained !== undefined && size === retained.bytes ? retained : resource, true, absent)
@@ -153,10 +178,10 @@ function publishResource(path: string, bytes: Buffer, directories: readonly Dire
 /** Fixed resources only. The existing profile lock serializes cooperating launchers. */
 function prepareWorkspaceResources(workspace: string, entryRoot: string): void {
   const directories = directoryChain(workspace, workspace)
-  const sources = WORKSPACE_RESOURCES.map(resource => {
+  const sources = WORKSPACE_RESOURCES.map((resource) => {
     const path = join(entryRoot, resource.source)
     directories.push(...directoryChain(dirname(path)))
-    return { resource, path, ...readResource(path, resource, false)! }
+    return { resource, path, ...readResource(path, resource, false) }
   })
   // Preflight all targets, including every existing ancestor, before any target file is published.
   for (const { resource } of sources) {
@@ -184,15 +209,16 @@ function prepareWorkspaceResources(workspace: string, entryRoot: string): void {
     for (const item of sources) {
       if (!sameFile(item.stat, lstatSync(item.path))) throw new Error('desktop product: packaged resource changed')
     }
-    for (const [i, item] of existing.entries()) {
-      if (item !== undefined && !sameFile(item.stat, lstatSync(join(workspace, sources[i]!.resource.target)))) {
+    for (const [i, sourceToCheck] of sources.entries()) {
+      const item = existing[i]
+      if (item !== undefined && !sameFile(item.stat, lstatSync(join(workspace, sourceToCheck.resource.target)))) {
         throw new Error('desktop product: existing workspace resource changed')
       }
     }
     const target = join(workspace, source.resource.target)
     if (existing[index] === undefined) publishResource(target, source.bytes, directories)
-    const current = readWorkspaceResource(target, source.resource)!
-    if (existing[index] !== undefined && !sameFile(existing[index]!.stat, current.stat)) {
+    const current = readWorkspaceResource(target, source.resource)
+    if (existing[index] !== undefined && !sameFile(existing[index].stat, current.stat)) {
       throw new Error('desktop product: existing workspace resource changed')
     }
     unchangedDirectories(directories)
@@ -291,7 +317,7 @@ function rebind(value: unknown, roots: readonly (readonly [string, string])[], r
 export async function prepareDesktopProductProfile(
   profileDir: string, paths: DesktopProductPaths, localAcceptanceMode: 'normal' | 'strict-local' = 'normal',
 ): Promise<void> {
-  if (localAcceptanceMode !== 'normal' && localAcceptanceMode !== 'strict-local') throw new Error('desktop product: invalid local acceptance mode')
+  if (!['normal', 'strict-local'].includes(localAcceptanceMode)) throw new Error('desktop product: invalid local acceptance mode')
   const dataRoot = dirname(paths.dshHome)
   for (const path of [profileDir, paths.resourcesRoot, paths.entryRoot, paths.dshHome, paths.workspaceRoot]) {
     if (!isAbsolute(path) || resolve(path) !== path || path.includes('\0')) throw new Error('desktop product: invalid runtime path')
@@ -306,14 +332,15 @@ export async function prepareDesktopProductProfile(
   paths = { ...paths, resourcesRoot: realpathSync.native(paths.resourcesRoot), entryRoot: realpathSync.native(paths.entryRoot) }
   const templates = join(paths.resourcesRoot, 'profile-templates')
   const source: unknown = JSON.parse(readTemplate(templates, 'profile-source-roots.json'))
-  if (!record(source) || ['entryRoot', 'dataRoot', 'dshHome', 'workspaceRoot'].some(key => {
+  if (!record(source) || ['entryRoot', 'dataRoot', 'dshHome', 'workspaceRoot'].some((key) => {
     const path = source[key]
     return typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || path.includes('\0')
   })) throw new Error('desktop product: invalid template source roots')
   const roots = Object.entries({ entryRoot: paths.entryRoot, dataRoot, dshHome: paths.dshHome, workspaceRoot: paths.workspaceRoot })
     .map(([key, value]) => [source[key] as string, value] as const).sort(([a], [b]) => b.length - a.length)
-  const { fillProfilePlaceholders } = await import(pathToFileURL(join(paths.entryRoot, 'app/agent-host/lib/profile-paths.mjs')).href)
-  const product: unknown = fillProfilePlaceholders(load(readTemplate(templates, 'profile-cordis.patch.yml')), {
+  const profilePaths: unknown = await import(pathToFileURL(join(paths.entryRoot, 'app/agent-host/lib/profile-paths.mjs')).href)
+  if (!isProfilePathsModule(profilePaths)) throw new Error('desktop product: packaged profile path export is unavailable')
+  const product = profilePaths.fillProfilePlaceholders(load(readTemplate(templates, 'profile-cordis.patch.yml')), {
     appResources: paths.resourcesRoot, userData: dataRoot, workspace: paths.workspaceRoot,
     skillsRoot: join(paths.entryRoot, 'app/input/preset/skills'),
   }, { homeDir: homedir() })

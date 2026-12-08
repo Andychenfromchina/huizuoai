@@ -13,6 +13,9 @@ import type { RunReportSelector, RunReportEnvelope, RunReportStopRequest, RunRep
 import type {} from './remote-codecs.ts'
 import { videoSettingsParameters, videoSettingsRenderParameters, videoCardsParameters } from './tool-schema.js'
 
+type WorkToolInput<T = VideoWorksRequest> = T extends { action: 'repair' | 'reviseSubtitle'; operationId: string }
+  ? Omit<T, 'operationId'> & { operationId?: string } : T
+
 export type * from './types.ts'
 export { profileVideoRequest, recordPerformance, videoCorrelationId, validVideoTrace } from './performance.ts'
 export type { VideoSettingsBindings } from './engine.ts'
@@ -46,14 +49,15 @@ export class VideoSettingsService extends TypertRemoteService {
           if (!exec.agent) return { ok: false, action: 'read', error: safeError(Object.assign(new Error(), { code: 'VIDEO_SETTINGS_SESSION_REQUIRED' })) }
           if (name === 'video_cards') {
             if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).join() !== 'request') return { ok: false, action: 'list', error: safeError(new RequestValidationError('request', '仅包含 request 对象的工具参数'), true) }
-            let request = (args as { request?: VideoWorksRequest })?.request
-            if (!request || !['list', 'detail', 'files', 'resumeGeneration', 'readPublication', 'reviseSubtitle', 'repair'].includes(request?.action)) return { ok: false, action: 'list', error: safeError(Object.assign(new Error(), { code: 'VIDEO_SETTINGS_TOOL_ACTION_MISMATCH' })) }
-            if ((request.action === 'reviseSubtitle' || request.action === 'repair') && request.operationId === undefined) request = { ...request, operationId: exec.callId }
+            const input = (args as { request?: WorkToolInput }).request
+            if (!input || !['list', 'detail', 'files', 'resumeGeneration', 'readPublication', 'reviseSubtitle', 'repair'].includes(input.action)) return { ok: false, action: 'list', error: safeError(Object.assign(new Error(), { code: 'VIDEO_SETTINGS_TOOL_ACTION_MISMATCH' })) }
+            const request: VideoWorksRequest = input.action === 'reviseSubtitle' || input.action === 'repair'
+              ? { ...input, operationId: input.operationId === undefined ? exec.callId : input.operationId } : input
             const response = await this.workCall(request, { sessionId: exec.agent.session.id, tool: { name, args } }, exec.signal)
             // The existing delivery observer consumes the same explicit render receipt.
             return response.ok && ['reviseSubtitle', 'repair', 'resumeGeneration'].includes(response.action) && 'result' in response ? response.result : response
           }
-          let request = (args as { request: VideoSettingsRequest })?.request
+          let request = (args as { request?: VideoSettingsRequest } | null | undefined)?.request
           if (request?.action === 'render' && request.operationId === undefined) request = { ...request, operationId: exec.callId }
           const response = await this.engine.call(request, { sessionId: exec.agent.session.id, tool: { name, args },
             ...(request?.action === 'ensureTask' ? { callId: exec.callId } : {}) }, exec.signal)
@@ -63,7 +67,7 @@ export class VideoSettingsService extends TypertRemoteService {
       }))
     }
   }
-    /**
+  /**
   * Queue capture retains the current member and settings revision; never Remote-configurable.
 Execute this operation through the member-owned video settings engine.
   * @param args - forwarded method arguments
@@ -72,7 +76,7 @@ Execute this operation through the member-owned video settings engine.
   captureGenerationQueuePolicy(...args: Parameters<VideoSettingsEngine['captureGenerationQueuePolicy']>): ReturnType<VideoSettingsEngine['captureGenerationQueuePolicy']> {
     return this.engine.captureGenerationQueuePolicy(...args)
   }
-    /**
+  /**
   * Fresh current-member queue preference; private Host method, never a Remote endpoint.
 Execute this operation through the member-owned video settings engine.
   * @returns - ReturnType<VideoSettingsEngine['readGenerationConcurrency']>
@@ -80,7 +84,7 @@ Execute this operation through the member-owned video settings engine.
   readGenerationConcurrency(): ReturnType<VideoSettingsEngine['readGenerationConcurrency']> {
     return this.engine.readGenerationConcurrency()
   }
-    /**
+  /**
   * Host-only current-member draft impact; no Remote method.
 Execute this operation through the member-owned video settings engine.
   * @param configId - generation-plan configuration identity
@@ -90,7 +94,7 @@ Execute this operation through the member-owned video settings engine.
   readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']> {
     return this.engine.readGenerationPlanImpact(configId, captured)
   }
-    /**
+  /**
   * Execute one current-member operation through the generated Remote namespace.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -102,7 +106,7 @@ Execute this operation through the member-owned video settings engine.
   call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse> {
     return this.engine.call(request, undefined, signal)
   }
-    /**
+  /**
   * Exact owned journal projection; no model-tool registration or task activation.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -115,7 +119,7 @@ Execute this operation through the member-owned video settings engine.
     if (!handler) throw Error('RUN_REPORT_UNAVAILABLE')
     return handler(request, signal)
   }
-    /**
+  /**
   * Trusted UI endpoint; intentionally absent from model tools.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -128,7 +132,7 @@ Execute this operation through the member-owned video settings engine.
     if (!handler) throw Error('RUN_WORKER_UNAVAILABLE')
     return handler(request, signal)
   }
-    /**
+  /**
   * Fixed UI action; never a model tool.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -141,7 +145,7 @@ Execute this operation through the member-owned video settings engine.
     if (!handler) throw Error('RUN_WORKER_UNAVAILABLE')
     return handler(request, signal)
   }
-    /**
+  /**
   * Explicit UI-only account read; no model tool and no automatic subscription.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -154,7 +158,7 @@ Execute this operation through the member-owned video settings engine.
     if (!handler) throw Error('ACCOUNT_QUERY_UNAVAILABLE')
     return handler(request, signal)
   }
-    /**
+  /**
   * Private Host completion retains the original session and live work authority.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -163,16 +167,21 @@ Execute this operation through the member-owned video settings engine.
   * @returns - Promise<VideoSettingsResponse>
   */
   async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: 'render' }>,
-    caller: { sessionId: string }, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<VideoSettingsResponse> {
+    caller: { sessionId: string }, control: {
+      signal?: AbortSignal
+      assertCurrent(): Promise<void>
+      restoreCoverFrameAdmission?: true
+    }): Promise<VideoSettingsResponse> {
     await control.assertCurrent()
     control.signal?.throwIfAborted()
-    if (request.action !== 'render' || request.task.sessionId !== caller.sessionId) throw Error('SOURCE_NOT_AUTHORIZED')
-    const response = await this.engine.call(request, caller, control.signal)
+    const isSessionRender = (value: VideoSettingsRequest) => value.action === 'render' && value.task.sessionId === caller.sessionId
+    if (!isSessionRender(request)) throw Error('SOURCE_NOT_AUTHORIZED')
+    const response = await this.engine.call(request, caller, control.signal, control.restoreCoverFrameAdmission === true)
     await control.assertCurrent()
     control.signal?.throwIfAborted()
     return response
   }
-    /**
+  /**
   * Existing Ark tool only: its real execution supplies the human source and call identity.
 Execute this operation through the member-owned video settings engine.
   * @param args - forwarded method arguments
@@ -181,15 +190,20 @@ Execute this operation through the member-owned video settings engine.
   * @returns - Promise<JsonValue>
   */
   prepareGeneration(args: Omit<GenerationPreparationRequest, 'task' | 'operationId'> | Omit<NamedGenerationPreparation, 'task' | 'operationId'>, exec: ToolExecution, control: { readHuman: () => unknown; rightsRoot?: string }): Promise<JsonValue> {
-    if (!exec.agent || typeof exec.callId !== 'string' || !exec.callId || !args || typeof args !== 'object'
-      || Object.keys(args).some(key => !['settingsDraft', 'selection', 'topic', 'cover', 'platformCopy', 'basePromptPath', 'dialoguePath'].includes(key))) throw Error('GENERATION_TOOL_INPUT_INVALID')
+    const validGenerationToolFields = (value: unknown) => value !== null && typeof value === 'object'
+      && Object.keys(value).every(key => ['settingsDraft', 'selection', 'topic', 'cover', 'platformCopy', 'basePromptPath', 'dialoguePath'].includes(key))
+    if (!exec.agent || typeof exec.callId !== 'string' || !exec.callId || !validGenerationToolFields(args)) throw Error('GENERATION_TOOL_INPUT_INVALID')
     const sessionId = exec.agent.session.id
     // One genuine tool call identifies one production intent; retries retain the same task and operation.
     const taskId = `generation-${createHash('sha256').update(JSON.stringify([sessionId, exec.callId])).digest('hex').slice(0, 24)}`
     return this.engine.prepareGeneration({ ...args, task: { sessionId, taskId }, operationId: exec.callId },
-      { sessionId }, { readHuman: control.readHuman, ...(control.rightsRoot === undefined ? {} : { rightsRoot: control.rightsRoot }), ...(exec.signal ? { signal: exec.signal } : {}) })
+      { sessionId }, {
+        readHuman: control.readHuman,
+        ...(control.rightsRoot === undefined ? {} : { rightsRoot: control.rightsRoot }),
+        signal: exec.signal,
+      })
   }
-    /**
+  /**
   * Work service supplies the stored version and its live grant lease.
 Execute this operation through the member-owned video settings engine.
   * @param request - exact operation request
@@ -199,10 +213,14 @@ Execute this operation through the member-owned video settings engine.
   * @returns - Promise<RenderReceipt>
   */
   repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle' }>, bound: BoundVideoExecution,
-    caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; readBase?(version: number): Promise<BoundVideoExecution> }): Promise<RenderReceipt> {
+    caller: { sessionId: string } | undefined, control: {
+      signal?: AbortSignal
+      assertCurrent(): Promise<void>
+      readBase?(version: number): Promise<BoundVideoExecution>
+    }): Promise<RenderReceipt> {
     return this.engine.repairWork(request, bound, caller, control)
   }
-    /**
+  /**
   * Safe word indices are read from the same stored inputs used by subtitle revision.
 Execute this operation through the member-owned video settings engine.
   * @param bound - exact work and execution binding
@@ -211,10 +229,26 @@ Execute this operation through the member-owned video settings engine.
   * @returns - Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>
   */
   proofreadWork(bound: BoundVideoExecution, caller: { sessionId: string } | undefined,
-    control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }> {
+    control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<{
+    sourceSha256: string
+    transcriptSha256s: string[]
+    words: WorkWord[]
+  }> {
     return this.engine.proofreadWork(bound, caller, control)
   }
-    /**
+  /**
+  * Host-only word-level read projection for a version sealed as authored whole sentences; deliberately
+  * not a Remote method and never a model tool. The engine keeps the caller, assertCurrent,
+  * readBase/readSourceSession and current-member checks, so this forwards the exact call shape the
+  * Host adapter uses without widening any authority.
+Execute this operation through the member-owned video settings engine.
+  * @param args - forwarded method arguments
+  * @returns - ReturnType<VideoSettingsEngine['authoredCueTimeline']>
+  */
+  authoredCueTimeline(...args: Parameters<VideoSettingsEngine['authoredCueTimeline']>): ReturnType<VideoSettingsEngine['authoredCueTimeline']> {
+    return this.engine.authoredCueTimeline(...args)
+  }
+  /**
   * Host-only exact working-source authority; deliberately not a Remote method.
 Execute this operation through the member-owned video settings engine.
   * @param args - forwarded method arguments
@@ -223,18 +257,40 @@ Execute this operation through the member-owned video settings engine.
   assertReportSource(...args: Parameters<VideoSettingsEngine['assertReportSource']>): ReturnType<VideoSettingsEngine['assertReportSource']> {
     return this.engine.assertReportSource(...args)
   }
-  private async workCall(request: VideoWorksRequest, caller?: { sessionId: string; tool?: {name: string; args: unknown} }, signal?: AbortSignal): Promise<VideoWorksResponse> {
+  private async workCall(
+    request: VideoWorksRequest,
+    caller?: { sessionId: string; tool?: { name: string; args: unknown } },
+    signal?: AbortSignal,
+  ): Promise<VideoWorksResponse> {
     try {
       const handler = this.engine.bindings.works
       if (!handler) throw Error('VIDEO_WORKS_UNAVAILABLE')
       const response = await handler(request, caller, signal)
       if (response.ok && response.action === 'detail') return { ...response, work: { ...response.work,
-        diagnostics: { ...response.work.diagnostics, items: response.work.diagnostics.items.map(item => ({ ...item, message: safeError(Object.assign(new Error(), { code: item.code })).message })) } } }
+        diagnostics: {
+          ...response.work.diagnostics,
+          items: response.work.diagnostics.items.map(item => ({
+            ...item, message: safeError(Object.assign(new Error(), { code: item.code })).message,
+          })),
+        } } }
       return response
     } catch (error) {
       const raw = error instanceof Error && 'code' in error ? error.code : error instanceof Error ? error.message : null
       const code = typeof raw === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/.test(raw) ? raw : 'VIDEO_WORKS_FAILED'
-      return { ok: false, action: request?.action ?? 'list', error: safeError(error instanceof VideoSettingsStoreError && code === 'WRITE_FAILED' ? error : Object.assign(new Error(), { code, details: error instanceof Error && 'details' in error ? error.details : undefined })) }
+      const action = (request as VideoWorksRequest | null | undefined)?.action ?? 'list'
+      if ((action === 'repair' || action === 'reviseSubtitle') && ['MEMBERSHIP_LOGIN_REQUIRED','MEMBER_CHANGED'].includes(code)) {
+        return { ok:false,action,error:{ ...safeError(error),field:'binding.member' } }
+      }
+      if (code === 'LOCAL_RENDER_BINDING_UNAVAILABLE' && error instanceof Error && 'missingBinding' in error) {
+        const labels: Record<string,string> = { task:'原任务',version:'作品版本',writer:'本地渲染写入器',preparation:'原制作记录',source:'源文件',member:'当前会员' }
+        const missing = error.missingBinding
+        if (typeof missing === 'string' && Object.hasOwn(labels, missing)) {
+          const label = labels[missing]
+          if (label !== undefined) return { ok: false, action,
+            error: { ...safeError(error), field: 'binding.' + missing, message: '本地渲染缺少绑定：' + label + '。' } }
+        }
+      }
+      return { ok: false, action, error: safeError(error instanceof VideoSettingsStoreError && code === 'WRITE_FAILED' ? error : Object.assign(new Error(), { code, details: error instanceof Error && 'details' in error ? error.details : undefined })) }
     }
   }
   /**

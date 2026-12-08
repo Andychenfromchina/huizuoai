@@ -8,7 +8,7 @@
 // 「继续」 and D's queue entries), C3 (step outcomes), C4 (B33: a NOT_STARTED plan rejection stays correctable), C5 (A2b: a
 // human message renews the idle window), C6 (R6: input refusals say NOT_STARTED; the dialogue schema field E's contract needs).
 // Offline: the controlled fake Host of tests/migration/helpers, no model, no provider, no render, no network.
-// RED on 801b1202 except the tests named "guard"; GREEN with PATCH-R71-C.
+// Before the fix except the tests named "guard"; GREEN with PATCH-R71-C.
 // Run from the app test tree: node --test tests/migration/r71-c-host.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -134,6 +134,110 @@ test('P0 an unsupported old record is reported and preserved, never presented as
 });
 
 // ------------------------------------------------------------------ C2: one resolver for 「继续」 (PRD §5)
+test('a resume choice identifies each original operation and its recorded results before the person chooses',async t=>{
+ const {h}=host(t);
+ await selecting(h,{source:'/materials/a.mp4',title:'first',selectionGoal:'开场'});
+ h.human('帮我剪辑另一个视频');
+ await selecting(h,{source:'/materials/b.mp4',title:'second',selectionGoal:'开场'});
+ h.human('继续');
+ const count=renders(h);
+ const listed=await h.call('produce_video',{source:'/materials/a.mp4',title:'first',selectionGoal:'开场'});
+ assert.equal(listed.error?.code,'RESUME_CHOICE_REQUIRED');
+ assert.equal(listed.candidates.length,2);
+ const record=h.readRecord();
+ for(const candidate of listed.candidates){
+  const run=record.taskRuns[candidate.runId];
+  const pipeline=record.pipelines[run.plan.items.find(item=>record.pipelines[item.id]?.kind==='produce').id];
+  assert.equal(candidate.operationId,pipeline.data.selectionContext.operationId);
+  assert.equal(candidate.state,pipeline.status);
+  assert.equal(candidate.outputEvidence.find(row=>row.step==='asr')?.evidence.transcriptSha256,pipeline.data.selectionContext.transcriptSha256);
+  assert.equal(candidate.outputEvidence.some(row=>row.step==='render'),false);
+ }
+ assert.match(listed.error.hint,/新版本/);
+ assert.equal(renders(h),count);
+});
+async function listedLocalChoices(h) {
+  const first={source:'/materials/a.mp4',title:'first',selectionGoal:'开场'};
+  const second={source:'/materials/b.mp4',title:'second',selectionGoal:'开场'};
+  await selecting(h,first);
+  h.human('帮我剪辑另一个视频');
+  await selecting(h,second);
+  h.human('继续');
+  const response=await h.call('produce_video',second);
+  assert.equal(response.error?.code,'RESUME_CHOICE_REQUIRED');
+  assert.deepEqual(response.candidates.map(row=>row.materialName),['b.mp4','a.mp4']);
+  const chosen=response.candidates[1];
+  const parent=Object.values(h.readRecord().pipelines).find(p=>p.data.args?.source===first.source);
+  assert.equal(parent.data.selectionContext.operationId,chosen.operationId);
+  return {first,second,chosen,parent};
+}
+test('P0-03 named choice lists the two local actions and resumes only the chosen original',async t=>{
+  const {h}=host(t),{chosen,parent,second}=await listedLocalChoices(h);
+  assert.deepEqual(chosen.availableActions,['RESUME_ORIGINAL','NEW_LOCAL_VERSION']);
+  const count=renders(h);
+  h.human('第2项，补缺');
+  for(let i=0;i<2;i++){
+    const result=await h.call('produce_video',second);
+    assert.equal(result.resume?.pipeline,parent.id,JSON.stringify({result:result.error??result.resume}));
+    assert.equal(result.resume.operationId,chosen.operationId);
+  }
+  assert.equal(renders(h),count);
+  assert.equal(Object.keys(h.readRecord().pipelines).length,2);
+});
+test('P0-03 named choice makes one local child of the selected earlier task on repeated calls',async t=>{
+  const {h}=host(t),{parent,second}=await listedLocalChoices(h);
+  h.human('第2项，另做一版本');
+  const first=await h.call('produce_video',{...second,newVersion:true});
+  assert.equal(first.action,'selectionPrepared',JSON.stringify({error:first.error,action:first.action}));
+  const secondRead=await h.call('produce_video',{...second,newVersion:true});
+  assert.equal(secondRead.selection?.operationId,first.selection.operationId,JSON.stringify({error:secondRead.error}));
+  const rows=Object.values(h.readRecord().pipelines);
+  const children=rows.filter(p=>p.data.parentPipeline===parent.id);
+  assert.equal(children.length,1);
+  assert.equal(rows.length,3);
+  assert.equal(children[0].data.args.source,parent.data.args.source);
+  assert.notEqual(children[0].data.selectionContext.operationId,parent.data.selectionContext.operationId);
+  assert.deepEqual(children[0].data.args.platforms,[]);
+  const completed=await h.produce({...second,newVersion:true});
+  assert.equal(completed.status,'DONE',JSON.stringify({error:completed.error,action:completed.action}));
+  const count=renders(h);
+  const read=await h.call('produce_video',{...second,newVersion:true,platforms:['kuaishou']});
+  assert.equal(read.pipeline,children[0].id);
+  assert.equal(read.version,completed.version);
+  assert.equal(renders(h),count);
+  assert.equal(h.hostCalls().filter(c=>/ark_generation_execute|publish|upload/.test(c.name)).length,0);
+});
+test('P0-03 named choice precludes unrelated operation and refused active task before a local render',async t=>{
+  const {h,w}=host(t),{parent,second}=await listedLocalChoices(h);
+  w.task={sessionId:SESSION,taskId:'another-task'};
+  const before=renders(h);
+  h.human('第2项，另做一版本');
+  const out=await h.call('produce_video',{...second,newVersion:true});
+  assert.equal(out.error?.code,'ORIGINAL_RENDER_BINDING_INVALID',JSON.stringify({error:out.error,action:out.action}));
+  const wrong=Object.values(h.readRecord().pipelines).find(p=>p.id!==parent.id&&p.data.args?.source===second.source);
+  const page=await h.call('produce_video',{selectionPage:{operationId:wrong.data.selectionContext.operationId,offset:0}});
+  assert.equal(page.error?.code,'RESUME_CHOICE_UNCLEAR',JSON.stringify({error:page.error,action:page.action}));
+  assert.equal(renders(h),before);
+  assert.equal(h.hostCalls().filter(c=>/ark_generation_execute|publish|upload/.test(c.name)).length,0);
+});
+for(const field of ['operation','work','version','snapshot'])test('P0-03 named choice rejects changed displayed '+field+' before stepping',async t=>{
+  const {h}=host(t),{parent,second}=await listedLocalChoices(h);
+  const rec=h.records.get(SID),p=rec.pipelines[parent.id];
+  if(field==='operation')p.data.selectionContext.operationId='other-operation';
+  if(field==='work')p.data.workId='other-work';
+  if(field==='version')p.data.version=42;
+  if(field==='snapshot'){
+    // The current record is valid; the list was displayed against an older snapshot.
+    (rec.resumeChoice.pins??=[null,null])[1]='b'.repeat(64);
+  }
+  assert.equal(h.records.save(SID,rec),true);
+  const count=renders(h);
+  h.human('第2项，另做一版本');
+  const out=await h.call('produce_video',{...second,newVersion:true});
+  assert.equal(out.error?.code,'RESUME_CHOICE_UNCLEAR',JSON.stringify({code:out.error?.code,action:out.action}));
+  assert.equal(renders(h),count);
+  assert.equal(Object.keys(h.readRecord().pipelines).length,2);
+});
 test('C2 two open tasks: a plain 「继续」 lists them once and runs nothing; the person\'s pick selects only that task',async t=>{
  const {h}=host(t);
  await selecting(h,{source:'/materials/a.mp4',title:'first',selectionGoal:'开场'});
@@ -145,7 +249,7 @@ test('C2 two open tasks: a plain 「继续」 lists them once and runs nothing; 
  assert.equal(listed.error?.code,'RESUME_CHOICE_REQUIRED',JSON.stringify(listed));
  assert.deepEqual(listed.error.execution,{state:'NOT_STARTED'});
  assert.deepEqual(listed.candidates.map(c=>c.materialName),['b.mp4','a.mp4']);
- for(const c of listed.candidates){assert.ok(c.runId&&c.startedAt);assert.deepEqual(c.progress,{done:['asr'],next:'cutPlan'});}
+ for(const c of listed.candidates){assert.ok(c.runId&&c.startedAt);assert.deepEqual(c.progress,{done:['asr'],next:'cutPlan',resumeAction:'RUN_LOCAL',nextAction:'cutPlan'});}
  h.human('1');
  const picked=await h.call('produce_video',{source:'/materials/a.mp4',title:'first',selectionGoal:'开场'});
  assert.equal(picked.sameTask,'RESUME_TARGET',JSON.stringify(picked));
@@ -351,6 +455,37 @@ test('F05 an unsettled selection writer keeps its original operation and failure
  assert.ok(saved.steps.some(step=>step.code==='RENDER_COMMIT_UNKNOWN'&&step.operationId===s.operationId&&!step.retrySuperseded));
 });
 
+test('P0-02 an unknown local writer stays intact when a human requests one independent local version',async t=>{
+ const {h}=host(t),edit={source:'/materials/a.mp4',title:'first',selectionGoal:'开场'};
+ const original=await selecting(h,edit);
+ const invoke=h.ctx.tools.execute;
+ let attempts=0;
+ h.ctx.tools.execute=async input=>{
+   if(input.name==='video_settings_render'&&input.arguments.request.selectionPlan){
+     attempts++;
+     assert.equal(input.arguments.request.operationId,original.operationId);
+     const value={ok:false,action:'render',error:{code:'RENDER_COMMIT_UNKNOWN',execution:{state:'UNKNOWN'},retryable:false}};
+     return {results:[{callId:input.calls[0].id,result:{isError:false,value,content:[{type:'text',text:JSON.stringify(value)}]}}],additionalContexts:[],concluded:false};
+   }
+   return invoke(input);
+ };
+ const failed=await h.call('produce_video',{selectionPlan:{operationId:original.operationId,attemptId:original.attemptId,transcriptSha256:original.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'保留开场'}});
+ assert.equal(failed.error?.code,'RENDER_COMMIT_UNKNOWN');
+ const parent=Object.values(h.readRecord().pipelines)[0],originalSteps=structuredClone(parent.steps);
+ h.human('继续');await h.call('produce_video',{...edit,newVersion:true});
+ assert.equal(attempts,1);assert.equal(Object.keys(h.readRecord().pipelines).length,1,'model-only newVersion cannot create a child');
+ h.human('用 /materials/a.mp4 按原要求另做一个新的本地剪辑版本，仅制作，不发布。');
+ const next=await h.call('produce_video',{...edit,newVersion:true});
+ assert.equal(next.action,'selectionPrepared',JSON.stringify({error:next.error,status:next.status}));
+ const repeated=await h.call('produce_video',{...edit,newVersion:true});
+ assert.equal(repeated.selection.operationId,next.selection.operationId);
+ assert.notEqual(next.selection.operationId,original.operationId);
+ const rec=h.readRecord(),children=Object.values(rec.pipelines).filter(row=>row.data.parentPipeline===parent.id);
+ assert.equal(children.length,1);assert.deepEqual(rec.pipelines[parent.id].steps,originalSteps);
+ assert.equal(attempts,1);
+ assert.equal(h.hostCalls().filter(c=>/ark_generation_execute|publish|upload/.test(c.name)).length,0);
+});
+
 // ------------------------------------------------------------------ C4: B33 / A6
 test('C4 a plan the render tool rejects as NOT_STARTED keeps the task open; the corrected plan renders in the same task',async t=>{
  const {w,h}=host(t);
@@ -424,4 +559,32 @@ test('C6 the produce_video selectionPlan.dialogue schema carries contextProposal
  const dialogue=h.ctx.tools.get('produce_video').parameters.properties.selectionPlan.properties.dialogue;
  assert.deepEqual({type:dialogue.properties.contextProposalCount?.type,minimum:dialogue.properties.contextProposalCount?.minimum,maximum:dialogue.properties.contextProposalCount?.maximum},
   {type:'integer',minimum:0,maximum:1000});
+});
+
+test('REP-14: an open work reference in the current human message selects the earlier original edit',async t=>{
+ const {h}=host(t,{}, {engine:{preps:new Map()}}),{parent,second,chosen}=await listedLocalChoices(h);
+ const rec=h.records.get(SID);
+ // These are registered local work/version identities as read by the full card.
+ const first=rec.pipelines[parent.id];
+ first.data.workId='work-earlier';first.data.version=2;
+ const later=Object.values(rec.pipelines).find(p=>p.kind==='produce'&&p.id!==parent.id);
+ later.data.workId='work-later';later.data.version=1;
+ assert.equal(h.records.save(SID,rec),true);
+ const pin=(work,version)=>{
+  h.human('继续剪辑');
+  h.ctx.sessions.get(SESSION).snapshotEvents().at(-1).data.content.push({type:'text',text:'当前作品：'+work+' V'+version});
+ };
+ const before=renders(h);
+ pin('work-earlier',2);
+ const selected=await h.call('produce_video',second);
+ assert.equal(selected.resume?.pipeline,parent.id,JSON.stringify(selected.error??selected.resume));
+ assert.equal(selected.resume.operationId,chosen.operationId);
+ const page=await h.call('produce_video',{selectionPage:{operationId:chosen.operationId,offset:0}});
+ assert.equal(page.selection?.operationId,chosen.operationId,JSON.stringify(page.error??page.selection));
+ const mismatch=await h.call('produce_video',{selectionPage:{operationId:later.data.selectionContext.operationId,offset:0}});
+ assert.equal(mismatch.error?.code,'RESUME_CHOICE_UNCLEAR');
+ pin('work-earlier',9);
+ const unknown=await h.call('produce_video',second);
+ assert.equal(unknown.error?.code,'RESUME_CHOICE_UNCLEAR');
+ assert.equal(renders(h),before);
 });

@@ -1,8 +1,6 @@
-// Build 107 blocker A: DIRECT_PUBLISH_AUTH_SESSION_REQUIRED on a publish made from a Host
-// publish-follow-up notice turn. These tests pin which turn origins carry publication authority:
-// a real scheduled occurrence (including a multi-clock plan) keeps Host plan authority into a later
-// notice turn; a Host notice that follows a member-started run has none until the member speaks.
-// No production code is changed by this file. Importing the fixture also runs that file's own tests.
+// Host notifications carry observations, never a new publish grant. A later human
+// continuation may still use its own active scheduled occurrence.
+import { apply } from '../../app/agent-host/lib/index.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './scheduled-edit-publish-authority.test.mjs';
@@ -40,12 +38,13 @@ function editToThreeClocks(f) {
 const authority = f => currentTurnDirectHumanPublishAuthorization(f.exec, f.authority);
 const refused = { code: 'DIRECT_PUBLISH_AUTH_SESSION_REQUIRED', message: '未取得当前人工来源或有效Host计划轮次' };
 
-async function withOccurrence(run) {
+async function withOccurrence(run, beforeDelivery) {
   const saved = Date.now;
   Date.now = () => Date.parse('2026-11-15T03:00:00.000Z');
   const f = fixture();
   try {
     editToThreeClocks(f);
+    beforeDelivery?.(f);
     f.runtime.requestDrive();
     await f.runtime.running;
     assert.equal(f.events.at(-1).type, 'user/message');
@@ -58,12 +57,41 @@ test('a timed multi-clock occurrence publishes under Host plan authority in its 
   assert.equal(authority(f).planContext?.kind, 'schedule');
 }));
 
-test('the occurrence keeps Host plan authority in a later publish-follow-up notice turn and after 继续', () => withOccurrence(f => {
+test('a notice alone cannot publish but the next human continuation keeps the same active occurrence', () => withOccurrence(f => {
+  const original = authority(f);
   notice(f, 'notice-1');
-  assert.equal(authority(f).planContext?.kind, 'schedule');
+  assert.throws(() => authority(f), {code:'SCHEDULE_TASK_SOURCE_UNBOUND'});
   human(f, 'human-go', '继续');
-  assert.equal(authority(f).planContext?.kind, 'schedule');
+  const resumed = authority(f);
+  assert.equal(resumed.humanMessageId, original.humanMessageId);
+  assert.deepEqual(resumed.planContext, original.planContext);
+  f.task = {...f.task, status:'paused'};
+  assert.throws(() => authority(f), {code:'SCHEDULE_TASK_SOURCE_UNBOUND'});
 }));
+
+for (const history of ['请查看本地记录', '每6小时只读查看视频号数据']) {
+  test('a follow-up notice permits only observation, independent of earlier text: ' + history, () => withOccurrence(async f => {
+    const handlers = new Map();
+    apply({get:name=>name==='schedule'?f.runtime:undefined, agents:new Map([[f.agent.id,f.agent]]),
+      sessions:new Map([[f.agent.id,f.agent.session]]), on:(name,fn)=>handlers.set(name,fn)}, {diagnostics:'off'});
+    notice(f, 'notice-read');
+    const calls=[];
+    const check=(name,args={})=>handlers.get('tools/pre-execute')({...f.exec,name,arguments:args},()=>{calls.push(name);return {kind:'allow'};});
+    assert.equal((await check('task_status')).kind,'allow');
+    assert.equal((await check('task_status',{refresh:true})).kind,'deny');
+    assert.equal((await check('task_status',{workId:'another-work'})).kind,'deny');
+    assert.equal((await check('platform_publish_status_read',{platform:'douyin',manifestPath:'manifest.json'})).kind,'deny');
+    assert.equal((await check('platform_publish_status_read',{platform:'wechat_channels'})).kind,'deny');
+    assert.equal((await check('platform_publish_direct')).kind,'deny');
+    assert.equal((await check('publish')).kind,'deny');
+    assert.deepEqual(calls,['task_status']);
+  }, f => {
+    const turn=lastTurn(f)+1;
+    f.add('turn/start',{turn});
+    f.add('user/message',{id:'past',role:'user',source:{kind:'user'},content:text(history)});
+    f.add('turn/end',{turn});
+  }));
+}
 
 test('a member-started run publishes under that member message, not under the schedule', () => withOccurrence(f => {
   human(f, 'human-rerun', '重新执行任务');

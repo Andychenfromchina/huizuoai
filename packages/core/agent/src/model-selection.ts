@@ -26,7 +26,7 @@ export interface ModelSelectionProjectionState {
 }
 
 /**
- * Build a detached selection, omitting absent effort and automatic provenance.
+ * Build a detached selection. Record an effort source only for a user-selected effort.
  * @param provider - provider route.
  * @param model - provider-owned model id.
  * @param reasoningEffort - explicit effort; omission follows adapter defaults.
@@ -37,7 +37,7 @@ function toSelection(
   provider: string,
   model: string,
   reasoningEffort: ReasoningEffortId | undefined,
-  reasoningEffortSource: ModelSelection['reasoningEffortSource'] = undefined,
+  reasoningEffortSource?: ModelSelection['reasoningEffortSource'],
 ): ModelSelection {
   return {
     provider, model,
@@ -77,7 +77,7 @@ const selectionSchema = z.object({
 
 /**
  * Session selection fold: recorded selections become the pending choice, and
- * each request header retires matching values without erasing user provenance.
+ * each request header retires matching values while retaining the last user-selected effort.
  */
 export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'modelSelection', ModelSelectionProjectionState>> = {
   key: 'modelSelection',
@@ -125,13 +125,14 @@ export class AgentModel implements Model {
   current(): Readonly<ModelSelection> | undefined {
     const recorded = this.recordedSelection()
     if (recorded !== null) return { ...recorded }
-    const { provider, model, reasoningEffort } = this.options
-    return provider && model ? toSelection(provider, model, reasoningEffort) : undefined
+    const { provider, model, reasoningEffort, reasoningEffortSource } = this.options
+    return provider && model ? toSelection(provider, model, reasoningEffort,
+      reasoningEffort === undefined ? undefined : reasoningEffortSource) : undefined
   }
 
   select(selection: Readonly<ModelSelection>): void {
     if (selection.reasoningEffortSource === 'user' && selection.reasoningEffort === undefined) {
-      throw new Error('model selection: user effort provenance requires a reasoning effort')
+      throw new Error('model selection: reasoningEffortSource=user requires a reasoning effort (reasoningEffort)')
     }
     if (sameModelSelection(this.recordedSelection(), selection)) return
     this.session.append('model/selection', toSelection(

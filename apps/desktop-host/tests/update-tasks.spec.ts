@@ -16,7 +16,7 @@ function httpExchange() {
   const request = Object.create(IncomingMessage.prototype) as IncomingMessage
   const response = Object.create(ServerResponse.prototype) as ServerResponse
   const state = { status: 0, ended: false }
-  response.writeHead = ((code: number) => { state.status = code; return response }) as ServerResponse['writeHead']
+  response.writeHead = ((code: number) => { state.status = code; return response })
   response.end = (() => { state.ended = true; return response }) as ServerResponse['end']
   return { request, response, state }
 }
@@ -67,7 +67,9 @@ describe('captureDesktopArkActivity', () => {
   })
 
   it('rejects a non-boolean answer as a changed observation channel', () => {
-    ctx.provide('arkGenerationResume', { hasActiveWork: () => 'busy' as unknown as boolean })
+    const service = { hasActiveWork: () => false }
+    ctx.provide('arkGenerationResume', service)
+    Object.defineProperty(service, 'hasActiveWork', { value: () => 'busy' })
     const activity = captureDesktopArkActivity(ctx)
     expect(() => activity()).toThrow('desktop: generation activity changed')
   })
@@ -197,7 +199,7 @@ describe('installDesktopUpdateTaskControl original-run observation', () => {
   it('drains an admitted observation before completing an update lock, retaining its wake', async () => {
     let release!: () => void
     const calls: ResumeCall[] = []
-    provideResumeService(calls, () => new Promise<void>(resolve => {
+    provideResumeService(calls, () => new Promise<void>((resolve) => {
       // Only the first observation is held; the re-dispatched one settles at once.
       if (calls.length === 1) release = resolve
       else resolve()
@@ -208,7 +210,7 @@ describe('installDesktopUpdateTaskControl original-run observation', () => {
     await flush(2)
     expect(calls).toEqual([{ cause: 'wake' }])
     let locked = false
-    const locking = control('lock').then(active => { locked = true; return active })
+    const locking = control('lock').then((active) => { locked = true; return active })
     await flush(2)
     expect(locked).toBe(false)
     release()

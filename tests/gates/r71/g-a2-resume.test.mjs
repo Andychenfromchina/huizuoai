@@ -11,7 +11,7 @@
 //
 // Owner: chat C (the 「继续」 resolver, R3 step proofs, B20). The resume entry the model sends after 「继续」 is
 // contract('resume.tool') / contract('resume.args') (PROVISIONAL: produce_video {}).
-// RED on 801b1202: expected — no resolver takes a bare 「继续」 back to the original edit after a restart (see RESULTS).
+// Before the fix: expected — no resolver takes a bare 「继续」 back to the original edit after a restart (see RESULTS).
 // GREEN: the same pipeline completes; preparations 1, Engine renders 1; the model is not asked to resend the plan.
 import test from 'node:test';
 import assert from 'node:assert/strict';

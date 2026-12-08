@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/dsh-horizon-membership-rc2/README.md
+/:
+  en: 51dbccbfad9c9b1c
+  zh: d5d9b27244421fec
+/baishang-ai-dsh-horizon-membership-rc2:
+  en: b9c4e683027a1420
+  zh: c0d224de94b69d6d
+/baishang-ai-dsh-horizon-membership-rc2/summary:
+  en: 75b35462fe028366
+  zh: eed8bfdff4ad21cb
+/baishang-ai-dsh-horizon-membership-rc2/table-of-contents:
+  en: 23806069e261dc54
+  zh: 77fa41c2b9fbe4b6
+/baishang-ai-dsh-horizon-membership-rc2/rc2-messages-membership-composition:
+  en: 80f4ce3002d47368
+  zh: 31418382ee81c6b3
+/baishang-ai-dsh-horizon-membership-rc2/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/baishang-ai-dsh-horizon-membership-rc2/model-experience/what-the-model-sees:
+  en: 8b2d25db9edbe08a
+  zh: 13e1c6606f19426f
+/baishang-ai-dsh-horizon-membership-rc2/model-experience/token-effect:
+  en: 2a91ff45018b0dd4
+  zh: d65d810b18ae0dd8
+/baishang-ai-dsh-horizon-membership-rc2/model-experience/kv-cache-effect:
+  en: 81db95f45849c1be
+  zh: 382404f92baf6023
+/baishang-ai-dsh-horizon-membership-rc2/known-limitations-and-deferred-work:
+  en: d96da2fba53db5a9
+  zh: 1b22712d563d88f9
+/baishang-ai-dsh-horizon-membership-rc2/billing-policy-and-refresh-hints:
+  en: 873e6f26324af869
+  zh: 331671f08fd9db30
+/baishang-ai-dsh-horizon-membership-rc2/server-proxy-messages:
+  en: 28241fec40ae965a
+  zh: 7a714c32a22dce71
+/baishang-ai-dsh-horizon-membership-rc2/model-experience-for-server-proxy:
+  en: 0cc575e162334f25
+  zh: c192fe6b87d38248
+/baishang-ai-dsh-horizon-membership-rc2/model-experience-for-server-proxy/dev-note:
+  en: 918477e1c1cf62e7
+  zh: 40e6ac2013f5b65d

@@ -248,8 +248,17 @@ Host service backing the generated `ctx.remote.credentials` namespace. It carrie
  * @param ref - reference name to store under.
  * @param value - the non-empty secret value.
  * @throws RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.
+ * @param operationId - Stable write identifier required for product credential references.
  */
-@Remote async set(ref: string, value: string): Promise<void>
+@Remote async set(ref: string, value: string, operationId?: string): Promise<void>
+
+/**
+ * Query the original owner-bound write; never retries a native write.
+ * @param ref - Product credential reference from the original write.
+ * @param operationId - Identifier supplied to that write.
+ * @returns The owner-scoped write receipt without the credential value.
+ */
+@Remote async queryWrite(ref: string, operationId: string): Promise<CredentialWriteReceipt>
 
 /**
  * Remove one reference from a configuration surface.

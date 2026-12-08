@@ -7,9 +7,9 @@
  *
  * @module @deepseek-ai/dsh-credentials/types
  */
-import type { Branded } from '@deepseek-ai/dsh-brand';
+import type { Branded } from '@deepseek-ai/dsh-brand'
 /** Nominal reference to one credential: a POSIX-style environment-variable name. */
-export type CredentialRef = Branded<'CredentialRef'>;
+export type CredentialRef = Branded<'CredentialRef'>
 /**
  * Nominal address of one stored credential record: `<scope>/<id>`, where
  * `scope` is the registered name of the plugin that owns the record and `id`
@@ -23,7 +23,7 @@ export type CredentialRef = Branded<'CredentialRef'>;
  * keeps this grammar disjoint from {@link CredentialRef}, so the two key
  * spaces can never collide.
  */
-export type CredentialKey = Branded<'CredentialKey'>;
+export type CredentialKey = Branded<'CredentialKey'>
 /**
  * A credential the harness itself understands: an api key, provider
  * environment values, or both. Either field may be absent — a record carrying
@@ -31,12 +31,12 @@ export type CredentialKey = Branded<'CredentialKey'>;
  * own ambient discovery, which is a different fact from having no record.
  */
 export interface ApiKeyRecord {
-    /** Discriminant. */
-    readonly kind: 'api-key';
-    /** The non-empty secret value, when this credential is a key at all. */
-    readonly key?: string;
-    /** Provider environment values such as `AWS_PROFILE`; names are POSIX identifiers. */
-    readonly env?: Readonly<Record<string, string>>;
+  /** Discriminant. */
+  readonly kind: 'api-key'
+  /** The non-empty secret value, when this credential is a key at all. */
+  readonly key?: string
+  /** Provider environment values such as `AWS_PROFILE`; names are POSIX identifiers. */
+  readonly env?: Readonly<Record<string, string>>
 }
 /**
  * The product of one authorization grant, kept verbatim for its owner. The
@@ -45,29 +45,29 @@ export interface ApiKeyRecord {
  * constraint is that it survives a JSON round trip.
  */
 export interface GrantRecord {
-    /** Discriminant. */
-    readonly kind: 'grant';
-    /** Owner-defined JSON value; opaque to the seam and to every other plugin. */
-    readonly payload: unknown;
+  /** Discriminant. */
+  readonly kind: 'grant'
+  /** Owner-defined JSON value; opaque to the seam and to every other plugin. */
+  readonly payload: unknown
 }
 /** One durable credential record, tagged by what the seam may do with it. */
-export type CredentialRecord = ApiKeyRecord | GrantRecord;
+export type CredentialRecord = ApiKeyRecord | GrantRecord
 /**
  * Source and writability facts for one reference, safe for configuration UIs —
  * never the value. The view has no slot a value could ride in, which is what
  * lets the whole read half cross the Remote wire.
  */
 export interface CredentialInfo {
-    /** Whether resolving the reference would currently return a value. */
-    configured: boolean;
-    /** Source layer currently supplying the value; absent while unconfigured. */
-    source?: string;
-    /** Whether the active provider can write this reference. */
-    writable: boolean;
+  /** Whether resolving the reference would currently return a value. */
+  configured: boolean
+  /** Source layer currently supplying the value; absent while unconfigured. */
+  source?: string
+  /** Whether the active provider can write this reference. */
+  writable: boolean
 }
 declare module '@deepseek-ai/cordis' {
-    interface Events {
-        /**
+  interface Events {
+    /**
          * Committed change to a provider-managed credential source: a `set`, an
          * `unset`, or an external edit observed in storage. Ambient
          * process-environment changes are not observable and never emit. Listener
@@ -76,8 +76,8 @@ declare module '@deepseek-ai/cordis' {
          * @param ref - the reference whose stored value changed.
          * @mode emit
          */
-        'credentials/reference-updated'(ref: CredentialRef): void;
-        /**
+    'credentials/reference-updated'(ref: CredentialRef): void
+    /**
          * Committed change to a stored credential record: a `modifyRecord` that
          * wrote, a `deleteRecord` that removed, or an external edit observed in
          * storage. Separate from `credentials/reference-updated` because the two key
@@ -87,7 +87,7 @@ declare module '@deepseek-ai/cordis' {
          * @param key - the record whose stored value changed.
          * @mode emit
          */
-        'credentials/record-updated'(key: CredentialKey): void;
-    }
+    'credentials/record-updated'(key: CredentialKey): void
+  }
 }
 //# sourceMappingURL=types.d.ts.map

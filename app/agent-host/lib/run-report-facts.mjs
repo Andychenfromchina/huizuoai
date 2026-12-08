@@ -24,7 +24,9 @@ const ID = /^[A-Za-z0-9._:-]{1,200}$/u;
 const STATE = Object.freeze({ SUCCEEDED: 'DONE', FAILED: 'FAILED', SKIPPED: 'SKIPPED', STOPPED: 'STOPPED', RUNNING: 'RUNNING',
   PENDING: 'PENDING', UNKNOWN: 'UNKNOWN' });
 const LIVE = Object.freeze(['PENDING', 'RUNNING']);
-const POST_STATE = Object.freeze({ DONE: 'PUBLISHED', FAILED: 'FAILED', RUNNING: 'PUBLISHING', PENDING: 'PUBLISHING', UNKNOWN: 'UNKNOWN' });
+// A step that has not started published nothing: the closed set has no 'not started' state, so it reads UNKNOWN
+// ('result to be checked') and never claims a publish is in progress.
+const POST_STATE = Object.freeze({ DONE: 'PUBLISHED', FAILED: 'FAILED', RUNNING: 'PUBLISHING', PENDING: 'UNKNOWN', UNKNOWN: 'UNKNOWN' });
 const PLATFORM_NAMES = Object.freeze({ douyin: '抖音', kuaishou: '快手', wechat_channels: '视频号', xiaohongshu: '小红书', bilibili: '哔哩哔哩' });
 const ADAPTATION_LABELS = Object.freeze({ duration: '时长', model: '模型', prompt: '画面描述', 'cover.title': '封面标题',
   'presentation.modelSubtitles': '字幕', 'presentation.titleCards': '标题卡', references: '参考素材', request: '提交内容',
@@ -96,10 +98,28 @@ export function runReportFacts(rec, run, { revision = 1, log } = {}) {
     let stepId = safeId(item.id, `step-${index + 1}`);
     if (usedIds.has(stepId)) stepId = `step-${index + 1}`;
     usedIds.add(stepId);
-    const title = stepTitle(kind, item, planned.get(pipelineId)).slice(0, 500);
     const executing = liveRuns.has(run) && (stepsByPipeline.get(pipelineId) ?? []).some(row => row.state === 'STARTED' && !row.endedAt)
       && !/UNKNOWN|UNCERTAIN/.test(p?.status ?? '') && !/UNKNOWN|UNCERTAIN/.test(data.lastError?.code ?? '');
     const state = executing && item.state === 'UNKNOWN' ? 'RUNNING' : STATE[item.state] ?? 'UNKNOWN';
+    let title = stepTitle(kind, item, planned.get(pipelineId));
+    if (kind === 'edit' && p?.kind === 'produce') {
+      const render = p.steps?.findLast(step => step.stage === 'render');
+      let phase;
+      const card = data.deliveryCard;
+      if (state === 'DONE' && typeof item.workId === 'string' && Number.isSafeInteger(item.version) && item.version > 0) {
+        const cardRecorded = card?.workId === item.workId && card.version === item.version && /^[a-f0-9]{64}$/.test(card.recordDigest ?? '');
+        const task = data.task;
+        const versionRecorded = data.workId === item.workId && data.version === item.version && task?.sessionId && task.taskId
+          && typeof data.manifestPath === 'string' && (rec.versions ?? []).some(v => v.workId === item.workId && v.version === item.version
+            && v.sessionId === task.sessionId && v.taskId === task.taskId && v.manifestPath === data.manifestPath);
+        if (cardRecorded || versionRecorded) phase = `V${item.version} 已登记`;
+      } else if (state === 'RUNNING' && liveRuns.has(run) && render?.state === 'STARTED' && render.editPhase)
+        phase = {RENDERING:'正在渲染', VERIFYING_OUTPUT:'产物已写出，正在核验'}[render.editPhase];
+      else if (state === 'RUNNING' && p.status === 'RUNNING' && data.selectionContext?.transcriptSha256
+        && !data.selectionPlan && (!render || render.state === 'PREPARED')) phase = '转写已就绪，等待字幕规划';
+      if (phase) title += ' · ' + phase;
+    }
+    title = title.slice(0, 500);
     let first = null, last = null;
     for (const row of stepsByPipeline.get(pipelineId) ?? []) { first = earlier(first, iso(row.startedAt)); last = later(last, iso(row.endedAt)); }
     const final = !LIVE.includes(state);
@@ -186,9 +206,42 @@ export function refreshRunReports(rec, { log } = {}) {
   if (latest) rec.runReport = latest;
 }
 
+/** Last observations of the original operation, retained by this owner and task. */
+export function runOperationActivity(rec, run, pipelineId) {
+  const p = rec.pipelines?.[pipelineId];
+  const snapshot = rec.settingsSnapshots?.[pipelineId];
+  const bindings = run.bindings?.filter(row => row.pipelineId === pipelineId);
+  const plan = run.plan?.items?.find(row => row.id === pipelineId);
+  if (!p || p.id !== pipelineId || !snapshot || !plan || bindings?.length !== 1
+    || run.sessionHandle !== rec.session || snapshot.ownerKey !== run.ownerKey || snapshot.sha256 !== plan.settingsSha256
+    || snapshot.task?.sessionId !== run.sessionId || snapshot.task.pipelineId !== pipelineId
+    || p.data?.task?.sessionId !== run.sessionId || !bindings[0].taskId || p.data.task.taskId !== bindings[0].taskId
+    || snapshot.task.taskId != null && snapshot.task.taskId !== bindings[0].taskId) return null;
+  const steps = Array.isArray(p.steps) ? p.steps : [];
+  // An earlier unfinished attempt is not the current operation once a later one completed.
+  const index = steps.findLastIndex(row => safeId(row.operationId, null));
+  const active = steps[index];
+  if (!active || active.state !== 'STARTED' || !safeId(active.stage, null) || !safeId(active.callId, null)) return null;
+  const previous = steps.slice(0, index).findLast(row => row.operationId === active.operationId && row.state === 'DONE'
+    && safeId(row.callId, null) && safeId(row.stage, null) && iso(row.end));
+  return {
+    stage: active.stage, callId: active.callId, operationId: active.operationId,
+    waitCode: typeof active.code === 'string' && /^[A-Z][A-Z0-9_]{0,95}$/.test(active.code) ? active.code : null,
+    phase: ['RENDERING', 'VERIFYING_OUTPUT'].includes(active.editPhase) ? active.editPhase : null,
+    checkpoint: previous ? { stage: previous.stage, callId: previous.callId, at: iso(previous.end) } : null,
+  };
+}
+
 /** The report of one run the given owner holds, or null (read-only; never builds or writes). */
 export function readRunReport(rec, { runId, ownerKey, sessionId }) {
   const run = rec?.taskRuns?.[runId];
   if (!run || run.ownerKey !== ownerKey || (sessionId !== undefined && run.sessionId !== sessionId)) return null;
-  return run.report ? structuredClone(run.report) : null;
+  if (!run.report) return null;
+  const report = structuredClone(run.report);
+  for (const step of report.steps ?? []) {
+    if (!['RUNNING','UNKNOWN','PENDING'].includes(step.state)) continue;
+    const activity = runOperationActivity(rec, run, step.stepId);
+    if (activity) step.activity = activity;
+  }
+  return report;
 }

@@ -1,0 +1,52 @@
+{
+  "source": "Build93 剪辑发布测试3 original V4",
+  "operationId": "produce-eb69389670a8",
+  "workId": "30ef90dc-cb1c-4402-a004-ce2b1e47eb00",
+  "version": 4,
+  "sourceFinalSubtitlesSha256": "45abf723800e526e3dcbee81e3ff5ccb1c8b227fd5beac020157da765ac462da",
+  "canvas": {
+    "width": 720,
+    "height": 1280
+  },
+  "style": {
+    "align": "center",
+    "color": "#FFFFFF",
+    "enabled": true,
+    "fontId": "classic-cover-title",
+    "fontSizePx": 90,
+    "lineSpacingPx": 0,
+    "maxCharsPerLine": 12,
+    "maxLines": 1,
+    "overflow": "fit-font",
+    "referenceCanvas": {
+      "height": 1920,
+      "width": 1080
+    },
+    "safeLeft": 0.04,
+    "safeRight": 0.04,
+    "stroke": {
+      "color": "#121212",
+      "enabled": true,
+      "widthPx": 15
+    },
+    "x": 0.5,
+    "y": 0.8
+  },
+  "words": [
+    {
+      "word": "大陈，真要按下去？这是我们最后的机会了",
+      "start": 2.52,
+      "end": 6.56
+    },
+    {
+      "word": "三年前，我们就已经没有退路了",
+      "start": 8.72,
+      "end": 12.26
+    },
+    {
+      "word": "按",
+      "start": 13.68,
+      "end": 14.12
+    }
+  ]
+}

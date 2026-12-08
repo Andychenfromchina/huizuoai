@@ -1,0 +1,25 @@
+{
+ "operationId": "produce-a9f9bd6f5d2d",
+ "runDirectory": "/Users/andy/Documents/视频素材/media-output/run-MdLxym",
+ "origin": "素材1 原操作 produce-a9f9bd6f5d2d 的只读证据（editing-receipt.json / render-request.json / render-result.json 的 editing-auto-editor-plan 命令）",
+ "argv": [
+  "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/packages/dsh-auto-editor-runtime-darwin-arm64/bin/auto-editor",
+  "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/baishang-ai/video-settings/members/63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09/media-ingest/entries/7454e59690be4ac61623700fa758a6cf324414d04fcb8b20b8e61c92009dc24a/working.mov",
+  "--frame-rate",
+  "30000/1001",
+  "--edit",
+  "audio:threshold=-35dB,stream=all",
+  "--margin",
+  "0.2s",
+  "--smooth",
+  "0.3s,0.2s",
+  "--export",
+  "v1",
+  "--output",
+  "-",
+  "--no-cache",
+  "--progress",
+  "none"
+ ],
+ "timebase": "30000/1001"
+}

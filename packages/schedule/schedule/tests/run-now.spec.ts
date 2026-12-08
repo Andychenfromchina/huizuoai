@@ -1,4 +1,12 @@
 /** Run now is one user action: its own recorded run, kept on a repeat, queued behind a running execution, never a timed occurrence. */
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -12,11 +20,28 @@ const LIMITS = { retention: { days: 30, records: 200 }, newSessionIntervalMs: 3_
 const DAILY = 'DTSTART;TZID=Asia/Shanghai:20261123T132000\nRRULE:FREQ=DAILY'
 
 /** A live Agent whose model execution is held, so delivered reminders stay in its inbox and the task keeps its slot. */
-async function heldAgentFixture() {
+async function heldAgentFixture(withMember = false) {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-11-22T12:00:00.000Z'))
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
+  const owner = { platformOrigin: 'https://member.example.test', memberId: 'run-owner' }
+  let current = owner
+  let root: string | undefined
+  if (withMember) {
+    root = await mkdtemp(join(tmpdir(), 'run-now-member-'))
+    await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
+    ctx.sessionPersistence.registerAdmissionPolicy(() => {
+      const captured = current
+      return { accountOwner: captured, assertCurrent() {
+        if (captured !== current) throw new Error('member changed')
+      } }
+    })
+    await ctx.plugin(Storage)
+    await ctx.plugin(StorageJson, { root: join(root, 'workspace') })
+    await ctx.plugin(StorageDomain, { backend: 'json' })
+    await ctx.plugin(WorkspaceRegistry)
+  }
   const loop = await mountAgentLoopTestHarness(ctx)
   const agent = await loop.create(SessionId('run-now-owner'))
   const release = Promise.withResolvers<undefined>()
@@ -24,7 +49,8 @@ async function heldAgentFixture() {
   ctx.provide('sessionController', { resolveAgent: async () => ({ agent }) } as never)
   ctx.on('session/flush', () => {})
   const record = createRRuleScheduleRecord(ScheduleId('daily-video'), 'Daily video', 'Make and publish today\'s video', DAILY, Date.now())
-  const tasks: ScheduleTask[] = [seededTask(record, { kind: 'session', sessionId: agent.session.id })]
+  const tasks: ScheduleTask[] = [seededTask(record, { kind: 'session', sessionId: agent.session.id },
+    withMember ? { accountOwner: owner } : {})]
   const commit = vi.fn(async (task: ScheduleTask) => { tasks[0] = task })
   const runtime = (): ScheduleRuntime => new ScheduleRuntime(ctx, () => tasks, work => work(), commit, () => {}, LIMITS, async () => agent)
   const queuedTexts = (): string[] => agent.inbox.nextTurn.map(message => message.content.map(part => part.type === 'text' ? part.text : '').join(''))
@@ -33,8 +59,11 @@ async function heldAgentFixture() {
     await maintenance
     vi.useRealTimers()
     await ctx.fiber.dispose()
+    if (root !== undefined) await rm(root, { recursive: true, force: true })
   }
-  return { ctx, agent, record, tasks, commit, runtime, queuedTexts, dispose }
+  return { ctx, agent, record, tasks, commit, runtime, queuedTexts, dispose,
+    signIn(memberId: string) { current = { ...owner, memberId } }, owner }
+
 }
 
 it('frames a Run now delivery as a new independent run and leaves the timed framing unchanged', () => {
@@ -65,6 +94,7 @@ it('records which action caused a manual delivery and keeps the recurring occurr
     expect(task.record).toMatchObject({ kind: 'rrule', rrule: DAILY })
     expect(task.manualRuns).toEqual([expect.objectContaining({ runId: 'click-1', messageId: task.lastDelivery!.messageId, scheduledAt: '2026-11-22T12:00:00.000Z', deliveredAt: task.lastDelivery!.deliveredAt })])
     expect(f.queuedTexts()).toHaveLength(1)
+    expect(f.queuedTexts()[0]).toContain('occurrence_at_local: 2026-11-22T20:00:00+08:00')
     expect(f.queuedTexts()[0]).toContain('trigger: manual_run_now\nrun_id_json: "click-1"')
     // The stored shape round-trips through the persisted schema.
     expect(scheduleTaskSchema.parse(JSON.parse(JSON.stringify(task))).lastDelivery).toMatchObject({ origin: 'manual', runId: 'click-1' })
@@ -217,10 +247,46 @@ it('completes a run whose message was enqueued but whose receipt was not saved, 
   }
 })
 
+it('does not acknowledge a reserved queued message when the member changes during its flush', async () => {
+  const f = await heldAgentFixture(true)
+  const runtime = f.runtime()
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  try {
+    f.commit.mockImplementation(async (task) => {
+      if (task.lastDelivery) throw new Error('lost original receipt')
+      f.tasks[0] = task
+    })
+    await expect(runtime.runNow(f.record.id, undefined, 'queued')).rejects.toThrow('lost original receipt')
+    f.commit.mockImplementation(async (task) => { f.tasks[0] = task })
+    const original = f.agent.inbox.nextTurn[0]!.id
+    f.ctx.on('session/flush', () => { entered.resolve(undefined); return release.promise })
+    const retry = runtime.runNow(f.record.id, undefined, 'queued')
+    await entered.promise
+    f.signIn('other-member')
+    release.resolve(undefined)
+    await expect(retry).rejects.toThrow()
+    expect(f.agent.inbox.nextTurn.map(message => message.id)).toEqual([original])
+    expect(f.tasks[0]?.lastDelivery).toBeUndefined()
+  } finally {
+    release.resolve(undefined)
+    await runtime.dispose()
+    await f.dispose()
+  }
+})
+
 it('keeps one run for an action whose receipt was pruned from the display history', async () => {
   const f = await heldAgentFixture()
   const pruning = { retention: { days: 30, records: 1 }, newSessionIntervalMs: 3_600_000 }
-  const runtime = (): ScheduleRuntime => new ScheduleRuntime(f.ctx, () => f.tasks, work => work(), f.commit, () => {}, pruning, async () => f.agent)
+  const runtime = (): ScheduleRuntime => new ScheduleRuntime(
+    f.ctx,
+    () => f.tasks,
+    work => work(),
+    f.commit,
+    () => {},
+    pruning,
+    async () => f.agent,
+  )
   const first = runtime()
   await first.runNow(f.record.id, undefined, 'click-1')
   await first.dispose()
@@ -264,15 +330,15 @@ it('gives two actions at the same millisecond their own message, receipt and bus
 })
 
 it('checks the member before it answers for a known action', async () => {
-  const f = await heldAgentFixture()
+  const f = await heldAgentFixture(true)
   const runtime = f.runtime()
   try {
     await runtime.runNow(f.record.id, undefined, 'click-1')
     const before = structuredClone(f.tasks[0]!)
     const commits = f.commit.mock.calls.length
-    vi.spyOn(runtime as unknown as { assertTaskOwner(): void }, 'assertTaskOwner').mockImplementation(() => { throw new Error('schedule/owner-mismatch') })
-    await expect(runtime.runNow(f.record.id, undefined, 'click-1')).rejects.toThrow('schedule/owner-mismatch')
-    await expect(runtime.runNow(f.record.id, undefined, 'click-foreign')).rejects.toThrow('schedule/owner-mismatch')
+    f.signIn('other-member')
+    await expect(runtime.runNow(f.record.id, undefined, 'click-1')).rejects.toMatchObject({ name: 'SessionAdmissionRejectedError', reason: 'OWNER_MISMATCH' })
+    await expect(runtime.runNow(f.record.id, undefined, 'click-foreign')).rejects.toMatchObject({ name: 'SessionAdmissionRejectedError', reason: 'OWNER_MISMATCH' })
     expect(f.tasks[0]).toEqual(before)
     expect(f.commit.mock.calls.length).toBe(commits)
     expect(f.queuedTexts()).toHaveLength(1)
@@ -283,14 +349,15 @@ it('checks the member before it answers for a known action', async () => {
 })
 
 it('writes nothing for an action the member, a stopped runtime or an archived target refuses', async () => {
-  const f = await heldAgentFixture()
+  const f = await heldAgentFixture(true)
   const runtime = f.runtime()
   try {
-    vi.spyOn(runtime as unknown as { assertTaskOwner(): void }, 'assertTaskOwner').mockImplementationOnce(() => { throw new Error('schedule/owner-mismatch') })
-    await expect(runtime.runNow(f.record.id, undefined, 'click-foreign')).rejects.toThrow('schedule/owner-mismatch')
-    vi.spyOn(runtime as unknown as { archived(): boolean }, 'archived').mockReturnValue(true)
+    f.signIn('other-member')
+    await expect(runtime.runNow(f.record.id, undefined, 'click-foreign')).rejects.toMatchObject({ name: 'SessionAdmissionRejectedError', reason: 'OWNER_MISMATCH' })
+    f.signIn(f.owner.memberId)
+    await f.ctx.workspaceRegistry.archiveSession(f.agent.session.id)
+    expect(f.ctx.workspaceRegistry.archivedSessionIds).toContain(f.agent.session.id)
     await expect(runtime.runNow(f.record.id, undefined, 'click-archived')).rejects.toMatchObject({ code: 'schedule/target-archived' })
-    vi.restoreAllMocks()
     await runtime.dispose()
     await expect(runtime.runNow(f.record.id, undefined, 'click-stopped')).rejects.toThrow('Schedule runtime is stopping')
     expect(f.commit).not.toHaveBeenCalled()
@@ -302,13 +369,14 @@ it('writes nothing for an action the member, a stopped runtime or an archived ta
 })
 
 it('records nothing for a queued action whose target is archived while an execution is running', async () => {
-  const f = await heldAgentFixture()
+  const f = await heldAgentFixture(true)
   const runtime = f.runtime()
   try {
     await runtime.runNow(f.record.id, undefined, 'click-1')
     const before = structuredClone(f.tasks[0]!)
     const commits = f.commit.mock.calls.length
-    vi.spyOn(runtime as unknown as { archived(): boolean }, 'archived').mockReturnValue(true)
+    await f.ctx.workspaceRegistry.archiveSession(f.agent.session.id)
+    expect(f.ctx.workspaceRegistry.archivedSessionIds).toContain(f.agent.session.id)
     await expect(runtime.runNow(f.record.id, undefined, 'click-2')).rejects.toMatchObject({ code: 'schedule/target-archived' })
     expect(f.tasks[0]).toEqual(before)
     expect(f.commit.mock.calls.length).toBe(commits)
@@ -328,23 +396,23 @@ it('retries a per-run target in its reserved Session after the enqueue was not a
   try {
     await expect(runtime.runNow(f.record.id, undefined, 'click-1')).rejects.toThrow()
     // The action and its message are recorded, and the reservation survived that write.
-    expect(f.tasks[0]!.pendingDelivery).toEqual({ targetSessionId: reserved })
-    expect(f.tasks[0]!.manualRuns).toEqual([expect.objectContaining({ runId: 'click-1' })])
-    expect(f.tasks[0]!.manualRuns![0]!.deliveredAt).toBeUndefined()
-    expect(f.tasks[0]!.lastDelivery).toBeUndefined()
-    const messageId = f.tasks[0]!.manualRuns![0]!.messageId
+    expect(f.tasks[0].pendingDelivery).toEqual({ targetSessionId: reserved })
+    expect(f.tasks[0].manualRuns).toEqual([expect.objectContaining({ runId: 'click-1' })])
+    expect(f.tasks[0].manualRuns![0]!.deliveredAt).toBeUndefined()
+    expect(f.tasks[0].lastDelivery).toBeUndefined()
+    const messageId = f.tasks[0].manualRuns![0]!.messageId
     // The message is still in the inbox, but the Session has not acknowledged it: a retry does not acknowledge the run.
     await expect(runtime.runNow(f.record.id, undefined, 'click-1')).rejects.toThrow()
-    expect(f.tasks[0]!.manualRuns![0]!.deliveredAt).toBeUndefined()
-    expect(f.tasks[0]!.lastDelivery).toBeUndefined()
+    expect(f.tasks[0].manualRuns![0]!.deliveredAt).toBeUndefined()
+    expect(f.tasks[0].lastDelivery).toBeUndefined()
     expect(f.queuedTexts()).toHaveLength(1)
     acknowledge = true
     expect(await runtime.runNow(f.record.id, undefined, 'click-1')).toMatchObject({ admitted: true })
     // The retry lands in the same reserved Session with the same message: no second Session, no second message.
-    expect(f.tasks[0]!.lastDelivery).toMatchObject({ origin: 'manual', runId: 'click-1', targetSessionId: reserved, messageId })
-    expect(f.tasks[0]!.pendingDelivery).toBeUndefined()
+    expect(f.tasks[0].lastDelivery).toMatchObject({ origin: 'manual', runId: 'click-1', targetSessionId: reserved, messageId })
+    expect(f.tasks[0].pendingDelivery).toBeUndefined()
     expect(f.queuedTexts()).toHaveLength(1)
-    expect(f.tasks[0]!.deliveryHistory.records).toHaveLength(1)
+    expect(f.tasks[0].deliveryHistory.records).toHaveLength(1)
   } finally {
     await runtime.dispose()
     await f.dispose()

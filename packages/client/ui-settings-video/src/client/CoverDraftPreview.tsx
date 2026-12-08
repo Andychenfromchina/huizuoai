@@ -1,15 +1,26 @@
 /** Immediate, browser-only cover style samples; never a rendered work or Host receipt. */
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useReducer, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Content, CoverStyle, CoverText, FontInfo, Orientation } from '@deepseek-ai/dsh-video-settings/types'
 import type { VideoSettingsProps } from './VideoSettings.tsx'
+import { previewFontWeight } from './font-labels.ts'
 import css from './VideoSettings.module.css'
 
 type ImageSize = { width: number; height: number }
 type Placement = { x: number; y: number; scale: number }
 type FontStatus = 'unknown' | 'loading' | 'ready' | 'error'
-type TextLayout = { size: number; family: string; weight: string; italic: string; lastY: number; overflow: boolean; missingFont: boolean; lines: { text: string; x: number; y: number }[] }
+type TextLayout = {
+  size: number
+  family: string
+  weight: string
+  italic: string
+  lastY: number
+  inkBottom: number
+  overflow: boolean
+  missingFont: boolean
+  lines: { text: string; x: number; y: number }[]
+}
 
 // Same source policy as the existing configured cover template, without changing the image ratio.
 function backgroundGeometry(style: CoverStyle, source: ImageSize) {
@@ -25,11 +36,15 @@ function backgroundGeometry(style: CoverStyle, source: ImageSize) {
   return { usableHeight, backing, foreground, classic }
 }
 
+function fitFloor(role: 'title' | 'subtitle', { width, height }: CoverStyle['canvas']) {
+  return role === 'title' ? Math.max(32, Math.ceil(Math.min(height * .045, width * .05))) : Math.max(24, Math.ceil(height * .033))
+}
+
 /** Native font metrics keep all existing text controls live; Pillow remains the formal renderer. */
-function textLayout(context: CanvasRenderingContext2D | null, text: string, spec: CoverText, role: 'title' | 'subtitle', style: CoverStyle, fonts: readonly FontInfo[], title?: TextLayout): TextLayout {
+function textLayout(context: CanvasRenderingContext2D | null, text: string, spec: CoverText, role: 'title' | 'subtitle', style: CoverStyle, fonts: readonly FontInfo[], title?: TextLayout, maxFontSize?: number): TextLayout {
   const font = fonts.find(font => font.fontId === spec.fontId && font.available)
   const family = font?.family ?? 'sans-serif'
-  const weight = /bold|heavy|black|w[6-9]/i.test(font?.style ?? '') ? '700' : '400'
+  const weight = previewFontWeight(font?.style)
   const italic = /italic|oblique/i.test(font?.style ?? '') ? 'italic' : 'normal'
   const { width, height } = style.canvas
   const maxWidth = width * Math.min(style.textMaxWidth, 1 - style.safeInset * 2)
@@ -49,52 +64,95 @@ function textLayout(context: CanvasRenderingContext2D | null, text: string, spec
     const advance = measure(longest, size).advance
     if (advance > 0 && Math.abs(advance - maxWidth) > 2) size = Math.max(role === 'title' ? 24 : 18, Math.floor(size * maxWidth / advance))
   }
+  const floor = style.overflow === 'fit-font' ? fitFloor(role, style.canvas) : 1
+  const minimumSize = spec.sizeMode === 'manual' ? Math.min(size, floor) : floor
+  if (maxFontSize !== undefined) size = Math.min(size, maxFontSize)
+  const belowFloor = size < minimumSize
+  size = Math.max(size, minimumSize)
+  const explicitLines = text.split('\n')
+  const maxLines = spec.sizeMode === 'classic-fit' ? Math.min(8, Math.max(spec.maxLines, explicitLines.length)) : spec.maxLines
   for (;;) {
-    const lines = text.split('\n').flatMap(paragraph => {
+    const lines = explicitLines.flatMap((paragraph) => {
       if (style.overflow !== 'wrap') return [paragraph]
       const wrapped: string[] = []; let line = ''
       for (const char of Array.from(paragraph)) {
         const trial = measure(line + char, size)
-        if (line && !/\p{Mark}/u.test(char) && trial.right - trial.left + radius * 2 > maxWidth) { wrapped.push(line); line = char } else line += char
+        if (line && !/\p{Mark}/u.test(char) && trial.right - trial.left + radius * 2 > maxWidth) {
+          wrapped.push(line)
+          line = char
+        } else {
+          line += char
+        }
       }
       return [...wrapped, line]
     })
-    const metrics = lines.map(line => measure(line, size))
-    const step = size + spec.lineSpacingPx
+    const metrics = lines.map(text => ({ text, ...measure(text, size) }))
+    const ink = metrics.filter(line => line.text.trim())
+    const inkHeight = Math.max(...ink.map(m => m.bottom)) - Math.min(...ink.map(m => m.top)) + 2 * radius
+    const step = Math.max(size, inkHeight) + spec.lineSpacingPx
     const visible = style.titleAnchor === 'visible-center' || role === 'subtitle' && style.subtitle.positionMode === 'absolute'
     const afterTitle = role === 'subtitle' && style.subtitle.positionMode === 'after-title' && title !== undefined
     const top = Math.min(...metrics.map((m, index) => m.top + index * step - radius))
     const bottom = Math.max(...metrics.map((m, index) => m.bottom + index * step + radius))
     // Keep the configured line-origin spacing; production previews use the renderer.
-    const y = afterTitle ? title.lastY + Math.floor(title.size * style.subtitle.gapEm)
+    let y = afterTitle ? title.lastY + Math.floor(title.size * style.subtitle.gapEm)
       : visible ? height * spec.y - (top + bottom) / 2 : Math.floor(height * spec.y) - Math.floor(size * .5)
+    if (afterTitle && maxFontSize !== undefined && style.subtitle.gapEm > 0) y = Math.max(y, title.inkBottom + 1 - top)
     const factor = spec.align === 'left' ? 0 : spec.align === 'right' ? 1 : .5
-    const positioned = lines.map((text, index) => {
-      const m = metrics[index]!
-      return { text, x: Math.round(visible ? width * spec.x - m.left - (m.right - m.left) * factor : width * spec.x - m.advance * factor), y: Math.round(y + index * step) }
+    let overflow = belowFloor || lines.length > maxLines
+    const positioned = metrics.map((m, index) => {
+      const x = Math.round(visible || spec.align !== 'center'
+        ? width * spec.x - m.left + radius - (m.right - m.left + 2 * radius) * factor
+        : width * spec.x - m.advance * factor)
+      const baseline = Math.round(y + index * step)
+      if (m.text && (x + m.left - radius < width * style.safeInset || x + m.right + radius > width * (1 - style.safeInset)
+        || baseline + m.top - radius < height * style.safeInset || baseline + m.bottom + radius > height * (1 - style.safeInset)
+        || m.right - m.left + radius * 2 > maxWidth)) overflow = true
+      return { text: m.text, x, y: baseline }
     })
-    const overflow = lines.length > spec.maxLines || positioned.some((line, index) => {
-      if (!line.text) return false
-      const m = metrics[index]!
-      return line.x + m.left - radius < width * style.safeInset || line.x + m.right + radius > width * (1 - style.safeInset)
-        || line.y + m.top - radius < height * style.safeInset || line.y + m.bottom + radius > height * (1 - style.safeInset)
-        || m.right - m.left + radius * 2 > maxWidth
-    })
-    if (style.overflow !== 'fit-font' || !overflow || size <= 1 || lines.length > spec.maxLines)
-      return { size, family, weight, italic, lastY: positioned[positioned.length - 1]!.y, overflow, missingFont: !font, lines: positioned }
-    size = Math.max(1, Math.min(size - 1, Math.floor(size * .9)))
+    if (style.overflow !== 'fit-font' || !overflow || size <= minimumSize || lines.length > maxLines)
+      return {
+        size, family, weight, italic, lastY: Math.round(y + (lines.length - 1) * step),
+        inkBottom: Math.round(y + bottom), overflow, missingFont: !font, lines: positioned,
+      }
+    size = Math.max(minimumSize, Math.floor(size * .9))
   }
 }
 
 function DraftCover({ style, content, fonts, fontStatus, portraitSrc, source, loaded, guides, label, context, t }: {
-  style: CoverStyle; content: Content; fonts: readonly FontInfo[]; portraitSrc: string; source: ImageSize; loaded: HTMLImageElement | undefined
-  fontStatus: FontStatus; guides: boolean; label: string; context: CanvasRenderingContext2D | null; t: VideoSettingsProps['t']
+  style: CoverStyle
+  content: Content
+  fonts: readonly FontInfo[]
+  portraitSrc: string
+  source: ImageSize
+  loaded: HTMLImageElement | undefined
+  fontStatus: FontStatus
+  guides: boolean
+  label: string
+  context: CanvasRenderingContext2D | null
+  t: VideoSettingsProps['t']
 }) {
   const id = useId()
   const { width, height } = style.canvas
   const geometry = backgroundGeometry(style, source)
-  const title = textLayout(context, content.title ?? '', style.title, 'title', style, fonts)
-  const subtitle = style.subtitle.enabled && content.subtitle ? textLayout(context, content.subtitle, style.subtitle, 'subtitle', style, fonts, title) : undefined
+  const primary = (cap?: number) => textLayout(context, content.title ?? '', style.title, 'title', style, fonts, undefined, cap)
+  const secondary = (title: TextLayout) => {
+    if (!style.subtitle.enabled || !content.subtitle) return undefined
+    const proportional = style.overflow === 'fit-font' && style.title.sizeMode === 'classic-fit' &&
+      style.subtitle.sizeMode === 'classic-fit' && style.title.fontSizePx > style.subtitle.fontSizePx
+    const cap = proportional ? Math.min(title.size - 1, Math.max(fitFloor('subtitle', style.canvas),
+      Math.floor(title.size * style.subtitle.fontSizePx / style.title.fontSizePx))) : undefined
+    return textLayout(context, content.subtitle, style.subtitle, 'subtitle', style, fonts, title, cap)
+  }
+  let title = primary()
+  let subtitle = secondary(title)
+  if (style.overflow === 'fit-font' && style.title.sizeMode === 'classic-fit' && style.subtitle.positionMode === 'after-title') {
+    const floor = fitFloor('title', style.canvas)
+    while (!title.overflow && subtitle?.overflow && title.size > floor) {
+      title = primary(Math.max(floor, Math.floor(title.size * .9)))
+      subtitle = secondary(title)
+    }
+  }
   // Small native-canvas sampling only estimates the classic brightness threshold; it is never an exported image.
   const brightness = useMemo(() => {
     if (!loaded || !style.background.autoBrightness) return 1
@@ -106,8 +164,11 @@ function DraftCover({ style, content, fonts, fontStatus, portraitSrc, source, lo
         source.width * placement.scale * 32 / width, geometry.usableHeight * placement.scale * 32 / height)
     }
     const pixels = ctx.getImageData(0, 0, 32, 32).data
+    const bytes = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength)
     let luminance = 0
-    for (let i = 0; i < pixels.length; i += 4) luminance += .299 * pixels[i]! + .587 * pixels[i + 1]! + .114 * pixels[i + 2]!
+    for (let i = 0; i < bytes.byteLength; i += 4) {
+      luminance += .299 * bytes.getUint8(i) + .587 * bytes.getUint8(i + 1) + .114 * bytes.getUint8(i + 2)
+    }
     luminance /= 32 * 32
     return luminance < 125 ? Math.min(1.7, 128 / Math.max(luminance, 1)) : 1
   }, [loaded, style.background, source, width, height])
@@ -120,7 +181,7 @@ function DraftCover({ style, content, fonts, fontStatus, portraitSrc, source, lo
     {layout.lines.map((line, index) => <text key={index} x={line.x} y={line.y} dominantBaseline="text-before-edge"
       // Match Canvas metrics; the shell's inherited CJK autospace is absent from measureText.
       style={{ fontFamily: JSON.stringify(layout.family), fontSize: layout.size, fontWeight: layout.weight, fontStyle: layout.italic,
-        fontKerning: 'auto', letterSpacing: 0, wordSpacing: 0, textAnchor: 'start', textAutospace: 'no-autospace' } as CSSProperties}>{line.text}</text>)}
+        fontKerning: 'auto', letterSpacing: 0, wordSpacing: 0, textAnchor: 'start', textAutospace: 'no-autospace' }}>{line.text}</text>)}
   </g>
   return <>
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} style={{ display: 'block', width: '100%', height: 'auto', background: '#d0d3d8' }}>
@@ -146,20 +207,39 @@ function DraftCover({ style, content, fonts, fontStatus, portraitSrc, source, lo
     </svg>
     {fontStatus !== 'ready' ? <p role="status" className={css.muted}>{t(fontStatus === 'loading' ? 'resourcesLoading' : fontStatus === 'error' ? 'resourcesError' : 'resourcesNotLoaded')}</p>
       : title.missingFont || subtitle?.missingFont ? <p role="status" className={css.muted}>{t('missingFont')}</p>
-      : (title.overflow || subtitle?.overflow) && <p role="status" className={css.muted}>{t('ratioOverflow')}</p>}
+        : (title.overflow || subtitle?.overflow) && <p role="status" className={css.muted}>{[title.overflow && t('mainTitle'), subtitle?.overflow && t('subTitle')].filter(Boolean).join(' / ')} · {t('coverFitAdjustment')}</p>}
   </>
 }
 
-export function CoverDraftPreview({ current, adjacent, content, fonts, fontStatus, loadFonts, portraitSrc, t, currentOrientation, guides, onGuidesChange, busy }: {
-  current: CoverStyle; adjacent: CoverStyle | undefined; content: Content; fonts: readonly FontInfo[]; portraitSrc: string
-  fontStatus: FontStatus; loadFonts: () => Promise<void>
-  t: VideoSettingsProps['t']; currentOrientation: Orientation; guides: boolean; onGuidesChange: (enabled: boolean) => void; busy: boolean
+export function CoverDraftPreview({
+  current, adjacent, content, fonts, fontStatus, loadFonts, portraitSrc, t, currentOrientation, guides, onGuidesChange, busy,
+}: {
+  current: CoverStyle
+  adjacent: CoverStyle | undefined
+  content: Content
+  fonts: readonly FontInfo[]
+  portraitSrc: string
+  fontStatus: FontStatus
+  loadFonts: () => Promise<void>
+  t: VideoSettingsProps['t']
+  currentOrientation: Orientation
+  guides: boolean
+  onGuidesChange: (enabled: boolean) => void
+  busy: boolean
 }) {
   const [zoom, setZoom] = useState(false)
   const [image, setImage] = useState<HTMLImageElement>()
   const [loadedSource, setLoadedSource] = useState<string>()
   const [failedSource, setFailedSource] = useState<string>()
   const context = useMemo(() => document.createElement('canvas').getContext('2d'), [])
+  const [, remeasure] = useReducer((revision: number) => revision + 1, 0)
+  useEffect(() => {
+    const available: { fonts?: FontFaceSet | null } = document
+    const fonts = available.fonts
+    if (!fonts) return
+    fonts.addEventListener('loadingdone', remeasure)
+    return () => { fonts.removeEventListener('loadingdone', remeasure) }
+  }, [])
   useEffect(() => { if (fontStatus === 'unknown' && !busy) void loadFonts() }, [fontStatus, busy, loadFonts])
   useEffect(() => {
     let current = true
@@ -172,7 +252,10 @@ export function CoverDraftPreview({ current, adjacent, content, fonts, fontStatu
   }, [portraitSrc])
   const ready = loadedSource === portraitSrc && image !== undefined && image.naturalWidth > 0 && image.naturalHeight > 0
   // The bundled portrait is 3:4, so its first paint does not wait for an asynchronous Host call.
-  const source = useMemo(() => ready ? { width: image.naturalWidth, height: image.naturalHeight } : { width: 1497, height: 1996 }, [ready, image])
+  const source = useMemo(
+    () => ready ? { width: image.naturalWidth, height: image.naturalHeight } : { width: 1497, height: 1996 },
+    [ready, image],
+  )
   const failed = failedSource === portraitSrc
   const shared = { content, fonts, fontStatus, portraitSrc, source, loaded: ready ? image : undefined, guides, context, t }
   return <section className={css.card} aria-label={t('styleExample')}>

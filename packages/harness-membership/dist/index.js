@@ -30,7 +30,7 @@ export function validateMemberPassword(password, phone) {
         return { valid: false, reason: 'too_short' };
     if (password.length > MEMBER_PASSWORD_MAX_LENGTH)
         return { valid: false, reason: 'too_long' };
-    const categories = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((pattern) => pattern.test(password)).length;
+    const categories = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(pattern => pattern.test(password)).length;
     if (categories < 3)
         return { valid: false, reason: 'insufficient_categories' };
     if (/^(?:password|passw0rd|123456|qwerty|letmein)/i.test(password)) {
@@ -76,7 +76,12 @@ function mapReadOnlyCacheUsage(usage) {
     if (!validTokenCount(prompt) || (usage.totalTokens !== undefined && usage.totalTokens !== prompt + outputTokens)) {
         throw new MembershipApiError('USAGE_EVIDENCE_CONFLICT', 422);
     }
-    return { prompt_tokens: prompt, prompt_cache_miss_tokens: inputTokens, prompt_cache_hit_tokens: cacheReadTokens, completion_tokens: outputTokens };
+    return {
+        prompt_tokens: prompt,
+        prompt_cache_miss_tokens: inputTokens,
+        prompt_cache_hit_tokens: cacheReadTokens,
+        completion_tokens: outputTokens,
+    };
 }
 function validTokenCount(value) {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000;
@@ -171,7 +176,8 @@ function captureMessagesUsageEvidence(event) {
             if (++count > 32 || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(key) || !('value' in descriptor) || !descriptor.enumerable) {
                 throw new MembershipApiError('MEMBERSHIP_USAGE_EVIDENCE_INVALID', 422);
             }
-            const raw = descriptor.value, path = prefix + key;
+            const raw = descriptor.value;
+            const path = prefix + key;
             if (['undefined', 'function', 'symbol', 'bigint'].includes(typeof raw))
                 throw new MembershipApiError('MEMBERSHIP_USAGE_EVIDENCE_INVALID', 422);
             counters[path] = { present: true, type: kind(raw),
@@ -202,7 +208,7 @@ export class MemoryUsageOutbox {
         return structuredClone(this.events);
     }
     async remove(idempotencyKey) {
-        const index = this.events.findIndex((event) => event.idempotencyKey === idempotencyKey);
+        const index = this.events.findIndex(event => event.idempotencyKey === idempotencyKey);
         if (index >= 0)
             this.events.splice(index, 1);
     }
@@ -279,7 +285,7 @@ const membershipTransportCauseCodes = new Set([
     'UND_ERR_PRX_TLS', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT',
 ]);
 /** Retain only known transport codes from data properties; never retain messages, stacks or arbitrary codes. */
-function membershipTransportCauseCode(error) {
+export function membershipTransportCauseCode(error) {
     let current = error;
     for (let depth = 0; depth < 5; depth++) {
         try {
@@ -486,13 +492,13 @@ function responseDiagnostic(operation, kind, response) {
             retryAfterSeconds = Number(raw);
     }
     catch { /* Missing or malformed metadata remains unknown. */ }
-    return Object.freeze({ operation, kind, media, stage: diagnosticStage(operation),
+    return Object.freeze({ operation, kind, media, stage: operation === 'proxy_dispatch' ? 'proxy_response' : diagnosticStage(operation),
         ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
         ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}) });
 }
 function diagnosticStage(operation) {
     return ['authorize', 'key', 'sending', 'cancel'].includes(operation) ? 'before_provider'
-        : ['usage', 'unknown', 'usage_received', 'proxy_dispatch'].includes(operation) ? 'after_provider' : 'read';
+        : ['usage', 'unknown', 'usage_received'].includes(operation) ? 'after_provider' : 'read';
 }
 // Only fixed protocol codes are safe to display; a matching prefix is not a trust boundary.
 const membershipApiCodes = new Set([
@@ -590,6 +596,8 @@ const membershipApiCodes = new Set([
     'WALLET_NOT_FOUND',
 ]);
 function safeMembershipApiCode(value) {
+    if (value === 'PROXY_MEMBER_CONCURRENCY_LIMIT')
+        return 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED';
     return typeof value === 'string' && membershipApiCodes.has(value) ? value : 'MEMBERSHIP_API_FAILED';
 }
 function membershipErrorFacts(error) {
@@ -696,7 +704,7 @@ export function canonicalJson(value) {
     if (Array.isArray(value))
         return `[${value.map(canonicalJson).join(',')}]`;
     const object = value;
-    return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(',')}}`;
+    return `{${Object.keys(object).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(',')}}`;
 }
 /** Digest the exact request summary used to reserve the wallet hold. */
 export async function createMembershipRequestDigest(input) {
@@ -708,10 +716,10 @@ export async function createMembershipRequestDigest(input) {
         maxOutputTokens: input.maxOutputTokens,
         provider,
         endpoint,
-        requestSummary: input.requestSummary ?? null
+        requestSummary: input.requestSummary ?? null,
     }));
     const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-    return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+    return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('');
 }
 export class MembershipClient {
     options;
@@ -823,7 +831,8 @@ export class MembershipClient {
         if (signal?.aborted)
             throw new DOMException('The request was aborted', 'AbortError');
         const current = this.resolveDirectSession();
-        if (current.memberId !== session.memberId || current.accessToken !== session.accessToken || current.platformBaseUrl !== session.platformBaseUrl
+        if (current.memberId !== session.memberId || current.accessToken !== session.accessToken
+            || current.platformBaseUrl !== session.platformBaseUrl
             || current.generation !== session.generation)
             throw new MembershipApiError('MEMBERSHIP_ACCOUNT_MISMATCH', 409);
     }
@@ -910,8 +919,9 @@ export class MembershipClient {
             throw new MembershipApiError('DURABLE_BILLING_STORES_REQUIRED', 412);
         const records = await this.options.requestStore.list();
         this.assertDirectSession(session, options.signal);
-        const otherEndpoint = this.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_ENDPOINT ? MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT : MEMBERSHIP_DEEPSEEK_ENDPOINT;
-        return Object.freeze(records.filter(r => r.memberId === session.memberId && r.usageAuthority === 'client_reported' && r.endpoint !== otherEndpoint).map(r => {
+        const otherEndpoint = this.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_ENDPOINT ? MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
+            : MEMBERSHIP_DEEPSEEK_ENDPOINT;
+        return Object.freeze(records.filter(r => r.memberId === session.memberId && r.usageAuthority === 'client_reported' && r.endpoint !== otherEndpoint).map((r) => {
             const text = (v) => typeof v === 'string' && v.length > 0 && v.length <= 512 && !/[\u0000-\u001f\u007f]/.test(v);
             if (r.provider !== 'deepseek' || r.endpoint !== this.directKeyEndpoint || !normalizeMembershipModel(r.model)
                 || r.proxyBaseUrl !== undefined || r.proxyContractVersion !== undefined || r.proxyResult !== undefined
@@ -1030,7 +1040,7 @@ export class MembershipClient {
         let raw;
         try {
             raw = await this.request('/v1/member/auth/password-login', {
-                method: 'POST', body: { phone, password }, credentials: 'omit', signal: options.signal
+                method: 'POST', body: { phone, password }, credentials: 'omit', signal: options.signal,
             }, false);
         }
         catch (error) {
@@ -1060,13 +1070,24 @@ export class MembershipClient {
         return Object.freeze({ accessToken: body.accessToken, tokenType: 'Bearer', expiresAt: body.expiresAt,
             user: Object.freeze({ id: user.id, phone, role: 'member', status: user.status }) });
     }
-    /** Revoke only the captured credential; the Host owns local invalidation and race guards. */
-    async logoutSession(accessToken, options = {}) {
+    checkSessionToken(accessToken, signal) {
         if (typeof accessToken !== 'string' || !accessToken || /\s/.test(accessToken)) {
             throw new MembershipApiError('MEMBERSHIP_LOGIN_REQUIRED', 401);
         }
-        options.signal?.throwIfAborted();
+        signal?.throwIfAborted();
         this.platformOrigin();
+    }
+    requireDurableBillingStores() {
+        if (!this.options.allowEphemeral && (!this.options.requestStore || !this.options.usageOutbox || !this.options.usageOutbox.deadLetter)) {
+            throw new MembershipApiError('DURABLE_BILLING_STORES_REQUIRED', 412, {
+                requestStore: Boolean(this.options.requestStore), usageOutbox: Boolean(this.options.usageOutbox),
+                deadLetter: Boolean(this.options.usageOutbox?.deadLetter),
+            });
+        }
+    }
+    /** Revoke only the captured credential; the Host owns local invalidation and race guards. */
+    async logoutSession(accessToken, options = {}) {
+        this.checkSessionToken(accessToken, options.signal);
         let raw;
         try {
             raw = await this.request('/v1/member/auth/logout', { method: 'POST', body: {}, accessToken, signal: options.signal });
@@ -1102,7 +1123,7 @@ export class MembershipClient {
     async accountState(options = {}) {
         let status;
         return observeMembershipPhase('account_state', () => this.accountStateOnce({ ...options, onPhase: undefined,
-            onRequestPhase: progress => { status = progress.httpStatus ?? status; } }), { ...options, observedHttpStatus: () => status });
+            onRequestPhase: (progress) => { status = progress.httpStatus ?? status; } }), { ...options, observedHttpStatus: () => status });
     }
     async accountStateOnce(options) {
         const body = await this.request('/v1/harness/account-state', { method: 'GET', ...options });
@@ -1138,14 +1159,10 @@ export class MembershipClient {
     async verifySession(accessToken, options = {}) {
         let status;
         return observeMembershipPhase('verify_session', () => this.verifySessionOnce(accessToken, { ...options, onPhase: undefined,
-            onRequestPhase: progress => { status = progress.httpStatus ?? status; return options.onRequestPhase?.(progress); } }), { ...options, observedHttpStatus: () => status });
+            onRequestPhase: (progress) => { status = progress.httpStatus ?? status; return options.onRequestPhase?.(progress); } }), { ...options, observedHttpStatus: () => status });
     }
     async verifySessionOnce(accessToken, options) {
-        if (typeof accessToken !== 'string' || !accessToken || /\s/.test(accessToken)) {
-            throw new MembershipApiError('MEMBERSHIP_LOGIN_REQUIRED', 401);
-        }
-        options.signal?.throwIfAborted();
-        this.platformOrigin();
+        this.checkSessionToken(accessToken, options.signal);
         let raw;
         try {
             raw = await this.request('/v1/me', { ...options, method: 'GET', accessToken, signal: options.signal,
@@ -1224,12 +1241,7 @@ export class MembershipClient {
             const receiptStore = isMessages ? await this.admitUsageReceipts() : undefined;
             if (session)
                 this.assertDirectSession(session, options.signal);
-            if (!this.options.allowEphemeral && (!this.options.requestStore || !this.options.usageOutbox || !this.options.usageOutbox.deadLetter)) {
-                throw new MembershipApiError('DURABLE_BILLING_STORES_REQUIRED', 412, {
-                    requestStore: Boolean(this.options.requestStore), usageOutbox: Boolean(this.options.usageOutbox),
-                    deadLetter: Boolean(this.options.usageOutbox?.deadLetter)
-                });
-            }
+            this.requireDurableBillingStores();
             const nativeContext = normalizeMembershipNativeContext(input.nativeContext);
             const model = normalizeMembershipModel(input.model);
             if (!model)
@@ -1298,7 +1310,7 @@ export class MembershipClient {
                 inputTokensEstimate: input.inputTokensEstimate,
                 maxOutputTokens: input.maxOutputTokens,
                 provider,
-                endpoint
+                endpoint,
             };
             if (saved && (saved.memberId !== memberId || saved.requestDigest !== requestDigest
                 || (saved.billingPolicyVersion ?? undefined) !== this.options.billingPolicyVersion
@@ -1310,7 +1322,8 @@ export class MembershipClient {
                 || saved.usageReceipt?.archive !== undefined || saved.usageReceipt?.pendingAck !== undefined
                 || saved.usageReceipt?.firstAck !== undefined || saved.usageReceipt?.replay !== undefined
                 || canonicalJson(saved.nativeContext) !== canonicalJson(nativeContext)
-                || saved.parentTaskId !== input.parentTaskId || saved.lifecycle !== undefined || saved.directResult !== undefined || saved.model !== model || saved.inputTokensEstimate !== input.inputTokensEstimate
+                || saved.parentTaskId !== input.parentTaskId || saved.lifecycle !== undefined || saved.directResult !== undefined
+                || saved.model !== model || saved.inputTokensEstimate !== input.inputTokensEstimate
                 || saved.maxOutputTokens !== input.maxOutputTokens || saved.provider !== provider || saved.endpoint !== endpoint)) {
                 throw new MembershipApiError('REQUEST_STATE_CONFLICT', 409, { requestId: saved.requestId });
             }
@@ -1343,9 +1356,9 @@ export class MembershipClient {
                 // Recovery validates the original server binding. Re-POST the exact original tuple under
                 // its idempotency key; a lost ACK never creates a new request, attempt or authorization.
                 const value = await this.request('/v1/billing/authorizations', {
-                    ...options, onPhase: event => { if (event.phase !== authorizationPhase)
+                    ...options, onPhase: (event) => { if (event.phase !== authorizationPhase)
                         emitPhase(options, event); },
-                    onRequestPhase: event => { if (event.httpStatus !== undefined)
+                    onRequestPhase: (event) => { if (event.httpStatus !== undefined)
                         authorizationStatus = event.httpStatus; },
                     method: 'POST', session, signal: options.signal, body: {
                         ...billingPolicyFields(state),
@@ -1360,8 +1373,8 @@ export class MembershipClient {
                         ...(isMessages ? { clientContractVersion: state.clientContractVersion,
                             inputKind: state.inputKind, attemptId: state.attemptId } : {}),
                         provider: state.provider,
-                        endpoint: state.endpoint
-                    }
+                        endpoint: state.endpoint,
+                    },
                 }, true, memberId);
                 validateBillingPolicyAuthorization(value, state);
                 if (isMessages)
@@ -1376,7 +1389,7 @@ export class MembershipClient {
                 ...(isMessages || state.billingPolicyVersion !== undefined ? { billingMode: authorization.billingMode } : {}),
                 authorizationId: authorization.authorizationId,
                 expiresAt: authorization.expiresAt,
-                pricingVersion: authorization.pricingVersion
+                pricingVersion: authorization.pricingVersion,
             };
             try {
                 await observeMembershipPhase('request_prepare', async () => { await this.options.requestStore?.save(persistedState); }, options);
@@ -1384,9 +1397,9 @@ export class MembershipClient {
                 let keyStatus;
                 const key = await observeMembershipPhase('key', async () => {
                     const value = await this.request('/v1/harness/key', { ...options,
-                        onPhase: event => { if (event.phase !== 'key')
+                        onPhase: (event) => { if (event.phase !== 'key')
                             emitPhase(options, event); },
-                        onRequestPhase: event => { if (event.httpStatus !== undefined)
+                        onRequestPhase: (event) => { if (event.httpStatus !== undefined)
                             keyStatus = event.httpStatus; },
                         method: 'POST', session, signal: options.signal, body: { authorizationId: authorization.authorizationId } }, true, memberId);
                     this.assertKeyMember(value, memberId);
@@ -1447,10 +1460,10 @@ export class MembershipClient {
     async recoverRequestValidated(requestId, options = {}) {
         let status;
         return observeMembershipPhase('request_recovery', () => this.recoverRequestOnce(requestId, {
-            ...options, requestId, onPhase: event => {
+            ...options, requestId, onPhase: (event) => {
                 if (event.phase !== 'request_recovery')
                     emitPhase(options, event);
-            }, onRequestPhase: event => { if (event.httpStatus !== undefined)
+            }, onRequestPhase: (event) => { if (event.httpStatus !== undefined)
                 status = event.httpStatus; },
         }), { ...options, requestId, observedHttpStatus: () => status });
     }
@@ -1482,22 +1495,28 @@ export class MembershipClient {
                 && ![MEMBERSHIP_MESSAGES_BILLING_CONTRACT, 'legacy-chat-v1'].includes(item.clientContractVersion)
             || item.attemptId !== undefined && item.attemptId !== null && !isUuid(item.attemptId)
             || item.billingMode !== undefined && !['legacy_hold', 'actual_charge'].includes(item.billingMode)
-            || item.billingPolicyVersion !== undefined && item.billingPolicyVersion !== null && item.billingPolicyVersion !== ACTUAL_CHARGE_NO_HOLD_POLICY
+            || item.billingPolicyVersion !== undefined && item.billingPolicyVersion !== null
+                && item.billingPolicyVersion !== ACTUAL_CHARGE_NO_HOLD_POLICY
             || saved?.billingPolicyVersion !== undefined && item.billingPolicyVersion !== saved.billingPolicyVersion
             || item.billingPolicyVersion === ACTUAL_CHARGE_NO_HOLD_POLICY
                 && (saved?.billingPolicyVersion !== ACTUAL_CHARGE_NO_HOLD_POLICY || item.billingMode !== 'actual_charge' || !/^0(?:\.0{1,9})?$/.test(authorization.reservedCny))
-            || (saved?.clientContractVersion === MEMBERSHIP_MESSAGES_BILLING_CONTRACT || item.clientContractVersion === MEMBERSHIP_MESSAGES_BILLING_CONTRACT)
+            || (saved?.clientContractVersion === MEMBERSHIP_MESSAGES_BILLING_CONTRACT
+                || item.clientContractVersion === MEMBERSHIP_MESSAGES_BILLING_CONTRACT)
                 && (saved?.clientContractVersion !== MEMBERSHIP_MESSAGES_BILLING_CONTRACT
                     || item.clientContractVersion !== saved.clientContractVersion || !isUuid(saved.attemptId) || item.attemptId !== saved.attemptId
                     || !['legacy_hold', 'actual_charge'].includes(item.billingMode)
                     || saved.billingMode !== undefined && item.billingMode !== saved.billingMode
                     || item.billingMode === 'actual_charge' && (saved.billingPolicyVersion !== ACTUAL_CHARGE_NO_HOLD_POLICY && saved.inputKind !== 'text' || !/^0(?:\.0{1,9})?$/.test(authorization.reservedCny)))
-            || item.usage !== null && (!usage || !id(usage.eventId) || !validMoney(usage.chargedCny) || !(usage.idempotencyKey === null || id(usage.idempotencyKey))
+            || item.usage !== null && (!usage || !id(usage.eventId) || !validMoney(usage.chargedCny) || !(usage.idempotencyKey === null
+                || id(usage.idempotencyKey))
                 || usage.idempotencyKey !== item.usageIdempotencyKey || !hash(usage.payloadDigest))
             || saved && (saved.usageAuthority === 'server_proxy' || saved.requestDigest !== item.requestDigest || saved.authorizationId !== undefined && saved.authorizationId !== item.authorizationId
-                || saved.clientContractVersion === MEMBERSHIP_MESSAGES_BILLING_CONTRACT && saved.expiresAt !== undefined && saved.expiresAt !== authorization.expiresAt
-                || saved.finalRequestDigest !== undefined && saved.finalRequestDigest !== item.finalRequestDigest || saved.model !== normalizeMembershipModel(item.model)
-                || saved.provider !== item.provider || saved.endpoint !== item.endpoint || saved.pricingVersion !== undefined && saved.pricingVersion !== item.pricingVersion
+                || saved.clientContractVersion === MEMBERSHIP_MESSAGES_BILLING_CONTRACT && saved.expiresAt !== undefined
+                    && saved.expiresAt !== authorization.expiresAt
+                || saved.finalRequestDigest !== undefined && saved.finalRequestDigest !== item.finalRequestDigest
+                || saved.model !== normalizeMembershipModel(item.model)
+                || saved.provider !== item.provider || saved.endpoint !== item.endpoint || saved.pricingVersion !== undefined
+                && saved.pricingVersion !== item.pricingVersion
                 || saved.authorizationIdempotencyKey !== item.authorizationIdempotencyKey || saved.usageIdempotencyKey !== item.usageIdempotencyKey
                 || saved.inputTokensEstimate !== item.inputTokensEstimate || saved.maxOutputTokens !== item.maxOutputTokens)) {
             throw attachParseDiagnostic(new MembershipApiError('REQUEST_RECOVERY_CONTRACT_INVALID', 502), raw);
@@ -1510,7 +1529,12 @@ export class MembershipClient {
             model: normalizeMembershipModel(item.model), inputTokensEstimate: item.inputTokensEstimate, maxOutputTokens: item.maxOutputTokens,
             provider: item.provider, endpoint: item.endpoint, keyFingerprint: null, pricingVersion: item.pricingVersion,
             authorization: { status: authorization.status, reservedCny: authorization.reservedCny, expiresAt: authorization.expiresAt },
-            usage: usage === null ? null : { eventId: usage.eventId, idempotencyKey: usage.idempotencyKey, payloadDigest: usage.payloadDigest, chargedCny: usage.chargedCny } };
+            usage: usage === null ? null : {
+                eventId: usage.eventId,
+                idempotencyKey: usage.idempotencyKey,
+                payloadDigest: usage.payloadDigest,
+                chargedCny: usage.chargedCny,
+            } };
     }
     /** Reopens only a server-confirmed, still-authorized request. */
     async resumeCall(requestId) {
@@ -1518,12 +1542,7 @@ export class MembershipClient {
             this.requireMessagesAttribution();
             throw new MembershipApiError('MEMBERSHIP_MESSAGES_PAYLOAD_REQUIRED', 412);
         }
-        if (!this.options.allowEphemeral && (!this.options.requestStore || !this.options.usageOutbox || !this.options.usageOutbox.deadLetter)) {
-            throw new MembershipApiError('DURABLE_BILLING_STORES_REQUIRED', 412, {
-                requestStore: Boolean(this.options.requestStore), usageOutbox: Boolean(this.options.usageOutbox),
-                deadLetter: Boolean(this.options.usageOutbox?.deadLetter)
-            });
-        }
+        this.requireDurableBillingStores();
         this.requireDirectMode();
         const session = this.options.callMode === 'direct_key' ? this.resolveDirectSession() : undefined;
         const memberId = this.currentMemberId();
@@ -1544,7 +1563,10 @@ export class MembershipClient {
         }
         const state = {
             memberId,
-            ...(saved?.billingPolicyVersion === undefined ? {} : { billingPolicyVersion: saved.billingPolicyVersion, billingMode: saved.billingMode }),
+            ...(saved?.billingPolicyVersion === undefined ? {} : {
+                billingPolicyVersion: saved.billingPolicyVersion,
+                billingMode: saved.billingMode,
+            }),
             usageAuthority: 'client_reported',
             ...(saved?.nativeContext === undefined ? {} : { nativeContext: normalizeMembershipNativeContext(saved.nativeContext) }),
             parentTaskId: saved?.parentTaskId,
@@ -1560,7 +1582,7 @@ export class MembershipClient {
             provider: recovery.provider,
             endpoint: recovery.endpoint,
             authorizationId: recovery.authorizationId,
-            pricingVersion: recovery.pricingVersion
+            pricingVersion: recovery.pricingVersion,
         };
         if (state.provider !== 'deepseek' || state.endpoint !== this.directKeyEndpoint)
             throw new MembershipApiError('MEMBERSHIP_MODEL_ORIGIN_INVALID', 400);
@@ -1573,7 +1595,7 @@ export class MembershipClient {
         }
         await this.options.requestStore?.save(state);
         const key = await this.request('/v1/harness/key', {
-            method: 'POST', session, body: { authorizationId: recovery.authorizationId }
+            method: 'POST', session, body: { authorizationId: recovery.authorizationId },
         }, true, memberId);
         this.assertKeyMember(key, memberId);
         if (state.finalRequestDigest !== undefined && key.finalRequestDigest !== state.finalRequestDigest) {
@@ -1590,7 +1612,8 @@ export class MembershipClient {
                 || typeof key.keyFingerprint !== 'string' || !key.keyFingerprint || key.keyFingerprint.length > 512 || /[\u0000-\u0020\u007f]/.test(key.keyFingerprint))
             || typeof key.finalRequestDigest !== 'string' || !/^[a-f0-9]{64}$/.test(key.finalRequestDigest))
             throw attachParseDiagnostic(new MembershipApiError('MEMBERSHIP_KEY_CONTRACT_INVALID', 502), key);
-        const boundMember = key.memberId === undefined && this.options.allowEphemeral && this.directKeyEndpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT ? key.userId : key.memberId;
+        const boundMember = key.memberId === undefined && this.options.allowEphemeral
+            && this.directKeyEndpoint !== MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT ? key.userId : key.memberId;
         if (typeof boundMember !== 'string' || !boundMember)
             throw new MembershipApiError('MEMBERSHIP_KEY_MEMBER_REQUIRED', 412);
         if (memberId !== undefined && boundMember !== memberId)
@@ -1620,7 +1643,13 @@ export class MembershipClient {
                 releaseWhenIdle();
             }
         };
-        state = { ...state, memberId: state.memberId ?? (this.options.getSession ? key.memberId ?? (this.options.allowEphemeral ? key.userId : undefined) : undefined), finalRequestDigest: key.finalRequestDigest ?? state.finalRequestDigest };
+        state = {
+            ...state,
+            memberId: state.memberId ?? (this.options.getSession
+                ? key.memberId ?? (this.options.allowEphemeral ? key.userId : undefined)
+                : undefined),
+            finalRequestDigest: key.finalRequestDigest ?? state.finalRequestDigest,
+        };
         const event = {
             memberId: state.memberId,
             ...billingPolicyFields(state),
@@ -1635,7 +1664,7 @@ export class MembershipClient {
             finalRequestDigest: key.finalRequestDigest ?? state.finalRequestDigest ?? state.requestDigest,
             model: state.model,
             provider: state.provider,
-            endpoint: state.endpoint
+            endpoint: state.endpoint,
         };
         let settled = false;
         let cancelled = false;
@@ -1703,7 +1732,7 @@ export class MembershipClient {
         const call = {
             dispose: () => { disposed = true; call.apiKey = ''; releaseWhenIdle(); },
             billingAttemptId: state.attemptId,
-            recordMessagesUsageEvidence: event => {
+            recordMessagesUsageEvidence: (event) => {
                 const evidence = captureMessagesUsageEvidence(event);
                 evidenceTail = evidenceTail.then(async () => {
                     if (!messages || settled || usageReceived || cancelled)
@@ -1723,7 +1752,12 @@ export class MembershipClient {
                     }
                     catch {
                         throw new MembershipApiError('MEMBERSHIP_USAGE_EVIDENCE_PERSISTENCE_FAILED', 500, { requestId: state.requestId, authorizationId,
-                            evidence: { source: evidence.source, usagePresent: evidence.usagePresent, rootType: evidence.rootType, counters: evidence.counters } });
+                            evidence: {
+                                source: evidence.source,
+                                usagePresent: evidence.usagePresent,
+                                rootType: evidence.rootType,
+                                counters: evidence.counters,
+                            } });
                     }
                 });
                 return evidenceTail;
@@ -1748,7 +1782,8 @@ export class MembershipClient {
                 const usageFormat = rawMessages === undefined ? event.usageFormat : 'messages';
                 if (rawMessages !== undefined && state.clientContractVersion !== MEMBERSHIP_MESSAGES_BILLING_CONTRACT)
                     throw new MembershipApiError('USAGE_EVIDENCE_UNSUPPORTED', 422);
-                if (usageEvent && (options.deferSettlement || usageEvent.usageFormat !== usageFormat || canonicalJson(usageEvent.usage) !== canonicalJson(capturedUsage))) {
+                if (usageEvent && (options.deferSettlement || usageEvent.usageFormat !== usageFormat
+                    || canonicalJson(usageEvent.usage) !== canonicalJson(capturedUsage))) {
                     const error = new MembershipApiError('USAGE_IDEMPOTENCY_CONFLICT', 409);
                     await this.withUsageLock(() => this.deadLetterUsage(usageEvent, error));
                     throw error;
@@ -1822,7 +1857,7 @@ export class MembershipClient {
                 await this.cancelAuthorization(authorizationId, state.memberId, cleanupOptions);
                 cancelled = true;
                 await observeMembershipPhase('request_prepare', async () => { await this.options.requestStore?.remove?.(state.requestId); }, { ...phase, phaseScope: 'cleanup' });
-            }
+            },
         };
         call.recordMessagesUsageEvidence = owned(call.recordMessagesUsageEvidence);
         call.markSending = owned(call.markSending);
@@ -1872,7 +1907,7 @@ export class MembershipClient {
         try {
             result = await this.request('/v1/billing/usage-events', {
                 ...phase, method: 'POST', body: event, session, usageBodyText: archive?.bodyText, signal: AbortSignal.timeout(10_000),
-                onRequestPhase: phase => { if (phase.httpStatus !== undefined)
+                onRequestPhase: (phase) => { if (phase.httpStatus !== undefined)
                     httpStatus = phase.httpStatus; },
             }, true, event.memberId);
         }
@@ -1946,7 +1981,7 @@ export class MembershipClient {
         const delay = USAGE_FLUSH_DELAYS_MS[this.usageFlushAttempt++];
         this.usageFlushTimer = setTimeout(() => {
             this.usageFlushTimer = undefined;
-            this.flushUsageOutbox().then(result => {
+            this.flushUsageOutbox().then((result) => {
                 if (result.remaining === 0)
                     this.usageFlushAttempt = 0;
                 else if (result.failed > 0)
@@ -2048,12 +2083,13 @@ export class MembershipClient {
             try {
                 const result = await this.request('/v1/billing/usage-events', {
                     method: 'POST', session, usageBodyText: archive.bodyText,
-                    onRequestPhase: phase => { if (phase.httpStatus !== undefined)
+                    onRequestPhase: (phase) => { if (phase.httpStatus !== undefined)
                         httpStatus = phase.httpStatus; },
                 }, true, session.memberId);
                 current();
                 if (httpStatus === 200 && isFinalSettlement(result, event) && result.settlementStatus === 'finalized'
-                    && result.idempotent === true && result.eventId === receipt.firstAck.eventId && result.chargedCny === receipt.firstAck.chargedCny) {
+                    && result.idempotent === true && result.eventId === receipt.firstAck.eventId
+                    && result.chargedCny === receipt.firstAck.chargedCny) {
                     observation = { requestId, bodySha256: expectedBodySha, outcome: 'finalized', httpStatus,
                         eventId: result.eventId, chargedCny: result.chargedCny };
                 }
@@ -2120,10 +2156,10 @@ export class MembershipClient {
         try {
             const attempt = () => {
                 const n = ++attempts;
-                return this.requestOnce(path, { ...init, onRequestPhase: progress => {
+                return this.requestOnce(path, { ...init, onRequestPhase: (progress) => {
                         httpStatus = progress.httpStatus ?? httpStatus;
                         return init.onRequestPhase?.(progress);
-                    } }, needsAuth, memberId, error => {
+                    } }, needsAuth, memberId, (error) => {
                     const retrying = retry && transientRetryDelay(error, n, init.signal, transport) !== undefined;
                     if (!retrying)
                         observation.error(error);
@@ -2164,7 +2200,8 @@ export class MembershipClient {
             const session = init.accessToken === undefined ? this.options.getSession?.() : undefined;
             if (memberId !== undefined && (!session || session.memberId !== memberId))
                 throw new MembershipApiError('MEMBERSHIP_ACCOUNT_MISMATCH', 409);
-            const token = captured?.accessToken ?? init.accessToken ?? (this.options.getSession ? session?.accessToken : this.options.getAccessToken());
+            const token = captured?.accessToken ?? init.accessToken
+                ?? (this.options.getSession ? session?.accessToken : this.options.getAccessToken());
             if (!token)
                 throw new MembershipApiError('MEMBERSHIP_LOGIN_REQUIRED', 401);
             headers.set('authorization', `Bearer ${token}`);
@@ -2191,7 +2228,7 @@ export class MembershipClient {
                 ...(captured === undefined && init.accessToken === undefined && init.credentials !== 'omit' ? {} : { credentials: 'omit', redirect: 'error' }),
                 signal: init.signal,
                 headers,
-                body: init.usageBodyText ?? (init.body === undefined ? undefined : JSON.stringify(init.body))
+                body: init.usageBodyText ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
             };
             let response;
             try {
@@ -2308,14 +2345,31 @@ export class MembershipRequestBudgetError extends MembershipApiError {
     serializedBytes;
     /** Existing conservative input-estimate limit, not an HTTP byte or billed-token limit. */
     inputBudget = 1_000_000;
+    /** UTF-8 bytes by section of the serialized, pre-dispatch request. Contains no request content. */
+    parts;
     /**
      * @param inputTokensEstimate - estimate of the final payload including member metadata.
      * @param serializedBytes - UTF-8 size of the prepared Messages body, when available.
      */
-    constructor(inputTokensEstimate, serializedBytes) {
+    constructor(inputTokensEstimate, serializedBytes, payload) {
         super('REQUEST_TOO_LARGE', 413);
         this.inputTokensEstimate = inputTokensEstimate;
         this.serializedBytes = serializedBytes;
+        if (payload && serializedBytes !== undefined) {
+            const encoder = new TextEncoder();
+            const bytes = (value) => value === undefined ? 0 : encoder.encode(JSON.stringify(value)).byteLength;
+            let systemBytes = bytes(payload.system);
+            let historyBytes = 0;
+            for (const message of Array.isArray(payload.messages) ? payload.messages : []) {
+                if (asObject(message)?.role === 'system')
+                    systemBytes += bytes(message);
+                else
+                    historyBytes += bytes(message);
+            }
+            const toolsBytes = bytes(payload.tools);
+            this.parts = Object.freeze({ systemBytes, historyBytes, toolsBytes,
+                otherBytes: serializedBytes - systemBytes - historyBytes - toolsBytes });
+        }
     }
 }
 export function classifySettlementFailure(error) {
@@ -2469,14 +2523,15 @@ export function createMembershipResolver(client) {
         }
         const messagesPayload = client.directKeyEndpoint === MEMBERSHIP_DEEPSEEK_MESSAGES_ENDPOINT
             ? await client.prepareMessagesPayload(options.finalPayload ?? {}, { session, signal: options.signal,
-                onPhase: options.onPhase, requestId: options.recovery?.requestId ?? options.identity?.requestId, trustedImageEstimate: options.trustedImageEstimate }) : undefined;
+                onPhase: options.onPhase, requestId: options.recovery?.requestId ?? options.identity?.requestId,
+                trustedImageEstimate: options.trustedImageEstimate }) : undefined;
         const finalPayload = messagesPayload?.requestSummary ?? options.finalPayload;
         const inputTokensEstimate = messagesPayload?.inputTokensEstimate ?? (finalPayload === undefined
             ? estimateHarnessInputTokens(request)
             : estimateMembershipPayloadInputTokens(finalPayload, options.trustedImageEstimate));
         if (inputTokensEstimate > 1_000_000) {
             throw new MembershipRequestBudgetError(inputTokensEstimate, messagesPayload === undefined
-                ? undefined : new TextEncoder().encode(messagesPayload.requestPayload).byteLength);
+                ? undefined : new TextEncoder().encode(messagesPayload.requestPayload).byteLength, finalPayload);
         }
         const endpoint = client.directKeyEndpoint;
         const requestDigest = await createMembershipRequestDigest({
@@ -2485,7 +2540,7 @@ export function createMembershipResolver(client) {
             maxOutputTokens: request.maxTokens ?? connection.maxTokens,
             requestSummary: finalPayload ?? request,
             provider: 'deepseek',
-            endpoint
+            endpoint,
         });
         return client.beginCall({
             model,
@@ -2500,7 +2555,7 @@ export function createMembershipResolver(client) {
                     authorizationIdempotencyKey: options.identity.authorizationIdempotencyKey,
                     usageIdempotencyKey: options.identity.usageIdempotencyKey } : {}),
             provider: 'deepseek',
-            endpoint
+            endpoint,
         }, { signal: options.signal, session, messagesPayload, onPhase: options.onPhase, requireExisting: options.recovery !== undefined });
     };
 }

@@ -70,6 +70,8 @@ it('requeues a still-queued delivery after restart instead of enqueuing another 
         expect(runtime.isExecutionActive(record.id)).toBe(true)
         const inserted = eventsAtFlush.flatMap(event => event.type === 'agent/inbox/spliced' ? event.data.inserted : [])
         expect(inserted).toHaveLength(1)
+        expect(tasks[0]!.pendingOccurrence).toMatchObject({ messageId: inserted[0]!.id, occurrenceAt: record.scheduledAt })
+        expect(tasks[0]!.lastDelivery).toBeUndefined()
         vi.setSystemTime(new Date('2026-09-16T00:00:03.000Z'))
         releaseFlush.resolve(undefined)
         await runtime.dispose()
@@ -105,7 +107,9 @@ it('requeues a still-queued delivery after restart instead of enqueuing another 
           expect(await failedRecovery.runNow(record.id)).toMatchObject({ admitted: false })
           expect(failedRecovery.isExecutionActive(record.id)).toBe(true)
           expect(agent.inbox.nextTurn).toEqual(inserted)
-          expect(commit).toHaveBeenCalledTimes(1)
+          expect(commit.mock.calls.map(([task]) => task.pendingOccurrence?.messageId ?? task.lastDelivery?.messageId))
+            .toEqual([inserted[0]!.id, inserted[0]!.id])
+          expect(tasks[0].deliveryHistory.records).toHaveLength(1)
         } finally {
           flush.mockRestore()
           await failedRecovery.dispose()
@@ -170,7 +174,10 @@ it('holds every recovered batch member before the real driver claims their share
       adapter.complete.resolve(undefined)
       await vi.advanceTimersByTimeAsync(0)
       expect(adapter.requests).toHaveLength(2)
-      expect(commit).toHaveBeenCalledTimes(2)
+      expect(commit.mock.calls.map(([task]) => [task.record.id, task.pendingOccurrence?.batchSize ?? 0])).toEqual([
+        [ScheduleId('first'), 2], [ScheduleId('second'), 2], [ScheduleId('first'), 0], [ScheduleId('second'), 0],
+      ])
+      expect(tasks.map(task => task.deliveryHistory.records.at(-1)?.batchSize)).toEqual([2, 2])
       expect(tasks[0]?.lastDelivery?.messageId).not.toBe(message.id)
       expect(tasks[1]?.lastDelivery?.messageId).toBe(tasks[0]?.lastDelivery?.messageId)
       expect(tasks.map(task => task.record.scheduledAt)).toEqual(['2026-09-17T00:00:01.000Z', '2026-09-17T00:00:01.000Z'])

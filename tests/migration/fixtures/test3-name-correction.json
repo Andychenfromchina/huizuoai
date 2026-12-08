@@ -1,0 +1,228 @@
+{
+  "selection": {
+    "task": {
+      "sessionId": "session-8b1d8ca2-9a5a-40f3-aeb1-bc20b625e42a",
+      "taskId": "local-c2058e2a733bf7429f7d7a1e"
+    },
+    "operationId": "produce-f45beebad119",
+    "sourceSha256": "ed83af22acfcbc4621d283a4fb0307807f16b63b16e742e068415541885f00c6",
+    "wavSha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3",
+    "words": [
+      {
+        "wordIndex": 0,
+        "text": "大",
+        "startSeconds": 2.5200000000000022,
+        "endSeconds": 2.96
+      },
+      {
+        "wordIndex": 1,
+        "text": "臣",
+        "startSeconds": 2.96,
+        "endSeconds": 3.16
+      },
+      {
+        "wordIndex": 2,
+        "text": " 真",
+        "startSeconds": 3.16,
+        "endSeconds": 3.78
+      },
+      {
+        "wordIndex": 3,
+        "text": "要",
+        "startSeconds": 3.78,
+        "endSeconds": 3.92
+      },
+      {
+        "wordIndex": 4,
+        "text": "按",
+        "startSeconds": 3.92,
+        "endSeconds": 4.02
+      },
+      {
+        "wordIndex": 5,
+        "text": "下去",
+        "startSeconds": 4.02,
+        "endSeconds": 4.44
+      },
+      {
+        "wordIndex": 6,
+        "text": "这是",
+        "startSeconds": 4.44,
+        "endSeconds": 5.08
+      },
+      {
+        "wordIndex": 7,
+        "text": "我们",
+        "startSeconds": 5.08,
+        "endSeconds": 5.28
+      },
+      {
+        "wordIndex": 8,
+        "text": "最",
+        "startSeconds": 5.28,
+        "endSeconds": 5.42
+      },
+      {
+        "wordIndex": 9,
+        "text": "后",
+        "startSeconds": 5.42,
+        "endSeconds": 5.56
+      },
+      {
+        "wordIndex": 10,
+        "text": "的",
+        "startSeconds": 5.56,
+        "endSeconds": 5.7
+      },
+      {
+        "wordIndex": 11,
+        "text": "机",
+        "startSeconds": 5.7,
+        "endSeconds": 5.84
+      },
+      {
+        "wordIndex": 12,
+        "text": "会",
+        "startSeconds": 5.84,
+        "endSeconds": 5.98
+      },
+      {
+        "wordIndex": 13,
+        "text": "了",
+        "startSeconds": 5.98,
+        "endSeconds": 6.56
+      },
+      {
+        "wordIndex": 14,
+        "text": "三",
+        "startSeconds": 8.720000000000004,
+        "endSeconds": 9.160000000000002
+      },
+      {
+        "wordIndex": 15,
+        "text": "年前",
+        "startSeconds": 9.160000000000002,
+        "endSeconds": 9.6
+      },
+      {
+        "wordIndex": 16,
+        "text": "我们",
+        "startSeconds": 10.160000000000002,
+        "endSeconds": 10.6
+      },
+      {
+        "wordIndex": 17,
+        "text": "就",
+        "startSeconds": 10.6,
+        "endSeconds": 10.78
+      },
+      {
+        "wordIndex": 18,
+        "text": "已经",
+        "startSeconds": 10.78,
+        "endSeconds": 11
+      },
+      {
+        "wordIndex": 19,
+        "text": "没有",
+        "startSeconds": 11,
+        "endSeconds": 11.22
+      },
+      {
+        "wordIndex": 20,
+        "text": "退",
+        "startSeconds": 11.22,
+        "endSeconds": 11.44
+      },
+      {
+        "wordIndex": 21,
+        "text": "路",
+        "startSeconds": 11.44,
+        "endSeconds": 11.6
+      },
+      {
+        "wordIndex": 22,
+        "text": "了",
+        "startSeconds": 11.6,
+        "endSeconds": 12.26
+      },
+      {
+        "wordIndex": 23,
+        "text": "按",
+        "startSeconds": 13.680000000000001,
+        "endSeconds": 14.12
+      }
+    ]
+  },
+  "plan": {
+    "attemptId": "723c4cb4-451c-43a7-9b3a-ae452fe43dad",
+    "cover": {
+      "frame": {
+        "attemptId": "723c4cb4-451c-43a7-9b3a-ae452fe43dad",
+        "frameId": "9d59cd6c6f8266f9a33b250469f2d524a02ef25d1add251184e0d612b23cd27f",
+        "operationId": "produce-f45beebad119"
+      },
+      "subtitle": "这是我们最后的机会",
+      "title": "按下回车"
+    },
+    "dialogue": {
+      "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+      "corrections": [
+        {
+          "evidence": {
+            "context": "PROTECTED_ENTITY",
+            "kind": "CONTEXT_ONLY",
+            "note": "制作规格文档记录该人物名为「大陈」，ASR 识别为「大臣」；专名修正仅留审计。"
+          },
+          "originalText": "臣",
+          "text": "陈",
+          "wordIndex": 1
+        }
+      ],
+      "operationId": "produce-f45beebad119",
+      "sentences": [
+        {
+          "firstWordIndex": 0,
+          "lastWordIndex": 13
+        },
+        {
+          "firstWordIndex": 14,
+          "lastWordIndex": 22
+        },
+        {
+          "firstWordIndex": 23,
+          "lastWordIndex": 23
+        }
+      ],
+      "sourceSha256": "ed83af22acfcbc4621d283a4fb0307807f16b63b16e742e068415541885f00c6",
+      "task": {
+        "sessionId": "session-8b1d8ca2-9a5a-40f3-aeb1-bc20b625e42a",
+        "taskId": "local-c2058e2a733bf7429f7d7a1e"
+      },
+      "wavSha256": "a119237f6ef996af2d9b7dd323d8f4f989070e28219d890e8a2e7cd9dfe230b3"
+    },
+    "operationId": "produce-f45beebad119",
+    "platformCopy": {
+      "douyin": {
+        "description": "苏菲问：真要按下去？这是我们最后的机会了。\n大陈：三年前，我们就已经没有退路了。\n最后他只说了一个字——按。\n#AI短片 #悬疑剧情 #短剧",
+        "title": "按下回车，我们最后的机会"
+      },
+      "kuaishou": {
+        "description": "真要按下去？这是我们最后的机会了。\n三年前，我们就已经没有退路了。\n最后那一个字：按。\n#AI短片 #悬疑短剧 #剧情",
+        "title": "按下回车，最后的机会"
+      },
+      "wechat_channels": {
+        "description": "苏菲问大陈，真要按下去吗，这是我们最后的机会了。大陈说，三年前我们就已经没有退路了。最后他只说了一个字：按。\n#AI短片 #剧情 #悬疑",
+        "title": "按下回车 这是我们最后的机会"
+      }
+    },
+    "ranges": [
+      {
+        "endSeconds": 15.083333,
+        "startSeconds": 0
+      }
+    ],
+    "reason": "保留全部原画面、原音轨与原句，不删内容；只做三句字幕分句、六张封面与三平台文案。人物名按制作规格文档记录校正。",
+    "transcriptSha256": "b9eef7685de8471b0831162531619cc624ccc605a9e395e2c25b558812c390fa"
+  }
+}

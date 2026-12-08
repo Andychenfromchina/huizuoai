@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "source": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r36/PLAN-DELTA-2455-2482.json",
+  "events": [
+    {
+      "seq": 2471,
+      "type": "tool/call",
+      "time": 1794755788174,
+      "turn": 71,
+      "name": "task_status",
+      "callId": "call_00_bPvgnQn4xfMCicGCl0xN6828",
+      "arguments": "{\"expectedPublishBinding\": \"3aa3cef5b63377f910f662d3be40339c69a006eb2c757845aba17169a64b88df\", \"manifestPath\": \"/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json\", \"platforms\": [\"douyin\"], \"refresh\": true}"
+    },
+    {
+      "seq": 2472,
+      "type": "tool/result",
+      "time": 1794755791400,
+      "turn": 71,
+      "callId": "call_00_bPvgnQn4xfMCicGCl0xN6828",
+      "isError": false,
+      "values": [
+        {
+          "schema_version": "huizuo-task-status.v1",
+          "task": {
+            "taskId": "local-187c10c61c64dc3bb86ef7da",
+            "work": "202611140003",
+            "latestVersion": 5
+          },
+          "platform_reads": {
+            "douyin": {
+              "state": "SUBMITTED",
+              "management": null,
+              "original_page": {
+                "bound_page_verified": false,
+                "video_file_sha256_matched": false,
+                "binding": {
+                  "state": "TERMINAL",
+                  "revision": 4,
+                  "submit_attempt_count": 1
+                },
+                "source_video_sha256": "d26e04511f2907707f5f58fdfa178f66411dcb9fdb5b81c68cb184502b7d5f8e",
+                "manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7",
+                "preview": {
+                  "source_kind": "UNKNOWN",
+                  "sha256_matched": false,
+                  "reason": null
+                },
+                "activity": {
+                  "state": "UNKNOWN"
+                },
+                "cover_baseline": {
+                  "status": "UNKNOWN",
+                  "roles": {
+                    "portrait_3_4": {
+                      "state": "UNKNOWN",
+                      "explicit_empty": false
+                    },
+                    "landscape_4_3": {
+                      "state": "UNKNOWN",
+                      "explicit_empty": false
+                    }
+                  }
+                },
+                "transcode": null,
+                "publication_or_retry_permission": false
+              },
+              "management_read": null
+            }
+          },
+          "originalPublish": {
+            "kind": "publish",
+            "status": "RUNNING",
+            "stage": "status",
+            "manifestPath": "/Users/andy/Documents/视频素材/media-output/run-qJ7KST/manifest.json",
+            "publishBinding": {
+              "status": "VERIFIED",
+              "revision": "3aa3cef5b63377f910f662d3be40339c69a006eb2c757845aba17169a64b88df"
+            },
+            "platforms": {
+              "douyin": "SUBMITTED",
+              "wechat_channels": "FILE_SELECTED",
+              "kuaishou": "FAILED_NO_WRITE"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "boundary": "Exact already-safe native projection; original path/binding are changed only inside controlled test to fixture identities."
+}

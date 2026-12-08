@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write tools/gate-harness/README.md
+/gate-harness-the-end-to-end-gate-for-every-candidate-build:
+  en: 9d9c558988760aa2
+  zh: 5e95258270d99c98
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/repository-migration-current-entrypoints-19-october-2026:
+  en: d169c2ebe013faf2
+  zh: 576b8e2dc2a60b02
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/stage-2-entry-prepared-on-the-migration-branch:
+  en: a18533779bdb0b0d
+  zh: 9a223609285f6b6f
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/original-harness-contract-and-notes:
+  en: e4237326ab812843
+  zh: 5e54764bbf969c5f
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/what-it-does:
+  en: a025d82f2b7249cb
+  zh: aed200cb476379da
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/run-it-macos-the-gate:
+  en: 681e9c13c3191e04
+  zh: ffdec03360dc7d71
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/the-gates:
+  en: 84f6472d1ebc5a7a
+  zh: 7f75fd034fe3bf8c
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/assembling-the-prd-candidate-bin-assemble-candidate-mjs:
+  en: b97b228134be1f16
+  zh: 2b1bc131b464e5f8
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/making-a-candidate-tree:
+  en: f3824c94552f702c
+  zh: 5170d906d620b758
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/linux-harness-development-only:
+  en: 1e4db0d153344919
+  zh: f78ee8ad558bcb59
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/self-tests:
+  en: cc50fcb3cdb4f995
+  zh: 1fab0f99bf9d4696
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/owner-waivers:
+  en: ac1ebd5c754646ca
+  zh: 4a53c1a7663738b2
+/gate-harness-the-end-to-end-gate-for-every-candidate-build/tier-1-rehearsal-for-build-85-run-tier1-85-mac-sh:
+  en: 416f42d6f249f5df
+  zh: 8a552360d260155a

@@ -13,7 +13,7 @@ const host = read('app/video-settings.mjs');
 const between = (source, start, end) => { const a = source.indexOf(start); assert.notEqual(a, -1, start); return source.slice(a, source.indexOf(end, a) + end.length); };
 const helpers = between(host, 'const sorted = ', ".digest('hex');\n");
 assert.match(helpers, /const digest = /u);
-const issue = between(host, 'if(lockedDialogue)generationDialogues.set(', '}});');
+const issue = between(host, 'if(lockedDialogue&&!localRevision)generationDialogues.set(', '}});');
 const verify = between(host, 'async assertGenerationDialogue(request, caller) {', '\n    },').slice(0, -1);
 
 const scopeKey = Symbol.for('huizuo.task-settings.scope.v1');
@@ -30,7 +30,7 @@ function hostFixture() {
       return { accountOwner, assertCurrent() { if (state.owner.memberId !== accountOwner.memberId) fail('MEMBER_CHANGED'); } }; };
     const lease = { async assertCurrent() { if (!state.leaseCurrent) fail('EXECUTION_BINDING_CHANGED'); } };
     return { restart() { generationDialogues.clear(); }, issued: () => generationDialogues.size,
-      prepare({ durableJobId, jobDigest, task, source, dialogue, recovery = false }) {
+      prepare({ durableJobId, jobDigest, task, source, dialogue, recovery = false, localRevision = false }) {
         const record = { ownerKey: digest(state.owner) }, bound = { task, authority: lease }, delivery = lease;
         const baseOperation = 'generation-postprocess-' + digest([durableJobId, jobDigest]), operationId = baseOperation + (recovery ? '-recovery-1' : '');
         const lockedDialogue = { path: dialogue.path, sha256: dialogue.sha256 };
@@ -120,10 +120,18 @@ test('wiring: the engine asks the binding and validates the rest against the unc
   const engine = read('packages/settings/video-settings/src/engine.ts');
   const at = engine.indexOf('await this.bindings.assertGenerationDialogue(');
   assert.notEqual(at, -1);
-  assert.match(engine.slice(at, at + 400), /const \{ lockedDialogue: _issued, \.\.\.rest \} = request[\s\S]*validateRequest\(open, caller\?\.tool\)/u);
-  assert.equal(engine.includes('validateRequest(request, caller?.tool)'), false);
+  // Private pins are removed only after the check. Ordinary requests must still validate in full.
+  const branch = engine.slice(at, engine.indexOf('const expected:', at));
+  assert.match(branch, /const \{ lockedDialogue: _issued, \.\.\.rest \} = request\s+validateRequest\(rest, caller\?\.tool\)\s+\} else \{\s+validateRequest\(request, caller\?\.tool\)\s+\}/u);
+  assert.equal(branch.slice(0, branch.indexOf('} else {')).includes('validateRequest(request, caller?.tool)'), false);
   assert.match(engine, /releaseDialogue = await this\.bindings\.assertGenerationDialogue\([\s\S]*\} finally \{\n      releaseDialogue\?\.\(\)\n    \}\n  \}\n  private async dispatch\(/u);
-  const { videoSettingsRenderParameters } = await import(new URL('packages/settings/video-settings/src/tool-schema.js', root));
+  const { videoSettingsRenderParameters } = await import(new URL('packages/settings/video-settings/lib/types/tool-schema.js', root));
   assert.equal(Object.hasOwn(videoSettingsRenderParameters.properties.request.properties, 'lockedDialogue'), false);
   assert.match(read('app/input/packages/dsh-delivery-results/lib/index.js'), /completion\.selectionRequest&&!completion\.selectionRequest\.lockedDialogue\?null/u);
+});
+
+test('a local revision cannot issue a generation dialogue pin',async()=>{
+  const h = hostFixture(), request = h.prepare({ ...original, localRevision: true });
+  assert.equal(h.issued(), 0);
+  await rejected(h.assertGenerationDialogue(request, { sessionId: 's1' }));
 });

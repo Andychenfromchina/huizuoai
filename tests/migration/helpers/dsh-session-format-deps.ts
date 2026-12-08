@@ -11,7 +11,7 @@
  */
 export { SESSION_FORMAT_VERSION, SessionId, SessionLogOffset, SessionSeq } from '../../../packages/core/session/src/types.ts'
 export { KNOWN_SESSION_EVENT_TYPES } from '../../../packages/core/session/src/known-event-types.ts'
-export { snapshotAccountOwner } from '../../../packages/core/session/src/account-owner.ts'
+export { SessionAdmissionRejectedError, snapshotAccountOwner } from '../../../packages/core/session/src/account-owner.ts'
 
 /** Load-only double: throws if any code path actually touches Session. */
 export class Session {

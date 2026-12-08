@@ -1,7 +1,7 @@
 /**
  * Append-only, payload-redacted tool lifecycle evidence for the Browser bridge.
  *
- * The recorder intentionally stores ownership/provenance metadata and outcome
+ * The recorder intentionally stores session and browser claim identifiers and outcome
  * codes, never tool arguments or page/model payloads. A recorder failure is
  * handled by BridgeServer as a fail-closed transport failure.
  */

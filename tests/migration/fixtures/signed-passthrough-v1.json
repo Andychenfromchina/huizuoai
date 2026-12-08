@@ -1,0 +1,967 @@
+{
+  "ingest": {
+    "originalSource": {
+      "kind": "video",
+      "path": "/Users/andy/Documents/视频素材/20260803/DJI_20260803194622_0007_D.MP4",
+      "sha256": "2caa980914afc9a225ffc62e01095b0875f965d474e41e131dffa505b55c525d"
+    },
+    "workingSource": {
+      "kind": "video",
+      "path": "/Users/andy/Documents/视频素材/20260803/DJI_20260803194622_0007_D.MP4",
+      "sha256": "2caa980914afc9a225ffc62e01095b0875f965d474e41e131dffa505b55c525d"
+    },
+    "normalization": {
+      "cacheKey": null,
+      "implementationSha256": "97d0d14064aac750940b80214268ab2764920ef0e800dc590a0513145472d91a",
+      "mode": "none",
+      "parameters": {
+        "appliedRotationDegrees": 0,
+        "audioCodec": "aac",
+        "audioPolicy": "copy",
+        "audioStreamIndex": 1,
+        "colorTags": {
+          "matrix": "bt709",
+          "primaries": "bt709",
+          "range": "tv",
+          "transfer": "bt709"
+        },
+        "container": "mov",
+        "height": 1920,
+        "nativeAudioChannels": 2,
+        "nativeAudioRate": 48000,
+        "nativePcmCodec": "pcm_f32le",
+        "originPolicy": "common-timeline-native-pcm-preserved",
+        "pixelFormat": "yuv420p10le",
+        "sampleAspectRatio": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "schemaVersion": 1,
+        "targetFrameRate": {
+          "denominator": 1001,
+          "numerator": 30000
+        },
+        "videoBitrate": null,
+        "videoEncoder": "copy",
+        "videoStreamIndex": 0,
+        "width": 1080
+      },
+      "receipt": {
+        "audioEvidence": {
+          "copyVerified": true,
+          "decodedBytes": 39280640,
+          "nativeAudioChannels": 2,
+          "nativeAudioRate": 48000,
+          "pcmCodec": "pcm_f32le",
+          "sampleFrames": 4910080,
+          "sourcePcmSha256": "6a7c2253e15e4301863ef910ad93d2f97d0342d270d21ba73b67f5a87141d8ce",
+          "workingPcmSha256": "6a7c2253e15e4301863ef910ad93d2f97d0342d270d21ba73b67f5a87141d8ce"
+        },
+        "cacheKey": null,
+        "clockId": "fb2ac550b6df7663eeb00847f658c74f6ddf365bea0c0ca4e5d0f594e39233f3",
+        "commandTemplate": [],
+        "implementationSha256": "97d0d14064aac750940b80214268ab2764920ef0e800dc590a0513145472d91a",
+        "mode": "none",
+        "parameters": {
+          "appliedRotationDegrees": 0,
+          "audioCodec": "aac",
+          "audioPolicy": "copy",
+          "audioStreamIndex": 1,
+          "colorTags": {
+            "matrix": "bt709",
+            "primaries": "bt709",
+            "range": "tv",
+            "transfer": "bt709"
+          },
+          "container": "mov",
+          "height": 1920,
+          "nativeAudioChannels": 2,
+          "nativeAudioRate": 48000,
+          "nativePcmCodec": "pcm_f32le",
+          "originPolicy": "common-timeline-native-pcm-preserved",
+          "pixelFormat": "yuv420p10le",
+          "sampleAspectRatio": {
+            "denominator": 1,
+            "numerator": 1
+          },
+          "schemaVersion": 1,
+          "targetFrameRate": {
+            "denominator": 1001,
+            "numerator": 30000
+          },
+          "videoBitrate": null,
+          "videoEncoder": "copy",
+          "videoStreamIndex": 0,
+          "width": 1080
+        },
+        "result": {
+          "ingestEncodeCount": 0,
+          "status": "VERIFIED"
+        },
+        "schemaVersion": 1,
+        "sourceBytes": 370295219,
+        "sourceClockEvidence": {
+          "duration": {
+            "denominator": 5000,
+            "numerator": 511511
+          },
+          "firstPts": 0,
+          "frameCount": 3066,
+          "lastPts": 3068065,
+          "timeBase": {
+            "denominator": 30000,
+            "numerator": 1
+          },
+          "timestampsSha256": "4ba5f80421fd44ffc9df4eeca5947162517efe24386d31d52105c6c126416d56"
+        },
+        "sourceSha256": "2caa980914afc9a225ffc62e01095b0875f965d474e41e131dffa505b55c525d",
+        "workingBytes": 370295219,
+        "workingClock": {
+          "analysisSampleRate": 16000,
+          "audioOriginSamples": 0,
+          "audioStreamIndex": 1,
+          "frameRate": {
+            "denominator": 1001,
+            "numerator": 30000
+          },
+          "nativeAudioRate": 48000,
+          "videoOriginSeconds": 0,
+          "videoStreamIndex": 0
+        },
+        "workingClockEvidence": {
+          "duration": {
+            "denominator": 5000,
+            "numerator": 511511
+          },
+          "firstPts": 0,
+          "frameCount": 3066,
+          "lastPts": 3068065,
+          "timeBase": {
+            "denominator": 30000,
+            "numerator": 1
+          },
+          "timestampsSha256": "4ba5f80421fd44ffc9df4eeca5947162517efe24386d31d52105c6c126416d56"
+        },
+        "workingSha256": "2caa980914afc9a225ffc62e01095b0875f965d474e41e131dffa505b55c525d"
+      }
+    }
+  },
+  "producer": {
+    "rendererIdentity": {
+      "files": [
+        {
+          "bytes": 4270,
+          "path": "auto_editor_planner.py",
+          "sha256": "1f1bd7994a3bfc8d5d48e6886c43c9b631310f025228440839bbeb52b417efa0"
+        },
+        {
+          "bytes": 6323,
+          "path": "default-media-samples.mjs",
+          "sha256": "60b0a6f458023f1be17f8e7d61ca51190dbf82a4c42e807f59a3dc813d3da351"
+        },
+        {
+          "bytes": 6325,
+          "path": "dialogue_plan.py",
+          "sha256": "eabbcf37a5a40a4759e15a9d2b6b58c9bfa7e721bf37f748d5386602da6fb79e"
+        },
+        {
+          "bytes": 6262,
+          "path": "draw.py",
+          "sha256": "1c04a66aef3d51dff038ceebbbb42cc01d5bdb6c91f2866b7ad284686975b812"
+        },
+        {
+          "bytes": 4768,
+          "path": "edited_cover.py",
+          "sha256": "0e3589865bf49cc2a20506aa72a8725fcb7bd58a1d3a03c26c540fd0dfde0d6c"
+        },
+        {
+          "bytes": 14152,
+          "path": "font_resources.py",
+          "sha256": "cff87bf73e5132b9389b14e0a61e82b947b2496ebac588c2dbe9e7ec19acbbec"
+        },
+        {
+          "bytes": 37630,
+          "path": "ingest-closure.mjs",
+          "sha256": "1b72bdf45f3fcbf1b343ba93bb7933750856d0cd6cabda832289714f1a204a7a"
+        },
+        {
+          "bytes": 37776,
+          "path": "ingest-contract.mjs",
+          "sha256": "47f4b610fa9e6e8076e24c9ac9b2488dbb773692f85a413897a1104f63204242"
+        },
+        {
+          "bytes": 19515,
+          "path": "ingest-media.mjs",
+          "sha256": "aec8b86ab51b907f26a7c3b31ba5441d948f08dab00ee25393e969bef78e6bb3"
+        },
+        {
+          "bytes": 1106,
+          "path": "media_resource_paths.py",
+          "sha256": "50cce1686641f86d1c3c81cec48d95f7fea20824ca452dfa7a52f949bca80fc1"
+        },
+        {
+          "bytes": 13146,
+          "path": "media-composition.mjs",
+          "sha256": "ecbde42f00443080cb895066bc918a01b3de73f627f295ef946554e7a1c975e4"
+        },
+        {
+          "bytes": 20061,
+          "path": "media-disk.mjs",
+          "sha256": "1e423d40fbe533f460d3f00af7e12d4e51eedcd2ff45f059523902062f993cfe"
+        },
+        {
+          "bytes": 1895,
+          "path": "media-files.mjs",
+          "sha256": "df5390b4deec4704682b3e66f18151f90fdf35e2eb907c335fce6d74556e97a9"
+        },
+        {
+          "bytes": 39492,
+          "path": "media-ingest.mjs",
+          "sha256": "849ce1e1b8791765f5584fa903c6d181c481c82e6cf69e332df6ac073231f4bb"
+        },
+        {
+          "bytes": 8987,
+          "path": "media-process.mjs",
+          "sha256": "91bb7d32656c15efcb00a3b72fddaf082d208d813a3a9dcfeba1e27ef89f4d85"
+        },
+        {
+          "bytes": 2164,
+          "path": "media-resources.mjs",
+          "sha256": "465a2f2bb36ac1eba26648b6f291f61133753642d8cd32ba4782b39eb0e488c2"
+        },
+        {
+          "bytes": 111487,
+          "path": "render_editing.py",
+          "sha256": "2f178d61a21d9b82d5e619097bbcc127a980e63efcc75a0a1794810cd74cfe9c"
+        },
+        {
+          "bytes": 72031,
+          "path": "render_ingest.py",
+          "sha256": "76839a652233ba31fd12bbf759f2da606caca28165640a1505d1c7e82ccd81c0"
+        },
+        {
+          "bytes": 43821,
+          "path": "render_settings.py",
+          "sha256": "d4b911b764da4d04ab2a196e9e4bdbc3afb2ce06ba9fe5a4cf7cdbb2dd161c44"
+        },
+        {
+          "bytes": 109815,
+          "path": "render_subtitle_png.py",
+          "sha256": "ea987711e2cbe058127f7508aaac6b5d60a09728d124de0e5f403fc24963d53a"
+        },
+        {
+          "bytes": 8126,
+          "path": "samples/cover-layout-sample.png",
+          "sha256": "e9d40bf503f7b19090ab8c6ffa1c21753bf53a8361e57367fb0b3fda2e3ce632"
+        },
+        {
+          "bytes": 3082,
+          "path": "samples/user-default-media.json",
+          "sha256": "5d2a047d8e7a8a5dcf92d398d4946577f449d59fdb9483f9eb4772ecf45cef2e"
+        },
+        {
+          "bytes": 626,
+          "path": "samples/user-display-authorization.json",
+          "sha256": "98816ed9d48635fca282f7ebac4eee7bec94e5b9efdd93eebe9cb3c73bb2b259"
+        },
+        {
+          "bytes": 1164929,
+          "path": "samples/user-portrait-female.png",
+          "sha256": "f7b89f98f992816c33b58613ef63b7fa75f6d7567f5323c7942b6077adf56853"
+        },
+        {
+          "bytes": 12200,
+          "path": "samples/user-portrait-static-16x9.mp4",
+          "sha256": "5ae39b0bfa41f1e4b0bbf59d452b2a84bd142e0b295e65063a459c07ffdd2dae"
+        },
+        {
+          "bytes": 13968,
+          "path": "samples/user-portrait-static-1x1.mp4",
+          "sha256": "9ae8dd954dd9780739ec68a979ff11234eeb28ba16b904343e3606e62dfbaea2"
+        },
+        {
+          "bytes": 14478,
+          "path": "samples/user-portrait-static-21x9.mp4",
+          "sha256": "fee9ac260957aa4bb16d7608a34a20bbb7063ce40fd562175af3cf172b4d213e"
+        },
+        {
+          "bytes": 14715,
+          "path": "samples/user-portrait-static-3x4.mp4",
+          "sha256": "2ef671a4c4f2587208d09a9946591cb0099e5b062964500360d9bdcf07b7fa96"
+        },
+        {
+          "bytes": 11999,
+          "path": "samples/user-portrait-static-4x3.mp4",
+          "sha256": "5b17f399389a3b9d6db64ba14ac0dc715e3075e50451d827aa6bb29ecf54b245"
+        },
+        {
+          "bytes": 16696,
+          "path": "samples/user-portrait-static-9x16.mp4",
+          "sha256": "93a1383b1a808bca0fd65d180bdcb54b961e1689da84fd2baf5c5d3409aedaba"
+        },
+        {
+          "bytes": 3900,
+          "path": "samples/user-source-evidence.json",
+          "sha256": "2fde8efc61c75bb66c8b63e1b760e3fa403c7f4723b751d1c72c209b4e85a7cb"
+        },
+        {
+          "bytes": 2031,
+          "path": "vendor/PIL/__init__.py",
+          "sha256": "43828e12947b4bf5ec8f7d1fbceb2f47de311295f8294b15794c1a54fd5f53cd"
+        },
+        {
+          "bytes": 133,
+          "path": "vendor/PIL/__main__.py",
+          "sha256": "2e98f8bde7fc988ee3035b1109402855869e78f0ff51cf3df3117973b5cbc750"
+        },
+        {
+          "bytes": 73984,
+          "path": "vendor/PIL/_avif.cpython-39-darwin.so",
+          "sha256": "fb29083756c7346f11dcaafece7df878521f3db471968fc8af2748bec2a4b0c4"
+        },
+        {
+          "bytes": 2550,
+          "path": "vendor/PIL/_binary.py",
+          "sha256": "a5c33a00bd381b182619e2df707d55d4164710dc08ad01f4bb1849eebd0720bd"
+        },
+        {
+          "bytes": 2034,
+          "path": "vendor/PIL/_deprecate.py",
+          "sha256": "25825f2607a6bde75c747307ebf4454c304b369e2f489a9dfa8df67b75b33653"
+        },
+        {
+          "bytes": 570528,
+          "path": "vendor/PIL/_imaging.cpython-39-darwin.so",
+          "sha256": "718a622194575500788dd7c437f7b8bbc0ae76873bb411f7e292a24b6ee42763"
+        },
+        {
+          "bytes": 80944,
+          "path": "vendor/PIL/_imagingcms.cpython-39-darwin.so",
+          "sha256": "3202212e9bfe0cdc7d2fd5599d632f5ae393fd51f1d516806662f027c263341a"
+        },
+        {
+          "bytes": 116400,
+          "path": "vendor/PIL/_imagingft.cpython-39-darwin.so",
+          "sha256": "1ed8baa691e4ad352b9ca31d1fa78fda4895060eff56feee3a7629e11102409b"
+        },
+        {
+          "bytes": 90240,
+          "path": "vendor/PIL/_imagingmath.cpython-39-darwin.so",
+          "sha256": "943173ccde90e5295a47664fa696a0e8ff9d6498c6b498048339d5651e8d8bb6"
+        },
+        {
+          "bytes": 69584,
+          "path": "vendor/PIL/_imagingmorph.cpython-39-darwin.so",
+          "sha256": "f0a77f913161416e3d9b8f9b5d41e70694e03a9d1e9818ec713512a1b7262e89"
+        },
+        {
+          "bytes": 70896,
+          "path": "vendor/PIL/_imagingtk.cpython-39-darwin.so",
+          "sha256": "395bdb5ae31ca0bb47e9e1494966836431524d05ae393c2287e846e99caa948e"
+        },
+        {
+          "bytes": 538,
+          "path": "vendor/PIL/_tkinter_finder.py",
+          "sha256": "188678b2d985854a2c987292addc5c8d2b62a1c0cd7f2267ed10627b6496c54d"
+        },
+        {
+          "bytes": 1251,
+          "path": "vendor/PIL/_typing.py",
+          "sha256": "d4d01627b679f533fdf1c16ff6a1a904c8121dbc91e02001c8b8cc4516d26716"
+        },
+        {
+          "bytes": 635,
+          "path": "vendor/PIL/_util.py",
+          "sha256": "13be89d562c07ba5e0e72356633b50c18cf1513fec47f550c4526eec86774b79"
+        },
+        {
+          "bytes": 87,
+          "path": "vendor/PIL/_version.py",
+          "sha256": "670bf62ca5adeafdf64932f92bdb8decf75c2666610e5a242932e40c0ecacb5c"
+        },
+        {
+          "bytes": 75264,
+          "path": "vendor/PIL/_webp.cpython-39-darwin.so",
+          "sha256": "6331d81e19327d71f2e446705d311e17eceea6fb32afb10add54201047b79c50"
+        },
+        {
+          "bytes": 2982720,
+          "path": "vendor/PIL/.dylibs/libavif.16.3.0.dylib",
+          "sha256": "dc3e4a77bafc7231d166d03760c981b0cc7d3bf5bff2942b86ef6e9d79395304"
+        },
+        {
+          "bytes": 200464,
+          "path": "vendor/PIL/.dylibs/libbrotlicommon.1.1.0.dylib",
+          "sha256": "37cb59dbf904c995f57deb9a795feb0327e34fb605e8688c9b39909f1f189acd"
+        },
+        {
+          "bytes": 104432,
+          "path": "vendor/PIL/.dylibs/libbrotlidec.1.1.0.dylib",
+          "sha256": "a68394f47be1323d2d3b4a6c4598990ff5d379bcf13075b52f2608d898c42b02"
+        },
+        {
+          "bytes": 1201760,
+          "path": "vendor/PIL/.dylibs/libfreetype.6.dylib",
+          "sha256": "2e012359c2c6b370ac819664cb5ba83e13be52521193fa35d5e794a1aa702530"
+        },
+        {
+          "bytes": 1763088,
+          "path": "vendor/PIL/.dylibs/libharfbuzz.0.dylib",
+          "sha256": "b48cf8f357d531a0b42b13107b71b5849c3d7bfba928fead9e780a08b6696fe0"
+        },
+        {
+          "bytes": 633840,
+          "path": "vendor/PIL/.dylibs/libjpeg.62.4.0.dylib",
+          "sha256": "ab5e7aa2a4414c1730cc5ad1d26d9a38d1bf83c1e18e65dfebeb0b437a78788b"
+        },
+        {
+          "bytes": 554928,
+          "path": "vendor/PIL/.dylibs/liblcms2.2.dylib",
+          "sha256": "f38692932fe1af25ffc3b36f56b37af89da5ce4221c3fb34373fdd7528c4fc9a"
+        },
+        {
+          "bytes": 340128,
+          "path": "vendor/PIL/.dylibs/liblzma.5.dylib",
+          "sha256": "42019ce9babfc45ed2da4092a4706df36034613ea5fe50e00a860a32c881b8a6"
+        },
+        {
+          "bytes": 712320,
+          "path": "vendor/PIL/.dylibs/libopenjp2.2.5.3.dylib",
+          "sha256": "32f1a0af476ef5340e8fe2559887dd153a77479273090a09ba4a3cbd8f9ae9a0"
+        },
+        {
+          "bytes": 359248,
+          "path": "vendor/PIL/.dylibs/libpng16.16.dylib",
+          "sha256": "aa9bad1fbf0e5f29ab35526914808e03309afe329a4f4c4410e164794b0d3826"
+        },
+        {
+          "bytes": 86208,
+          "path": "vendor/PIL/.dylibs/libsharpyuv.0.dylib",
+          "sha256": "ee639ae0752272a9bb06fc30aa98d6758bb5f427ed709aa78e1861917b366154"
+        },
+        {
+          "bytes": 815216,
+          "path": "vendor/PIL/.dylibs/libtiff.6.dylib",
+          "sha256": "b1f85247fb4b5a458f4ced3ceb192a52db86fccd1c64dfc5c6be842c1b629a6a"
+        },
+        {
+          "bytes": 496400,
+          "path": "vendor/PIL/.dylibs/libwebp.7.dylib",
+          "sha256": "4273d0e3e59eb28c101ac5bb2fb1c5de27a3f790f32143ff330bb25b4fc973c0"
+        },
+        {
+          "bytes": 69952,
+          "path": "vendor/PIL/.dylibs/libwebpdemux.2.dylib",
+          "sha256": "27d43e082d76f05dc965f489310af08e67f7b342f8c4f73e5d695fc6a0d5893b"
+        },
+        {
+          "bytes": 106224,
+          "path": "vendor/PIL/.dylibs/libwebpmux.3.dylib",
+          "sha256": "6d2a9b6983651568d936b7ca162a48c56fd1b1786d0757de5513075630c26b82"
+        },
+        {
+          "bytes": 70096,
+          "path": "vendor/PIL/.dylibs/libXau.6.dylib",
+          "sha256": "efec7511db20cfdd79d45350f6238bdb5a31a5321b99eff483d3b5c958402c1a"
+        },
+        {
+          "bytes": 276528,
+          "path": "vendor/PIL/.dylibs/libxcb.1.1.0.dylib",
+          "sha256": "1498bdd0dc84e8389bcad67148a373bae97a308aae217bac7acd926ab1ffe577"
+        },
+        {
+          "bytes": 159616,
+          "path": "vendor/PIL/.dylibs/libz.1.3.1.zlib-ng.dylib",
+          "sha256": "0409f0eca483b944b8c4212867099719e7f8de62a4faa0ac56addfa85696107f"
+        },
+        {
+          "bytes": 8994,
+          "path": "vendor/PIL/AvifImagePlugin.py",
+          "sha256": "e4888332f3194172e74b7b76e5726397080d5a679548d6867d1796029f95e65a"
+        },
+        {
+          "bytes": 3285,
+          "path": "vendor/PIL/BdfFontFile.py",
+          "sha256": "3e19597c846611f9a8adb85965e48ce5e79b1a8d448bb7cbfa547d5e57d36590"
+        },
+        {
+          "bytes": 16533,
+          "path": "vendor/PIL/BlpImagePlugin.py",
+          "sha256": "51be2f54a0449e288d04480d8b3c52704a4ed5529b0b5c3a89e716514ed3f95b"
+        },
+        {
+          "bytes": 19855,
+          "path": "vendor/PIL/BmpImagePlugin.py",
+          "sha256": "f9235d8f682876668a600734f1d12783acf79913db6181dece3bde211e5efad5"
+        },
+        {
+          "bytes": 1730,
+          "path": "vendor/PIL/BufrStubImagePlugin.py",
+          "sha256": "252a838643cd3e7170d10733fa040997e0ff89208576d70bbcfca7b21289e163"
+        },
+        {
+          "bytes": 4604,
+          "path": "vendor/PIL/ContainerIO.py",
+          "sha256": "c2406a2f618301be5f877c2bb5f4c651faa2a098a90a5fa58361b16e342b4d9c"
+        },
+        {
+          "bytes": 1797,
+          "path": "vendor/PIL/CurImagePlugin.py",
+          "sha256": "6c80a2c1766bcd238d581bb86cab6c8716523458fcb2ed256c3a23627b44518b"
+        },
+        {
+          "bytes": 2145,
+          "path": "vendor/PIL/DcxImagePlugin.py",
+          "sha256": "0e1aac996ecc8e69d4493199f9292ff61cf55de5f75e8410a0097d1962c01046"
+        },
+        {
+          "bytes": 18906,
+          "path": "vendor/PIL/DdsImagePlugin.py",
+          "sha256": "7e375f64afde42d529ffe6e3a119adfb9c20393e464e6be0e9a23e8ad721e26a"
+        },
+        {
+          "bytes": 16389,
+          "path": "vendor/PIL/EpsImagePlugin.py",
+          "sha256": "44e5b00afd3c6c2fc1e3578c7f60057bc516e991f8fd7435f31d76281fda40b3"
+        },
+        {
+          "bytes": 9931,
+          "path": "vendor/PIL/ExifTags.py",
+          "sha256": "cd6ea4562902a2c8b2a02a3b27b47ad9ebc3de1a318ca3dc867561f29a3b0997"
+        },
+        {
+          "bytes": 11479,
+          "path": "vendor/PIL/features.py",
+          "sha256": "15fc9839b5496f36105177fc2ae46ea98ea4bc0f267762e8ac4f3593712e42bc"
+        },
+        {
+          "bytes": 4644,
+          "path": "vendor/PIL/FitsImagePlugin.py",
+          "sha256": "fa80c99c01f5d7708ae6a3efc33f652fcd5f915d6095afed35fa8b72af332a0a"
+        },
+        {
+          "bytes": 4786,
+          "path": "vendor/PIL/FliImagePlugin.py",
+          "sha256": "0da5ae1fc7fef468a14b455566a1756d3dee0efd556f45419747219cd77cd8ec"
+        },
+        {
+          "bytes": 3577,
+          "path": "vendor/PIL/FontFile.py",
+          "sha256": "4adeccc4ee50fa86a408b5a7dd9ae0aed693df04ac9806abc66f0053e1bc3287"
+        },
+        {
+          "bytes": 7293,
+          "path": "vendor/PIL/FpxImagePlugin.py",
+          "sha256": "6977e0d1876f35e261c6a87e7fe7f6d83d4da1b43cb525428feb692c4d8f29f1"
+        },
+        {
+          "bytes": 3535,
+          "path": "vendor/PIL/FtexImagePlugin.py",
+          "sha256": "bf623962475f340de25b7e49cca9d6af2f6fe9182faf4a1ecc654eb80ad111a7"
+        },
+        {
+          "bytes": 3006,
+          "path": "vendor/PIL/GbrImagePlugin.py",
+          "sha256": "e6dd147cbb9b4cf41cb830db69fc02efc38b47b22c0f9863a6f85467983ccf80"
+        },
+        {
+          "bytes": 2788,
+          "path": "vendor/PIL/GdImageFile.py",
+          "sha256": "2cfe14c6fdd8da2bc6648c8e56e1896ab0c3552ef32ba17543a48d978c321ae4"
+        },
+        {
+          "bytes": 42201,
+          "path": "vendor/PIL/GifImagePlugin.py",
+          "sha256": "4a45dba19c314e896ad2eb5e5d85f49dcad9894c72012cb0a80bab39c5408b75"
+        },
+        {
+          "bytes": 3906,
+          "path": "vendor/PIL/GimpGradientFile.py",
+          "sha256": "67fe1351831d3f252c88fe34292229309e722c632705a20a380907ca24061161"
+        },
+        {
+          "bytes": 1815,
+          "path": "vendor/PIL/GimpPaletteFile.py",
+          "sha256": "60712129386c1159575631505271af84380db0971f16a5003743b4b9c1bd1be4"
+        },
+        {
+          "bytes": 1738,
+          "path": "vendor/PIL/GribStubImagePlugin.py",
+          "sha256": "75e807837e385f72572fcbbec7c3569f4f01b2633dc1187e260d3c1c7aef7ce7"
+        },
+        {
+          "bytes": 1741,
+          "path": "vendor/PIL/Hdf5StubImagePlugin.py",
+          "sha256": "3ae1108a31aa5704d3486e1d076bc0c90ce637e3584f6dad8ae647147d10d12c"
+        },
+        {
+          "bytes": 12949,
+          "path": "vendor/PIL/IcnsImagePlugin.py",
+          "sha256": "aaf8be38fd20f02465365244fbee7facf95fcb12c52e548e8a5eba170e133305"
+        },
+        {
+          "bytes": 12491,
+          "path": "vendor/PIL/IcoImagePlugin.py",
+          "sha256": "402a36f53a21d3c517f2f11c74201a21eba2752a256cf8999429d0e2b52ed924"
+        },
+        {
+          "bytes": 148332,
+          "path": "vendor/PIL/Image.py",
+          "sha256": "f7925e7e2d901487d960ec9f1cd0514f006dc2b9cd66c9f9a02b0b42c04b74af"
+        },
+        {
+          "bytes": 7946,
+          "path": "vendor/PIL/ImageChops.py",
+          "sha256": "1848e5ca67280ed03938e788c505485fde810feb3a01785bed39922d89f6b548"
+        },
+        {
+          "bytes": 41934,
+          "path": "vendor/PIL/ImageCms.py",
+          "sha256": "0396556938e3c51e8078334dbcafa19aed10a8a38c4ec728bba0540532e86f48"
+        },
+        {
+          "bytes": 9441,
+          "path": "vendor/PIL/ImageColor.py",
+          "sha256": "20603d0b6ba67840ff1334b60af8fa2ac53456eb42f51b2d58860f7bcb83b159"
+        },
+        {
+          "bytes": 42845,
+          "path": "vendor/PIL/ImageDraw.py",
+          "sha256": "127af472d0472819d21d504396a7086c80321e0563e596cb2feb3055bf2cf15a"
+        },
+        {
+          "bytes": 7227,
+          "path": "vendor/PIL/ImageDraw2.py",
+          "sha256": "a5d54c5bb6d5c372b0857bd1661dbc31de32fb6c457eea397c77039da62a54ae"
+        },
+        {
+          "bytes": 3627,
+          "path": "vendor/PIL/ImageEnhance.py",
+          "sha256": "e04961cff972cb12e6c741a4487af038098d2764e4a9540f1de8f31a285950c2"
+        },
+        {
+          "bytes": 29334,
+          "path": "vendor/PIL/ImageFile.py",
+          "sha256": "1cb80aaa7e8af49e07967ca23c56544c07dcab15d88c4d3a7d978a3ba57e85ac"
+        },
+        {
+          "bytes": 18671,
+          "path": "vendor/PIL/ImageFilter.py",
+          "sha256": "3224e8c18f6689c8357527f06641315d204d3ebd9bff5d640c21ab78fe96f31e"
+        },
+        {
+          "bytes": 64292,
+          "path": "vendor/PIL/ImageFont.py",
+          "sha256": "ad5426df3c274c56751d2a7839e0394c72a34dece113c1ccae73a11f39aa7c43"
+        },
+        {
+          "bytes": 6471,
+          "path": "vendor/PIL/ImageGrab.py",
+          "sha256": "23d3c7a6c41fd95c8d5f84fc40bfbc6b014da2dc80cc1d661b14edfc8e456d31"
+        },
+        {
+          "bytes": 11919,
+          "path": "vendor/PIL/ImageMath.py",
+          "sha256": "5dab0cb208da0fda763996bb9da39da44002ab7c8997e4364464dfe31a3b0a03"
+        },
+        {
+          "bytes": 2681,
+          "path": "vendor/PIL/ImageMode.py",
+          "sha256": "e723b1383019ee31b4dc3b1416bb7b7906b24ed22958f82f7f28655c35b072ff"
+        },
+        {
+          "bytes": 8563,
+          "path": "vendor/PIL/ImageMorph.py",
+          "sha256": "4e8c179e4d50db05fd0175410d645142109f01b14e51618ca34d2fab8ca7f9f5"
+        },
+        {
+          "bytes": 25525,
+          "path": "vendor/PIL/ImageOps.py",
+          "sha256": "03af6a8edfa6c4323df77f3bcffe1c1c8fb0b47f3948b2ff10d4c8f4478e4062"
+        },
+        {
+          "bytes": 9009,
+          "path": "vendor/PIL/ImagePalette.py",
+          "sha256": "339b5852069d591ee6c54101cb2565ec857d40517300688a2a6021099b5d1b4c"
+        },
+        {
+          "bytes": 371,
+          "path": "vendor/PIL/ImagePath.py",
+          "sha256": "e72506e570948a5d4a2934c0ffc3e01a172683e9a7b9ef862b41704c19618f0e"
+        },
+        {
+          "bytes": 6841,
+          "path": "vendor/PIL/ImageQt.py",
+          "sha256": "7506da745d8b839f4e2558e235571bcf7c2fca6a84a4bfae1191b7d9bf04f9b8"
+        },
+        {
+          "bytes": 2200,
+          "path": "vendor/PIL/ImageSequence.py",
+          "sha256": "831d84bf2c0f0448f1349ba30aa7696df026d81a72355dbf7f521a3b79e2b9bc"
+        },
+        {
+          "bytes": 10106,
+          "path": "vendor/PIL/ImageShow.py",
+          "sha256": "26ed3f0dbd81e3f9f7c8a255f6c0ec17bfc702072211d5e5aba235122c35613a"
+        },
+        {
+          "bytes": 5325,
+          "path": "vendor/PIL/ImageStat.py",
+          "sha256": "4b8dc567cf6bfeee212828f9f6556e5a9c9525f85b532de2817929f43c1a3203"
+        },
+        {
+          "bytes": 8132,
+          "path": "vendor/PIL/ImageTk.py",
+          "sha256": "6f94a7b5c9065ecd040ac2363267498370925fa02d10bb168743a1c6ee35bbf9"
+        },
+        {
+          "bytes": 3916,
+          "path": "vendor/PIL/ImageTransform.py",
+          "sha256": "faa7a4ecfde5ccb75d717b7d716b79c3f2f5d491a9db2637009b4e7e62409037"
+        },
+        {
+          "bytes": 8085,
+          "path": "vendor/PIL/ImageWin.py",
+          "sha256": "2d3d39c3cfef4df46b0b79fd4bda4cd1335b5ebcd92c424794226297b5eff349"
+        },
+        {
+          "bytes": 11567,
+          "path": "vendor/PIL/ImImagePlugin.py",
+          "sha256": "c28e4e2f63c07105b63304642674be375eada19cd758bf798f1f4504cee5f689"
+        },
+        {
+          "bytes": 2665,
+          "path": "vendor/PIL/ImtImagePlugin.py",
+          "sha256": "48be48aec1dc6e596dc6d5f8bff1d516162747a85a27400e77634785928c2266"
+        },
+        {
+          "bytes": 6719,
+          "path": "vendor/PIL/IptcImagePlugin.py",
+          "sha256": "dc1548fe811b144242fb29face6a79268a9ff1e74224b287f4de4541a9f2695f"
+        },
+        {
+          "bytes": 13865,
+          "path": "vendor/PIL/Jpeg2KImagePlugin.py",
+          "sha256": "93d52853bf87abcbc05a2f59a28b00e1b7ee7cd26c72d05de2db4cd51171c279"
+        },
+        {
+          "bytes": 31786,
+          "path": "vendor/PIL/JpegImagePlugin.py",
+          "sha256": "59a0994e9766cee08ce668b8e1b372378a751173ac9cacfadeabf85c46e6f0db"
+        },
+        {
+          "bytes": 12379,
+          "path": "vendor/PIL/JpegPresets.py",
+          "sha256": "967a961e8e032c81c8ba571d1e9d0d27b0967b11edf13df0e759082a52df9080"
+        },
+        {
+          "bytes": 1877,
+          "path": "vendor/PIL/McIdasImagePlugin.py",
+          "sha256": "6da388903f822087828011537fc928b3ddbc3ca06e094a9861adfcbb75844bff"
+        },
+        {
+          "bytes": 2564,
+          "path": "vendor/PIL/MicImagePlugin.py",
+          "sha256": "6a8230916572aff5fe74fbc1ea57593891776bd91dfce7ae116dec6b2e58d103"
+        },
+        {
+          "bytes": 2010,
+          "path": "vendor/PIL/MpegImagePlugin.py",
+          "sha256": "83b05977dde45a9162e35486ff0285a22d3210fb22a08e248f8e5bd85fb756bc"
+        },
+        {
+          "bytes": 6722,
+          "path": "vendor/PIL/MpoImagePlugin.py",
+          "sha256": "4b8e6ab7b39c63bac18d8970124d27526123e483aee73f0a54ba34eba5754411"
+        },
+        {
+          "bytes": 5892,
+          "path": "vendor/PIL/MspImagePlugin.py",
+          "sha256": "a3193f30b503bf3278243b8e6421e49aa38f5e7886e363c73b2346c1eeb4b256"
+        },
+        {
+          "bytes": 1216,
+          "path": "vendor/PIL/PaletteFile.py",
+          "sha256": "b2e0dd00be953258d7c38a049f5be14ede03438bdba481c6777038a313a013ab"
+        },
+        {
+          "bytes": 8748,
+          "path": "vendor/PIL/PalmImagePlugin.py",
+          "sha256": "589d5bf08d714d20176032612299151422eed8b9696e2043e5dd47afe9b6974f"
+        },
+        {
+          "bytes": 1601,
+          "path": "vendor/PIL/PcdImagePlugin.py",
+          "sha256": "570799d74f0704778d11fb28136e84391e24b71a8d1923963a7779f03852f05a"
+        },
+        {
+          "bytes": 7147,
+          "path": "vendor/PIL/PcfFontFile.py",
+          "sha256": "34f650d1791b181f2e4e51aa82620f1a4c2e2cc601772903795baf160202ec95"
+        },
+        {
+          "bytes": 6224,
+          "path": "vendor/PIL/PcxImagePlugin.py",
+          "sha256": "d9daa78d18d22db8e6f0ea6e6f8b194613887582dd9f7cbb43f11357c12688e4"
+        },
+        {
+          "bytes": 9349,
+          "path": "vendor/PIL/PdfImagePlugin.py",
+          "sha256": "01b240d9fe2acc7f06d6895f9a4d7c4b3425731dd6b22a546037396dc47c5af9"
+        },
+        {
+          "bytes": 37987,
+          "path": "vendor/PIL/PdfParser.py",
+          "sha256": "2e7997d029bb650c06901d6e60fe2bbd7654904466511ce6628efcce37aae952"
+        },
+        {
+          "bytes": 1758,
+          "path": "vendor/PIL/PixarImagePlugin.py",
+          "sha256": "97fe06c017749804e72176096f09a6383536bcfef07b02eee8146f887081d842"
+        },
+        {
+          "bytes": 51117,
+          "path": "vendor/PIL/PngImagePlugin.py",
+          "sha256": "8cf04da99e74b71147588b038a471d91e7817cb358d4fc53e70cdc3cc7267264"
+        },
+        {
+          "bytes": 12370,
+          "path": "vendor/PIL/PpmImagePlugin.py",
+          "sha256": "40933e57ea1d57bc3ea6b03b0796cb45073291d0b877b389e4105b0af3cf2336"
+        },
+        {
+          "bytes": 8685,
+          "path": "vendor/PIL/PsdImagePlugin.py",
+          "sha256": "2269cd446e1500db361804d754407943ecb2d49b2473a5d1551b59622d9f00b8"
+        },
+        {
+          "bytes": 6918,
+          "path": "vendor/PIL/PSDraw.py",
+          "sha256": "28c0468f7bd7685a5b95a21c03d2a31454e975a978d40420818f94833aa83244"
+        },
+        {
+          "bytes": 8572,
+          "path": "vendor/PIL/QoiImagePlugin.py",
+          "sha256": "44f3badd0b201c0b323e973187bca678c6259e356ee604f910ba2592f26dd2f7"
+        },
+        {
+          "bytes": 100,
+          "path": "vendor/PIL/report.py",
+          "sha256": "e0963af8853bb07d512ae45b3afcb57d4b74740a22efd157e2d609377a750d3d"
+        },
+        {
+          "bytes": 6389,
+          "path": "vendor/PIL/SgiImagePlugin.py",
+          "sha256": "dd097cf6cf2fc9c3568dcc49c0cc36f2292c57d623db15a828143a7390c75c18"
+        },
+        {
+          "bytes": 10249,
+          "path": "vendor/PIL/SpiderImagePlugin.py",
+          "sha256": "06c83aa5f64c72d6acd71631fffa0bf9966c79445e65d9cbcb96be68a1098691"
+        },
+        {
+          "bytes": 4589,
+          "path": "vendor/PIL/SunImagePlugin.py",
+          "sha256": "1ddc64864d29c69046c5884f25f0832f0b1870ed4a8f18eda6534c15889b22f9"
+        },
+        {
+          "bytes": 1442,
+          "path": "vendor/PIL/TarIO.py",
+          "sha256": "06a6140a10816fd17b4a1fae67cea2cf50eda32d83d286cdc069bae73d6b75cd"
+        },
+        {
+          "bytes": 6980,
+          "path": "vendor/PIL/TgaImagePlugin.py",
+          "sha256": "daf0ec1537015011f0d55f34c2956fe2d8292c36cfafac951e2e85bdaa9fd076"
+        },
+        {
+          "bytes": 85029,
+          "path": "vendor/PIL/TiffImagePlugin.py",
+          "sha256": "20aed4af5df534dc89113fb0939d2dccb912c9ded32359704844b837fb71cb9c"
+        },
+        {
+          "bytes": 17082,
+          "path": "vendor/PIL/TiffTags.py",
+          "sha256": "fa06d72d9e6b9470fa72bc2d63a4e469f0e6dad6a695ce6ff1eec58d2f0f7088"
+        },
+        {
+          "bytes": 5704,
+          "path": "vendor/PIL/WalImageFile.py",
+          "sha256": "2dfbaafd667f57fa27c2e71f51ce8659fbd8ef3fcae2cfb911d6901aeff60c3e"
+        },
+        {
+          "bytes": 10010,
+          "path": "vendor/PIL/WebPImagePlugin.py",
+          "sha256": "6055a8ebf158052af301fe9731b9ab178611b51e31eed61e702585ec4035dd64"
+        },
+        {
+          "bytes": 5243,
+          "path": "vendor/PIL/WmfImagePlugin.py",
+          "sha256": "6758731ae1c6b74f2d04bb3180157b65538b7503f2903318778446930d49f2bc"
+        },
+        {
+          "bytes": 2669,
+          "path": "vendor/PIL/XbmImagePlugin.py",
+          "sha256": "15de86543128ef79f2148080dd9df0e0b8e4c28656be11c1eab2829b9c95ae1a"
+        },
+        {
+          "bytes": 4400,
+          "path": "vendor/PIL/XpmImagePlugin.py",
+          "sha256": "8ed50a6af242630200b09689c12c7cbc9b31d684db0b2c1f0f178f10d980f77c"
+        },
+        {
+          "bytes": 2115,
+          "path": "vendor/PIL/XVThumbImagePlugin.py",
+          "sha256": "70949aa6405ab05b75d4ee97617c6a73203e9e3c40e410f7c0784d8fa542ec59"
+        },
+        {
+          "bytes": 35800,
+          "path": "video-ip-cover-packaging/assets/render_covers.py",
+          "sha256": "de17adb62c039b0947d5bc51ee1e8eebbb5d6c3d6a8679f5afc4696cdfcaf8eb"
+        },
+        {
+          "bytes": 3207,
+          "path": "video-ip-cover-packaging/scripts/check_portable_dependencies.py",
+          "sha256": "8215f4c7dda158d9afc2763542a61bb0d3f8331fa4016d44067c577f4379d1a5"
+        },
+        {
+          "bytes": 19243,
+          "path": "video-ip-cover-packaging/scripts/render_default_covers.py",
+          "sha256": "528130e029f82fd69a12df643f4028c6c4579b378a1ccb6ee1bcf5df3d955d64"
+        },
+        {
+          "bytes": 56900,
+          "path": "video-settings.mjs",
+          "sha256": "df7763bedcbeba31ca75fff293c744f00f04d3c409192282dff6cd2174a80a49"
+        },
+        {
+          "bytes": 6941,
+          "path": "word_safe_auto_editor.py",
+          "sha256": "84e516af113638713359d63715e55e55c8cf96bb66be73acb43ac2a4f6c9cf33"
+        },
+        {
+          "bytes": 57672,
+          "path": "writer_control.py",
+          "sha256": "ebf268a29f5389f894f901c264754d7a0830f25d261638ff1d4e513f25fca9e7"
+        },
+        {
+          "bytes": 54159,
+          "path": "writer-control.mjs",
+          "sha256": "307878707f7289dcc897b41da10b1c1af97363e8c22d2a3ef089917919b27ddd"
+        }
+      ],
+      "receiptPolicy": "codec-peak-v1",
+      "schemaVersion": 1
+    },
+    "runtime": {
+      "ffmpeg": {
+        "path": "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffmpeg",
+        "sha256": "365a70c35bc58407715211bc453b47a5a2c4985200ce9e5e5daa3c50de4c10f5"
+      },
+      "ffprobe": {
+        "path": "/Applications/汇作AI.app/Contents/Resources/baishang-entry/app/input/packages/dsh-media-runtime-darwin-arm64/bin/ffprobe",
+        "sha256": "94a44b3c13555a6d16dbbedafa033b011965e7d9d33908cb92dacb1bff86673f"
+      }
+    }
+  }
+}

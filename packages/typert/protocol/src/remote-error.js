@@ -7,7 +7,9 @@
  * Discrimination is always by `code`, never by instanceof.
  */
 export class RemoteError extends Error {
+    /** Stable failure code carried on the wire. */
     code;
+    /** Structured payload for this failure code. */
     details;
     /** Structural marker: cross-realm/bundle identification never uses instanceof. */
     isDSHRemoteError = true;

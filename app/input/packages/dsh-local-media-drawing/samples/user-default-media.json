@@ -17,8 +17,8 @@
     "scope": "BUNDLED_CLIENT_STYLE_PREVIEW",
     "evidence": {
       "path": "samples/user-display-authorization.json",
-      "bytes": 610,
-      "sha256": "0b36c1f9e4d35836f7aa973f2d3d41bc88b346f1c34da1d59d729d12975bfc2e"
+      "bytes": 626,
+      "sha256": "98816ed9d48635fca282f7ebac4eee7bec94e5b9efdd93eebe9cb3c73bb2b259"
     }
   },
   "media": {

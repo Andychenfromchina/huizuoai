@@ -104,16 +104,18 @@ describe('TodoPanel', () => {
   })
 })
 
-/** Dock props stub: the adapter reads the 'todos' projection only; the rest of the owner share is unused. */
-function dockProps(store: ReturnType<typeof createSnapshotStore<{ value: readonly TodoItem[] | null | undefined }>>): TodoDockProps {
-  const useProjection = (_key: string, selector?: (v: unknown) => unknown) =>
-    bindSnapshotSelector(store)(s => (selector ?? (v => v))(s.value))
+type PlanSnapshot = { value: readonly TodoItem[] | null | undefined; end?: 'interrupted' | 'ended' | null }
+
+/** Bind the dock to host-owned checklist and turn-end snapshots. */
+function dockProps(store: ReturnType<typeof createSnapshotStore<PlanSnapshot>>): TodoDockProps {
+  const useProjection = (key: string, selector?: (v: unknown) => unknown) =>
+    bindSnapshotSelector(store)(s => (selector ?? (v => v))(key === 'todos' ? s.value : s.end))
   return { useProjection, t } as unknown as TodoDockProps
 }
 
 describe('TodoDock', () => {
   it('reads the host-computed todos projection and follows pushed updates', () => {
-    const store = createSnapshotStore<{ value: readonly TodoItem[] | null | undefined }>({ value: undefined })
+    const store = createSnapshotStore<PlanSnapshot>({ value: undefined })
     render(<TodoDock {...dockProps(store)} />)
     // Capability absent (no baseline/frame yet) renders nothing.
     expect(screen.queryByTestId('todo-panel')).toBeNull()
@@ -122,6 +124,22 @@ describe('TodoDock', () => {
     // The pre-first-write whole value (null) retires the strip (the panel owns no data).
     act(() => { store.set({ value: null }) })
     expect(screen.queryByTestId('todo-panel')).toBeNull()
+  })
+
+  it('shows unchecked work as unconfirmed on end, including when reopening an interrupted plan', () => {
+    const plan: TodoItem[] = [...LIST, ...['校对', '封面', '发布'].map(content => ({ content, status: 'pending' as const }))]
+    const store = createSnapshotStore<PlanSnapshot>({ value: plan, end: 'interrupted' })
+    render(<TodoDock {...dockProps(store)} />)
+    expect(screen.getByText('任务清单 · 本轮已中止')).toBeTruthy()
+    expect(screen.getByText('1 已完成 · 5 未确认')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getAllByRole('img', { name: '未确认' })).toHaveLength(5)
+    expect(screen.queryByRole('img', { name: '进行中' })).toBeNull()
+    act(() => { store.set({ value: LIST, end: null }) })
+    expect(screen.getByText('1 已完成 · 1 进行中 · 1 待处理')).toBeTruthy()
+    act(() => { store.set({ value: LIST, end: 'ended' }) })
+    expect(screen.getByText('任务清单 · 本轮已结束')).toBeTruthy()
+    expect(screen.getByText('1 已完成 · 2 未确认')).toBeTruthy()
   })
 
   it('registers before the goal and queue entries', () => {

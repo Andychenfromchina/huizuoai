@@ -37,7 +37,7 @@ function execute(ctx: Context, callId: string) {
 describe('tools body fence', () => {
   it('requires the original pre-execute scope', async () => {
     const ctx = await harness()
-    expect(() => ctx.tools.bindBodyFence(() => undefined)).toThrow('TOOL_BODY_FENCE_EXECUTION_REQUIRED')
+    expect(() =>{  ctx.tools.bindBodyFence(() => undefined) }).toThrow('TOOL_BODY_FENCE_EXECUTION_REQUIRED')
   })
 
   it('keeps independent fences across successive executions and rechecks before each body', async () => {
@@ -46,7 +46,7 @@ describe('tools body fence', () => {
     const checks: string[] = []
     registerProbe(ctx, executions)
     ctx.on('tools/pre-execute', (exec, next) => {
-      ctx.tools.bindBodyFence(execution => {
+      ctx.tools.bindBodyFence((execution) => {
         checks.push(execution.callId)
         if (execution !== exec || execution.callId !== exec.callId) throw new Error('MEMBERSHIP_REVIEW_CONTEXT_CHANGED')
       })
@@ -104,7 +104,7 @@ describe('tools body fence', () => {
     registerProbe(ctx, executions)
     ctx.on('tools/pre-execute', (_exec, next) => {
       ctx.tools.bindBodyFence(() => {
-        expect(() => ctx.tools.bindBodyFence(() => undefined)).toThrow('TOOL_BODY_FENCE_BINDING_INVALID')
+        expect(() =>{  ctx.tools.bindBodyFence(() => undefined) }).toThrow('TOOL_BODY_FENCE_BINDING_INVALID')
       })
       return next()
     })
@@ -119,7 +119,7 @@ describe('tools body fence', () => {
     const executions: string[] = []
     registerProbe(ctx, executions)
     ctx.on('tools/pre-execute', (_exec, next) => {
-      Reflect.apply(ctx.tools.bindBodyFence, ctx.tools, [() => Promise.resolve()])
+      Reflect.apply(ctx.tools.bindBodyFence.bind(ctx.tools), ctx.tools, [() => Promise.resolve()])
       return next()
     })
     const result = await execute(ctx, 'asynchronous')

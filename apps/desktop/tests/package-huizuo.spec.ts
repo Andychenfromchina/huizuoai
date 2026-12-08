@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resolveDesktopBuildProvenance } from '../scripts/desktop-build-commit.mjs'
+import { resolveDesktopBuildSource } from '../scripts/desktop-build-commit.mjs'
 import { validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
 import { runHuizuoPackage } from '../scripts/package-huizuo.ts'
 import { runDesktopPackage } from '../scripts/package-target.ts'
@@ -23,7 +23,7 @@ afterEach(() => {
 function invocation() {
   const root = mkdtempSync(join(REPOSITORY, '.huizuo-entry-test-'))
   roots.push(root)
-  const rows = ['package.json', 'app/agent-host/lib/profile-paths.mjs', 'apps/desktop/config/huizuo-product.json', 'apps/desktop/src/huizuo-product-adapter.ts'].map(name => {
+  const rows = ['package.json', 'app/agent-host/lib/profile-paths.mjs', 'apps/desktop/config/huizuo-product.json', 'apps/desktop/src/huizuo-product-adapter.ts'].map((name) => {
     const digest = createHash('sha256').update(readFileSync(join(REPOSITORY, name))).digest('hex')
     return `file\t${digest}\t${name}`
   })
@@ -69,8 +69,8 @@ describe('Huizuo normal CLI and source-delivery identity', () => {
     for (const environment of resolved) {
       expect(environment).toMatchObject({ DSH_CLIENT_VERSION: product.employeeVersion, DSH_CLIENT_BUILD_NUMBER: product.buildNumber })
     }
-    expect(JSON.parse(readFileSync(join(REPOSITORY, 'package.json'), 'utf8')).version).toBe('0.2.2-rc.1')
-    expect(JSON.parse(readFileSync(join(REPOSITORY, 'apps/desktop/package.json'), 'utf8')).version).toBe('0.2.2-rc.1')
+    expect(JSON.parse(readFileSync(join(REPOSITORY, 'package.json'), 'utf8'))).toHaveProperty('version', '0.2.2-rc.1')
+    expect(JSON.parse(readFileSync(join(REPOSITORY, 'apps/desktop/package.json'), 'utf8'))).toHaveProperty('version', '0.2.2-rc.1')
   })
 
   it('reaches the real target runner without reading signing dotenv files', () => {
@@ -93,17 +93,17 @@ describe('Huizuo normal CLI and source-delivery identity', () => {
   it('keeps the upstream commit distinct from the actual source revision without Git', () => {
     const { env, manifest, upstream } = invocation()
     const sourceRevision = `sha256:${createHash('sha256').update(readFileSync(manifest)).digest('hex')}`
-    const provenance = resolveDesktopBuildProvenance(join(REPOSITORY, 'definitely-no-git'), { ...env,
+    const buildSource = resolveDesktopBuildSource(join(REPOSITORY, 'definitely-no-git'), { ...env,
       HUIZUO_SOURCE_REVISION: sourceRevision, HUIZUO_UPSTREAM_BASE_COMMIT: upstream,
       DSH_DESKTOP_BUILD_COMMIT: upstream, DSH_DESKTOP_BUILD_DIRTY: '1' })
-    expect(provenance).toEqual({ packaged: { commit: upstream, dirty: true }, commitRole: 'upstream-base', sourceRevision })
-    expect(() => resolveDesktopBuildProvenance(REPOSITORY, { HUIZUO_PRODUCT_CONFIG: env.HUIZUO_PRODUCT_CONFIG })).toThrow('source-manifest')
+    expect(buildSource).toEqual({ packaged: { commit: upstream, dirty: true }, commitRole: 'upstream-base', sourceRevision })
+    expect(() => resolveDesktopBuildSource(REPOSITORY, { HUIZUO_PRODUCT_CONFIG: env.HUIZUO_PRODUCT_CONFIG })).toThrow('source-manifest')
   })
 
   it('admits only the explicit unsigned-credential-free preparation phase', () => {
     const { env } = invocation()
     const target = { platform: 'darwin', arch: 'arm64' } as const
-    expect(() => validateDesktopPackageEnvironment({ ...env, HUIZUO_PRE_SIGNING_PREPARE: '1' }, target, { prepareOnly: true })).not.toThrow()
-    expect(() => validateDesktopPackageEnvironment({ ...env, HUIZUO_PRE_SIGNING_PREPARE: '1' }, target, {})).toThrow('pre-signing preparation')
+    expect(() =>{  validateDesktopPackageEnvironment({ ...env, HUIZUO_PRE_SIGNING_PREPARE: '1' }, target, { prepareOnly: true }) }).not.toThrow()
+    expect(() =>{  validateDesktopPackageEnvironment({ ...env, HUIZUO_PRE_SIGNING_PREPARE: '1' }, target, {}) }).toThrow('pre-signing preparation')
   })
 })

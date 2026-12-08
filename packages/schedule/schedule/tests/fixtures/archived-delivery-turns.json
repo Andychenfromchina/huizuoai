@@ -1,0 +1,35 @@
+{
+  "read": [
+    {"scheduledAt":"2026-11-30T10:00:00.000Z","deliveredAt":"2026-11-30T10:00:01.171Z","messageId":"delivery-74","targetSessionId":"session-delivery-history","prompt":"只读查阅视频号"},
+    {"scheduledAt":"2026-11-30T16:00:00.000Z","deliveredAt":"2026-11-30T16:00:00.825Z","messageId":"delivery-76","targetSessionId":"session-delivery-history","prompt":"只读查阅视频号"},
+    {"scheduledAt":"2026-11-30T22:00:00.000Z","deliveredAt":"2026-11-30T22:00:01.281Z","messageId":"delivery-77","targetSessionId":"session-delivery-history","prompt":"只读查阅视频号"}
+  ],
+  "produce": [
+    {"scheduledAt":"2026-11-30T13:00:00.000Z","deliveredAt":"2026-11-30T13:00:02.414Z","messageId":"delivery-75","targetSessionId":"session-delivery-history","prompt":"制作并发布视频"}
+  ],
+  "earlierUnverifiedRead": {"status":"MATCH_REQUIRES_REVIEW","platform":"wechat_channels","manifest_path":"media-output/example/manifest.json","receipt_persisted":true,"inspection":{"management_target_controls":{"status":"BOUND_ROW_INSPECTED"},"management_row_count":20,"read_completed":true,"session_verified":true},"receipt":{"persisted":true,"sha256":"825da4cfd93bb05fbcb79ffc8a32a8bdd41a0d063655ca9231d475a962eba2bc"}},
+  "originalInspection": {"callTime":1796026317006,"resultTime":1796026322302,"observed_at":"2026-11-30T08:12:01.842Z","external_writes_performed":false,"upload_attempted":false,"submit_attempted":false,"inspection":{"identity_verified":false,"list_root_verified":true,"operator_verified":true,"identity_check_mode":"SKIPPED_BY_DEFAULT","target_account_mode":"CURRENT_AUTHENTICATED_SESSION"}},
+  "events": [
+    {"type":"agent/inbox/spliced","seq":4754,"time":1796032801155,"data":{"target":"next-turn","start":0,"inserted":[{"content":[{"type":"text","text":"[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"schedule_id\":\"schedule-read\",\"occurrence_at\":\"2026-11-30T10:00:00.000Z\",\"occurrence_at_local\":\"2026-11-30T18:00:00+08:00\",\"reminder_prompt\":\"只读查阅视频号\"}]"}],"source":{"kind":"schedule"},"role":"user","id":"delivery-74"}]}},
+    {"type":"turn/start","seq":4755,"time":1796032801156,"data":{"turn":74}},
+    {"type":"agent/inbox/spliced","seq":4756,"time":1796032801156,"data":{"target":"next-turn","start":0,"removedCount":1,"inserted":[]}},
+    {"type":"step/start","seq":4757,"time":1796032801657,"data":{"turn":74,"step":1}},
+    {"type":"user/message","seq":4758,"time":1796032801659,"data":{"content":[{"type":"text","text":"[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"schedule_id\":\"schedule-read\",\"occurrence_at\":\"2026-11-30T10:00:00.000Z\",\"occurrence_at_local\":\"2026-11-30T18:00:00+08:00\",\"reminder_prompt\":\"只读查阅视频号\"}]"}],"source":{"kind":"schedule"},"role":"user","id":"delivery-74"},"surfaceOp":"append"},
+    {"type":"tool/call","seq":4762,"time":1796032821229,"data":{"turn":74,"step":1,"callId":"read-call","name":"platform_publish_status_read","arguments":"{\"manifestPath\": \"media-output/example/manifest.json\", \"platform\": \"wechat_channels\"}"}},
+    {"type":"tool/result","seq":4763,"time":1796032821242,"data":{"turn":74,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"read-call"},"toolCallId":"read-call","content":[{"type":"text","text":"Error: 任务身份或快照无法核对，已停止本次派发；保留原任务与结果。"}],"isError":true,"id":"read-rejection"},"error":{"code":"SCHEDULE_TASK_SOURCE_UNBOUND"}},"sourceEventSeqs":[4762],"surfaceOp":"append"},
+    {"type":"step/end","seq":4764,"time":1796032821244,"data":{"turn":74,"step":1}},
+    {"type":"turn/end","seq":4765,"time":1796032821834,"data":{"turn":74,"reason":{"kind":"blocked"}}},
+    {"type":"agent/inbox/spliced","seq":4767,"time":1796043602392,"data":{"target":"next-turn","start":0,"inserted":[{"content":[{"type":"text","text":"[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"schedule_id\":\"schedule-produce\",\"occurrence_at\":\"2026-11-30T13:00:00.000Z\",\"occurrence_at_local\":\"2026-11-30T21:00:00+08:00\",\"reminder_prompt\":\"制作并发布视频\"}]"}],"source":{"kind":"schedule"},"role":"user","id":"delivery-75"}]}},
+    {"type":"turn/start","seq":4768,"time":1796043602393,"data":{"turn":75}},
+    {"type":"agent/inbox/spliced","seq":4769,"time":1796043602394,"data":{"target":"next-turn","start":0,"removedCount":1,"inserted":[]}},
+    {"type":"turn/end","seq":4770,"time":1796043602444,"data":{"turn":75,"reason":{"kind":"blocked"}}},
+    {"type":"agent/inbox/spliced","seq":4772,"time":1796054400802,"data":{"target":"next-turn","start":0,"inserted":[{"content":[{"type":"text","text":"[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"schedule_id\":\"schedule-read\",\"occurrence_at\":\"2026-11-30T16:00:00.000Z\",\"occurrence_at_local\":\"2026-12-01T00:00:00+08:00\",\"reminder_prompt\":\"只读查阅视频号\"}]"}],"source":{"kind":"schedule"},"role":"user","id":"delivery-76"}]}},
+    {"type":"turn/start","seq":4773,"time":1796054400803,"data":{"turn":76}},
+    {"type":"agent/inbox/spliced","seq":4774,"time":1796054400803,"data":{"target":"next-turn","start":0,"removedCount":1,"inserted":[]}},
+    {"type":"turn/end","seq":4775,"time":1796054400842,"data":{"turn":76,"reason":{"kind":"blocked"}}},
+    {"type":"agent/inbox/spliced","seq":4777,"time":1796076001033,"data":{"target":"next-turn","start":0,"inserted":[{"content":[{"type":"text","text":"[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"schedule_id\":\"schedule-read\",\"occurrence_at\":\"2026-11-30T22:00:00.000Z\",\"occurrence_at_local\":\"2026-12-01T06:00:00+08:00\",\"reminder_prompt\":\"只读查阅视频号\"}]"}],"source":{"kind":"schedule"},"role":"user","id":"delivery-77"}]}},
+    {"type":"turn/start","seq":4778,"time":1796076001034,"data":{"turn":77}},
+    {"type":"agent/inbox/spliced","seq":4779,"time":1796076001034,"data":{"target":"next-turn","start":0,"removedCount":1,"inserted":[]}},
+    {"type":"turn/end","seq":4780,"time":1796076001452,"data":{"turn":77,"reason":{"kind":"blocked"}}}
+  ]
+}

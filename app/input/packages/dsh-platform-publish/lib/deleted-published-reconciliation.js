@@ -5,7 +5,7 @@ import {
   CREATOR_IDENTITY_CHECK_MODES, PLATFORM_ORIGINS, PlatformBridgeError,
 } from './contracts.js';
 import { COMPOSE_PAGE_BINDING_SCHEMA, COMPOSE_PAGE_BINDING_STATE_SCHEMA } from './compose-page-bindings.js';
-import { readResolvedCleanupIntent, hasAuthorityRepost } from './deleted-draft-facts.js';
+import { readResolvedCleanupIntent, hasAuthorityRepost, hasAuthorityRepublish } from './deleted-draft-facts.js';
 
 const HEX64 = /^[0-9a-f]{64}$/u;
 const BINDING_KEYS = ['intent_id', 'package_id', 'source_video_sha256', 'platform',
@@ -195,5 +195,80 @@ export async function reconcileDeletedPublishedWork({ stored, authority, package
     proof: { id, persisted: true, path: receipt.path, sha256: receipt.sha256 },
     historical_outcome_unchanged: true, external_writes_performed: false,
     upload_attempted: false, submit_attempted: false, publication_or_retry_permission: false,
+  };
+}
+
+/**
+ * Releases the compose page of an earlier submission whose outcome is still unknown, so that one intentional
+ * republication requested by the current human message can open its own page. The earlier submission stays recorded
+ * as attempted once with an unknown outcome: nothing here reads, disproves or changes it, and no platform is touched.
+ * @param {object} input
+ * @param {object} input.stored The earlier page binding, as loaded from the binding store.
+ * @param {object} input.authority Current publication authority; it must carry the republication for this platform.
+ * @param {string} input.newIntentId Intent that the current human message created.
+ * @param {string} input.packageId Package of the current manifest.
+ * @param {string} input.sourceVideoSha256 Source video of the current manifest.
+ * @param {string} input.manifestSha256 Digest of the current manifest.
+ * @param {string} input.platform Platform id.
+ * @param {object} input.composeBindings Binding store.
+ * @param {(id: string, proof: object) => Promise<object>} input.persistProof Durable writer, as for a deletion proof.
+ * @param {() => number} [input.clock] Millisecond clock.
+ * @returns {Promise<object>} The release, with the persisted proof and the terminal revision of the earlier page.
+ */
+export async function releaseSubmittedPageForRepublish({ stored, authority, newIntentId, packageId, sourceVideoSha256,
+  manifestSha256, platform, composeBindings, persistProof, clock = Date.now }) {
+  if (!Object.hasOwn(PLATFORM_ORIGINS, platform) || !HEX64.test(sourceVideoSha256 ?? '') || !HEX64.test(manifestSha256 ?? '') ||
+      !HEX64.test(newIntentId ?? '') || typeof packageId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/u.test(packageId) ||
+      typeof composeBindings?.markTerminal !== 'function' || typeof persistProof !== 'function' || typeof clock !== 'function') {
+    fail('INTENTIONAL_REPUBLISH_INPUT_INVALID', '再次发布缺少固定Host绑定');
+  }
+  const auth = record(authority);
+  if (!auth || !hasAuthorityRepublish(authority, platform) || typeof auth.humanMessageId !== 'string' || !auth.humanMessageId ||
+      !Number.isSafeInteger(auth.turn) || typeof auth.authorizationText !== 'string' || !auth.authorizationText) {
+    fail('INTENTIONAL_REPUBLISH_AUTHORITY_REQUIRED', '当前人工消息没有要求在该平台再次发布');
+  }
+  const old = record(stored), owner = record(old?.owner), state = record(old?.state);
+  if (!old || !owner || !state || owner.schema_version !== COMPOSE_PAGE_BINDING_SCHEMA ||
+      state.schema_version !== COMPOSE_PAGE_BINDING_STATE_SCHEMA || state.binding_id !== owner.binding_id ||
+      owner.platform !== platform || owner.origin !== PLATFORM_ORIGINS[platform] ||
+      (owner.package_id !== packageId && owner.source_video_sha256 !== sourceVideoSha256) ||
+      typeof owner.intent_id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,299}$/u.test(owner.intent_id) || owner.intent_id === newIntentId ||
+      state.state !== 'PREPARED' || state.submit_attempt_count !== 1 || !Number.isSafeInteger(state.revision) ||
+      ![owner.binding_id, old.owner_sha256, old.state_sha256, state.video_file_binding_sha256].every(v => HEX64.test(v ?? ''))) {
+    fail('INTENTIONAL_REPUBLISH_PRIOR_BINDING_MISMATCH', '原页面记录不是该平台本作品的一次已提交记录');
+  }
+  const now = Number(clock());
+  if (!Number.isFinite(now)) fail('INTENTIONAL_REPUBLISH_CLOCK_INVALID', '当前检查时钟不可用');
+  const binding = Object.freeze(Object.fromEntries(BINDING_KEYS.map(key => [key, owner[key]])));
+  const proof = Object.freeze({
+    schema_version: 'baishang-intentional-republish-release-proof.v1',
+    platform, old_intent_id: owner.intent_id, new_intent_id: newIntentId, package_id: packageId,
+    manifest_sha256: manifestSha256, source_video_sha256: sourceVideoSha256,
+    binding_id: owner.binding_id, owner_sha256: old.owner_sha256, prior_state_sha256: old.state_sha256,
+    prior_state_revision: state.revision, prior_state: 'PREPARED', prior_submit_attempt_count: 1,
+    video_file_binding_sha256: state.video_file_binding_sha256, resume_state_sha256: state.resume_state_sha256 ?? null,
+    human_message_id: auth.humanMessageId, turn: auth.turn, authorization_text_sha256: hash(auth.authorizationText),
+    original_publication: 'UNKNOWN', original_submission_disproved: false, observed_at: new Date(now).toISOString(),
+    historical_outcome_unchanged: true, external_writes_performed: false, upload_attempted: false, submit_attempted: false,
+  });
+  const proofSha256 = hash(`${JSON.stringify(proof, null, 2)}\n`);
+  const id = `intentional-republish-${proofSha256}`;
+  const receipt = record(await persistProof(id, proof));
+  if (!receipt || receipt.persisted !== true || receipt.sha256 !== proofSha256 ||
+      typeof receipt.path !== 'string' || !isAbsolute(receipt.path)) {
+    fail('INTENTIONAL_REPUBLISH_PROOF_NOT_PERSISTED', '再次发布的释放记录未先持久化，保留原未决页面');
+  }
+  const terminal = await composeBindings.markTerminal(binding, {
+    expected_revision: state.revision, video_file_binding_sha256: state.video_file_binding_sha256,
+  });
+  if (terminal?.state?.state !== 'TERMINAL' || terminal.state.submit_attempt_count !== 1 ||
+      terminal.state.revision !== state.revision + 1) {
+    fail('INTENTIONAL_REPUBLISH_TERMINAL_UNVERIFIED', '原页面终态回执未保持原提交历史');
+  }
+  return {
+    status: 'ORIGINAL_PAGE_RELEASED_FOR_REPUBLISH', platform, intent_id: owner.intent_id, new_intent_id: newIntentId,
+    state: 'TERMINAL', revision: terminal.state.revision, submit_attempt_count: 1, original_publication: 'UNKNOWN',
+    proof: { id, persisted: true, path: receipt.path, sha256: receipt.sha256 },
+    historical_outcome_unchanged: true, external_writes_performed: false, upload_attempted: false, submit_attempted: false,
   };
 }

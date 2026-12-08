@@ -181,7 +181,9 @@ export function stepTools(world) {
         const seconds = m ? world.durations?.[m[1]] : undefined;
         return ok({ schema_version: 'baishang-local-exec.v1', status: 'COMPLETED', exit_code: seconds ? 0 : 1, stdout: seconds ? String(seconds) + '\n' : '' });
       }
-      const path = args.source_hash?.path ?? ''; return ok({ status: 'COMPLETED', exit_code: 0, stdout: sha(path) + '  ' + path });
+      const path = args.source_hash?.path ?? '';
+      const digest = world.postprocess.sourcePath === path ? createHash('sha256').update(readFileSync(path)).digest('hex') : sha(path);
+      return ok({ status: 'COMPLETED', exit_code: 0, stdout: digest + '  ' + path });
     },
     // As the harness glob answers: {root, paths}; paths are absolute, or relative to the session workspace (/ws) when
     // the folder is inside it. world.globText = true answers with text lines only (the render, no value).
@@ -258,15 +260,15 @@ export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), '
   world.ctx = ctx;
   if (withServices) {
     services.set('videoSettingsBindings', {
-      captureGenerationOwner: () => ({ accountOwner: { ...OWNER }, assertCurrent() { if (world.memberChanged) throw Object.assign(new Error('changed'), { code: 'MEMBER_CHANGED' }); } }),
+      captureGenerationOwner: () => ({ accountOwner: { ...OWNER }, ownerEpoch: 'epoch-1', assertCurrent() { if (world.memberChanged) throw Object.assign(new Error('changed'), { code: 'MEMBER_CHANGED' }); } }),
       assertContentReadPath() {},
       async prepareGenerationPostprocess(durableJobId) {
         world.postprocessPrepared = (world.postprocessPrepared ?? 0) + 1;
         if (world.postprocess.prepareThrows) throw Object.assign(new Error('本地后期入口暂不可用'), { code: world.postprocess.prepareThrows });
         const p = world.postprocess.presentation, targets = [...(p.localSubtitles ? [{ kind: 'subtitle', ratio: '9:16' }] : []), ...(p.localCover ? [{ kind: 'cover', platform: 'douyin', orientation: 'vertical' }] : [])];
-        return { status: targets.length ? 'PENDING' : 'NOT_REQUESTED', presentation: p, subtitle: p.localSubtitles ? 'REQUESTED' : 'DISABLED', sourceVideo: '/ws/ark/out/source.mp4', workId: 'work-gen', sourceVersion: 1,
+        return { status: targets.length ? 'PENDING' : 'NOT_REQUESTED', presentation: p, subtitle: p.localSubtitles ? 'REQUESTED' : 'DISABLED', sourceVideo: world.postprocess.sourcePath ?? '/ws/ark/out/source.mp4', workId: 'work-gen', sourceVersion: 1,
           ...(targets.length ? { request: { action: 'render', ownerEpoch: 'epoch-1', task: { sessionId: SESSION, taskId: 'generation-1' }, operationId: 'generation-postprocess-' + sha(durableJobId).slice(0, 16), targets,
-            source: { path: '/ws/ark/out/source.mp4', sha256: 'e'.repeat(64) }, content: { title: '新作品' } } } : {}) };
+            source: { path: world.postprocess.sourcePath ?? '/ws/ark/out/source.mp4', sha256: world.postprocess.sourceSha256 ?? 'e'.repeat(64) }, content: { title: '新作品' } } } : {}) };
       },
     });
     services.set('characterSettings', { async readDirectory(owner) { owner.assertCurrent(); if (world.dirFails > 0) { world.dirFails--; throw Object.assign(new Error('x'), { code: 'STORAGE_INVALID' }); } return { revision: sha(world.roles), config: { schemaVersion: 1, characters: structuredClone(world.roles) } }; } });
@@ -312,6 +314,6 @@ export function createHost(mod, world, { userData = mkdtempSync(join(tmpdir(), '
     }
     return r;
   };
-  return { ctx, call, produce, records, userData, recordFile, readRecord: () => JSON.parse(readFileSync(recordFile, 'utf8')), writeRecord: v => writeFileSync(recordFile, JSON.stringify(v)), services, human,
+  return { ctx, agent, call, produce, records, userData, recordFile, readRecord: () => JSON.parse(readFileSync(recordFile, 'utf8')), writeRecord: v => writeFileSync(recordFile, JSON.stringify(v)), services, human,
     hostCalls: name => world.calls.filter(c => c.host && (!name || c.name === name)) };
 }

@@ -4,7 +4,7 @@ All prior notices below remain applicable.
 
 Current native candidate: 8.0.3-huizuo.9-color-metadata-candidate.
 Adds LGPL h264_metadata bitstream filter and existing CBS H264 dependency; no source edits.
-Prior licenses and corresponding source provenance below remain applicable.
+The prior licenses and records of the corresponding source below remain applicable.
 
 Current candidate: FFmpeg 8.0.3-huizuo.8-editing44-candidate.
 Adds Matroska/WebM demux, VP8/VP9 decoding and parsing, atempo, hevc_videotoolbox.

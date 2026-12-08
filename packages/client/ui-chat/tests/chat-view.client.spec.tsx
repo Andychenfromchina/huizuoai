@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { archivedSessionEvent } from '../../../../tests/migration/helpers/archived-session-event.ts'
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { SessionEventLikeEntry } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -32,7 +35,9 @@ import type { KeyedSnapshotSelectorHook, SnapshotSelectorHook } from '@deepseek-
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import { EMPTY_CONVERSATION_SNAPSHOT } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { ConversationNodeAssembler, EMPTY_CONVERSATION_SNAPSHOT } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+import noonHistory from '../../../../tests/migration/fixtures/scheduled-channels-noon-20261201.json'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
@@ -52,7 +57,10 @@ import { TurnTailNodeView } from '../src/client/chat/TurnTailNodeView.tsx'
 import { TurnProcessNodeView } from '../src/client/chat/TurnProcessNodeView.tsx'
 import { SystemPromptNodeView } from '../src/client/chat/SystemPromptRow.tsx'
 import { formatRunDuration as durationParts } from '../src/client/chat/message-chrome.ts'
-import { ChatSnapshotBuilder } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
+import { ChatSnapshotBuilder, chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
+import { nextTurnInboxDefinition } from '../src/client/conversation-nodes/inbox.ts'
+import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
+import { turnTailDefinition } from '../src/client/conversation-nodes/turn-tail.ts'
 import { ProcessState } from '../src/client/conversation-nodes/process-groups.ts'
 import type { TurnProcessSpec } from '../src/client/contract/turn-process.ts'
 import { chatSnapshotFixture } from './chat-snapshot-fixture.client.ts'
@@ -91,6 +99,22 @@ beforeEach(() => {
 })
 
 const SID = 's1' as SessionId
+
+// Electron reserves this property for the document lifetime. Supply its actual
+// descriptor at the host boundary without permanently locking the shared test window.
+function installReplyObservation(
+  record: () => void, writable = false, configurable = false, frozen = true,
+): void {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  const bridge = { sequence: 15, record }
+  if (frozen) Object.freeze(bridge)
+  const preload = Object.defineProperty({}, 'dshSessionObservation', { value: bridge, writable, configurable })
+  vi.stubGlobal('dshSessionObservation', bridge)
+  const descriptor = Object.getOwnPropertyDescriptor
+  vi.spyOn(Object, 'getOwnPropertyDescriptor').mockImplementation((owner, key) =>
+    descriptor(owner === window && key === 'dshSessionObservation' ? preload : owner, key))
+}
+
 type RoutedChatNodeOwner = Parameters<NodeRenderer>[1]
 
 interface TestSessionSnapshot extends SessionSnapshot {
@@ -2628,6 +2652,29 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it.each([
+    ['RECHARGE_REQUIRED', 'RECHARGE_REQUIRED', '请到会员中心查看余额。'],
+    ['MEMBER_RECHARGE_REQUIRED', 'MEMBER_RECHARGE_REQUIRED', '请到会员中心查看余额。'],
+    ['INSUFFICIENT_MEMBER_BALANCE', 'INSUFFICIENT_MEMBER_BALANCE [sdk.local_api;operation=proxy_dispatch;kind=http;http=402;media=json;stage=after_provider;code=INSUFFICIENT_MEMBER_BALANCE]', '请到会员中心查看余额。'],
+    ['MEMBER_IN_FLIGHT_LIMIT_EXCEEDED', 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED', '会员同时运行的请求已达上限。'],
+    ['UNKNOWN', 'MEMBER_IN_FLIGHT_LIMIT_EXCEEDED [sdk.local_api;operation=authorize;kind=http;http=429;media=json;stage=before_provider;code=MEMBER_IN_FLIGHT_LIMIT_EXCEEDED]', '会员同时运行的请求已达上限。'],
+    ['TIMEOUT', 'Membership DeepSeek Messages request timed out', '会员模型回复超时。'],
+    ['MEMBERSHIP_API_FAILED', 'MEMBERSHIP_API_FAILED [sdk.local_api;operation=account_state;kind=transport;http=none;media=unknown;stage=read;code=MEMBERSHIP_API_FAILED;cause=ECONNREFUSED]', '会员服务拒绝了连接'],
+    ['UNKNOWN', 'MEMBERSHIP_API_FAILED [sdk.local_api;operation=account_state;kind=transport;http=none;media=unknown;stage=read;code=MEMBERSHIP_API_FAILED;cause=ENOTFOUND]', '无法解析会员服务地址'],
+    ['PROXY_DISPATCH_UNKNOWN', 'PROXY_DISPATCH_UNKNOWN', '代理尚未确认原请求的结果'],
+    ['PROXY_DISPATCH_UNKNOWN', 'PROXY_DISPATCH_UNKNOWN [sdk.local_api;operation=proxy_dispatch;kind=http;http=500;media=json;stage=proxy_response;code=PROXY_DISPATCH_UNKNOWN]', '代理尚未确认原请求的结果'],
+    ['TIMEOUT', 'Local tool timed out', 'Local tool timed out'],
+    ['UNKNOWN', 'Provider mentioned MEMBER_IN_FLIGHT_LIMIT_EXCEEDED', 'Provider mentioned MEMBER_IN_FLIGHT_LIMIT_EXCEEDED'],
+    ['RATE_LIMIT', 'Provider busy', 'Provider busy'],
+  ])('explains terminal membership errors without changing their receipt: %s %s', (code, message, expected) => {
+    const h = makeHarness({ nodes: [user(1, '原请求'), { ...turnError(2, code), message }] })
+    const view = render(<h.ChatView {...h.props} />)
+    const row = view.getByRole('status')
+    expect(row.textContent).toContain(expected)
+    expect(row.querySelector('code')?.textContent).toBe(code)
+    expect(row.textContent).not.toContain('sdk.local_api;')
+  })
+
   it('identifies an interrupted model reply in a completed turn error row', () => {
     const h = makeHarness({ nodes: [user(1, '封面'), turnError(2, 'TRANSPORT')] })
     const view = render(<h.ChatView {...h.props} />)
@@ -2784,7 +2831,7 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 6]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: '已完成，用时 4秒' })
+    const toggle = view.getByRole('button', { name: '本轮回复已结束，用时 4秒' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(toggle.getAttribute('data-turn-process-tool-calls')).toBe('1')
     expect(toggle.getAttribute('data-turn-process-messages')).toBe('1')
@@ -2811,12 +2858,12 @@ describe('ChatView', () => {
     expect(members.map(member => member.getAttribute('hidden'))).toEqual([null, null])
 
     act(() => { h.set({ nodes: [user(1, 'question'), first] }) })
-    expect(view.getByRole('button', { name: '已完成，用时 4秒' }).getAttribute('aria-expanded')).toBe('false')
+    expect(view.getByRole('button', { name: '本轮回复已结束，用时 4秒' }).getAttribute('aria-expanded')).toBe('false')
     expect(view.getByText('earlier reply').closest('[hidden]')).toBeNull()
     act(() => { h.set({
       nodes: [user(1, 'question'), first, toolResult(3, 'a'), toolResult(4, 'b', 'subagent'), second],
     }) })
-    const renewedToggle = view.getByRole('button', { name: '已完成，用时 4秒' })
+    const renewedToggle = view.getByRole('button', { name: '本轮回复已结束，用时 4秒' })
     expect(renewedToggle.getAttribute('aria-expanded')).toBe('true')
     expect(reasoning()).toBeNull()
   })
@@ -2918,7 +2965,7 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 4]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: '已完成' }) as HTMLButtonElement
+    const toggle = view.getByRole('button', { name: '本轮回复已结束' }) as HTMLButtonElement
     const contextRow = view.container.querySelector<HTMLElement>('[data-chat-flow-kind="context"]')
 
     expect(toggle.disabled).toBe(true)
@@ -3019,14 +3066,14 @@ describe('ChatView', () => {
     })
     const toggle = turnProcessControl(view.container)!
     expect(runningContent(view.container)).toBeNull()
-    expect(toggle.textContent).toBe('已完成，用时 5秒')
+    expect(toggle.textContent).toBe('本轮回复已结束，用时 5秒')
     expect(toggle.disabled).toBe(false)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(processRow.getAttribute('hidden')).toBe('until-found')
     fireEvent.click(toggle)
     act(() => { vi.advanceTimersByTime(1_000) })
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(toggle.textContent).toBe('已完成，用时 5秒')
+    expect(toggle.textContent).toBe('本轮回复已结束，用时 5秒')
     expect(processRow.getAttribute('hidden')).toBeNull()
   }))
 
@@ -3093,7 +3140,7 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 4]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    const toggle = view.getByRole('button', { name: '已完成' })
+    const toggle = view.getByRole('button', { name: '本轮回复已结束' })
     const reasoning = view.container.querySelector<HTMLElement>('[data-turn-process-inline]')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(reasoning?.getAttribute('hidden')).toBe('until-found')
@@ -3157,7 +3204,7 @@ describe('ChatView', () => {
     }) })
     const toggle = turnProcessControl(view.container)!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toBe('已完成')
+    expect(toggle.textContent).toBe('本轮回复已结束')
     expect(view.container.querySelector('[data-chat-node-key="fixture:assistant:2"]')).toBe(processRow)
     expect(processRow.getAttribute('hidden')).toBe('until-found')
     expect(view.getByLabelText('回到底部')).toBeTruthy()
@@ -3209,7 +3256,7 @@ describe('ChatView', () => {
     if (closed?.end === undefined) throw new Error('expected a closed Turn')
     // The engine's terminal reason for a Turn stopped by a refused tool; a completed Turn keeps the fixture's own.
     const turn: TurnLocation = blockedKey === undefined ? closed
-      : { ...closed, end: { ...closed.end, data: { ...closed.end.data, reason: { kind } as typeof closed.end.data.reason } } }
+      : { ...closed, end: { ...closed.end, data: { ...closed.end.data, reason: { kind } } } }
     const snapshot = new ChatSnapshotBuilder().replace({
       nodes: source.nodes.values().map(node => (
         node.location.kind === 'turn' || node.location.kind === 'step' ? { ...node, location: { ...node.location, turn } } : node
@@ -3441,7 +3488,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const toggle = turnProcessControl(view.container)!
     const processRow = view.getByText('working').closest('[data-chat-flow-kind="assistant-step"]')!
-    expect(toggle.textContent).toBe('已完成，用时 5秒')
+    expect(toggle.textContent).toBe('本轮回复已结束，用时 5秒')
     expect(toggle.disabled).toBe(true)
     expect(toggle.getAttribute('aria-expanded')).toBeNull()
     expect(processRow.hasAttribute('hidden')).toBe(false)
@@ -3537,7 +3584,7 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     // The exact turn/end includes trailing tool activity after the final text.
-    expect(view.container.querySelector('[data-turn-tail="1"]')?.textContent).not.toContain('已完成，用时 19秒')
+    expect(view.container.querySelector('[data-turn-tail="1"]')?.textContent).not.toContain('本轮回复已结束，用时 19秒')
   })
 
   it('the assistant footer omits hour-scale run time', () => {
@@ -3553,7 +3600,7 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     expect(view.container.querySelector('[data-turn-tail="1"]')?.textContent)
-      .not.toContain('已完成，用时 1小时5分3秒')
+      .not.toContain('本轮回复已结束，用时 1小时5分3秒')
   })
 
   it('the settled footer shows usage only in Detailed mode', () => {
@@ -3593,7 +3640,7 @@ describe('ChatView', () => {
     expect(view.queryByRole('dialog')).toBeNull()
     const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
     expect(within(footer).queryByRole('button', { name: /用时/ })).toBeNull()
-    expect(turnProcessControl(view.container)?.textContent).toBe('已完成，用时 19秒')
+    expect(turnProcessControl(view.container)?.textContent).toBe('本轮回复已结束，用时 19秒')
     act(() => { h.setPerformanceUsage('compact') })
     expect(view.queryByRole('button', { name: /用量/ })).toBeNull()
     act(() => { h.setPerformanceUsage('detailed') })
@@ -3631,7 +3678,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
     expect(within(footer).queryByRole('button', { name: /用时/ })).toBeNull()
-    expect(turnProcessControl(view.container)?.textContent).toBe('已完成，用时 19秒')
+    expect(turnProcessControl(view.container)?.textContent).toBe('本轮回复已结束，用时 19秒')
     expect(view.queryByRole('button', { name: /用量/ })).toBeNull()
   })
 
@@ -3750,6 +3797,156 @@ describe('ChatView', () => {
     expect(view.getAllByRole('button', { name: '复制' }).length).toBeGreaterThan(0)
     expect(view.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
     expect(useAccess).toHaveBeenCalledWith('session/fork')
+  })
+
+  it('renders the bound receipt across streamed text blocks and copies it when the noon turn reopens', () => {
+    const events = noonHistory.events.map(archivedSessionEvent)
+    const project = (events: readonly SessionEvent[], live: readonly SessionEventLikeEntry[] = []) => {
+      const assembler = new ConversationNodeAssembler(
+        { entries: () => [nextTurnInboxDefinition, assistantDefinition, turnTailDefinition], fallbackEntry: () => undefined },
+        { entries: () => [chatViewDefinition] },
+      )
+      assembler.replaceWindow([...events.map(event => ({ type: 'event' as const, event })), ...live], false)
+      assembler.activateTarget('chat')
+      return assembler.snapshot('chat') as ChatSnapshot
+    }
+    const wrong = '12-01 18:00：视频号保活查阅失败'
+    const otherTask = '12-01 11:00：生成大陈苏菲15秒视频并发布三平台'
+    const attemptId = LlmAttemptId(noonHistory.archivedVisibleStreamPrefix.attemptId)
+    const stream = [wrong, otherTask].map((text, index): SessionEventLikeEntry => ({
+      type: 'transient',
+      event: {
+        type: 'assistant/live-chunk', seq: 4809 + index, time: 1796097632000 + index,
+        data: { attemptId, turn: 79, step: 2, chunk: { type: 'text-delta', index, text } },
+      },
+    }))
+    const safe = '本轮 12:00 管理页未完成读取。'
+    const pending = '正在核对本轮投递回执。'
+    const later: Array<(text?: string) => void> = []
+    const projection = {
+      watch: vi.fn(),
+      watchScheduled: vi.fn((_session: SessionId, turn: TurnLocation, claim: { messageId: string }, update: (text?: string) => void) => {
+        expect(turn.turn).toBe(79)
+        expect(claim.messageId).toBe('da0e97dc-4659-49fa-a7ac-bfa2be33283c')
+        later.push(update)
+        update(pending)
+        return () => {}
+      }),
+    }
+    const h = makeHarness({ chat: project(events.filter(event => event.seq <= 4808), stream) })
+    Object.assign(h.props, { replyProjection: projection })
+    const live = render(<h.ChatView {...h.props} />)
+    expect(live.queryByText(wrong)).toBeNull()
+    expect(live.queryByText(otherTask)).toBeNull()
+    expect(live.getAllByText(pending)).toHaveLength(1)
+    act(() => { later.forEach((update) =>{  update(safe) }) })
+    expect(live.getByText(safe)).toBeTruthy()
+    live.unmount()
+
+    const intermediate = '已收到本轮计划。'
+    const image = { type: 'image' as const, attachment: { attachmentId: 'saved-image' as AttachmentId,
+      mediaType: 'image/png' as const, bytes: 2, width: 1, height: 1 } }
+    const archived = events.map((event) => {
+      if (event.type !== 'assistant/message') return event
+      const content = event.seq === 4802
+        ? [{ type: 'text' as const, text: intermediate }, ...event.data.message.content]
+        : [...event.data.message.content, image, { type: 'text' as const, text: otherTask }]
+      return { ...event, data: { ...event.data, message: { ...event.data.message, content } } }
+    })
+    const restored = makeHarness({ chat: project(archived) })
+    restored.setImageRenderer(({ images }) => <span data-testid="retained-attachment">{JSON.stringify(images)}</span>)
+    Object.assign(restored.props, { replyProjection: projection })
+    const reopened = render(<restored.ChatView {...restored.props} />)
+    act(() => { later.forEach((update) =>{  update(safe) }) })
+    expect(reopened.getByText(intermediate)).toBeTruthy()
+    expect(reopened.getByTestId('retained-attachment').textContent).toContain('saved-image')
+    expect(reopened.queryByText(otherTask)).toBeNull()
+    expect(reopened.queryByText(/本轮三次定时投递都失败了/)).toBeNull()
+    expect(reopened.getByText(safe)).toBeTruthy()
+    const copy = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
+    fireEvent.click(within(reopened.container.querySelector('[data-turn-tail="79"]') as HTMLElement).getByRole('button', { name: '复制' }))
+    expect(copy).toHaveBeenCalledWith(safe)
+
+    act(() => { restored.set({ chat: chatSnapshotFixture({ nodes: [assistant(1, '普通回复', 80, 1)] }) }) })
+    act(() => { later.forEach((update) =>{  update(safe) }) })
+    expect(reopened.getByText('普通回复')).toBeTruthy()
+    expect(reopened.queryByText(safe)).toBeNull()
+    reopened.unmount()
+
+    const unconfirmed = makeHarness({ chat: project(events) })
+    Object.assign(unconfirmed.props, { replyProjection: { watch: vi.fn(), watchScheduled: () => undefined } })
+    const ordinary = render(<unconfirmed.ChatView {...unconfirmed.props} />)
+    expect(ordinary.getByText(/本轮三次定时投递都失败了/)).toBeTruthy()
+    expect(ordinary.queryByText(safe)).toBeNull()
+  })
+
+  it('records the settled reply after its text node commits in the desktop window', () => {
+    const messageId = MessageId('original-reply')
+    const record = vi.fn(() => {
+      expect(screen.getByText('42').isConnected).toBe(true)
+    })
+    installReplyObservation(record)
+    const builder = new ChatSnapshotBuilder()
+    const project = (slice: ChatSlice) => {
+      const source = chatSnapshotFixture(slice)
+      const next = builder.replace({
+        nodes: source.nodes.values().map(node => node.kind === 'assistant-step' && node.location.kind === 'turn'
+          ? { ...node, key: `assistant:${node.location.turn.turn}:1` } : node),
+        timeline: source.timeline,
+      })
+      builder.publish()
+      return next
+    }
+    const h = makeHarness({ chat: project({
+      nodes: [{ ...assistant(8, 'Earlier reply'), messageId: MessageId('earlier') }],
+      partial: { turn: 2, step: 1, blocks: [{ kind: 'text', text: '42' }] },
+    }) })
+    const view = render(<h.ChatView {...h.props} />)
+    const row = view.getByText('42').closest('[data-chat-node-key]')
+    expect(record).not.toHaveBeenCalled()
+
+    const settled = { ...assistant(15, '42', 2, 1), messageId }
+    act(() => { h.set({ chat: project({ nodes: [settled] }) }) })
+    expect(view.getByText('42').closest('[data-chat-node-key]')).toBe(row)
+    expect(record.mock.calls).toEqual([['dom-committed', messageId, null, null, SID]])
+
+    act(() => { h.set({ chat: project({ nodes: [{ ...settled }] }) }) })
+    expect(record).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['https://example.test/', true, true],
+    ['dsh-app://shell/', true, true],
+    ['dsh-app://app/', true, true],
+    ['dsh-app://app/', false, true],
+    ['dsh-app://app/', true, false],
+  ] as const)('skips observation from %s with top frame %s and bridge %s', (url, isTop, enabled) => {
+    vi.stubGlobal('location', new URL(url))
+    if (!isTop) vi.stubGlobal('top', document.createElement('iframe').contentWindow)
+    const record = vi.fn()
+    vi.stubGlobal('dshSessionObservation', enabled ? { sequence: 15, record } : null)
+    const h = makeHarness({ nodes: [{ ...assistant(15, '42'), messageId: MessageId('original-reply') }] })
+    expect(render(<h.ChatView {...h.props} />).getByText('42').isConnected).toBe(true)
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  it('keeps the committed reply when the local observation sink fails', () => {
+    const record = vi.fn(() => { throw new Error('observation unavailable') })
+    installReplyObservation(record)
+    const h = makeHarness({ nodes: [{ ...assistant(15, '42'), messageId: MessageId('original-reply') }] })
+    expect(render(<h.ChatView {...h.props} />).getByText('42').isConnected).toBe(true)
+    expect(record).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [true, false, true], [false, true, true], [false, false, false],
+  ])('skips a bridge with writable=%s, configurable=%s and frozen=%s', (writable, configurable, frozen) => {
+    const record = vi.fn()
+    installReplyObservation(record, writable, configurable, frozen)
+    const h = makeHarness({ nodes: [{ ...assistant(15, '42'), messageId: MessageId('original-reply') }] })
+    expect(render(<h.ChatView {...h.props} />).getByText('42').isConnected).toBe(true)
+    expect(record).not.toHaveBeenCalled()
   })
 
   it('renders assistant Markdown across history, streaming, final, and interrupted states while user text stays literal', () => {

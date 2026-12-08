@@ -21,15 +21,31 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
 // @ts-expect-error -- the shipped membership owner is JavaScript without a declaration file.
-import { createSessionOwner } from '../../../../app/session-owner.mjs'
+import { createSessionOwner as createDesktopOwner } from '../../../../app/session-owner.mjs'
 // @ts-expect-error -- the shipped membership admission plugin is JavaScript without declarations.
-import * as MembershipAdmission from '../../../../app/membership-session-persistence-admission.mjs'
+import * as desktopAdmission from '../../../../app/membership-session-persistence-admission.mjs'
 import { createSessionTestRemote } from '../../../api/session-controller/tests/test-remote.ts'
 import { ApiSessionAgentController } from '../../../api/session-controller/src/agent.ts'
 import type { SessionRequestId } from '../../../api/session-controller/src/types.ts'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { logPath } from '../src/format.ts'
+
+type OwnerCredentials = {
+  readRecord: (key: string) => Promise<{ kind: string; payload: { origin: string; accessToken: string } }>
+  modifyRecord: () => Promise<never>
+}
+type MembershipOwner = {
+  attach: (credentials: OwnerCredentials) => Promise<unknown>
+  refresh: (expectedMemberId: string) => Promise<unknown>
+  captureBusinessSession: () => { accountOwner: AccountOwner; assertCurrent: () => void }
+  dispose: () => Promise<unknown>
+}
+const createSessionOwner = createDesktopOwner as (options: {
+  platformBaseUrl: string
+  client: { verifySession: (token: string) => Promise<object> }
+}) => MembershipOwner
+const MembershipAdmission = desktopAdmission as { name: string; inject: string[]; apply: (context: Context) => void }
 
 const platformOrigin = 'https://membership.example.test'
 const memberA: AccountOwner = { platformOrigin, memberId: 'member-a' }
@@ -135,10 +151,10 @@ async function boot(
     const realCreate = ctx.sessionPersistence.create.bind(ctx.sessionPersistence)
     const createSpy = observeCreatedHandle === undefined ? undefined
       : vi.spyOn(ctx.sessionPersistence, 'create').mockImplementation(async (...args) => {
-          const handle = await realCreate(...args)
-          observeCreatedHandle(handle)
-          return handle
-        })
+        const handle = await realCreate(...args)
+        observeCreatedHandle(handle)
+        return handle
+      })
     const created = await remote.create({ cwd: root }).finally(() => { createSpy?.mockRestore() })
     expect(created, JSON.stringify(created)).toMatchObject({ ok: true })
     if (!created.ok) throw new Error(`Fixture create failed: ${created.error.code}`)
@@ -165,7 +181,23 @@ async function boot(
       sessionId, requestId: requestId as SessionRequestId,
       content: [{ type: 'text', text }], mode: 'queue',
     })
-    return { root, ctx, membership, credentials, remote, sessionId, agent, adapter, calls, path, before, committed, lifecycle, prompt, cleanup }
+    return {
+      root,
+      ctx,
+      membership,
+      credentials,
+      remote,
+      sessionId,
+      agent,
+      adapter,
+      calls,
+      path,
+      before,
+      committed,
+      lifecycle,
+      prompt,
+      cleanup,
+    }
   } catch (error) {
     await cleanup()
     throw error
@@ -218,7 +250,7 @@ it('accepts an explicit first prompt after same-member refresh without borrowing
     expect(f.committed).toContain('agent/inbox/spliced')
     expect(f.adapter.requests).toHaveLength(1)
     expect(f.calls.credentialWrites).toBe(0)
-    expect(() => f.ctx.sessionPersistence.assertAdmission(oldAdmission)).toThrow(SessionAdmissionRejectedError)
+    expect(() =>{  f.ctx.sessionPersistence.assertAdmission(oldAdmission) }).toThrow(SessionAdmissionRejectedError)
   } finally { await f.cleanup() }
 })
 
@@ -248,10 +280,10 @@ it('does not admit another member into the retained empty Session or send a mode
 
 it('does not dispose or reopen a stale Agent while real maintenance reports public idle', async () => {
   const f = await boot()
-  const finish = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<undefined>()
   let aborted = false
   const maintenance = f.agent.runMaintenance(async (signal) => {
-    signal.addEventListener('abort', () => { aborted = true; finish.resolve() }, { once: true })
+    signal.addEventListener('abort', () => { aborted = true; finish.resolve(undefined) }, { once: true })
     await finish.promise
   })
   try {
@@ -268,7 +300,7 @@ it('does not dispose or reopen a stale Agent while real maintenance reports publ
     expect(f.committed).toEqual([])
     expect(f.adapter.requests).toEqual([])
     expect(await readFile(f.path, 'utf8')).toBe(f.before)
-    finish.resolve()
+    finish.resolve(undefined)
     await maintenance
     expect(f.agent.isQuiescent).toBe(true)
     // Maintenance completion itself must not replay the rejected prompt.
@@ -276,7 +308,7 @@ it('does not dispose or reopen a stale Agent while real maintenance reports publ
     expect(f.adapter.requests).toEqual([])
     expect(f.committed).toEqual([])
   } finally {
-    finish.resolve()
+    finish.resolve(undefined)
     await maintenance
     await f.cleanup()
   }
@@ -428,7 +460,7 @@ it('retains the real fork handle so same-member refresh preserves the child iden
 
 it('does not report acceptance or reopen when the real stale handle close reports a drain failure', async () => {
   let createdHandle: SessionHandle | undefined
-  const f = await boot(undefined, handle => { createdHandle = handle })
+  const f = await boot(undefined, (handle) => { createdHandle = handle })
   if (createdHandle === undefined) {
     await f.cleanup()
     throw new Error('Actual SessionHandle creation was not observed')
@@ -461,13 +493,14 @@ it('does not report acceptance or reopen when the real stale handle close report
 
 it('rejects a stale blank Session lease when membership refresh occurs during real composition', async () => {
   const f = await boot()
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const realCompose = ApiSessionAgentController.prototype.composeAgent
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const realCompose = Object.getOwnPropertyDescriptor(ApiSessionAgentController.prototype, 'composeAgent')!
+    .value as ApiSessionAgentController['composeAgent']
   const composition = vi.spyOn(ApiSessionAgentController.prototype, 'composeAgent')
     .mockImplementationOnce(async function (this: ApiSessionAgentController, presetId) {
       const result = await realCompose.call(this, presetId)
-      entered.resolve()
+      entered.resolve(undefined)
       await release.promise
       return result
     })
@@ -475,7 +508,7 @@ it('rejects a stale blank Session lease when membership refresh occurs during re
   try {
     await entered.promise
     await f.membership.refresh(memberA.memberId)
-    release.resolve()
+    release.resolve(undefined)
     const result = await creating
     expect(result, JSON.stringify(result)).toMatchObject({
       ok: false, error: { code: 'session/admission-rejected', details: { reason: 'IDENTITY_CHANGED' } },
@@ -488,7 +521,7 @@ it('rejects a stale blank Session lease when membership refresh occurs during re
     expect(await readFile(f.path, 'utf8')).toBe(f.before)
     expect(f.calls).toEqual({ identity: 2, credentialWrites: 0 })
   } finally {
-    release.resolve()
+    release.resolve(undefined)
     await creating
     composition.mockRestore()
     await f.cleanup()
@@ -497,12 +530,12 @@ it('rejects a stale blank Session lease when membership refresh occurs during re
 
 it('rejects without persistence or replay when membership refresh occurs during attachment admission', async () => {
   const f = await boot()
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
   const realAdmit = f.ctx.attachments.admitPromptContent.bind(f.ctx.attachments)
   const admission = vi.spyOn(f.ctx.attachments, 'admitPromptContent').mockImplementationOnce(async (...args) => {
     const content = await realAdmit(...args)
-    entered.resolve()
+    entered.resolve(undefined)
     await release.promise
     return content
   })
@@ -510,7 +543,7 @@ it('rejects without persistence or replay when membership refresh occurs during 
   try {
     await entered.promise
     await f.membership.refresh(memberA.memberId)
-    release.resolve()
+    release.resolve(undefined)
     const result = await sending
     expect(result, JSON.stringify(result)).toMatchObject({
       ok: false, error: { code: 'session/admission-rejected', details: { reason: 'IDENTITY_CHANGED' } },
@@ -528,7 +561,7 @@ it('rejects without persistence or replay when membership refresh occurs during 
     expect(f.adapter.requests).toEqual([])
     expect(f.calls).toEqual({ identity: 2, credentialWrites: 0 })
   } finally {
-    release.resolve()
+    release.resolve(undefined)
     await sending
     admission.mockRestore()
     await f.cleanup()

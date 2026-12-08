@@ -58,6 +58,8 @@ interface Config {
   helper: string
   /** SHA-256 of that bundled helper; mismatches refuse the connection. */
   helperHash: string
+  /** Deployment-declared helper protocol; incompatibility fails before startup, while hello verifies the actual helper. */
+  protocolVersion?: number
   /** Absolute remote default workspace. */
   workspace: string
   /** Connection and administrative-request deadline, at most 2,147,483,647 milliseconds. */

@@ -80,6 +80,8 @@ An optional Host event guard captures the original client and source before a pr
 
 Public ready and catalog or invalidation notifications remain available without login. The application policy owns the public/private classification and Session-header checks; Gateway neither redacts payloads nor adds ticket or owner fields to the Client wire format. No prompt, model token or KV-cache behavior changes. Ordinary no-policy compositions keep their existing behavior, and iterator return/abort still clean up after admission expires.
 
+In the Desktop application's optional local Session diagnostic, the normal `session/follow` transport for an ordinary Session address marks each selected durable assistant event's enqueue, dequeue, cancellation or failure, and handoff. A history snapshot containing that event and an individual event have separate occurrences. The Session consumer correlates its decision by the addressed Session and the same parsed event, keeping a fork independent even if it retains the same message ID and sequence. The observer reports correlation metadata. A window capture at disposition supplies independent evidence of what the application displayed.
+
 <a id="model-experience"></a>
 ## Model Experience
 

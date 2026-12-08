@@ -4,6 +4,7 @@ import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-prod
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+import { createHash } from 'node:crypto'
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +27,7 @@ import {
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
-import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
+import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, type DesktopMembershipResources } from './host-process.ts'
 import { createRootAcceptanceNativeActions } from './membership-root-native.ts'
 import { trustedPath } from './membership-root-attempt.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -48,6 +49,7 @@ import { serveWebDocument, authenticateWebHost, forwardWebRequest } from './web-
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
 import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashReportSource } from './crash-report.ts'
 import { OperationJournal } from './operation-journal.ts'
+import { isSessionObservation, SESSION_OBSERVATION_ARGUMENT, sessionObservationTarget } from './session-observation.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
 import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
@@ -76,6 +78,7 @@ import { desktopAboutMessages, readDesktopProductRelease } from './product-relea
 import { readPrimaryRuntime, workspaceDependencyPaths } from '@deepseek-ai/dsh-tool-workspace-dependencies'
 
 const productRelease = readDesktopProductRelease(process.resourcesPath)
+const productEntryRoot = join(process.resourcesPath, 'baishang-entry')
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -134,6 +137,9 @@ const recovery = new DesktopFatalRecovery({
 })
 
 let operationJournal: OperationJournal | undefined
+let sessionObservationJournal: OperationJournal | undefined
+const observationSelector = process.env.HUIZUO_SESSION_OBSERVATION
+const observationTarget = sessionObservationTarget(observationSelector)
 let operationReportJob: Promise<OperationReportJobResult> | undefined
 let operationReportAbort: AbortController | undefined
 let operationReportsStopping = false
@@ -214,43 +220,43 @@ protocol.registerSchemesAsPrivileged([{
   },
 }])
 
-interface RuntimeResources {
+type RuntimeResources = {
   readonly nodeBin: string
   readonly node: string
   readonly pnpm: string
   readonly dsh: string
-  readonly entryRoot: string
-  readonly resourcesRoot: string
-  readonly helper: string
   readonly dshHome: string
-  readonly workspaceRoot: string
-}
+} & (DesktopMembershipResources | { readonly entryRoot?: never })
 
 async function runtimeResources(): Promise<RuntimeResources> {
   const development = !app.isPackaged
   const resourcesRoot = process.resourcesPath
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(resourcesRoot, 'runtime', 'bin')
   const primaryRoot = join(resourcesRoot, 'runtime', 'primary-runtime')
-  const dependencies = development ? undefined : workspaceDependencyPaths(primaryRoot, await readPrimaryRuntime(primaryRoot))
-  if (!development && (dependencies?.node === undefined || dependencies.pnpm === undefined)) {
+  // Product Electron stays fused; all Node work uses the separately shipped interpreter.
+  const { node, pnpm } = development
+    ? { node: process.execPath, pnpm: process.env.DSH_DESKTOP_PNPM_ENTRY ?? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs') }
+    : workspaceDependencyPaths(primaryRoot, await readPrimaryRuntime(primaryRoot))
+  if (node === undefined || pnpm === undefined) {
     throw new Error('desktop product: primary runtime must declare Node and pnpm')
   }
-  const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
-    ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs') : dependencies!.pnpm!)
-  // Product Electron stays fused; all Node work uses the separately shipped interpreter.
-  const node = development ? process.execPath : dependencies!.node!
-  const entryRoot = join(resourcesRoot, 'baishang-entry')
-  const dsh = join(entryRoot, 'core')
+  if (development && !strictLocalAcceptance) {
+    const root = join(app.getAppPath(), '.desktop-build', 'development')
+    return { node, nodeBin, pnpm, dsh: process.env.DSH_DESKTOP_DSH_DIR ?? join(root, 'project'),
+      dshHome: process.env.DSH_HOME ?? join(root, 'home') }
+  }
+  const dsh = join(productEntryRoot, 'core')
   const helper = join(resourcesRoot, '..', 'Helpers', 'BaishangMembershipStore.app', 'Contents', 'MacOS', 'BaishangMembershipStore')
   // New product namespace: no adoption or migration of an older Harness home.
   const productRoot = join(app.getPath('userData'), 'baishang-electron-v1')
   const dshHome = join(productRoot, 'harness')
   const workspaceRoot = join(productRoot, 'workspace')
-  return { node, nodeBin, pnpm, dsh, entryRoot, resourcesRoot, helper, dshHome, workspaceRoot }
+  return { node, nodeBin, pnpm, dsh, entryRoot: productEntryRoot, resourcesRoot, helper, dshHome, workspaceRoot }
 }
 
 /** Read only the main-selected bundle's display fields; absent metadata stays explicit. */
-async function readDesktopRuntimeIdentity(resources: Pick<RuntimeResources, 'entryRoot' | 'resourcesRoot'>): Promise<DesktopRuntimeIdentity> {
+async function readDesktopRuntimeIdentity(resources: RuntimeResources): Promise<DesktopRuntimeIdentity> {
+  if (resources.entryRoot === undefined) return { status: 'unavailable', buildNumber: null, buildId: null }
   let buildId: string | null = null
   try {
     const execution = readDesktopRuntime(resources.entryRoot, true).execution
@@ -339,6 +345,8 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       backgroundColor: '#00000000',
     } : {}),
     webPreferences: {
+      ...(primary && observationTarget && observationSelector
+        ? { additionalArguments: [SESSION_OBSERVATION_ARGUMENT + observationSelector] } : {}),
       preload,
       nodeIntegration: false,
       contextIsolation: true,
@@ -349,8 +357,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     },
   })
   if (strictLocalAcceptance) {
-    window.setTitle(`${currentDesktopLocale().messages.aboutProduct} · 本地验收（未登录）`)
-    window.webContents.on('page-title-updated', event => { event.preventDefault() })
+    window.setTitle(formatDesktopMessage(currentDesktopLocale().messages.localAcceptanceTitle, {
+      product: currentDesktopLocale().messages.aboutProduct,
+    }))
+    window.webContents.on('page-title-updated', (event) => { event.preventDefault() })
   }
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (!strictLocalAcceptance && ['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
@@ -436,7 +446,7 @@ async function main(): Promise<void> {
   const resources = await runtimeResources()
   const paths = resolveDesktopPaths(resources.dshHome)
   await mkdir(resources.dshHome, { recursive: true, mode: 0o700 })
-  await mkdir(resources.workspaceRoot, { recursive: true, mode: 0o700 })
+  if (resources.entryRoot !== undefined) await mkdir(resources.workspaceRoot, { recursive: true, mode: 0o700 })
   const development = !app.isPackaged
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
@@ -595,7 +605,7 @@ async function main(): Promise<void> {
           segmentBytes: 256 * 1024, recordBytes: 4096, queuedBytes: 64 * 1024,
         })
         operationJournal.enqueue(JSON.stringify(record))
-      }, resources, strictLocalAcceptance)
+      }, resources.entryRoot === undefined ? undefined : resources, strictLocalAcceptance)
     return {
       rootProcess: host,
       start: async () => {
@@ -844,7 +854,9 @@ async function main(): Promise<void> {
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
         || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'apps', 'web', 'dist'))
+        return serveWebDocument(request, resources.entryRoot === undefined
+          ? join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist')
+          : join(resources.dsh, 'apps', 'web', 'dist'))
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -860,6 +872,18 @@ async function main(): Promise<void> {
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window))
   app.on('will-quit', () => { shortcuts.dispose() })
 
+  if (observationTarget && observationSelector) {
+    const selectorDigest = createHash('sha256').update(observationSelector).digest('hex')
+    ipcMain.on(DESKTOP_IPC.sessionObservation, (event, value: unknown, ...extra: unknown[]) => {
+      if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
+        || event.senderFrame !== mainWindow.webContents.mainFrame || event.senderFrame.url !== applicationUrl
+        || extra.length > 0 || !isSessionObservation(value)) return
+      sessionObservationJournal ??= new OperationJournal(join(app.getPath('userData'), 'session-observation'), {
+        segmentBytes: 64 * 1024, recordBytes: 1024, queuedBytes: 16 * 1024,
+      })
+      sessionObservationJournal.enqueue(JSON.stringify({ sequence: observationTarget.sequence, selectorDigest, ...value }))
+    })
+  }
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     await startup
@@ -906,9 +930,10 @@ async function main(): Promise<void> {
     const assertActive = (): void => {
       if (quitting || shuttingDown || backend.host !== readyHost) throw new Error('EXTENSION_SETUP_CANCELLED')
     }
-    extensionSetup ??= prepareDesktopExtension(resources.entryRoot, hostUrl, assertActive)
+    const extensionRoot = resources.entryRoot ?? join(app.getAppPath(), '..', '..')
+    extensionSetup ??= prepareDesktopExtension(extensionRoot, hostUrl, assertActive)
       .finally(() => { extensionSetup = undefined })
-      .then(result => { assertActive(); return result })
+      .then((result) => { assertActive(); return result })
     return extensionSetup
   })
 
@@ -1179,28 +1204,30 @@ async function main(): Promise<void> {
     rootAcceptanceAttemptPath,
     () => rootAcceptanceConfigured && darwin && !strictLocalAcceptance && !quitting && !shuttingDown)
   const rootFailure = async (error: unknown): Promise<void> => {
-    await dialog.showMessageBox({ type: 'error', title: 'ROOT 受控动作未完成',
-      message: '未确认成功时不得重试、换 ID 或重新导入；请保留原执行记录核查。',
-      detail: error instanceof Error ? error.message : '结果未知', buttons: ['关闭'] }).catch(() => undefined)
+    await dialog.showMessageBox({ type: 'error', title: currentDesktopLocale().messages.rootActionFailed,
+      message: currentDesktopLocale().messages.rootPreserveFailure,
+      detail: error instanceof Error ? error.message : currentDesktopLocale().messages.rootResultUnknown,
+      buttons: [currentDesktopLocale().messages.updateClose],
+    }).catch(() => undefined)
   }
-  const rootAcceptanceItems: MenuItemConstructorOptions[] = rootAcceptanceConfigured && darwin && !strictLocalAcceptance ? [{
-    label: 'ROOT 受控问答',
+  const rootAcceptanceItems = (): MenuItemConstructorOptions[] => rootAcceptanceConfigured && darwin && !strictLocalAcceptance ? [{
+    label: currentDesktopLocale().messages.rootQuestions,
     submenu: [
-      { label: '装入本次受控问答意图', click: () => {
-        void rootAcceptance.loadIntent().then(async result => {
+      { label: currentDesktopLocale().messages.rootLoadIntent, click: () => {
+        void rootAcceptance.loadIntent().then(async (result) => {
           if (result === null) return
-          await dialog.showMessageBox({ type: 'info', title: '本次意图已绑定',
-            message: '已绑定当前 Host；尚未启用单问限额、提交问答或扣费。',
-            detail: '计算 SHA256：' + result.bodySha256 + '\n' + JSON.stringify(result.intent, null, 2),
-            buttons: ['关闭'] })
+          await dialog.showMessageBox({ type: 'info', title: currentDesktopLocale().messages.rootIntentBound,
+            message: currentDesktopLocale().messages.rootBoundNotice,
+            detail: 'SHA-256: ' + result.bodySha256 + '\n' + JSON.stringify(result.intent, null, 2),
+            buttons: [currentDesktopLocale().messages.updateClose] })
         }).catch(rootFailure)
       } },
-      { label: '启用本次单问限额', click: () => {
-        void rootAcceptance.execute().then(async result => {
+      { label: currentDesktopLocale().messages.rootEnableLimit, click: () => {
+        void rootAcceptance.execute().then(async (result) => {
           if (result === null) return
-          await dialog.showMessageBox({ type: 'info', title: '本次单问限额已启用',
-            message: '仅已启用一次问答限额；尚未自动提交问答，不代表模型已发送或已扣费。',
-            detail: JSON.stringify(result, null, 2), buttons: ['关闭'] })
+          await dialog.showMessageBox({ type: 'info', title: currentDesktopLocale().messages.rootLimitEnabled,
+            message: currentDesktopLocale().messages.rootLimitNotice,
+            detail: JSON.stringify(result, null, 2), buttons: [currentDesktopLocale().messages.updateClose] })
         }).catch(rootFailure)
       } },
     ],
@@ -1213,7 +1240,11 @@ async function main(): Promise<void> {
         click: () => { void showAbout().catch((error: unknown) => { console.error(error) }) } }
       : { label: currentDesktopLocale().messages.aboutMenu, role: 'about' },
     { type: 'separator' },
-    { label: currentDesktopLocale().messages.checkUpdatesMenu, ...(strictLocalAcceptance ? { enabled: false } : {}), click: () => { void openUpdatePrompt(true) } },
+    {
+      label: currentDesktopLocale().messages.checkUpdatesMenu,
+      ...(strictLocalAcceptance ? { enabled: false } : {}),
+      click: () => { void openUpdatePrompt(true) },
+    },
     ...process.platform === 'darwin' || process.platform === 'win32'
       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
     { type: 'separator' },
@@ -1240,7 +1271,7 @@ async function main(): Promise<void> {
     Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
       ? windowsDevToolsShortcuts : [{
         label: darwin ? app.name : currentDesktopLocale().messages.application,
-        submenu: [...applicationItems(), ...rootAcceptanceItems, devToolsF12Shortcut],
+        submenu: [...applicationItems(), ...rootAcceptanceItems(), devToolsF12Shortcut],
       }, ...platformMenus()]))
     tray?.relabel()
   }
@@ -1568,7 +1599,7 @@ async function main(): Promise<void> {
     mandatoryPolicy = new DesktopMandatoryUpdatePolicy(policyConfig, {
       platform: process.platform as 'win32' | 'darwin', arch: process.arch as 'x64' | 'arm64',
       channel: updateChannel,
-      bundledDshVersion: app.isPackaged ? readDesktopRuntime(resources.entryRoot).release.version : app.getVersion(),
+      bundledDshVersion: app.isPackaged ? readDesktopRuntime(productEntryRoot).release.version : app.getVersion(),
     }, (state) => {
       if (state.error !== 'authentication-required') policyAuthenticationQueued = false
       if (state.blocking) {

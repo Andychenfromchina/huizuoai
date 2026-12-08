@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
+import { lstatSync, statSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
-import { resolve } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defaultParallelism } from './parallelism.ts'
 
@@ -71,7 +72,19 @@ function completeFrom(result: { readonly signal: NodeJS.Signals | null; readonly
 }
 
 function main(): void {
-  const invocation = resolveOxlintInvocation(process.argv.slice(2), process.env)
+  const args = process.argv.slice(2)
+  // The distribution layout exposes packages twice. Lint the real workspace
+  // once so tsconfig relatives resolve from the directory owning the source.
+  const alias = resolve('core/packages')
+  if (args.includes('.') && !args.some(arg => resolve(arg) === alias || resolve(arg).startsWith(alias + sep))
+    && lstatSync(alias, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    const link = statSync(alias, { throwIfNoEntry: false })
+    const source = lstatSync('packages', { throwIfNoEntry: false })
+    if (link && source?.isDirectory() && link.dev === source.dev && link.ino === source.ino) {
+      args.push('--ignore-pattern', 'core/packages/**')
+    }
+  }
+  const invocation = resolveOxlintInvocation(args, process.env)
   if (!isFixInvocation(invocation.args)) {
     const result = spawnSync(process.execPath, [oxlintCli, ...invocation.args], {
       env: invocation.env,

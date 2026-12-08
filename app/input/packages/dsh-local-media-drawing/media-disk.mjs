@@ -127,6 +127,15 @@ export function subtitleCueUpperBound(input, words, seconds) {
     return n+pages*Number(ranges.some(([a,b])=>w.start<b&&w.end>a));
   },0);
 }
+function aspectCanvas(aspect, width, height, size) {
+  if (aspect !== '4:3' && aspect !== '9:16') fail('INVALID_STYLE');
+  const [rw, rh] = aspect === '4:3' ? [4, 3] : [9, 16];
+  const edge = Math.max(width, height);
+  let unit = 2 * Math.floor(Math.min((size?.width ?? edge) / (2 * rw), (size?.height ?? edge) / (2 * rh)));
+  if (!size) unit = Math.max(unit, 2 * Math.ceil(Math.max(160 / (2 * rw), 120 / (2 * rh))));
+  return [rw * unit, rh * unit];
+}
+
 export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,durationSeconds,sourceBytes,transcriptBytes,cueUpperBound,sampleRate=48000,channels=2}) {
   assertEditingColorSupported(input);
   natural(sourceBytes);natural(transcriptBytes);natural(cueUpperBound);
@@ -156,10 +165,14 @@ export function estimateMediaDisk(input,{sourceKind,sourceSha256,width,height,du
     outputWidth=2*Math.floor(width*r.width/2);outputHeight=2*Math.floor(height*r.height/2);
     if(outputWidth<2||outputHeight<2)fail('INVALID_STYLE');
   }
-  if(input.editing?.outputSize) {
-    const size=input.editing.outputSize;
+  const size=input.editing?.outputSize, aspect=input.editing?.outputAspectRatio;
+  if(size) {
     if(!Number.isInteger(size.width)||size.width<160||size.width>4096||size.width%2
       ||!Number.isInteger(size.height)||size.height<120||size.height>4096||size.height%2)fail('EDIT_SOURCE_PROBE_FAILED');
+  }
+  if(aspect!==undefined) {
+    [outputWidth,outputHeight]=aspectCanvas(aspect,outputWidth,outputHeight,size);
+  } else if(size) {
     // All operands are at most 4096; integer products are exact at this canvas boundary.
     const w=outputWidth,h=outputHeight;
     if(size.width*h<=size.height*w) {outputWidth=size.width;outputHeight=2*Math.floor(h*size.width/(2*w));}
@@ -259,7 +272,9 @@ export function estimateRenderBudget(input,facts) {
   if(input.source.kind==='image')return {budgetMs:600000};
   const {width,height,durationSeconds}=facts;
   if(!Number.isSafeInteger(width)||width<1||width>4096||!Number.isSafeInteger(height)||height<1||height>4096||!Number.isFinite(durationSeconds)||durationSeconds<=0)fail('EDIT_SOURCE_PROBE_FAILED');
-  const output=input.editing?.outputSize, pixels=Math.max(width*height,output?output.width*output.height:0);
+  const output=input.editing?.outputSize, aspect=input.editing?.outputAspectRatio;
+  const [ow,oh]=aspect===undefined?[output?.width??width,output?.height??height]:aspectCanvas(aspect,width,height,output);
+  const pixels=Math.max(width*height,ow*oh);
   if(!Number.isFinite(pixels)||pixels<1||pixels>4096*4096)fail('EDIT_SOURCE_PROBE_FAILED');
   const speed=input.editing?.speed??1;
   if(!Number.isFinite(speed)||speed<.25||speed>4)fail('INVALID_STYLE');

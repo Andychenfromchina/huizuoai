@@ -35,6 +35,9 @@ async function exercise(name,change,legacy=false) {
     lstat:async()=>({size:6,isFile:()=>true,isSymbolicLink:()=>false}),estimateIngestDisk,isIngestInitialPreflightRejection,mediaBudgets:new Map(),allDiskPlans:()=>[],
     ctx:{get:()=>({current:()=>snapshot})},fail:code=>{throw Error(code);},
     mediaComposition:{prepare:verify,verify},mediaIngest:{prepare:verify,verify},
+    // The Host settlement boundary: proof is only consulted after a returned failure.
+    proveIngestDiskSettlement:async()=>false,
+    diskSettlementAuthority:()=>({signal:controller.signal,check:async()=>{}}),
   })[name];
   await run({path:'/fixture/source',clock:{durationSeconds:1}},{durationSeconds:1,signal:new AbortController().signal,
     assertCurrent:async()=>{full++;},
@@ -94,4 +97,29 @@ test('WorkService technical QC checks current authority and the original file on
   revoked=true;await assert.rejects(binding.measureTechnicalQc(input,owner,options),/MEMBER_CHANGED/);assert.equal(runs,3);
   revoked=false;control.abort();await assert.rejects(binding.measureTechnicalQc(input,owner,options));assert.equal(runs,3);
   assert.equal(writers.size,0);
+});
+
+test('long video RPCs keep the original HTTP response open until completion or cancellation', async () => {
+  const start = source.indexOf("  ctx.on('connection/request'");
+  assert.notEqual(start, -1, 'video work needs a processing response while awaiting its original result');
+  const registration = source.slice(start, source.indexOf('\n  });', start) + 6);
+  let listener, tick, cleanup = 0;
+  vm.runInNewContext(registration, {
+    ctx: { on: (_, run) => { listener = run; } },
+    setInterval: (fn, ms) => { assert.equal(ms, 60_000); tick = fn; return {unref(){}}; },
+    clearInterval: () => { cleanup++; }, URL,
+  });
+  for (const route of ['works', 'call']) {
+    let progress = 0, calls = 0;
+    const response = {writeProcessing() { progress++; }};
+    await listener({method:'POST',url:'/api/videoSettings/'+route}, response, async () => {
+      calls++; tick(); tick(); response.headersSent = true; tick();
+    });
+    assert.equal(progress, 2); assert.equal(calls, 1);
+  }
+  const error = new Error('original request cancelled');
+  await assert.rejects(listener({method:'POST',url:'/api/videoSettings/works'}, {destroyed:true}, async () => { tick(); throw error; }), error);
+  assert.equal(cleanup,3);
+  await listener({method:'POST',url:'/api/other/works'}, {}, async () => {});
+  assert.equal(cleanup,3);
 });

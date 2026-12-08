@@ -1,8 +1,8 @@
 {
   "schema_version": "ark-model-catalog.v1",
-  "revision": 2026101501,
-  "verified_at": "2026-10-14T16:46:10.000Z",
-  "price_valid_until": "2026-10-15T16:46:10.000Z",
+  "revision": 2026113001,
+  "verified_at": "2026-11-30T13:08:31Z",
+  "price_valid_until": "2026-12-01T13:08:31Z",
   "price_source": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
   "models": [
     {
@@ -269,6 +269,94 @@
         "character_images_max": 9,
         "voice_references_max": 3,
         "video_inputs_max": 3
+      }
+    },
+    {
+      "id": "doubao-seedance-2-5-flash-261115",
+      "payload_kind": "seedance-auto",
+      "duration_min": 4,
+      "duration_max": 30,
+      "fps": 24,
+      "dimensions": {
+        "480p": {
+          "16:9": [
+            854,
+            480
+          ],
+          "4:3": [
+            752,
+            560
+          ],
+          "1:1": [
+            640,
+            640
+          ],
+          "3:4": [
+            560,
+            752
+          ],
+          "9:16": [
+            480,
+            854
+          ],
+          "21:9": [
+            992,
+            432
+          ]
+        },
+        "720p": {
+          "16:9": [
+            1280,
+            720
+          ],
+          "4:3": [
+            1112,
+            834
+          ],
+          "1:1": [
+            960,
+            960
+          ],
+          "3:4": [
+            834,
+            1112
+          ],
+          "9:16": [
+            720,
+            1280
+          ],
+          "21:9": [
+            1470,
+            630
+          ]
+        }
+      },
+      "rates_micro_cny_per_million": {
+        "480p": {
+          "without_video": "46000000",
+          "with_video": "28000000"
+        },
+        "720p": {
+          "without_video": "46000000",
+          "with_video": "28000000"
+        }
+      },
+      "video_input": {
+        "supported": true,
+        "minimum_tokens_status": "NOT_VERIFIED"
+      },
+      "source": "https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh",
+      "payload_fixed": {
+        "omni_reference_task_type": "auto",
+        "image_role": "reference_image",
+        "audio_role": "reference_audio",
+        "watermark": false,
+        "output_format": "mp4"
+      },
+      "input_limits": {
+        "character_images_max": 10,
+        "voice_references_max": 5,
+        "video_inputs_max": 5
       }
     }
   ]

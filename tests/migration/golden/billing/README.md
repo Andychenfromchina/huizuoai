@@ -1,23 +1,10 @@
 # Golden member-ledger fixtures — fourth batch (billing, 9 classes)
 
-Synthetic fixtures for the migration recovery regression, covering the member
-ledger wire contract (`@horizon/harness-membership`, contract version
-`2026-09-23.member-ledger.1`): the read-only member ledger reader
-(`createMemberReadonlyReader`) and the exact-request reader
-(`createRequestLedgerReadonlyReader`). No real member data, no credentials, no
-network, no production paths; every identifier uses `golden-*` names and
-deterministic synthetic UUIDs/timestamps. These bytes are golden: edit them
-only by running `node tests/migration/golden/billing/generate.mjs`, which
-feeds every wire payload through the real R71 read path and refuses to write a
-fixture whose hand-written class invariants do not hold on the real parsed
-output.
+English | [中文](README.zh.md)
 
-The wire payloads are synthetic server responses (no billing server exists in
-this repository); the pinned expectations are produced by the real
-reader/parser, not hand-derived. Like the other `tests/migration/*.mjs`
-suites, the generator and the recovery test execute in the slice staging tree
-(candidate real files + R71 read-only symlink graph) because
-`harness-membership` is not yet migrated into the candidate.
+Synthetic fixtures for the migration recovery regression, covering the member ledger wire contract (`@horizon/harness-membership`, contract version `2026-09-23.member-ledger.1`): the read-only member ledger reader (`createMemberReadonlyReader`) and the exact-request reader (`createRequestLedgerReadonlyReader`). No real member data, no credentials, no network, no production paths; every identifier uses `golden-*` names and deterministic synthetic UUIDs/timestamps. These bytes are golden: edit them only by running `node tests/migration/golden/billing/generate.mjs`, which feeds every wire payload through the real R71 read path and refuses to write a fixture whose hand-written class invariants do not hold on the real parsed output.
+
+The wire payloads are synthetic server responses (no billing server exists in this repository); the pinned expectations are produced by the real reader/parser, not hand-derived. Like the other `tests/migration/*.mjs` suites, the generator and the recovery test execute in the slice staging tree (candidate real files + R71 read-only symlink graph) because `harness-membership` is not yet migrated into the candidate.
 
 | File | Class | Recovery expectation |
 | --- | --- | --- |
@@ -31,16 +18,6 @@ suites, the generator and the recovery test execute in the slice staging tree
 | `refund-reversal.json` | refund-reversal | refund (credit), zero-amount void (direction `zero`, never credit/debit), and `official_reconciliation_refund` whose detail carries the reconciliation evidence block (`scope` `cumulative_current_record`); a direction that contradicts the amount sign and a foreign reconciliation scope are refused |
 | `balance.json` | balance | a recorded balance reads back verbatim (`balanceAfterSource` `recorded`); an unrecorded balance is `null` with `balanceAfterSource` `unknown` — never reported as zero; inconsistent balance evidence is refused |
 
-Golden assertions exercised by `../../golden-billing-recovery.test.mjs`:
-owner binding without adoption of another identity's rows, whitelist boundary,
-separate reservation/settlement/release recording, refund and reversal
-evidence, direction derived from the amount sign, unverified usage and balance
-never reported as zero, cache buckets decomposed and nullable, price snapshot
-verbatim with its request, and no parent-task linkage recorded.
+Golden assertions exercised by `../../golden-billing-recovery.test.mjs`: owner binding without adoption of another identity's rows, whitelist boundary, separate reservation/settlement/release recording, refund and reversal evidence, direction derived from the amount sign, unverified usage and balance never reported as zero, cache buckets decomposed and nullable, price snapshot verbatim with its request, and no parent-task linkage recorded.
 
-Not substitutes for: real member data acceptance, paid billing, wallet
-reconciliation against the live service (R17 business acceptance), installed-
-app business acceptance, or any paid/publishing flow (authorization gate).
-The write-side lifecycle (authorization, idempotent settlement, outbox replay)
-is covered by the R71 `messages-billing-contract` suite, not by these
-read-contract fixtures.
+Not substitutes for: real member data acceptance, paid billing, wallet reconciliation against the live service (R17 business acceptance), installed- app business acceptance, or any paid/publishing flow (authorization gate). The write-side lifecycle (authorization, idempotent settlement, outbox replay) is covered by the R71 `messages-billing-contract` suite, not by these read-contract fixtures.

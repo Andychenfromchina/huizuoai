@@ -78,7 +78,7 @@ const ok=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
 // function. Its source file has SHA-256 9582461d92082945bc5f5f669bc99d1f27eb1d6572c6593a6e7f52201fa939f5.
 // upgrade() always binds the unmodified current publisher.
 import {registerHooks} from 'node:module';
-const r37Module=new URL('../../app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js?r37audit',import.meta.url);
+const r37Module=new URL(import.meta.resolve('../../app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js?r37audit'));
 const auditHistoryLoader=registerHooks({
  load(url,context,next) {
   const result=next(url,context);
@@ -217,7 +217,9 @@ async function publishFixture(t,{auditHistory=false,mutation,complete=false,befo
   const call=batch.calls?.[0];if(!['platform_publish_direct','platform_publish_status_read','platform_publish_resume_compose'].includes(call?.name))return nested(batch);
   const args=JSON.parse(call.arguments),selected=call.name==='platform_publish_direct'?tool:call.name==='platform_publish_status_read'?createPublishStatusReadTool(publisher,join(root,'workspace'),sessionAuthority):createDirectHumanResumeComposeTool(publisher,join(root,'workspace'),sessionAuthority,intentAuthority,{consent,preflight});
   counts.nativeNames??=[];counts.nativeNames.push(call.name);const value=await selected.execute(args,{...exec,callId:call.id});
-  counts.lastNative=value;const returned=world.patchResult&&value.schema_version==='baishang-publish-task-result.v1'?world.patchResult(structuredClone(value)):value;return {results:[{callId:call.id,result:ok(returned)}],additionalContexts:[],concluded:false};
+  counts.lastNative=value;
+  const patch=value.schema_version==='baishang-publish-task-result.v1'?world.patchResult:value.schema_version==='baishang-bound-compose-status-read.v1'?world.patchBoundRead:null;
+  const returned=patch?patch(structuredClone(value)):value;return {results:[{callId:call.id,result:ok(returned)}],additionalContexts:[],concluded:false};
  };
  const record=h.records.get(SID);
  for(const work of [original,next])mod.records.applyResult(record,{tool:'video_cards',args:{request:{action:'repair',task:world.task}},value:work.receipt,isError:false});
@@ -1038,7 +1040,24 @@ for(const fields of ['already-copied','complete'])test('r38 existing three audit
  const children=(await readdir(dirname(f.oldChildPath))).sort();assert.equal(children.length,3);
  await f.upgrade();f.h.human('请继续发布视频号这条视频，先展示新确认卡');
  const beforeRead={upload:f.counts.upload,resume:f.counts.resume,submit:f.counts.submit};
- const observed=await f.publicPublish({expectedPublishBinding:oldFailure.publishBinding.revision});
+ let readBinding=oldFailure.publishBinding.revision;
+ if(fields==='already-copied')for(const [field,alter] of [
+  ['intent',v=>{v.intent_id='f'.repeat(64)}],['manifest',v=>{v.manifest_sha256='f'.repeat(64)}],
+  ['video',v=>{v.source_video_sha256='f'.repeat(64)}],['page',v=>{v.inspection.bound_page_verified=false}],
+  ['possible-submit',v=>{v.inspection.submit_attempt_count=1;v.publish_task.platforms.wechat_channels.may_have_submitted=true;}],
+ ])await t.test('unverified '+field+' stays read-only',async()=>{
+  f.world.patchBoundRead=value=>{alter(value);return value};
+  for(let attempt=0;attempt<2;attempt++){
+   const negative=await f.publicPublish({expectedPublishBinding:readBinding});
+   if(field==='intent')assert.equal(negative.error?.code,'PUBLISH_RECEIPT_BINDING_MISMATCH');
+   else if(field==='manifest')assert.equal(negative.error?.code,'PUBLISH_RECEIPT_MANIFEST_MISMATCH');
+   else readBinding=negative.publishBinding.revision;
+   assert.equal(negative.card,undefined);assert.equal(f.counts.nativeNames.at(-1),'platform_publish_status_read');
+   assert.deepEqual({upload:f.counts.upload,resume:f.counts.resume,submit:f.counts.submit},beforeRead);
+  }
+ });
+ delete f.world.patchBoundRead;
+ const observed=await f.publicPublish({expectedPublishBinding:readBinding});
  assert.equal(f.counts.lastNative.status,'BOUND_COMPOSE_INSPECTED',JSON.stringify(observed));
  assert.equal(observed.platforms.wechat_channels.next,'RESUME');
  assert.equal(observed.platforms.wechat_channels.may_have_submitted,false);
@@ -1214,8 +1233,8 @@ test('selected cover unknown submit is observed without reselecting video cover 
 });
 
 for(const [pageTitle,expectedTitle,typed,originalTitle,actualLength,boundary] of [
- ['AI员工24小时不下班 一个人干完整个新媒体部门','AI员工24小时不下班',['short-title'],undefined,24,16],
- ['保留我改好的标题','保留我改好的标题',[],undefined,24,16],
+ ['AI员工24小时不下班 一个人干完整个新媒体部门','AI员工24小时不下班',['short-title'],undefined,22,16],
+ ['保留我改好的标题','保留我改好的标题',[],undefined,22,16],
  ['三招定高下','三招定下高低',['short-title'],'三招定高下',5,6],
 ])test('r7 PREPARED migration through original host '+pageTitle,{skip:!process.env.WECHAT_R7_BASELINE},async t=>{
  const f=await publishFixture(t,{baseline:process.env.WECHAT_R7_BASELINE,preparedPage:{pageTitle,originalTitle,correctedTitle:expectedTitle},sameVersionResume:true,complete:true,originalVersion:1});
@@ -1252,4 +1271,117 @@ test('a malformed manual correction on the original PREPARED page cannot submit'
  assert.deepEqual(f.counts.driver.typed,[]);
  assert.deepEqual(await readFile(f.oldReceiptPath),f.oldBytes);
  assert.deepEqual(await readFile(f.oldChildPath),f.oldChildBytes);
+});
+
+test('copy revision Host refuses two persisted roots for one original work and platform', async t => {
+ const f = await publishFixture(t,{complete:true});
+ const old = await f.publisher.taskStates.get(f.oldRoot,'wechat_channels');
+ await f.publisher.taskStates.bootstrap(sha('second publication root'),'wechat_channels',{
+  state:'FILE_SELECTED',work:old.work,authorization:old.authorization,intentId:sha('other child')});
+ for (let i=0; i<2; i++) {
+  const read = f.readStatus(f.next,f.oldIntent);
+  await assert.rejects(read,{code:'DIRECT_PUBLISH_TASK_SOURCE_AMBIGUOUS'});
+  const response = await f.publicPublish({});
+  assert.equal(response.card,undefined);
+  assert.equal(response.platforms.wechat_channels.error.code,'DIRECT_PUBLISH_TASK_SOURCE_AMBIGUOUS');
+ }
+ assert.equal(f.counts.upload,1); assert.equal(f.counts.resume,0); assert.equal(f.counts.submit,0);
+ assert.deepEqual(await readFile(f.oldReceiptPath),f.oldBytes);
+});
+
+test('copy revision Host changed platform account cannot consume a fresh preview for the original page', async t => {
+ const f = await publishFixture(t,{complete:true});
+ const card = await f.publicPublish({});
+ assert.equal(card.overall,'NEEDS_CONFIRMATION');
+ f.world.accountChanged=true;
+ f.h.human('确认发布');
+ const rejected = await f.publicPublish({confirmationId:card.card.card_id,expectedPublishBinding:card.publishBinding.revision});
+ assert.equal(rejected.overall,'NEEDS_ATTENTION');
+ assert.equal(rejected.platforms.wechat_channels.error.code,'PUBLISH_INTENT_ACCOUNT_CHANGED');
+ assert.equal(f.counts.upload,1); assert.equal(f.counts.resume,0); assert.equal(f.counts.submit,0);
+ assert.deepEqual(await readFile(f.oldChildPath),f.oldChildBytes);
+ assert.deepEqual(await readFile(f.oldReceiptPath),f.oldBytes);
+});
+
+test('an uncertain inspection of the original copy page only displays its retained state', async t => {
+ const f = await publishFixture(t);
+ f.adapter.inspectBoundCompose=async()=>{throw Object.assign(Error('original page changed'),{code:'ACTION_PAGE_BINDING_DRIFT'});};
+ const before=await f.publisher.taskStates.get(f.oldRoot,'wechat_channels');
+ const reply=await f.readStatus(f.next,f.oldIntent),row=reply.publish_task.platforms.wechat_channels;
+ assert.equal(reply.status,'READ_UNCERTAIN'); assert.equal(reply.inspection.read_completed,false);
+ assert.equal(reply.publish_task.task_id,f.oldRoot); assert.equal(row.state,'FILE_SELECTED');
+ assert.equal(row.next,'STATUS_READ_ONLY'); assert.equal(row.may_have_submitted,false);
+ assert.deepEqual(await f.publisher.taskStates.get(f.oldRoot,'wechat_channels'),before);
+ assert.equal(f.counts.upload,1); assert.equal(f.counts.resume,0); assert.equal(f.counts.submit,0);
+});
+
+test('copy revision Host refresh and confirm retain the original root and perform one simulated submission', async t => {
+ const {f,failed}=await failedAuditChildFixture(t,{support:true});
+ const effects=()=>[f.counts.upload,f.counts.resume,f.counts.submit];
+ const before=await f.publisher.taskStates.get(f.oldRoot,'wechat_channels');
+ await f.publisher.taskStates.clearSupportHold(before.work,'wechat_channels',{reason:'app_user_confirmed'});
+ assert.deepEqual(effects(),[1,1,0]);
+ const refreshed=await f.h.call('task_status',{manifestPath:f.next.path,version:5,platforms:['wechat_channels'],
+  refresh:true,expectedPublishBinding:failed.publishBinding.revision});
+ assert.ok(Array.isArray(refreshed.pipelines),JSON.stringify(refreshed));
+ const pipeline=refreshed.pipelines.find(p=>p.id===Object.values(f.h.records.get(SID).pipelines).find(p=>p.data.manifestPath===f.next.path).id);
+ assert.ok(pipeline); assert.deepEqual(effects(),[1,1,0]);
+ const card=await f.publicPublish({expectedPublishBinding:pipeline.publishBinding.revision});
+ assert.equal(card.task_id,f.oldRoot); assert.equal(card.overall,'NEEDS_CONFIRMATION');
+ assert.deepEqual(effects(),[1,1,0]);
+ f.world.complete=true; f.world.driverChange='already-copied'; f.h.human('确认发布');
+ const published=await f.publicPublish({confirmationId:card.card.card_id,expectedPublishBinding:card.publishBinding.revision});
+ assert.equal(published.overall,'DONE'); assert.equal(published.task_id,f.oldRoot); assert.deepEqual(effects(),[1,2,1]);
+ await f.publicPublish({confirmationId:card.card.card_id,expectedPublishBinding:published.publishBinding.revision});
+ assert.deepEqual(effects(),[1,2,1]);
+});
+
+test('copy revision status stops if the member changes while inspecting the bound original page', async t => {
+ const f=await publishFixture(t);
+ const inspect=f.adapter.inspectBoundCompose;
+ f.adapter.inspectBoundCompose=async input=>{const result=await inspect(input); f.world.memberChanged=true; return result;};
+ await assert.rejects(f.readStatus(f.next,f.oldIntent),error=>['MEMBER_CHANGED','DIRECT_PUBLISH_MANIFEST_PATH_INVALID'].includes(error.code));
+ assert.equal(f.counts.resume,0); assert.equal(f.counts.submit,0);
+});
+
+test('a second work root appearing after the copy preview cannot authorize mutation on confirmation', async t => {
+ const f=await publishFixture(t,{complete:true});
+ const preview=await f.publicPublish({});
+ assert.equal(preview.overall,'NEEDS_CONFIRMATION');
+ const original=await f.publisher.taskStates.get(f.oldRoot,'wechat_channels');
+ await f.publisher.taskStates.bootstrap(sha('late second root'),'wechat_channels',{
+  state:'FILE_SELECTED',work:original.work,authorization:original.authorization,intentId:sha('late other child')});
+ f.h.human('确认发布');
+ const reply=await f.publicPublish({confirmationId:preview.card.card_id,expectedPublishBinding:preview.publishBinding.revision});
+ assert.notEqual(reply.overall,'DONE');
+ assert.equal(reply.platforms.wechat_channels.error.code,'DIRECT_PUBLISH_TASK_SOURCE_AMBIGUOUS');
+ assert.equal(f.counts.upload,1); assert.equal(f.counts.resume,0); assert.equal(f.counts.submit,0);
+ assert.deepEqual(await readFile(f.oldReceiptPath),f.oldBytes);
+});
+
+for (const [variant,code] of [
+ ['absent','DIRECT_PUBLISH_TASK_CONTENT_CHANGED'],
+ ['legacy','DIRECT_PUBLISH_TASK_CONTENT_CHANGED'],
+ ['appears-while-checking','DIRECT_PUBLISH_TASK_SOURCE_AMBIGUOUS'],
+ ['different-confirmation','DIRECT_PUBLISH_TASK_RECORD_INVALID'],
+ ['record-changes','DIRECT_PUBLISH_TASK_RECORD_INVALID'],
+]) test('copy read rechecks its sole original root with task index '+variant, async t => {
+ const f=await publishFixture(t), originalStore=f.publisher.taskStates;
+ let checks=0;
+ const read=await f.readStatus(f.next,f.oldIntent);
+ const taskStates=variant==='absent'?false:{...originalStore,recordsForWork:variant==='legacy'?undefined:async(work,platform)=>{
+  const rows=await originalStore.recordsForWork(work,platform);
+  checks++;
+  if(variant==='different-confirmation') return rows.map(row=>({...row,authorization:{kind:'TASK',intent_id:'b'.repeat(32)}}));
+  if(variant==='record-changes' && checks>1) return rows.map(row=>({...row,submit_actions:1}));
+  if(variant==='appears-while-checking' && checks===1) await originalStore.bootstrap(sha('other root during account check'),platform,{
+   state:'FILE_SELECTED',work:rows[0].work,authorization:rows[0].authorization,intentId:sha('late other attempt')});
+  return rows;
+ }};
+ const publisher=createDirectHumanPublisher({workspaceRoot:f.exec.agent.session.header.cwd,hostStateRoot:f.h.userData,adapter:f.adapter,taskStates});
+ t.after(()=>publisher.close()); publisher.bindHostManifestAccess(f.access);
+ const pin={...f.world.task,workId:'work-original',version:5,sha256:f.next.receipt.manifest_sha256};
+ const lookup=f.access.withManifest(f.next.path,f.exec,pin,ref=>publisher.parentTaskForCopyRead(ref,read));
+ await assert.rejects(lookup,{code});
+ assert.deepEqual([f.counts.upload,f.counts.resume,f.counts.submit],[1,0,0]);
 });

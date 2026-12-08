@@ -32,16 +32,16 @@ export function resolveDesktopBuildCommit(env: NodeJS.ProcessEnv): DesktopBuildC
 export function desktopBuildCommitEnvironment(packaged: DesktopBuildCommit): Record<string, string>
 
 /** Source-tree identity and the separately labelled upstream baseline. */
-export interface DesktopBuildProvenance {
+export interface DesktopBuildSource {
   readonly packaged: DesktopBuildCommit
   readonly commitRole: 'git-worktree' | 'upstream-base'
   readonly sourceRevision: string | undefined
 }
 
 /**
- * Resolve Git or explicit source-manifest provenance without inventing a source commit.
+ * Resolve the Git revision or an explicit source manifest without inventing a source commit.
  * @param repositoryRoot - Repository used by the ordinary Git path.
  * @param environment - Packaging environment prepared by the product wrapper.
  * @returns Actual source identity and its upstream baseline label.
  */
-export function resolveDesktopBuildProvenance(repositoryRoot: string, environment: NodeJS.ProcessEnv): DesktopBuildProvenance
+export function resolveDesktopBuildSource(repositoryRoot: string, environment: NodeJS.ProcessEnv): DesktopBuildSource

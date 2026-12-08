@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { scheduleVersion } from '../src/delivery-history.ts'
 import { ScheduleRuntime, MAX_TIMER_DELAY_MS } from '../src/runtime.ts'
 import {
   createAfterScheduleRecord, createAtScheduleRecord, createDailyScheduleRecord, createEveryScheduleRecord, ScheduleId,
@@ -26,12 +28,21 @@ async function setup(tasks: ScheduleTask[], options: Parameters<typeof harness>[
   const test = await harness(options); tests.push(test)
   const agent = agentFor(test.ctx)
   test.resolve.mockResolvedValue({ agent })
-  const commit = vi.fn(async (task: ScheduleTask) => {
+  const store = async (task: ScheduleTask) => {
     const index = tasks.findIndex(current => current.record.id === task.record.id)
     tasks[index] = task
-  })
+  }
+  const commit = vi.fn(store)
   const changed = vi.fn<() => void>()
-  const runtime = new ScheduleRuntime(test.ctx, () => tasks, work => work(), commit, changed, LIMITS, test.resolveAgent)
+  const runtime = new ScheduleRuntime(
+    test.ctx,
+    () => tasks,
+    work => work(),
+    (task, notify = true) => notify ? commit(task) : store(task),
+    changed,
+    LIMITS,
+    test.resolveAgent,
+  )
   runtimes.push(runtime)
   return { ...test, agent, followup: agent.followup, runtime, commit, changed }
 }
@@ -40,13 +51,15 @@ function task(rule: ScheduleRecord): ScheduleTask {
 }
 type Delivery = Pick<ScheduleDeliveryReceipt, 'scheduledAt' | 'deliveredAt' | 'messageId'>
 /** Stored task after deliveries to the original Session; its history keeps each delivery with the rule's prompt. */
-function delivered(rule: ScheduleRecord, status: ScheduleTask['status'], deliveries: readonly Delivery[]): ScheduleTask {
+function delivered(rule: ScheduleRecord, status: ScheduleTask['status'], deliveries: readonly Delivery[], sharedMessage = false): ScheduleTask {
   const receipts = deliveries.map(delivery => ({ ...delivery, targetSessionId: ORIGINAL }))
   const last = receipts.at(-1)!
   return boundTask(ORIGINAL, rule, {
     status, updatedAt: last.deliveredAt, lastDelivery: last,
     deliveryHistory: {
-      records: receipts.map(receipt => ({ ...receipt, prompt: rule.prompt })),
+      records: receipts.map(
+        receipt => ({ ...receipt, version: scheduleVersion(task(rule)), ...(sharedMessage ? { batchSize: 2 } : {}), prompt: rule.prompt }),
+      ),
       earlierRecordsUnavailable: false, earlierRecordsPruned: false,
     },
   })
@@ -76,7 +89,7 @@ it('appends after stored history in arrival order and keeps the change time mono
   expect(tasks[0]).toEqual(boundTask(ORIGINAL, { ...record, scheduledAt: '2026-09-16T00:05:00.000Z' }, {
     updatedAt: '2026-09-15T23:58:00.001Z', lastDelivery: receipt,
     deliveryHistory: {
-      records: [previous, { ...receipt, prompt: 'Current prompt' }], earlierRecordsUnavailable: true, earlierRecordsPruned: false,
+      records: [previous, { ...receipt, version: scheduleVersion(original), prompt: 'Current prompt' }], earlierRecordsUnavailable: true, earlierRecordsPruned: false,
     },
   }))
   expect(tasks[0]?.deliveryHistory.records[0]).not.toHaveProperty('prompt')
@@ -109,6 +122,53 @@ describe('Host Schedule timer', () => {
     expect(test.resolve).not.toHaveBeenCalled()
     expect(test.followup).toHaveBeenCalledOnce()
     expect(tasks[0]?.status).toBe('ended')
+  })
+
+  it.each(['unreadable', 'truncated'] as const)('keeps a reserved message when its journal is %s', async (fault) => {
+    const rule = createAfterScheduleRecord(ScheduleId('pending-read'), 'Remember', 2, Date.now(), 'Remember')
+    const messageId = MessageId('reserved-before-read')
+    const pending = { targetSessionId: ORIGINAL, messageId, occurrenceAt: rule.scheduledAt }
+    const tasks = [{ ...task(rule), pendingOccurrence: pending }]
+    const test = await setup(tasks)
+    test.agent.session.append('turn/start', { turn: 1 })
+    if (fault === 'unreadable') test.readArchive.mockRejectedValueOnce(new Error('archive read failed'))
+    else test.readArchive.mockResolvedValueOnce({ eventState: 'shared-frozen', events: [] })
+    test.runtime.requestDrive()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(test.readArchive).toHaveBeenCalledOnce()
+    expect(test.followup).not.toHaveBeenCalled()
+    expect(tasks[0]).toMatchObject({ status: 'active', pendingOccurrence: pending })
+    expect(tasks[0]?.lastDelivery).toBeUndefined()
+    test.runtime.requestDrive()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(test.followup).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: messageId }))
+    expect(tasks[0]?.lastDelivery?.messageId).toBe(messageId)
+  })
+
+  it.each(['present', 'short', 'read error'] as const)('checks a reserved ID on the second journal page: %s', async (outcome) => {
+    const rule = createAfterScheduleRecord(ScheduleId('pages'), 'Reminder', 2, Date.now(), 'Reminder')
+    const original = createUserMessage({ source: { kind: 'schedule' }, content: [{ type: 'text', text: 'Reminder' }] })
+    const pending = { targetSessionId: ORIGINAL, messageId: original.id, occurrenceAt: rule.scheduledAt }
+    const tasks = [{ ...task(rule), pendingOccurrence: pending }]
+    const test = await setup(tasks)
+    const session = test.agent.session
+    for (let turn = 1; turn <= 256; turn++) session.append('turn/start', { turn })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [original] })
+    for (let turn = 257; turn <= 512; turn++) session.append('turn/start', { turn })
+    const read = test.readArchive.getMockImplementation()!
+    test.readArchive.mockImplementation((id, offset, length) => {
+      if (offset === 256 && outcome === 'read error') return Promise.reject(new Error('Unreadable second page'))
+      return read(id, offset, offset === 256 && outcome === 'short' ? 1 : length)
+    })
+    test.runtime.requestDrive()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(test.readArchive.mock.calls).toEqual([[ORIGINAL, 0, 256], [ORIGINAL, 256, 256]])
+    expect(test.followup).not.toHaveBeenCalled()
+    if (outcome === 'present') expect(tasks[0]?.lastDelivery?.messageId).toBe(original.id)
+    else {
+      expect(tasks[0]?.pendingOccurrence).toEqual(pending)
+      expect(tasks[0]?.lastDelivery).toBeUndefined()
+    }
   })
 
   it('restores the original Session and retains an ended one-shot with its flushed message receipt', async () => {
@@ -186,22 +246,37 @@ describe('Host Schedule timer', () => {
       task(daily),
     ]
     const test = await setup(tasks)
+    test.followup.mockImplementation((message) => {
+      test.agent.session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] })
+    })
+    let interrupt = true
     test.commit.mockImplementation(async (updated) => {
-      if (updated.record.id === ScheduleId('uncommitted')) throw new Error('second task write failed')
-      tasks[0] = updated
+      if (interrupt && updated.record.id === ScheduleId('uncommitted')) throw new Error('second task write failed')
+      tasks[tasks.findIndex(task => task.record.id === updated.record.id)] = updated
     })
     test.runtime.requestDrive()
     await vi.advanceTimersByTimeAsync(0)
-    // The batch's idle boundary requests the next drive, which sends the unpersisted member alone.
-    expect(test.followup).toHaveBeenCalledTimes(2)
-    expect(JSON.stringify(test.followup.mock.calls[1]![0].content)).not.toContain('Regular check')
+    const firstId = test.followup.mock.calls[0]![0].id
+    expect(test.followup).toHaveBeenCalledOnce()
     expect(tasks[0]?.record.scheduledAt).toBe('2026-09-16T00:05:00.000Z')
-    expect(tasks[1]).toEqual(task(daily))
+    expect(tasks[0]?.lastDelivery?.messageId).toBe(firstId)
+    expect(test.runtime.captureDelivery(ORIGINAL, firstId)).toBeUndefined()
+    expect(test.runtime.captureInboxDelivery(ORIGINAL, firstId)).toBeUndefined()
+    expect(tasks[1]).toMatchObject({ ...task(daily), pendingOccurrence: { messageId: firstId, batchSize: 2 } })
     expect(vi.getTimerCount()).toBe(1)
     await vi.advanceTimersByTimeAsync(300_000)
-    expect(test.followup).toHaveBeenCalledTimes(4)
+    expect(test.followup).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(test.followup.mock.calls[1]![0].content)).not.toContain('Daily check')
     expect(tasks[0]?.record.scheduledAt).toBe('2026-09-16T00:10:00.000Z')
-    expect(tasks[1]).toEqual(task(daily))
+    expect(tasks[1]?.lastDelivery).toBeUndefined()
+    expect(tasks[1]?.pendingOccurrence?.messageId).toBe(firstId)
+    interrupt = false
+    test.runtime.requestDrive()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(test.followup).toHaveBeenCalledTimes(2)
+    expect(tasks[1]?.lastDelivery?.messageId).toBe(firstId)
+    expect(test.runtime.captureInboxDelivery(ORIGINAL, firstId)?.planIds).toEqual([ScheduleId('advanced'), ScheduleId('uncommitted')])
+    expect(test.runtime.captureDelivery(ORIGINAL, firstId)).toBeUndefined()
   })
 
   it('keeps the daily task identity and rule across two deliveries with distinct message receipts', async () => {
@@ -275,11 +350,13 @@ describe('Host Schedule timer', () => {
     expect(test.followup).toHaveBeenCalledTimes(1)
     expect(test.flush).toHaveBeenCalledTimes(1)
     expect(test.commit).toHaveBeenCalledTimes(failure === 'flush' ? 0 : 1)
-    expect(records).toEqual([original])
+    expect(records).toEqual([{ ...original, pendingOccurrence: { targetSessionId: ORIGINAL,
+      messageId: test.followup.mock.calls[0]![0].id, occurrenceAt: record.scheduledAt, nextScheduledAt: '2026-09-17T00:00:00.000Z' } }])
     expect(vi.getTimerCount()).toBe(0)
     await vi.advanceTimersByTimeAsync(86_400_000)
     expect(test.followup).toHaveBeenCalledTimes(1)
-    expect(records).toEqual([original])
+    expect(records).toEqual([{ ...original, pendingOccurrence: { targetSessionId: ORIGINAL,
+      messageId: test.followup.mock.calls[0]![0].id, occurrenceAt: record.scheduledAt, nextScheduledAt: '2026-09-17T00:00:00.000Z' } }])
   })
 
   it('publishes a daily advance only after the Session flush completes', async () => {
@@ -296,7 +373,8 @@ describe('Host Schedule timer', () => {
     try {
       expect(test.followup).toHaveBeenCalledTimes(1)
       expect(test.commit).not.toHaveBeenCalled()
-      expect(records).toEqual([task(record)])
+      expect(records).toEqual([{ ...task(record), pendingOccurrence: { targetSessionId: ORIGINAL,
+        messageId: test.followup.mock.calls[0]![0].id, occurrenceAt: record.scheduledAt, nextScheduledAt: '2026-09-17T00:00:00.000Z' } }])
       vi.setSystemTime(new Date('2026-09-16T00:00:03.000Z'))
     } finally {
       flushed.resolve(undefined)
@@ -391,10 +469,10 @@ describe('Schedule dispatch failures and concurrent changes', () => {
     expect(records).toEqual([
       delivered({ ...daily, scheduledAt: '2026-09-16T23:59:00.000Z' }, 'active', [{
         scheduledAt: '2026-09-15T23:59:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z', messageId: message.id,
-      }]),
+      }], true),
       delivered({ ...every, scheduledAt: '2026-09-16T00:05:00.000Z' }, 'active', [{
         scheduledAt: '2026-09-16T00:00:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z', messageId: message.id,
-      }]),
+      }], true),
     ])
   })
 

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import { stableJson, sha256, validateResponse } from "../../dsh-local-media-drawing/ingest-contract.mjs";
 import { isDeepStrictEqual } from 'node:util';
 import { constants } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { assertUserPath, fileProtection } from "../../../guard/lib/policy.js";
 import { basename, dirname, extname, isAbsolute, join, normalize, parse, relative, resolve, sep } from "node:path";
 
@@ -37,6 +38,8 @@ export function createDeliveryFileAccess(policy = createDeliveryPathPolicy(), co
 }
 
 export const MAX_FILES = 24;
+// T6-PRELOAD-01 (r5): the bound of the in-process opened-leaf proofs one registry keeps.
+const MAX_OPEN_PROOFS = 128;
 
 // This detects replacement after registration/restart; it is not writer-closure proof.
 export function deliveryFileIdentity(info) {
@@ -216,7 +219,7 @@ export async function revalidateDeliveryFile(entry, policy) {
 // (open, after hashing, and whenever the caller asks via assertCurrentNow) and at least once per interval; the
 // file-identity checks (path policy, parents, fstat/lstat identity) keep running on every chunk. With the default
 // interval 0 every caller keeps build 79's exact behaviour.
-export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = async () => {}, { accessIntervalMs = 0, now = Date.now, quickCheck = () => {} } = {}) {
+export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = async () => {}, { accessIntervalMs = 0, now = Date.now, quickCheck = () => {}, openProofs = null, pendingOpenProofs = null, knownProof = null } = {}) {
   if (!Number.isSafeInteger(accessIntervalMs) || accessIntervalMs < 0) throw new DeliveryResultError('ACCESS_INTERVAL_INVALID', '交付文件授权复核间隔无效', 500);
   let lastAccess = -Infinity;
   const accessNow = async () => { await assertCurrent(); lastAccess = now(); };
@@ -267,21 +270,59 @@ export async function openVerifiedDeliveryFile(entry, policy, assertCurrent = as
   const checkNow=async()=>{await accessNow();await fileCheck();await accessNow();};
   try {
     await check();
-    const digest=createHash('sha256'),buffer=Buffer.allocUnsafe(1024*1024);
-    let offset=0;
-    while(true) {
-      await check();
-      const {bytesRead}=await handle.read(buffer,0,buffer.length,offset);
-      await check();
-      if(!bytesRead)break;
-      offset+=bytesRead;
-      if(offset>current.size)throw new DeliveryResultError('FILE_IDENTITY_CHANGED','交付文件大小已改变',409);
-      digest.update(buffer.subarray(0,bytesRead));
+    // T6-PRELOAD-01 (r5): a completed content proof of this very leaf, scope and identity lets the open
+    // skip the second full hash. The path policy, the parents, O_NOFOLLOW, the file identity and every
+    // access check still run here and at every boundary; only unchanged bytes are not hashed twice.
+    const proofKey = openProofs instanceof Map && typeof entry.proofScope === 'string' && entry.proofScope.length > 0 && entry.proofScope.length <= 4096
+      ? JSON.stringify([entry.proofScope, current.realPath]) : null;
+    // A peer of the same scope that is still proving this very leaf is joined instead of hashing it twice.
+    const pendingProof = proofKey && pendingOpenProofs instanceof Map ? pendingOpenProofs.get(proofKey) : undefined;
+    if (pendingProof) { try { await pendingProof; } catch { /* a peer's failure never becomes this result */ } await assertCurrent(); }
+    // A proof the caller completed for this very scope, path, digest and identity is accepted here, so
+    // the same bytes are not read a second time. A proof of another scope is never accepted.
+    const known = knownProof && typeof entry.proofScope === 'string' && knownProof.scope === entry.proofScope ? knownProof : null;
+    const proof = proofKey ? (openProofs.get(proofKey) ?? known) : known;
+    const reused = proof !== undefined && proof !== null && proof.sha256 === entry.sha256
+      && (proof.size === undefined || String(proof.size) === String(current.size))
+      && deliveryFileIdentityMatches(proof.identity, current.identity);
+    if (reused) {
+      await checkNow();
+      if (proofKey && !openProofs.has(proofKey)) {
+        if (openProofs.size >= MAX_OPEN_PROOFS) openProofs.delete(openProofs.keys().next().value);
+        openProofs.set(proofKey, { sha256: entry.sha256, size: current.size, identity: current.identity });
+      }
     }
-    if(offset!==current.size||digest.digest('hex')!==entry.sha256)
-      throw new DeliveryResultError('FILE_CONTENT_CHANGED',`交付文件内容已变更：${entry.relativePath}`,409);
-    await checkNow();
-    return {file:{...current,sha256:entry.sha256},handle,assertCurrent:check,assertCurrentNow:checkNow,close};
+    else {
+      // A peer of the same scope joins this proof instead of hashing the same leaf a second time. The
+      // pending entry is always settled, so a failed open never leaves a peer waiting.
+      let settlePending;
+      if(proofKey&&pendingOpenProofs instanceof Map)pendingOpenProofs.set(proofKey,new Promise(resolve=>{settlePending=resolve;}));
+      try {
+        const digest=createHash('sha256'),buffer=Buffer.allocUnsafe(1024*1024);
+        let offset=0;
+        while(true) {
+          await check();
+          const {bytesRead}=await handle.read(buffer,0,buffer.length,offset);
+          await check();
+          if(!bytesRead)break;
+          offset+=bytesRead;
+          if(offset>current.size)throw new DeliveryResultError('FILE_IDENTITY_CHANGED','交付文件大小已改变',409);
+          digest.update(buffer.subarray(0,bytesRead));
+        }
+        if(offset!==current.size||digest.digest('hex')!==entry.sha256)
+          throw new DeliveryResultError('FILE_CONTENT_CHANGED',`交付文件内容已变更：${entry.relativePath}`,409);
+        await checkNow();
+        // The proof is kept only after the final access and identity check of this open.
+        if(proofKey){
+          if(openProofs.size>=MAX_OPEN_PROOFS)openProofs.delete(openProofs.keys().next().value);
+          openProofs.set(proofKey,{sha256:entry.sha256,size:current.size,identity:current.identity});
+        }
+      } finally {
+        if(proofKey&&pendingOpenProofs instanceof Map)pendingOpenProofs.delete(proofKey);
+        settlePending?.();
+      }
+    }
+    return {file:{...current,...(entry.presentationName?{name:entry.presentationName,mime:mimeForPath(entry.presentationName)}:{}),sha256:entry.sha256},handle,assertCurrent:check,assertCurrentNow:checkNow,close};
   } catch(error) {
     await close().catch(()=>{});
     throw error;
@@ -311,4 +352,62 @@ export async function sha256File(path, policy, contentBound = false) {
 export function safeDownloadName(path) {
   const raw = basename(path).replace(/[\u0000-\u001f\u007f]/g, "_").replace(/[\\/]/g, "_");
   return raw && raw !== "." && raw !== ".." ? raw.slice(0, 180) : "delivery-file";
+}
+
+
+// The work-card Host calls this only for its own failed saved-frame operation.
+// Return the original ingest for normal verifyIngest; no worker is launched here.
+export async function readCompletedGenerationIngest(request,{memberRoot,ownerKey,signal,assertCurrent}) {
+  const check=async()=>{signal.throwIfAborted();await assertCurrent();signal.throwIfAborted();};
+  const need=ok=>{if(!ok)throw new DeliveryResultError('EDIT_WRITER_UNKNOWN','未核实原后期操作的入库回执',409);};
+  const read=async path=>{
+    await check();need(await realpath(path)===path);
+    const fd=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+    try {
+      const before=await fd.stat({bigint:true});
+      need(before.isFile()&&before.nlink===1n&&before.uid===BigInt(process.geteuid())&&before.size<=1048576n);
+      const bytes=await fd.readFile(),after=deliveryFileIdentity(await lstat(path,{bigint:true}));
+      need(bytes.length===Number(before.size)&&deliveryFileIdentityMatches(deliveryFileIdentity(before),after));
+      await check();return {value:JSON.parse(bytes),bytes};
+    } finally {await fd.close();}
+  };
+  const {operationId}=request,records=join(memberRoot,'writer-records');
+  const recordId=kind=>sha256(stableJson({ownerKey,operationId,kind}));
+  const ingestId=recordId('ingest'),record=join(records,ingestId);
+  const denySettingsWriter=async()=>{
+    const prior=await lstat(join(records,recordId('settings'))).catch(error=>{
+      if(error.code!=='ENOENT')throw error;
+    });
+    need(!prior);
+  };
+  await check();await denySettingsWriter();
+  const {value:prepared}=await read(join(record,'prepared.json')),b=prepared.binding;
+  const digest=sha256('HUIZUO_WRITER_LOCK_V1\n'+stableJson(b));
+  need(prepared.protocolVersion===1&&prepared.bindingSha256===digest&&b.ownerKey===ownerKey&&b.uid===process.geteuid()
+    &&b.operationId===operationId&&b.worker.kind==='ingest'&&dirname(b.runRoot)===join(memberRoot,'ingest-runs'));
+  const run=b.runRoot,control=join(run,'.writer-control');
+  need(isDeepStrictEqual((await readdir(record)).sort(),['accepted.json','outcome.json','prepared.json']));
+  const {value:accepted}=await read(join(record,'accepted.json')),{value:outcome}=await read(join(record,'outcome.json'));
+  const ready=await read(join(control,'ready.json')),{value:terminal}=await read(join(control,'terminal.json'));
+  const {value:state}=await read(join(control,'state.json'));
+  need([accepted,outcome,ready.value,state,terminal].every(row=>row?.protocolVersion===1&&row.bindingSha256===digest)
+    &&accepted.recordId===ingestId&&sha256(ready.bytes)===accepted.readySha256&&ready.value.phase==='READY'&&state.phase==='TERMINAL'
+    &&terminal.primaryType===null&&terminal.primaryExitCode===null&&outcome.readyAccepted===true&&outcome.cleanupEligible===true
+    &&outcome.exitCode===0&&outcome.signal===null&&outcome.error===null&&outcome.secondary?.length===0
+    &&outcome.processControl?.directChildReaped===true&&outcome.processControl.closeObserved===true
+    &&outcome.processControl.groupState==='ABSENT'&&outcome.processControl.quiescence==='GROUP_STOPPED');
+  const req=await read(join(run,'ingest-request.json')),{value:processRecord}=await read(join(run,'process.json'));
+  const requestSha=sha256(req.bytes),worker=req.value;
+  need(b.worker.request.path===join(run,'ingest-request.json')&&b.worker.request.bytes===req.bytes.length&&b.worker.request.sha256===requestSha
+    &&processRecord.requestSha256===requestSha&&processRecord.writerControl?.recordId===ingestId&&processRecord.writerControl.bindingSha256===digest
+    &&processRecord.writerControl.readySha256===accepted.readySha256&&isDeepStrictEqual(processRecord.processControl,outcome.processControl)
+    &&isDeepStrictEqual(worker.originalSource,{kind:'video',path:request.source.path,sha256:request.source.sha256})
+    &&isDeepStrictEqual(worker.sourceTracks,request.sourceTracks));
+  const response=await read(join(run,'ingest-response.json')),{value:host}=await read(join(run,'host-validation.json'));
+  const ingest=validateResponse(response.bytes.toString('utf8'),processRecord,worker,requestSha,
+    {implementation:b.implementation,runtime:b.runtime,cacheRoot:join(memberRoot,'media-ingest')});
+  need(host.validationCompleted===true&&host.error===null&&host.operationId===operationId&&host.runId===basename(run)
+    &&host.action==='prepare'&&host.clockId===ingest.clock.id&&isDeepStrictEqual(host.originalSource,ingest.originalSource)
+    &&isDeepStrictEqual(host.workingSource,ingest.workingSource));
+  await denySettingsWriter();await check();return ingest;
 }

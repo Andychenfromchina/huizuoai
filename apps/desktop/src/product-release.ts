@@ -39,7 +39,7 @@ export function readDesktopProductRelease(resourcesRoot: string): DesktopProduct
  * @param release - Optional packaged product identity.
  * @returns About labels for the selected product.
  */
-export function desktopAboutMessages<T extends { aboutMenu: string, aboutProduct: string }>(
+export function desktopAboutMessages<T extends { aboutMenu: string; aboutProduct: string }>(
   messages: T, release: DesktopProductRelease | undefined,
 ): T {
   const productName = release?.productName ?? 'Huizuo Harness'

@@ -8,7 +8,7 @@
 // account's recent failures that last() returns for the diagnostics bundle. It never reaches a route answer or the
 // error message, so it can never become member text.
 //
-// RED on 801b1202: no stage diagnostic exists (error.readinessDiagnostic and last().recentFailures are undefined).
+// Before the fix: no stage diagnostic exists (error.readinessDiagnostic and last().recentFailures are undefined).
 // GREEN with PATCH-R71-B: every test passes; F05 (readiness-service-binding.test.mjs) is unchanged and still passes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,7 +62,7 @@ test('B1 a check that runs out of its 10 s budget is still the TimeoutError, and
   try{await assert.rejects(f.check({pipeline:'edit'}),e=>{error=e;return e.name==='TimeoutError';});}finally{clearTimeout(keeper);gate.resolve();}
   const ms=performance.now()-start;assert.ok(ms>=9900&&ms<11000,`${ms} ms: the 10 s bound (F05) is unchanged`);
   const d=error.readinessDiagnostic;
-  assert.ok(d,'the timeout carries error.readinessDiagnostic (801b1202: absent)');
+  assert.ok(d,'the timeout carries error.readinessDiagnostic');
   assert.equal(d.schema,'huizuo-readiness-diagnostic.v1');assert.equal(d.code,'READINESS_TIMEOUT');assert.equal(d.budgetMs,10000);
   assert.equal(d.stage,'fonts','the check was stuck reading the font settings');
   assert.ok(d.elapsedMs>=9900,String(d.elapsedMs));assert.deepEqual(d.stages.map(row=>row.stage),['fonts']);
@@ -91,7 +91,7 @@ test('B1 a check stopped in the media stage names the stage, its start and how f
   const entered=defer(),f=stubFixture(t,{media:async options=>{for(let i=0;i<3;i++)await options.assertCurrent();entered.resolve();return new Promise(()=>{});}});
   const abort=new AbortController(),pending=f.check({pipeline:'edit'},{signal:abort.signal});let error;
   const rejected=assert.rejects(pending,e=>{error=e;return true;});await entered.promise;abort.abort();await rejected;
-  const d=error.readinessDiagnostic;assert.ok(d,'801b1202: no diagnostic');
+  const d=error.readinessDiagnostic;assert.ok(d,'readinessDiagnostic should describe the failed check');
   assert.equal(d.code,'READINESS_ABORTED');assert.equal(d.stage,'media');
   assert.deepEqual(d.stages.map(row=>row.stage),['fonts','media']);
   const media=d.stages[1];assert.ok(media.atMs>=d.stages[0].atMs);
@@ -104,7 +104,7 @@ test('B1 recent failures are kept per account for the diagnostics bundle; anothe
   const pending=f.check({pipeline:'generation'},{signal:abort.signal}),rejected=assert.rejects(pending);
   await new Promise(r=>setTimeout(r,20));abort.abort();await rejected;gate.resolve();f.barrier(undefined);
   const mine=await f.service().last({pipeline:'edit'});
-  assert.ok(Array.isArray(mine.recentFailures),'last() lists this account\'s recent failed checks (801b1202: absent)');
+  assert.ok(Array.isArray(mine.recentFailures),'last() lists this account\'s recent failed checks');
   assert.equal(mine.recentFailures.length,1);assert.equal(mine.recentFailures[0].pipeline,'generation');assert.equal(mine.recentFailures[0].stage,'fonts');
   assert.match(mine.recentFailures[0].at,/^\d{4}-\d{2}-\d{2}T/);
   f.setOwner({...OWNER,memberId:'other-member'});
@@ -131,6 +131,47 @@ test('B1 the readiness route keeps the same 10 s budget and its answer carries n
   const ms=performance.now()-start;assert.ok(ms>=9900&&ms<11000,`${ms} ms`);
   assert.equal(res.status,503);assert.deepEqual(res.body,{ok:false,error:{code:'READINESS_UNAVAILABLE'}});
   f.barrier(undefined);
-  const direct=await f.service().last({pipeline:'edit'});assert.equal(direct.recentFailures?.length,1,'the route\'s failed check is recorded (801b1202: no record)');
+  const direct=await f.service().last({pipeline:'edit'});assert.equal(direct.recentFailures?.length,1,'the route\'s failed check is recorded');
   const last=await routeCall(routes,'last',{pipeline:'edit'});assert.equal(last.status,200);assert.equal('recentFailures' in last.body,false,JSON.stringify(last.body));
+});
+
+
+test('the native work action explains the missing local render binding for this action', async t=>{
+ const f=await fixture(t),bindings=f.ctx.get('videoSettingsBindings'),settings=f.ctx.get('videoSettings');
+ const original={status:'COMPLETED',task:{sessionId:'session',taskId:'task'},reservation:{version:1},
+  snapshot:{source:{path:'source.mp4',sha256:'1'.repeat(64)}},receipt:{schema_version:'baishang-video-settings-render.v1',version:1}};
+ const row=(bound,action='repair')=>bindings.workActionCapabilities(bound).find(value=>value.action===action);
+ assert.equal(row(original).missingBinding,'writer');
+ settings.repairWork=()=>{};
+ assert.equal(row(original).enabled,true);
+ assert.equal(row({...original,receipt:{...original.receipt,version:2}}).missingBinding,'version');
+ assert.equal(row({...original,receipt:null}).missingBinding,'preparation');
+ assert.equal(row({...original,receipt:null,status:'FAILED'}).missingBinding,'writer');
+ assert.equal(row({...original,receipt:null,snapshot:null},'reviseSubtitle').missingBinding,'source');
+ assert.equal(row({...original,receipt:null,task:null},'reviseSubtitle').missingBinding,'task');
+ assert.equal(row(original,'readPublication').reason,'ORIGINAL_PUBLICATION_BINDING_UNAVAILABLE');
+});
+
+
+test('local edit checks its renderer independently of Ark provider availability',async t=>{
+ const f=await fixture(t);let calls=0;
+ f.ctx.provide('arkProviderConfigs',{read(){calls++;throw Error('unavailable');}});
+ const result=await f.check({pipeline:'edit',materials:'file'});
+ assert.ok(result.items.some(row=>row.id==='renderer'));
+ assert.equal(calls,0);
+ await f.check({pipeline:'generation',materials:'file'});assert.equal(calls,1);
+});
+
+
+test('a blocked storage directory reports media/storage while ASR is unused',async t=>{
+ const {readMediaReadiness}=await import('../../app/input/packages/dsh-local-media-drawing/video-settings.mjs');
+ const {promises:files}=await import('node:fs'),dir=await realpath(await mkdtemp(join(tmpdir(),'pending-storage-')));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const started=defer(),release=defer(),probe=files.opendir.bind(files);
+ t.mock.method(files,'opendir',async (...args)=>{if(args[0]===dir){started.resolve();await release.promise;}return probe(...args);});
+ const f=stubFixture(t,{media:options=>readMediaReadiness({...options,directories:{storage:dir}})});
+ const abort=new AbortController();
+ const checked=f.check({pipeline:'edit',materials:'file'},{signal:abort.signal,requirements:{asr:false,fontIds:[],autoEditor:false}});
+ const refused=assert.rejects(checked,error=>error.readinessDiagnostic?.stage==='media'&&error.readinessDiagnostic?.component==='storage');
+ try{await started.promise;abort.abort();await refused;}finally{release.resolve();}
 });

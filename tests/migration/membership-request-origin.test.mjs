@@ -88,6 +88,24 @@ function account(origin) {
   }
 }
 
+// The direct adapter uses Messages. The platform adapter reads the same cases as Chat Completions.
+function chatStream(events) {
+  const block = events.find(e => e.type === 'content_block_start').content_block
+  const data = events.find(e => e.type === 'content_block_delta').delta
+  const end = events.find(e => e.type === 'message_delta')
+  const delta = block.type === 'tool_use'
+    ? { tool_calls: [{ index: 0, id: block.id, type: 'function', function: { name: block.name, arguments: data.partial_json } }] }
+    : { content: data.text }
+  const prompt = events[0].message.usage.input_tokens
+  const completion = end.usage.output_tokens
+  const chunks = [
+    { choices: [{ index: 0, delta: { role: 'assistant', ...delta } }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: end.delta.stop_reason === 'tool_use' ? 'tool_calls' : 'stop' }],
+      usage: { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion } },
+  ]
+  return chunks.map(chunk => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') + 'data: [DONE]\n\n'
+}
+
 function response(events) {
   return new Response(sse(events), { headers: { 'content-type': 'text/event-stream' } })
 }
@@ -118,6 +136,7 @@ async function createWorld(mode, responses, autoRetry, gateOptions) {
   let generation = 1; const owner = { memberId: 'fixture-member', accessToken: randomUUID() }
   const providerCalls = []
   const proxyCalls = []
+  const settlements = new Map()
   const nativeContexts = []
   const platformFetch = async (input, init = {}) => {
     const url = new URL(String(input))
@@ -149,30 +168,34 @@ async function createWorld(mode, responses, autoRetry, gateOptions) {
       apiKey: 'fixture-provider-key', keyFingerprint: 'fixture-fingerprint', userId: `member_${owner.memberId}`,
       memberId: owner.memberId, finalRequestDigest,
     })
-    if (url.pathname === '/v1/harness/proxy/messages') {
-      if (proxyCalls.length >= responses.length) throw new Error('unexpected extra proxy request')
-      const headers = new Headers(init.headers)
-      const state = await store.requestStore.load(headers.get('x-horizon-request-id'))
+    if (url.pathname === '/v1/harness/proxy/chat/completions') {
+      const requestId = new Headers(init.headers).get('x-deepseek-harness-session-id')
+      const state = await store.requestStore.load(requestId)
       assert.ok(state)
       nativeContexts.push(normalizeMembershipNativeContext(state.nativeContext))
-      proxyCalls.push({ url: String(url), init, requestId: state.requestId })
-      if (responses[proxyCalls.length - 1] instanceof Response) return responses[proxyCalls.length - 1]
-      return new Response(sse(responses[proxyCalls.length - 1]), { headers: {
-        'content-type': 'text/event-stream', 'x-horizon-contract-version': 'messages-v1',
-        'x-horizon-request-id': state.requestId, 'x-horizon-authorization-id': state.authorizationId,
-        'x-horizon-usage-authority': 'server_proxy', 'x-horizon-final-request-digest': state.expectedFinalRequestDigest,
+      const answer = responses[proxyCalls.length]
+      assert.ok(answer, 'unexpected extra proxy request')
+      proxyCalls.push({ url: String(url), init, requestId })
+      if (answer instanceof Response) return answer
+      return new Response(chatStream(answer), { headers: {
+        'content-type': 'text/event-stream', 'x-horizon-request-id': requestId,
+        'x-horizon-authorization-id': randomUUID(), 'x-horizon-usage-authority': 'server_proxy',
+        'x-horizon-final-request-digest': 'a'.repeat(64),
       } })
     }
     if (url.pathname.startsWith('/v1/harness/proxy/requests/')) {
       const requestId = decodeURIComponent(url.pathname.slice('/v1/harness/proxy/requests/'.length).split('/')[0])
       const state = await store.requestStore.load(requestId)
       assert.ok(state)
-      return Response.json({
-        contractVersion: state.proxyContractVersion, userId: state.memberId, requestId: state.requestId,
-        authorizationId: state.authorizationId, requestDigest: state.requestDigest, idempotencyKey: state.usageIdempotencyKey,
-        pricingVersion: state.pricingVersion, status: 'settled', settlementStatus: 'finalized', eventId: randomUUID(),
-        chargedCny: '0', finalRequestDigest: state.finalRequestDigest,
+      if (!state.authorizationId) return Response.json({ code: 'REQUEST_NOT_FOUND' }, { status: 404 })
+      if (!settlements.has(requestId)) settlements.set(requestId, {
+        contractVersion: 'horizon-adapter-v1.1', memberId: state.memberId, request_id: requestId, readOnly: true,
+        adapter_request_id: randomUUID(), authorization_id: state.authorizationId, attempt_id: randomUUID(), event_id: randomUUID(),
+        request_digest: state.requestDigest, final_request_digest: 'a'.repeat(64),
+        authorization_idempotency_key: state.authorizationIdempotencyKey, usage_idempotency_key: state.usageIdempotencyKey,
+        status: 'settled', settlement_status: 'finalized', charged_minor: '0',
       })
+      return Response.json(settlements.get(requestId))
     }
     if (url.pathname.endsWith('/sending')) return Response.json({ status: 'sending' })
     if (url.pathname.endsWith('/unknown')) return Response.json({ status: 'unknown' })

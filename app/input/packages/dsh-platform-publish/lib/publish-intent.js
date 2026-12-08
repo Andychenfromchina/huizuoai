@@ -172,7 +172,7 @@ export function createPublishIntentAuthority({
       scope: {
         kind,
         task_ref: scope?.taskRef ?? null,
-        ...(kind === 'PLAN' ? { plan: scope.plan } : {}),
+        ...(kind === 'PLAN' || scope?.resume && scope.plan ? { plan: scope.plan } : {}),
         accept_visible_preview: scope?.acceptVisiblePreview === true,
         // Round 5 (A2): a card shown by the resume tool continues that task only.
         ...(scope?.resume === true ? { resume: true } : {}),
@@ -363,9 +363,11 @@ export function createPublishIntentAuthority({
     if (requested.some(p => !intent.platforms.includes(p))) refuse('PUBLISH_INTENT_PLATFORM_SCOPE', '请求的平台超出确认卡上的平台', 409);
     assertVisibility(intent, requested, visibility);
     if (expired(intent.expires_at)) refuse('PUBLISH_INTENT_EXPIRED', '发布确认已过期；请让员工重新生成确认卡', 409);
-    if (intent.scope.kind === 'PLAN') {
+    if (intent.scope.kind === 'PLAN' || intent.scope.resume && intent.scope.plan) {
       if (!plan || plan.goal_id !== intent.scope.plan?.goal_id || plan.objective_sha256 !== intent.scope.plan?.objective_sha256)
         refuse('PUBLISH_INTENT_PLAN_MISMATCH', '计划审批与当前计划不一致', 409);
+      if (intent.scope.resume && !await verifyPlan({ sessionId, plan, platforms: requested, visibility }))
+        refuse('PUBLISH_INTENT_PLAN_MISMATCH', '原计划授权已失效', 409);
     } else if (plan) refuse('PUBLISH_INTENT_PLAN_MISMATCH', '计划执行需要计划创建时的确认', 409);
     // A conversation-wide approval covers new publishes in its session, and
     // continuations only of tasks started in this conversation and not cancelled.
@@ -576,6 +578,39 @@ export function createPublishIntentAuthority({
     return boundAccounts(intent);
   }
 
+  async function readHistoricalChannelsAccount(confirmed, child, sessionId, memberId) {
+    const id = confirmed.confirmation_intent_id;
+    if (!/^[a-f0-9]{32}$/u.test(id ?? '')) return null;
+    const stored = await readJson(join(dirs.intents, id + '.json'));
+    const intent = stored?.intent;
+    if (intent?.schema_version !== PUBLISH_INTENT_SCHEMA || intent.intent_id !== id ||
+        intent.session_id !== sessionId || !memberId || intent.clicking_user?.id !== memberId ||
+        intent.scope?.kind !== 'TASK' || !intent.platforms?.includes('wechat_channels') ||
+        intent.manifest_path !== child.manifest_path || intent.package_id !== child.package_id ||
+        intent.manifest_sha256 !== child.manifest_sha256 || intent.video_sha256 !== child.source_video_sha256 ||
+        intent.preflight_account_ids?.wechat_channels !== confirmed.account?.id ||
+        intent.preflight_accounts?.wechat_channels !== confirmed.account?.name ||
+        canonicalDigest(intent) !== confirmed.confirmation_intent_sha256 || !await signatureValid(intent, stored.signature)) return null;
+    return intent;
+  }
+
+  // A durable signed account ID is enough even when the original preview supplied no display name.
+  // Reading a historical approval for attribution never adds it to the active approval cache.
+  async function readHistoricalAccount(id, child, sessionId, memberId, platform) {
+    if (!/^[a-f0-9]{32}$/u.test(id ?? '') || !memberId || child.platform !== platform) return null;
+    const stored = await readJson(join(dirs.intents, id + '.json'));
+    const intent = stored?.intent;
+    if (intent?.schema_version !== PUBLISH_INTENT_SCHEMA || intent.intent_id !== id ||
+        intent.session_id !== sessionId || intent.clicking_user?.id !== memberId || !intent.platforms?.includes(platform) ||
+        intent.manifest_path !== child.manifest_path || intent.package_id !== child.package_id ||
+        intent.manifest_sha256 !== child.manifest_sha256 || intent.video_sha256 !== child.source_video_sha256 ||
+        !await signatureValid(intent, stored.signature)) return null;
+    await loadClickAccounts(id);
+    const account = boundAccounts(intent)[platform];
+    if (!account?.id && !(platform === 'kuaishou' && account?.name)) return null;
+    return {id:account.id, name:account.name, intent_sha256:canonicalDigest(intent)};
+  }
+
   // Historical account facts only. A new exact-content card still authorizes
   // execution; reading this signed record never restores an old intent to memory.
   async function assertHistoricalAccount({currentIntentId,originalIntentId,platform,sessionId,packageId,manifestSha256,videoSha256}) {
@@ -604,7 +639,7 @@ export function createPublishIntentAuthority({
   }
 
   return Object.freeze({ createCard, createPlanCard, confirm, cancel, revokeInChat, status, cardFor, verify, verifyPlan, conversationIntent, hasConversationApproval, bindTask, recordTaskIds, intentForCard, planIntent, loadCard,
-    boundAccounts, bindClickAccounts, assertHistoricalAccount });
+    boundAccounts, bindClickAccounts, assertHistoricalAccount, readHistoricalAccount, readHistoricalChannelsAccount });
 }
 
 // Must match tools.js repostApproval(): every cleanup fact and repost selection is bound.

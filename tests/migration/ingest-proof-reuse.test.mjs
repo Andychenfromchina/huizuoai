@@ -66,9 +66,37 @@ test('separate concurrent operations and fresh build instances do not share auth
  assert.equal(outcomes[0].status,'rejected');assert.equal(outcomes[1].status,'fulfilled');
  const next=pins();await next.run(pin());assert.equal(next.counts().fullReads,1);
 });
+test('a 145-frame source normalized to 146 frames reuses its verified working clock',async t=>{
+ const {spawnSync}=await import('node:child_process');
+ const {createMediaIngest}=await import('../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs');
+ const {createWriterControl}=await import('../../app/input/packages/dsh-local-media-drawing/writer-control.mjs');
+ const local=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'ingest-normalized-clock-')));
+ t.after(()=>fs.rm(local,{recursive:true,force:true}));
+ const {binding}=await completeIngestBinding();
+ const memberRoot=join(local,'member'),path=join(local,'source.mp4');
+ await fs.mkdir(memberRoot,{mode:0o700});
+ const sample=join(root,'app/input/packages/dsh-local-media-drawing/samples/user-portrait-static-1x1.mp4');
+ const encoded=spawnSync(binding.runtime.ffmpeg.path,['-v','error','-nostdin','-stream_loop','3','-i',sample,
+  '-map','0:v:0','-map','0:a:0','-vf','fps=24,trim=end_frame=145,scale=96:96','-af','aresample=32000,atrim=end_sample=194560,asetpts=N/SR/TB',
+  '-c:v','libopenh264','-pix_fmt','yuv420p','-c:a','aac','-ac','2',path],{encoding:'utf8',timeout:30000});
+ assert.equal(encoded.status,0,encoded.stderr);
+ const service=createMediaIngest(binding,{writerControl:createWriterControl(binding)});
+ const options={memberRoot,ownerKey:'test-member',operationId:'clock-normalization',signal:new AbortController().signal,assertCurrent:async()=>{}};
+ const source={kind:'video',path,sha256:sha(await fs.readFile(path))};
+ const ingest=await service.prepare(source,{...options,durationSeconds:6.041667});
+ assert.equal(ingest.normalization.receipt.sourceClockEvidence.frameCount,145);
+ assert.equal(ingest.clock.frameCount,146);
+ assert.equal(ingest.clock.durationSeconds,146/24);
+ const runRoot=join(memberRoot,'ingest-runs'),before=await fs.readdir(runRoot);
+ assert.deepEqual(await service.verify(ingest,{...options,durationSeconds:ingest.clock.durationSeconds}),ingest);
+ assert.deepEqual(await fs.readdir(runRoot),before,'same verified working clock should not repeat full ingest checks');
+ const altered=structuredClone(ingest);altered.clock.frameCount--;
+ await assert.rejects(service.verify(altered,{...options,durationSeconds:ingest.clock.durationSeconds}),{code:'EDIT_INGEST_CONTRACT_INVALID'});
+});
+
 test('historical producer remains part of the completed measurement memo key',()=>{
- const expression=media.match(/const verificationKey=value=>(.*);/)[1];
- const key=producer=>vm.runInNewContext('(value=>'+expression+')',{memberRoot:'/member',durationSeconds:5,verificationRequest:{implementation:{sha256:producer}}})({same:'bytes'});
+ const keyDefinition=media.slice(media.indexOf('    const verificationKey='),media.indexOf('    const previous=verified;'));
+ const key=producer=>vm.runInNewContext(keyDefinition+'\nverificationKey',{memberRoot:'/member',verificationRequest:{implementation:{sha256:producer}}})({same:'bytes'},5);
  assert.notEqual(JSON.stringify(key('old-build')),JSON.stringify(key('new-build')));
 });
 function accessFixture(){
@@ -248,7 +276,7 @@ original_values={k:json.loads(Path(v['path']).read_bytes()) for k,v in files.ite
 negative_cases=('old-runtime-size','old-runtime-sha','old-runtime-path','old-runtime-new-media',
  'old-graph-size','old-graph-path','old-graph-extra','other-role-size','old-python-size',
  'old-worker-runtime','old-worker-graph','new-media-size','new-media-sha','new-runtime-graph','new-duplicate-role','bundled-python',
- 'cross-owner','cross-operation') + tuple(layer+'-'+role+'-'+field for layer in ('old','new') for role in ('editing-python','settings-python','subtitle-python') for field in ('bytes','sha256','path'))
+ 'cross-owner','cross-operation') + tuple(layer+'-'+role+'-'+field for layer in ('old','new') for role in ('editing-python','settings-python','subtitle-python') for field in ('bytes','sha256','path'))  + ('new-added-role-size','new-added-role-sha','new-added-role-dropped','new-added-role-extra')  + tuple('new-'+role+'-'+field for role in ('cover-profile-json','cover-renderer-python','dependencies-json','draw-python','font-resources-python') for field in ('bytes','sha256'))
 for mutation in negative_cases:
  vals=copy.deepcopy(original_values);prior=vals['prepared']['binding'];v=copy.deepcopy(q)
  oldrow=next(r for r in prior['implementation']['files'] if r['role']=='ffmpeg')
@@ -269,6 +297,18 @@ for mutation in negative_cases:
  if mutation=='new-duplicate-role':v['binding']['implementation']['files'].append(copy.deepcopy(newrow))
  if mutation=='cross-owner':v['binding']['ownerKey']+='-other'
  if mutation=='cross-operation':v['binding']['operationId']+='-other'
+ if mutation.startswith('new-added-role-'):
+  rows=v['binding']['implementation']['files']
+  index=next(i for i,r in enumerate(rows) if r['role']=='media-resources-python')
+  if mutation=='new-added-role-size':rows[index]['bytes']+=1
+  if mutation=='new-added-role-sha':rows[index]['sha256']='0'*64
+  if mutation=='new-added-role-dropped':rows.pop(index)
+  if mutation=='new-added-role-extra':rows.append({**rows[index],'role':'media-resources-python-extra'})
+ for role in ('cover-profile-json','cover-renderer-python','dependencies-json','draw-python','font-resources-python'):
+  for field in ('bytes','sha256'):
+   if mutation=='new-'+role+'-'+field:
+    row=next(r for r in v['binding']['implementation']['files'] if r['role']==role)
+    row[field]=row[field]+1 if field=='bytes' else '0'*64
  for layer,graph in [('old',prior),('new',v['binding'])]:
   for role in ('editing-python','settings-python','subtitle-python'):
    row=next(r for r in graph['implementation']['files'] if r['role']==role)
@@ -372,17 +412,17 @@ async function completeIngestBinding(protocolFixture){
  const {implementationIdentity}=await import('../../app/input/packages/dsh-local-media-drawing/ingest-contract.mjs');
  const closure=await fs.readFile(join(root,'app/input/packages/dsh-local-media-drawing/ingest-closure.mjs'),'utf8');
  const roles=JSON.parse(closure.match(/^const ROLES = (.*);$/m)[1]);
- const entry=join(protocolFixture,'complete-js-python'),files=[];
+ const files=[];
  const runtimeRoles=new Set(['bundled-python','ffmpeg','ffprobe']);
  for(const row of roles){
   // Local proof may use the already-reviewed media package; CI keeps its assembled entry.
   const mediaEntry=process.env.HUIZUO_INGEST_TEST_MEDIA_ENTRY??resources;
   let path=join(row.role==='ffmpeg'||row.role==='ffprobe'?mediaEntry:resources,row.runtimeRelativePath);
-  if(!runtimeRoles.has(row.role)){
+  if(protocolFixture&&!runtimeRoles.has(row.role)){
    const source=join(root,row.runtimeRelativePath);
    const bytes=await fs.readFile(source).catch(e=>{if(e.code!=='ENOENT')throw e;return fs.readFile(path);});
    assert.equal(bytes.length,row.bytes,row.role);assert.equal(sha(bytes),row.sha256,row.role);
-   path=join(entry,row.runtimeRelativePath);await fs.mkdir(dirname(path),{recursive:true});await fs.writeFile(path,bytes);
+   path=join(protocolFixture,'complete-js-python',row.runtimeRelativePath);await fs.mkdir(dirname(path),{recursive:true});await fs.writeFile(path,bytes);
   }
   files.push({role:row.role,path,bytes:row.bytes,sha256:row.sha256});
  }
@@ -484,20 +524,33 @@ async function normalWriterEntryFixture(t,local,sourcePath){
  const modules=await loadHost(root),world=createWorld({materialsRoot:local}),host=createHost(modules,world,{userData:join(local,'host-journal'),text:'剪辑此素材，先不发布'});
  t.after(()=>fs.rm(host.userData,{recursive:true,force:true}));
  const execute=host.ctx.tools.execute;let request;
+ // The nested Host tool pipeline always calls the Core batch API (input.calls). This double
+ // answers per call block in that shape; a single-call answer never reaches executeNestedTool,
+ // so the journal would record a harness tool error instead of the actual ingest failure.
  host.ctx.tools.execute=async input=>{
-  if(input.name==='video_settings_render'){
-   request=structuredClone(input.arguments.request);
-   return {value:{ok:false,action:'render',error:{code:'EDIT_INGEST_WORKER_FAILED',stage:'render',operationId:request.operationId,execution:{state:'UNKNOWN'},retryable:false}}};
+  const batch=input.calls!==undefined;
+  const calls=batch?input.calls:[{id:input.callId,name:input.name,arguments:input.arguments}];
+  const {calls:_batch,...rest}=input;
+  const results=[];
+  for(const block of calls){
+   const name=block.name,args=typeof block.arguments==='string'?JSON.parse(block.arguments):block.arguments;
+   if(name==='video_settings_render'){
+    request=structuredClone(args.request);
+    const value={ok:false,action:'render',error:{code:'EDIT_INGEST_WORKER_FAILED',stage:'render',operationId:request.operationId,execution:{state:'UNKNOWN'},retryable:false}};
+    results.push({callId:block.id,result:{value,content:[{type:'text',text:JSON.stringify(value)}]}});
+    continue;
+   }
+   const result=await execute({...rest,name,callId:block.id,arguments:args});
+   if(name==='video_settings'&&args.request?.action==='read'&&result.value){
+    result.value.taskDefaults={enabled:true,revision:'a'.repeat(64),revocationRevision:0,
+     materials:{directory:local,permissionRef:null},output:{directory:local,permissionRef:null},accounts:[],
+     budget:{currency:'CNY',amountScale:1000000,perTaskUnits:null,perDayUnits:null,perMonthUnits:null,timeZone:null},
+     publication:{platforms:[],visibility:[]},roleRights:[],aiDisclosureAcknowledged:false};
+    result.content=[{type:'text',text:JSON.stringify(result.value)}];
+   }
+   results.push({callId:block.id,result});
   }
-  const result=await execute(input);
-  if(input.name==='video_settings'&&input.arguments.request.action==='read'&&result.value){
-   result.value.taskDefaults={enabled:true,revision:'a'.repeat(64),revocationRevision:0,
-    materials:{directory:local,permissionRef:null},output:{directory:local,permissionRef:null},accounts:[],
-    budget:{currency:'CNY',amountScale:1000000,perTaskUnits:null,perDayUnits:null,perMonthUnits:null,timeZone:null},
-    publication:{platforms:[],visibility:[]},roleRights:[],aiDisclosureAcknowledged:false};
-   result.content=[{type:'text',text:JSON.stringify(result.value)}];
-  }
-  return result;
+  return batch?{results,additionalContexts:[],concluded:false}:results[0].result;
  };
  await host.call('produce_video',{source:sourcePath,trim:{start_ms:0,duration_ms:1000},subtitles:false});
  assert.ok(request,'the actual original Host must save the selected failed render');
@@ -510,7 +563,7 @@ async function normalWriterEntryFixture(t,local,sourcePath){
  const app=await fs.readFile(join(root,'app/video-settings.mjs'),'utf8');
  const start=app.indexOf('  async function inspectRenderWriter('),end=app.indexOf('  function resumeOriginalRuns(',start);
  const prepare=app.indexOf('    async prepareIngest(source, options) {'),prepareEnd=app.indexOf('    async verifyIngest(',prepare);
- const {isIngestInitialPreflightRejection}=await import('../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs');
+ const {isIngestInitialPreflightRejection,proveIngestDiskSettlement}=await import('../../app/input/packages/dsh-local-media-drawing/media-ingest.mjs');
  const {estimateIngestDisk}=await import('../../app/input/packages/dsh-local-media-drawing/media-disk.mjs');
  const {VideoSettingsEngine}=await import('../../packages/settings/video-settings/lib/types/engine.js');
  const {videoSettingsRenderParameters}=await import('../../packages/settings/video-settings/lib/types/tool-schema.js');
@@ -522,7 +575,11 @@ async function normalWriterEntryFixture(t,local,sourcePath){
   const context={...syncFs,...fs,constants,join,absolute:p=>typeof p==='string'&&p.startsWith('/'),AbortSignal,structuredClone,config:{root:local,userData:host.userData},ctx,closed:false,controller,
    captureOwner:()=>captured,subject:()=>({session,check(){}}),ownerMatches:(a,b)=>digest(a)===digest(b),digest,hash:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
    writerControl:control,sessionHandle:()=>SID,selectOriginalRun:modules.pipelines.selectOriginalRun,
-   readArkTaskSource,createArkSessionAuthority,sameIdentity,taskSnapshotPin:()=>()=>{},allDiskPlans:()=>[],mediaBudgets,writers,estimateIngestDisk,isIngestInitialPreflightRejection,mediaIngest,
+   readArkTaskSource,createArkSessionAuthority,sameIdentity,taskSnapshotPin:()=>()=>{},allDiskPlans:()=>[],mediaBudgets,writers,estimateIngestDisk,isIngestInitialPreflightRejection,proveIngestDiskSettlement,
+   // The Host settlement boundary: the real proof is consulted only after a returned failure,
+   // under the same authority shape the App builds for its own controller.
+   diskSettlementAuthority:captured=>({signal:controller.signal,check:()=>{if(closed)fail('VIDEO_SETTINGS_CLOSED');captured.assertCurrent();controller.signal.throwIfAborted();}}),
+   mediaIngest,
    fail:code=>{throw Object.assign(Error(code),{code});}};
   const bindings=vm.runInNewContext(app.slice(app.indexOf('  function readOriginalJournal('),start)+app.slice(start,end)+'\n({checkRenderAdmission:inspectRenderWriter,'+app.slice(prepare,prepareEnd)+'})',context);
   const engine=new VideoSettingsEngine({root:join(local,'engine'),captureOwner:()=>captured,
@@ -589,5 +646,25 @@ test('ingest closure binds both reviewed media files and rejects stale fixed pin
   Object.assign(row,{bytes,sha256});Object.assign(old.runtime[role],{bytes,sha256});
   old.implementation.sha256=implementationIdentity(old.implementation.files).sha256;
   assert.throws(()=>validateIngestBinding(old));
+ }
+});
+
+test('an archived report retains the complete signed producer, timeline and source evidence contract',async()=>{
+ const contract=await import('../../app/input/packages/dsh-local-media-drawing/ingest-contract.mjs');
+ const source=JSON.parse(await fs.readFile(new URL('./fixtures/archived-desktop-timeline-ingest.json',import.meta.url),'utf8'));
+ const root='/fixture/member/media-ingest';
+ assert.deepEqual(contract.validateOriginalDesktopReport(source,root),source);
+ for(const change of [
+  value=>{value.originalSource.kind='audio';},
+  value=>{value.originalSource.path='../other.mov';},
+  value=>{value.originalSource.unexpected=true;},
+  value=>{value.normalization.implementationSha256='f'.repeat(64);},
+  value=>{value.normalization.receipt.result.ingestEncodeCount=0;},
+  value=>{value.clock.frameCount+=1;},
+  value=>{value.normalization.receipt.sourceSha256='e'.repeat(64);},
+  value=>{value.workingSource.path='/fixture/other/working.mov';},
+ ]){
+   const altered=structuredClone(source);change(altered);
+   assert.throws(()=>contract.validateOriginalDesktopReport(altered,root));
  }
 });

@@ -1883,7 +1883,7 @@ it('indexes only cold history belonging to the captured member and origin', asyn
   const owner = { memberId: 'member-a', platformOrigin: 'https://membership.example' }
   const other = { ...owner, memberId: 'member-b' }
   const rows = [owner, other, { ...owner, platformOrigin: 'http://localhost' }].map((accountOwner, i) => ({
-    meta: { ...header('history-' + i), accountOwner }, events: messageEvents('shared needle'),
+    meta: { ...header(`history-${i}`), accountOwner }, events: messageEvents('shared needle'),
   }))
   TestPersistence.reset(rows)
   const ctx = await liveContext()

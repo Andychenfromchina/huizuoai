@@ -1683,7 +1683,7 @@ console.log(JSON.stringify({
             parent for parent in SCRIPT.parents
             if (parent / "extensions/baishang-ark-generation/lib/tools.js").is_file()
         )
-        fixture_script = SCRIPT.parents[1] / "tests/generate_host_provenance_fixture.mjs"
+        fixture_script = SCRIPT.parents[1] / "tests/generate_host_source_fixture.mjs"
         for path in (
             self.workspace / self.rights_rel,
             self.workspace / self.approval_rel,
@@ -2926,7 +2926,7 @@ print(json.dumps(proof))
             with self.assertRaisesRegex(MODULE.FreshTargetError, "final decoded frame"):
                 self.validate()
 
-    def test_unused_r1_approval_sharing_r2_rights_does_not_poison_provenance(self):
+    def test_unused_r1_approval_with_same_rights_does_not_block_r2_preview(self):
         unused_rel, unused = self.write_unused_shared_rights_approval()
         self.assertEqual(unused["rights_sha256"], self.approval["rights_sha256"])
         self.assertNotEqual(unused["approval_id"], self.approval["approval_id"])

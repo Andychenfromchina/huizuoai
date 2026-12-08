@@ -941,10 +941,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when the request is invalid or no credential provider is mounted.'],
       },
       {
-        signature: '@Remote async set(ref: string, value: string): Promise<void>',
+        signature: '@Remote async set(ref: string, value: string, operationId?: string): Promise<void>',
         description: 'Store one value from a configuration surface. The value crosses the wire in this direction only: no read path returns it.',
-        parameters: [{ name: 'ref', description: 'reference name to store under.' }, { name: 'value', description: 'the non-empty secret value.' }],
+        parameters: [{ name: 'ref', description: 'reference name to store under.' }, { name: 'value', description: 'the non-empty secret value.' }, { name: 'operationId', description: 'Stable write identifier required for product credential references.' }],
         throws: ['RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.'],
+      },
+      {
+        signature: '@Remote async queryWrite(ref: string, operationId: string): Promise<CredentialWriteReceipt>',
+        description: 'Query the original owner-bound write; never retries a native write.',
+        parameters: [{ name: 'ref', description: 'Product credential reference from the original write.' }, { name: 'operationId', description: 'Identifier supplied to that write.' }],
+        returns: 'The owner-scoped write receipt without the credential value.',
       },
       {
         signature: '@Remote async unset(ref: string): Promise<void>',
@@ -1194,13 +1200,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the staged receipt and durable file reference.',
       },
       {
-        signature: 'async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string readonly purpose?: \'media\' readonly sourceBytes?: number }): Promise<FileUploadValue>',
+        signature: 'async uploadStream(request: { readonly sessionId: SessionId; readonly data: AsyncIterable<Uint8Array>; readonly signal?: AbortSignal; readonly name?: string; readonly purpose?: \'media\'; readonly sourceBytes?: number }): Promise<FileUploadValue>',
         description: 'Persist raw chunks for one Session without aggregating the upload.',
         parameters: [{ name: 'request', description: 'Session identity, ordered bytes, cancellation, and optional display name.' }],
         returns: 'the staged receipt and durable file reference.',
       },
       {
-        signature: 'async uploadImageStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly mediaType: string readonly signal?: AbortSignal readonly name?: string }): Promise<ImageUploadValue>',
+        signature: 'async uploadImageStream(request: { readonly sessionId: SessionId; readonly data: AsyncIterable<Uint8Array>; readonly mediaType: string; readonly signal?: AbortSignal; readonly name?: string }): Promise<ImageUploadValue>',
         description: 'Persist one prompt image for a Session: read at most the smaller of the deployment\'s per-image and per-message byte limits, then validate, normalize, and store the image the way prompt admission does, so a later prompt cites it by receipt. Cancellation before storage begins stores nothing; a cancelled upload never receives a receipt, although an image whose storage already began stays in the content-addressed store.',
         parameters: [{ name: 'request', description: 'Session identity, ordered bytes, the declared media type that this deployment must accept, cancellation, and optional display name.' }],
         returns: 'the staged receipt and durable normalized image reference.',
@@ -1613,7 +1619,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the bounded LF-normalized removed text, or null when no basis is available.',
       },
       {
-        signature: 'abstract moveFile( source: FsTarget, destination: FsTarget, options: { hunks?: readonly PatchHunk[] expectedSource?: { version: FsVersion } expectedDestination?: FsWriteIntent }, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy, ): Promise<FsMoveOutcome>',
+        signature: 'abstract moveFile( source: FsTarget, destination: FsTarget, options: { hunks?: readonly PatchHunk[]; expectedSource?: { version: FsVersion }; expectedDestination?: FsWriteIntent }, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy, ): Promise<FsMoveOutcome>',
         description: 'Publish the source text, optionally patched, at the destination, then remove the source. Both targets stay locked in canonical order. Identical targets report `FS_SAME_TARGET`; the source guard follows `patchText` and the destination guard follows `writeText`. The two effects are separate: a published destination with a retained source is a final outcome reported through `sourceDeleted: false`.',
         parameters: [{ name: 'source', description: 'the resolved regular source; its line-ending style and mode carry over.' }, { name: 'destination', description: 'the resolved destination within the same provider.' }, { name: 'options', description: 'optional hunks and the source/destination guards; an omitted guard is unconditional.' }, { name: 'signal', description: 'checked before destination staging; the commit then completes both effects.' }, { name: 'sandboxPolicy', description: 'the per-call mode and workspace root both paths run under; a sandboxing backend fences them, the bare backend ignores it. Omit to leave the backend its own default.' }],
         returns: 'the bounded LF source basis, the destination outcome, and the source-removal status.',
@@ -2102,6 +2108,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'MembershipDisplay',
       },
       {
+        signature: '@Remote getSavedLoginChoices(expectedMemberId: string | null, expectedScope: string): SavedLoginChoice[]',
+        description: 'This explicit form read returns phone numbers, never credentials or general display data.',
+        parameters: [{ name: 'expectedMemberId', description: 'Member shown on the requesting login form, or null when signed out.' }, { name: 'expectedScope', description: 'Membership scope captured by the login form.' }],
+        returns: 'Saved phone choices visible in that member and scope.',
+      },
+      {
         signature: '@Remote async getOperation(ref: MembershipOperationRef): Promise<MembershipOperationOutcome>',
         description: 'Read only the original owner\'s in-memory evidence; never infer it from the current display. Delegate this operation to the exact trusted membership owner.',
         parameters: [{ name: 'ref', description: 'original operation reference' }],
@@ -2126,13 +2138,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'completion after this operation settles',
       },
       {
-        signature: '@Remote async loginPassword(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>',
+        signature: '@Remote async loginPassword( phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean, ): Promise<void>',
         description: 'Password goes only to the trusted Host owner; no credential response crosses Remote. Delegate this operation to the exact trusted membership owner.',
         parameters: [{ name: 'phone', description: 'target phone; values are never logged' }, { name: 'password', description: 'user-supplied password; never logged' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'operation', description: 'caller-preserved operation reference' }, { name: 'acknowledgeUnconfirmedLogout', description: 'explicit acknowledgement of the earlier unconfirmed logout' }, { name: 'rememberPassword', description: 'explicit password-retention choice' }],
         returns: 'completion after this operation settles',
       },
       {
-        signature: '@Remote async loginSaved(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>',
+        signature: '@Remote async loginSaved( accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, ): Promise<void>',
         description: 'Execute loginSaved through the exact trusted membership owner.',
         parameters: [{ name: 'accountId', description: 'saved-account identifier' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'operation', description: 'caller-preserved operation reference' }, { name: 'acknowledgeUnconfirmedLogout', description: 'explicit acknowledgement of the earlier unconfirmed logout' }],
         returns: 'completion after this operation settles',
@@ -2162,7 +2174,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<MembershipUsageReceiptResult>',
       },
       {
-        signature: '@Remote async replayFinalizedUsage(requestId: string, expectedBodySha: string, expectedMemberId: string, expectedRevision: number): Promise<MembershipUsageReplayResult>',
+        signature: '@Remote async replayFinalizedUsage( requestId: string, expectedBodySha: string, expectedMemberId: string, expectedRevision: number, ): Promise<MembershipUsageReplayResult>',
         description: 'Explicitly replay only the finalized request\'s archived SHA; the SDK owns claim and dispatch. Delegate this operation to the exact trusted membership owner.',
         parameters: [{ name: 'requestId', description: 'original request identity' }, { name: 'expectedBodySha', description: 'SHA-256 of the original finalized body' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'expectedRevision', description: 'expected owner revision' }],
         returns: 'Promise<MembershipUsageReplayResult>',
@@ -2180,14 +2192,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<MembershipLogoutResult>',
       },
       {
-        signature: '@Remote async ledgerPage(filters: MemberLedgerQuery, cursor: string | null, expectedMemberId: string, expectedRevision: number): Promise<MemberLedgerPageResult>',
+        signature: '@Remote async ledgerPage( filters: MemberLedgerQuery, cursor: string | null, expectedMemberId: string, expectedRevision: number, ): Promise<MemberLedgerPageResult>',
         description: 'Read a member-bound page; only the SDK chooses HTTP and normalizes filters. Delegate this operation to the exact trusted membership owner.',
         parameters: [{ name: 'filters', description: 'ledger filter selection' }, { name: 'cursor', description: 'opaque continuation cursor' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'expectedRevision', description: 'expected owner revision' }],
         returns: 'Promise<MemberLedgerPageResult>',
       },
       {
         signature: '@Remote async ledgerDetail(id: string, expectedMemberId: string, expectedRevision: number): Promise<MemberLedgerDetailResult>',
-        description: 'Preserve request, usage and stored-price provenance without reconstructing it. Delegate this operation to the exact trusted membership owner.',
+        description: 'Return the recorded request, usage source and pricing snapshot for this ledger entry. Delegate this operation to the exact trusted membership owner.',
         parameters: [{ name: 'id', description: 'requested detail identity' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'expectedRevision', description: 'expected owner revision' }],
         returns: 'Promise<MemberLedgerDetailResult>',
       },
@@ -2204,7 +2216,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<MemberTurnRequestsResult>',
       },
       {
-        signature: '@Remote async turnRequestLedgerPage(query: MemberTurnQuery, requestId: string, cursor: string | null, expectedMemberId: string, expectedRevision: number): Promise<MemberTurnRequestLedgerPageResult>',
+        signature: '@Remote async turnRequestLedgerPage( query: MemberTurnQuery, requestId: string, cursor: string | null, expectedMemberId: string, expectedRevision: number, ): Promise<MemberTurnRequestLedgerPageResult>',
         description: 'Keep the exact original request and cursor; existing detail reads take actual ledger IDs. Delegate this operation to the exact trusted membership owner.',
         parameters: [{ name: 'query', description: 'exact read query' }, { name: 'requestId', description: 'original request identity' }, { name: 'cursor', description: 'opaque continuation cursor' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'expectedRevision', description: 'expected owner revision' }],
         returns: 'Promise<MemberTurnRequestLedgerPageResult>',
@@ -2247,7 +2259,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the exact owner’s result after settlement',
       },
       {
-        signature: 'turnRequestLedgerPage(query: MemberTurnQuery, requestId: string, cursor: string | undefined, expectedMemberId: string, expectedRevision: number): Promise<unknown>',
+        signature: 'turnRequestLedgerPage( query: MemberTurnQuery, requestId: string, cursor: string | undefined, expectedMemberId: string, expectedRevision: number ): Promise<unknown>',
         description: 'Delegate turnRequestLedgerPage to the exact trusted membership owner.',
         parameters: [{ name: 'query', description: 'exact read query' }, { name: 'requestId', description: 'original request identity' }, { name: 'cursor', description: 'opaque continuation cursor' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'expectedRevision', description: 'expected owner revision' }],
         returns: 'the exact owner’s result after settlement',
@@ -2257,6 +2269,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delegate getDisplay to the exact trusted membership owner.',
         parameters: [],
         returns: 'credential-free result supplied by the exact owner',
+      },
+      {
+        signature: 'getSavedLoginChoices?(expectedMemberId: string | null, expectedScope: string): SavedLoginChoice[]',
+        description: 'Explicit login-form choice read; full phone is allowed only through this narrow DTO.',
+        parameters: [{ name: 'expectedMemberId', description: 'Member shown on the requesting login form, or null when signed out.' }, { name: 'expectedScope', description: 'Membership scope captured by the login form.' }],
+        returns: 'Saved phone choices visible in that member and scope.',
       },
       {
         signature: 'getOperation?(ref: MembershipOperationRef): unknown',
@@ -2283,13 +2301,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'completion after this operation settles',
       },
       {
-        signature: 'loginPassword?(phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean): Promise<void>',
+        signature: 'loginPassword?( phone: string, password: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean, rememberPassword?: boolean ): Promise<void>',
         description: 'Delegate loginPassword to the exact trusted membership owner.',
         parameters: [{ name: 'phone', description: 'target phone; values are never logged' }, { name: 'password', description: 'user-supplied password; never logged' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'operation', description: 'caller-preserved operation reference' }, { name: 'acknowledgeUnconfirmedLogout', description: 'explicit acknowledgement of the earlier unconfirmed logout' }, { name: 'rememberPassword', description: 'explicit password-retention choice' }],
         returns: 'completion after this operation settles',
       },
       {
-        signature: 'loginSaved?(accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean): Promise<void>',
+        signature: 'loginSaved?( accountId: string, expectedMemberId: string | null, operation?: MembershipOperationRef, acknowledgeUnconfirmedLogout?: boolean ): Promise<void>',
         description: 'Delegate loginSaved to the exact trusted membership owner.',
         parameters: [{ name: 'accountId', description: 'saved-account identifier' }, { name: 'expectedMemberId', description: 'expected member identity, or null for a new member' }, { name: 'operation', description: 'caller-preserved operation reference' }, { name: 'acknowledgeUnconfirmedLogout', description: 'explicit acknowledgement of the earlier unconfirmed logout' }],
         returns: 'completion after this operation settles',
@@ -2688,6 +2706,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly defaults?: readonly PatchOptions[]',
+        description: 'Application registrations and defaults, applied before persisted user choices.',
+        parameters: [],
+      },
+      {
         signature: 'readonly overlays: readonly PatchOptions[]',
         description: 'Parsed command-line overlays, applied above profile and home patches.',
         parameters: [],
@@ -2874,10 +2897,40 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'The task, or a non-mutating miss.',
       },
       {
+        signature: 'async channelsReadAccount(request: { id: ScheduleRecord[\'id\']; sessionId: SessionId }, change?: BindingInput<NonNullable<ScheduleTask[\'channelsReadAccount\']>> & { expectedVersion: string; expectedBindingRevision: string | null }, assertCurrent?: () => void): Promise<ChannelsReadAccountResult>',
+        description: 'Host-only inspection and confirmation of one member\'s read-only Channels account. The Host verifies the originating instruction and the platform receipt before submitting a change.',
+        parameters: [{ name: 'request', description: 'Original plan and its registered target Session.' }, { name: 'change', description: 'Verified candidate and both generations shown to the member.' }, { name: 'assertCurrent', description: 'Recheck the calling Host\'s original authority after waiting in the mutation queue.' }],
+        returns: 'Current binding and detached plan definition, or the regular conflict/miss.',
+      },
+      {
+        signature: 'captureDelivery(sessionId: string, messageId: string): ReturnType<ScheduleRuntime[\'captureDelivery\']>',
+        description: 'Host-only execution proof for one native delivery; this is not a Remote method.',
+        parameters: [{ name: 'sessionId', description: 'Actual live destination Session.' }, { name: 'messageId', description: 'Its native schedule-message identity.' }],
+        returns: 'The checked definition and occurrence, or undefined when no exact current delivery matches.',
+      },
+      {
+        signature: 'captureInboxDelivery(sessionId: string, messageId: string): ReturnType<ScheduleRuntime[\'captureInboxDelivery\']>',
+        description: 'Read the committed, possibly shared, inbox attribution without granting a plan to the caller.',
+        parameters: [{ name: 'sessionId', description: 'Session that received the native inbox message.' }, { name: 'messageId', description: 'Identity of that exact message.' }],
+        returns: 'Committed delivery attribution, or undefined if the message has no matching current delivery.',
+      },
+      {
+        signature: 'async awaitDelivery(sessionId: string, messageId: string): Promise<ReturnType<ScheduleRuntime[\'captureInboxDelivery\']>>',
+        description: 'Wait for the current scheduler writes before checking the exact message claimed by the Session.',
+        parameters: [{ name: 'sessionId', description: 'Session that received the native inbox message.' }, { name: 'messageId', description: 'Identity of that exact message.' }],
+        returns: 'Committed delivery attribution, or undefined if the message has no matching current delivery.',
+      },
+      {
         signature: 'async history(request: ScheduleDeliveryHistoryRequest): Promise<ScheduleDeliveryHistoryResult>',
-        description: 'Read one page of saved deliveries without activating or reading a target Session.',
+        description: 'Read saved deliveries. Requested outcomes use the receiving Session archive without activating its Agent.',
         parameters: [{ name: 'request', description: 'Task identity, explicit page size, and optional exclusive cursor.' }],
         returns: 'Newest-first saved deliveries, or a task/cursor lookup failure.',
+      },
+      {
+        signature: '@Remote(\'channelsAccount\') async channelsAccount(request: ScheduleChannelsAccountRequest): Promise<ScheduleChannelsAccountResult>',
+        description: 'Read, select or confirm the Channels account on its original task card.',
+        parameters: [{ name: 'request', description: 'The original task and Session, with the observed revision for a confirmation.' }],
+        returns: 'The verified card state, or the reason it is unavailable.',
       },
       {
         signature: '@Remote(\'history\') async remoteHistory(request: ScheduleDeliveryHistoryRequest): Promise<ScheduleDeliveryHistoryResult>',
@@ -3126,7 +3179,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: 'registerAdmissionPolicy(capture: () => SessionAdmissionCapture): () => void',
+        signature: 'registerAdmissionPolicy(capture: () => SessionAdmissionCapture): () => Promise<void>',
         description: 'Require and install the sole trusted Host policy in the calling plugin\'s lifetime. Withdrawal invalidates old capabilities and never restores unrestricted reads.',
         parameters: [{ name: 'capture', description: 'captures the existing verified Host identity and registration.' }],
         returns: 'disposer for this registration only.',
@@ -4486,10 +4539,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: 'registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => void',
+        signature: 'registerRemoteEventGuard(guard: TypertRemoteEventGuard): () => Promise<void>',
         description: 'Install a policy independently from the long-lived forwarded event source. Manage Remote admission and lifecycle evidence.',
         parameters: [{ name: 'guard', description: 'Remote event admission guard' }],
-        returns: '() => void',
+        returns: 'the disposer that settles after the guard is withdrawn.',
       },
       {
         signature: 'captureRemoteEvent(event: string, source?: object, options?: { readonly reuse: true }): object',
@@ -4498,10 +4551,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'object',
       },
       {
-        signature: 'registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => void',
+        signature: 'registerInvocationGuard(capture: (endpoint: string) => (() => void) | Promise<() => void>): () => Promise<void>',
         description: 'Install one application policy in the caller\'s Cordis lifetime. Manage Remote admission and lifecycle evidence.',
         parameters: [{ name: 'capture', description: 'capture returning the current admission assertion' }],
-        returns: '() => void',
+        returns: 'the disposer that settles after the guard is withdrawn.',
       },
       {
         signature: 'hasLiveClient(): boolean',
@@ -4624,7 +4677,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<JsonValue>',
       },
       {
-        signature: 'async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: \'render\' }>, caller: { sessionId: string }, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<VideoSettingsResponse>',
+        signature: 'async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: \'render\' }>, caller: { sessionId: string }, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; restoreCoverFrameAdmission?: true }): Promise<VideoSettingsResponse>',
         description: 'Private Host completion retains the original session and live work authority. Execute this operation through the member-owned video settings engine.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'control', description: 'cancellation and current-owner checks' }],
         returns: 'Promise<VideoSettingsResponse>',
@@ -4636,7 +4689,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<JsonValue>',
       },
       {
-        signature: 'repairWork(request: Extract<VideoWorkActionRequest, { action: \'repair\' | \'reviseSubtitle\' }>, bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<RenderReceipt>',
+        signature: 'repairWork(request: Extract<VideoWorkActionRequest, { action: \'repair\' | \'reviseSubtitle\' }>, bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; readBase?(version: number): Promise<BoundVideoExecution> }): Promise<RenderReceipt>',
         description: 'Work service supplies the stored version and its live grant lease. Execute this operation through the member-owned video settings engine.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'bound', description: 'exact work and execution binding' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'control', description: 'cancellation and current-owner checks' }],
         returns: 'Promise<RenderReceipt>',
@@ -4646,6 +4699,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Safe word indices are read from the same stored inputs used by subtitle revision. Execute this operation through the member-owned video settings engine.',
         parameters: [{ name: 'bound', description: 'exact work and execution binding' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'control', description: 'cancellation and current-owner checks' }],
         returns: 'Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>',
+      },
+      {
+        signature: 'authoredCueTimeline(...args: Parameters<VideoSettingsEngine[\'authoredCueTimeline\']>): ReturnType<VideoSettingsEngine[\'authoredCueTimeline\']>',
+        description: 'Host-only word-level read projection for a version sealed as authored whole sentences; deliberately not a Remote method and never a model tool. The engine keeps the caller, assertCurrent, readBase/readSourceSession and current-member checks, so this forwards the exact call shape the Host adapter uses without widening any authority. Execute this operation through the member-owned video settings engine.',
+        parameters: [{ name: 'args', description: 'forwarded method arguments' }],
+        returns: 'ReturnType<VideoSettingsEngine[\'authoredCueTimeline\']>',
       },
       {
         signature: 'assertReportSource(...args: Parameters<VideoSettingsEngine[\'assertReportSource\']>): ReturnType<VideoSettingsEngine[\'assertReportSource\']>',
@@ -4667,52 +4726,58 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'App-owned adapters use the existing membership, upload, renderer and Host-run owners.',
     methods: [
       {
-        signature: 'stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>',
+        signature: 'stopRunReport?(this: void, request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>',
         description: 'Host adapter for stopRunReport.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'signal', description: 'caller cancellation for this operation' }],
         returns: 'Promise<RunReportStopResult>',
       },
       {
-        signature: 'regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>',
+        signature: 'regenerateRunReport?(this: void, request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>',
         description: 'Host adapter for regenerateRunReport.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'signal', description: 'caller cancellation for this operation' }],
         returns: 'Promise<RunReportRegenerateResult>',
       },
       {
-        signature: 'readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>',
+        signature: 'readRunReportAccount?(this: void, request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>',
         description: 'Host adapter for readRunReportAccount.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'signal', description: 'caller cancellation for this operation' }],
         returns: 'Promise<JsonValue>',
       },
       {
-        signature: 'readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>',
+        signature: 'readRunReport?(this: void, request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>',
         description: 'Host adapter for readRunReport.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'signal', description: 'caller cancellation for this operation' }],
         returns: 'Promise<RunReportEnvelope[]>',
       },
       {
-        signature: 'asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>',
+        signature: 'asrPreparation?( input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal ): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>',
         description: 'Host adapter for asrPreparation.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'signal', description: 'caller cancellation for this operation' }],
         returns: 'Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>',
       },
       {
-        signature: 'prepareSelectionFrames?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; timestamps: number[] }, options: AsrControl & { assertFrameCommit(record: AsrPreparationRecord): Promise<void> }): Promise<SelectionFrameEvidence>',
+        signature: 'prepareSelectionFrames?( input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; timestamps: number[] }, options: AsrControl & { assertFrameCommit(record: AsrPreparationRecord): Promise<void> } ): Promise<SelectionFrameEvidence>',
         description: 'Host adapter for prepareSelectionFrames.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<SelectionFrameEvidence>',
       },
       {
-        signature: 'prepareAsr?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl): Promise<AsrResult>',
+        signature: 'prepareAsr?( input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl ): Promise<AsrResult>',
         description: 'Host adapter for prepareAsr.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<AsrResult>',
       },
       {
-        signature: 'recoverAsr?(record: AsrPreparationRecord, options: AsrControl & { failureOnly?: boolean }): Promise<AsrResult>',
+        signature: 'recoverAsr?( record: AsrPreparationRecord, options: AsrControl & { failureOnly?: boolean; sealedSelectionRead?: boolean } ): Promise<AsrResult>',
         description: 'Host adapter for recoverAsr.',
         parameters: [{ name: 'record', description: 'exact operation input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<AsrResult>',
+      },
+      {
+        signature: 'canReadSealedSelection?(selection: AsrSelection): boolean',
+        description: 'Check the frozen ASR producer against the installed desktop media roles for a read.',
+        parameters: [{ name: 'selection', description: 'The original operation\'s input and runtime pins.' }],
+        returns: 'Whether the input normalization and signed runtime pins match the recorded producer.',
       },
       {
         signature: 'cancelAsr?(input: { task: TaskRef; operationId: string; attemptId: string }, captured: CapturedOwner): Promise<void>',
@@ -4721,7 +4786,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'completion after this operation settles',
       },
       {
-        signature: 'works?(request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>',
+        signature: 'works?(this: void, request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>',
         description: 'Host adapter for works.',
         parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'signal', description: 'caller cancellation for this operation' }],
         returns: 'Promise<VideoWorksResponse>',
@@ -4751,10 +4816,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'CapturedOwner',
       },
       {
-        signature: 'assertContentReadPath(path: string): void',
+        signature: 'assertContentReadPath(path: string, options?: { directory?: boolean }): void',
         description: 'Host policy for transcript/WAV bytes, separate from trusted runtime/font pins. Host adapter operation with explicit owner and input authority.',
-        parameters: [{ name: 'path', description: 'allowed content-read path' }],
+        parameters: [{ name: 'path', description: 'allowed content-read path' }, { name: 'options', description: 'Set directory when validating a directory instead of a content file.' }],
         returns: 'completion after this operation settles',
+      },
+      {
+        signature: 'assertGenerationDialogue(request: Extract<VideoSettingsRequest, { action: \'render\' }>, caller?: Caller): Promise<() => void>',
+        description: 'Accept a render dialogue pin only when the Host generation binding issued it for this request.',
+        parameters: [{ name: 'request', description: 'render request carrying lockedDialogue' }, { name: 'caller', description: 'originating session or call identity' }],
+        returns: 'release for the accepted issue, called when the render settles',
       },
       {
         signature: 'session(id: string, includeTaskContext?: boolean): OwnedSession | undefined',
@@ -4769,7 +4840,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<{ path: string; sha256: string; kind: \'image\' | \'video\' | \'audio\' }>',
       },
       {
-        signature: 'resolveEditedCover?(sessionId: string, receipts: {imageReceiptId:string;projectReceiptId:string}, expected: import(\'./types.ts\').EditedCoverBinding): Promise<import(\'./types.ts\').EditedCover>',
+        signature: 'resolveEditedCover?(sessionId: string, receipts: { imageReceiptId:string;projectReceiptId:string }, expected: import(\'./types.ts\').EditedCoverBinding): Promise<import(\'./types.ts\').EditedCover>',
         description: 'Host adapter for resolveEditedCover.',
         parameters: [{ name: 'sessionId', description: 'owning Session identity' }, { name: 'receipts', description: 'exact edited-cover receipts' }, { name: 'expected', description: 'exact operation input' }],
         returns: 'Promise<import(\'./types.ts\').EditedCover>',
@@ -4781,7 +4852,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '{ binding: JsonValue; check(): void }',
       },
       {
-        signature: 'prepareGeneration?(plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue?: SourceFile; rights?: SourceFile }; referenceBindings?: {sourceId:string;kind:string;path:string;role?:string}[] }): Promise<GenerationPreparationResult>',
+        signature: 'prepareGeneration?( plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue?: SourceFile; rights?: SourceFile }; referenceBindings?: { sourceId:string;kind:string;path:string;sha256?:string;role?:string }[] } ): Promise<GenerationPreparationResult>',
         description: 'Host adapter for prepareGeneration.',
         parameters: [{ name: 'plan', description: 'exact operation input' }, { name: 'input', description: 'exact adapter input' }, { name: 'reservation', description: 'exact operation input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<GenerationPreparationResult>',
@@ -4793,31 +4864,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<{ plan: GenerationPlan; check(): void; assertCurrent(): Promise<void> }>',
       },
       {
-        signature: 'readTaskDisplayInputs?(input: { ingest?: MediaIngest; sentenceEnds?: number[]; mode: \'final\' | \'preview\'; targets?: Target[]; task: TaskRef; operationId: string; source: RendererInput[\'source\']; content: RendererInput[\'content\']; subtitleRevision?: RendererInput[\'subtitleRevision\'] }, captured: CapturedOwner, options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<null | { content: RendererInput[\'content\']; subtitleDisplay?: RendererInput[\'subtitleDisplay\']; check(): void; assertCurrent(): Promise<void> }>',
+        signature: 'readTaskDisplayInputs?: (this: VideoSettingsBindings, input: { ingest?: MediaIngest; sentenceEnds?: number[]; mode: \'final\' | \'preview\'; targets?: Target[]; task: TaskRef; operationId: string; source: RendererInput[\'source\']; content: RendererInput[\'content\']; subtitleRevision?: RendererInput[\'subtitleRevision\'] }, captured: CapturedOwner, options: { signal: AbortSignal; assertCurrent(): Promise<void>; historicalProducer?: Pick<AsrSelection, \'rendererIdentity\' | \'runtime\'> }) => Promise<null | { content: RendererInput[\'content\']; subtitleDisplay?: RendererInput[\'subtitleDisplay\']; check(): void; assertCurrent(): Promise<void> }>',
         description: 'Host adapter for readTaskDisplayInputs.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<null | { content: RendererInput[\'content\']; subtitleDisplay?: RendererInput[\'subtitleDisplay\']; check(): void; assertCurrent(): Promise<void> }>',
       },
       {
-        signature: 'reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<ExecutionReservation>',
+        signature: 'reserveExecution?( input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal, authoredCueRevision?: AuthoredCueRevisionProof, ): Promise<ExecutionReservation>',
         description: 'Host adapter for reserveExecution.',
-        parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'signal', description: 'caller cancellation for this operation' }],
+        parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'signal', description: 'caller cancellation for this operation' }, { name: 'authoredCueRevision', description: 'Host-only proof of a checked authored cue revision' }],
         returns: 'Promise<ExecutionReservation>',
       },
       {
-        signature: 'lookupExecution?(input: {task: TaskRef; operationId: string; renderRequestDigest: string}, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>',
+        signature: 'lookupExecution?( input: { task: TaskRef; operationId: string; renderRequestDigest: string }, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal ): Promise<{ reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void> } | undefined>',
         description: 'Host adapter for lookupExecution.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'signal', description: 'caller cancellation for this operation' }],
-        returns: 'Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>',
+        returns: 'Matching reservation, request and authority to recheck it, or undefined if it was not reserved.',
       },
       {
-        signature: 'ingestExecution?(event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: {revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void}): Promise<unknown>',
+        signature: 'readRenderOperation?( input: { task: TaskRef; operationId: string }, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal, ): Promise<OriginalRenderOperation | null>',
+        description: 'Resolve the existing member work operation for a read-only status response.',
+        parameters: [{ name: 'input', description: 'Task and existing operation to look up.' }, { name: 'captured', description: 'Member who issued the request.' }, { name: 'caller', description: 'Originating Session when available.' }, { name: 'signal', description: 'Optional cancellation of this read.' }],
+        returns: 'The original operation or null when no matching operation is available.',
+      },
+      {
+        signature: 'ingestExecution?( event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: { revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void } ): Promise<unknown>',
         description: 'Host adapter for ingestExecution.',
         parameters: [{ name: 'event', description: 'Remote event name' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'signal', description: 'caller cancellation for this operation' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'commitAuthority', description: 'exact operation input' }],
         returns: 'the exact owner’s result after settlement',
       },
       {
-        signature: 'inspectPlan?(plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal }): Promise<PlanInspection>',
+        signature: 'inspectPlan?( plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal } ): Promise<PlanInspection>',
         description: 'Host adapter for inspectPlan.',
         parameters: [{ name: 'plan', description: 'exact operation input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<PlanInspection>',
@@ -4826,7 +4903,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'taskHistory?(task: TaskRef, captured: CapturedOwner, caller?: Caller, version?: number, signal?: AbortSignal, inputs?: Pick<RendererInput, \'source\' | \'content\'> & { composition?: MediaComposition; ingest?: MediaIngest }): Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; generatedSource?: { version: number; sha256: string }; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>',
         description: 'Host adapter for taskHistory.',
         parameters: [{ name: 'task', description: 'exact task identity' }, { name: 'captured', description: 'captured owner and current authority' }, { name: 'caller', description: 'originating session or call identity' }, { name: 'version', description: 'exact operation input' }, { name: 'signal', description: 'caller cancellation for this operation' }, { name: 'inputs', description: 'exact operation input' }],
-        returns: 'Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; generatedSource?: { version: number; sha256: string }; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>',
+        returns: 'Recorded task history, including any generated source or frozen settings for this version.',
       },
       {
         signature: 'prepareComposition(input: MediaComposition[\'input\'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; operationId: string }): Promise<MediaComposition>',
@@ -4835,31 +4912,37 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<MediaComposition>',
       },
       {
-        signature: 'verifyComposition(input: MediaComposition, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void> }): Promise<void>',
+        signature: 'verifyComposition( input: MediaComposition, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void> } ): Promise<void>',
         description: 'Host adapter for verifyComposition.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'options', description: 'operation options' }],
         returns: 'completion after this operation settles',
       },
       {
-        signature: 'checkRenderAdmission?(request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> }): Promise<void>',
-        description: 'Host adapter for checkRenderAdmission.',
-        parameters: [{ name: 'request', description: 'exact operation request' }, { name: 'options', description: 'operation options' }],
-        returns: 'completion after this operation settles',
+        signature: 'readCompletedGenerationIngest?( request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> } ): Promise<MediaIngest>',
+        description: 'Read the verified ingest from a completed generation for this render.',
+        parameters: [{ name: 'request', description: 'Render request carrying the original source.' }, { name: 'options', description: 'Member, Session, cancellation and current-authority checks.' }],
+        returns: 'The recorded media ingest for the original source.',
       },
       {
-        signature: 'prepareIngest(source: MediaIngest[\'originalSource\'], options: { renderRequest?: RenderRequest; captured?: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: {video?: number; audio?: number} }): Promise<MediaIngest>',
+        signature: 'checkRenderAdmission?( request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> } ): Promise<void>',
+        description: 'Check whether the local render writer can accept this operation.',
+        parameters: [{ name: 'request', description: 'Render operation and its frozen inputs.' }, { name: 'options', description: 'Member, Session, cancellation and current-authority checks.' }],
+        returns: 'Resolves after the Host admits the writer.',
+      },
+      {
+        signature: 'prepareIngest(source: MediaIngest[\'originalSource\'], options: { renderRequest?: RenderRequest; captured?: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: { video?: number; audio?: number } }): Promise<MediaIngest>',
         description: 'Host adapter for prepareIngest.',
         parameters: [{ name: 'source', description: 'original source or admission owner' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<MediaIngest>',
       },
       {
-        signature: 'verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; historicalProducer?: { rendererIdentity: RendererCapabilities[\'rendererIdentity\']; runtime: RendererInput[\'runtime\'] } }): Promise<void>',
+        signature: 'verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; confirmedImplementation?: ConfirmedWriter[\'implementation\']; historicalProducer?: { rendererIdentity: RendererCapabilities[\'rendererIdentity\']; runtime: RendererInput[\'runtime\'] } }): Promise<void>',
         description: 'Host adapter for verifyIngest.',
         parameters: [{ name: 'ingest', description: 'exact operation input' }, { name: 'options', description: 'operation options' }],
         returns: 'completion after this operation settles',
       },
       {
-        signature: 'inspectSource(source: RendererInput[\'source\'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; sourceTracks?: {video?: number; audio?: number} }): Promise<RenderSnapshot[\'sourceInspection\']>',
+        signature: 'inspectSource(source: RendererInput[\'source\'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; sourceTracks?: { video?: number; audio?: number } }): Promise<RenderSnapshot[\'sourceInspection\']>',
         description: 'Host adapter for inspectSource.',
         parameters: [{ name: 'source', description: 'original source or admission owner' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<RenderSnapshot[\'sourceInspection\']>',
@@ -4871,13 +4954,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Promise<RendererCapabilities>',
       },
       {
-        signature: 'fontCatalog?(options: {signal:AbortSignal}): Promise<Pick<RendererCapabilities,\'fonts\'|\'limits\'>>',
+        signature: 'fontCatalog?(options: { signal:AbortSignal }): Promise<Pick<RendererCapabilities,\'fonts\'|\'limits\'>>',
         description: 'Host adapter for fontCatalog.',
         parameters: [{ name: 'options', description: 'operation options' }],
         returns: 'Promise<Pick<RendererCapabilities,\'fonts\'|\'limits\'>>',
       },
       {
-        signature: 'fontCoverage?(fonts:FontPin[],text:string,control:{signal:AbortSignal;assertCurrent():Promise<void>}):Promise<{fontId:string;sha256:string;faceIndex:number;state:\'SUPPORTED\'|\'MISSING\'|\'UNAVAILABLE\'}[]>',
+        signature: 'fontCoverage?(fonts:FontPin[],text:string,control:{ signal:AbortSignal;assertCurrent():Promise<void> }):Promise<{ fontId:string;sha256:string;faceIndex:number;state:\'SUPPORTED\'|\'MISSING\'|\'UNAVAILABLE\' }[]>',
         description: 'Host adapter for fontCoverage.',
         parameters: [{ name: 'fonts', description: 'exact operation input' }, { name: 'text', description: 'exact operation input' }, { name: 'control', description: 'cancellation and current-owner checks' }],
         returns: 'Promise<{fontId:string;sha256:string;faceIndex:number;state:\'SUPPORTED\'|\'MISSING\'|\'UNAVAILABLE\'}[]>',
@@ -4895,19 +4978,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'completion after this operation settles',
       },
       {
-        signature: 'render(input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Promise<void>; freeze(): Promise<void>; requestDigest?: string; assertCurrent?(): Promise<void> }): Promise<RendererResult>',
+        signature: 'retainStoppedRender?(input: RendererInput, captured: CapturedOwner): Promise<unknown>',
+        description: 'Read the retained evidence of a stopped renderer under its original owner.',
+        parameters: [{ name: 'input', description: 'The original renderer input and execution binding.' }, { name: 'captured', description: 'The captured owner of the stopped operation.' }],
+        returns: 'Evidence for inspection without accepting any partial output.',
+      },
+      {
+        signature: 'render( input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Promise<void>; freeze(): Promise<void>; requestDigest?: string; onWriterResult?(): void; assertCurrent?(): Promise<void> } ): Promise<RendererResult>',
         description: 'Host adapter for render.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<RendererResult>',
       },
       {
-        signature: 'finalizeArtifactPublication?(input: RendererInput, options: {receipt: RenderReceipt; manifest: string; signal: AbortSignal; assertCurrent(): Promise<void>}): Promise<JsonValue>',
+        signature: 'finalizeArtifactPublication?( input: RendererInput, options: { receipt: RenderReceipt; manifest: string; signal: AbortSignal; assertCurrent(): Promise<void> } ): Promise<JsonValue>',
         description: 'Host adapter for finalizeArtifactPublication.',
         parameters: [{ name: 'input', description: 'exact adapter input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<JsonValue>',
       },
       {
-        signature: 'recoverArtifactPublication?(reservation: ExecutionReservation, options: {task: TaskRef; cwd: string; requestDigest: string; captured: CapturedOwner; signal: AbortSignal; assertCurrent(): Promise<void>; prepare(input: RendererInput, result: RendererResult): Promise<{receipt: RenderReceipt; manifest: string}>}): Promise<{receipt: RenderReceipt; artifactPublication: JsonValue}>',
+        signature: 'recoverArtifactPublication?(reservation: ExecutionReservation, options: { recoveryOnly?: boolean; reconcileCancellation?: boolean; task: TaskRef; cwd: string; requestDigest: string; captured: CapturedOwner; signal: AbortSignal; assertCurrent(): Promise<void>; prepare(input: RendererInput, result: RendererResult, confirmedWriter?: ConfirmedWriter): Promise<{ receipt: RenderReceipt; manifest: string }> }): Promise<{ receipt: RenderReceipt; artifactPublication: JsonValue } | { failureCode: \'RENDER_CANCELLED\' }>',
         description: 'Host adapter for recoverArtifactPublication.',
         parameters: [{ name: 'reservation', description: 'exact operation input' }, { name: 'options', description: 'operation options' }],
         returns: 'Promise<{receipt: RenderReceipt; artifactPublication: JsonValue}>',
@@ -4950,7 +5039,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the disposer that unregisters the provider.',
       },
       {
-        signature: 'registerSearchAdmission(assertAllowed: () => void | ((provider: WebSearchProvider) => void)): () => void',
+        signature: 'registerSearchAdmission(assertAllowed: () => void | ((provider: WebSearchProvider) => void)): () => Promise<void>',
         description: 'Install the trusted Host\'s synchronous search admission check. Withdrawal keeps search closed; provider selection and credentials are never consulted first.',
         parameters: [{ name: 'assertAllowed', description: 'captures one operation; may return an original-owner/provider guard.' }],
         returns: 'disposer for this registration.',
@@ -5771,6 +5860,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'membership-session/display-updated',
     mode: 'emit',
     signature: '\'membership-session/display-updated\'(event: { revision: number }): void',
+    summary: 'A membership display revision changed.',
+    description: 'A membership display revision changed.',
+    parameters: [{ name: 'event', description: 'credential-free display generation update.' }],
+  },
+  {
+    name: 'membership-session/display-updated',
+    mode: 'emit',
+    signature: '\'membership-session/display-updated\'(event: { revision: number }): void',
     summary: 'A membership display revision changed; readers may invalidate stale owner-scoped data.',
     description: 'A membership display revision changed; readers may invalidate stale owner-scoped data.',
     parameters: [{ name: 'event', description: 'credential-free display generation update.' }],
@@ -5834,7 +5931,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
   {
     name: 'runReport/updated',
     mode: 'emit',
-    signature: '\'runReport/updated\'(event: { runId: string; revision: number }): void',
+    signature: '\'runReport/updated\'(event: { sessionId: SessionId; runId: string; revision: number }): void',
     summary: 'A run report advanced its revision; listeners may reread that exact report.',
     description: 'A run report advanced its revision; listeners may reread that exact report.',
     parameters: [{ name: 'event', description: 'report identity and new revision.' }],
@@ -5846,6 +5943,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Durable task set changed; clients refetch global task and Session-active catalogs.',
     description: 'Durable task set changed; clients refetch global task and Session-active catalogs.',
     parameters: [],
+  },
+  {
+    name: 'schedule/channels-account',
+    mode: 'serial',
+    signature: '\'schedule/channels-account\'(request: ScheduleChannelsAccountRequest): Promise<ScheduleChannelsAccountResult>',
+    summary: 'Resolve the card\'s account against its member-owned definition and platform evidence.',
+    description: 'Resolve the card\'s account against its member-owned definition and platform evidence.',
+    parameters: [{ name: 'request', description: 'Card action in the original Session.' }],
+  },
+  {
+    name: 'schedule/generation-settings',
+    mode: 'serial',
+    signature: '\'schedule/generation-settings\'(owner: NonNullable<ScheduleTask[\'accountOwner\']>, prompt: string): Promise<Omit<NonNullable<ScheduleTask[\'generationBinding\']>, \'version\'> | undefined>',
+    summary: 'Read the member-owned generation settings when this production schedule is authored.',
+    description: 'Read the member-owned generation settings when this production schedule is authored.',
+    parameters: [{ name: 'owner', description: 'Member who owns the schedule and its settings.' }, { name: 'prompt', description: 'Instruction saved in the production schedule.' }],
   },
   {
     name: 'schedule/resolve-agent',
@@ -6197,7 +6310,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentOptions',
-    declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    maxTokens?: number;\n}',
+    declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    reasoningEffortSource?: \'user\' | undefined;\n    maxTokens?: number;\n}',
   },
   {
     name: 'AgentPresetComposition',
@@ -6265,7 +6378,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApiSessionAgentError',
-    declaration: 'export type ApiSessionAgentError = RemoteError<\'session/not-found\' | \'session/agent-busy\' | \'session/writer-held\' | \'gateway/internal\'>;',
+    declaration: 'export type ApiSessionAgentError = RemoteError<\'session/not-found\' | \'session/agent-busy\' | \'session/admission-rejected\' | \'session/writer-held\' | \'gateway/internal\'>;',
   },
   {
     name: 'ApiSessionAgentResult',
@@ -6341,7 +6454,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AsrPreparationView',
-    declaration: 'export interface AsrPreparationView {\n    speechEvidence: \'NO_AUDIO_STREAM\' | \'EMPTY_TRANSCRIPTION_UNEXPLAINED\' | \'TRANSCRIBED\' | \'UNKNOWN\';\n    operationId: string;\n    requestedOperationId?: string;\n    processSettled: boolean;\n    attempts: {\n        attemptId: string;\n        operationId: string;\n        status: AsrPreparationView[\'status\'];\n        stage: AsrPreparationView[\'stage\'];\n        errorCode: string | null;\n        processSettled: boolean;\n    }[];\n    task: TaskRef;\n    attemptId: string;\n    status: \'PREPARING\' | \'TRANSCRIBED_NOT_QC\' | \'FAILED\' | \'UNKNOWN\';\n    stage: \'ANALYZING\' | \'MODEL_LOADING\' | \'TRANSCRIBING\' | \'TRANSCRIPT_VALIDATING\' | \'ADOPTED\' | \'STOPPED\' | null;\n    errorCode: string | null;\n    diagnostic: AsrDiagnostic | null;\n    normalizationRevision: \'WHISPER_SHARED_BOUNDARY_V2\' | null;\n    semanticQC: \'UNVERIFIED\';\n    warnings: JsonValue[];\n    emptyResult: boolean | null;\n    automaticRetry: false;\n    retryable: false;\n    recovery: {\n        action: \'query\' | \'reprocessRaw\' | \'retryInference\' | \'none\';\n        reason: string;\n        willRunInference: boolean | null;\n    };\n    canRetry: boolean;\n    parentAttemptId: string | null;\n    processingRevision: string | null;\n    reusedInference: boolean;\n    hostAdopted: boolean;\n    cancelled: boolean;\n    render: {\n        workId: string;\n        version: number;\n    } | null;\n}',
+    declaration: 'export interface AsrPreparationView {\n    speechEvidence: \'NO_AUDIO_STREAM\' | \'DIGITAL_SILENCE\' | \'EMPTY_TRANSCRIPTION_UNEXPLAINED\' | \'TRANSCRIBED\' | \'UNKNOWN\';\n    operationId: string;\n    requestedOperationId?: string;\n    processSettled: boolean;\n    attempts: {\n        attemptId: string;\n        operationId: string;\n        status: AsrPreparationView[\'status\'];\n        stage: AsrPreparationView[\'stage\'];\n        errorCode: string | null;\n        processSettled: boolean;\n    }[];\n    task: TaskRef;\n    attemptId: string;\n    status: \'PREPARING\' | \'TRANSCRIBED_NOT_QC\' | \'FAILED\' | \'UNKNOWN\';\n    stage: \'ANALYZING\' | \'MODEL_LOADING\' | \'TRANSCRIBING\' | \'TRANSCRIPT_VALIDATING\' | \'ADOPTED\' | \'STOPPED\' | null;\n    errorCode: string | null;\n    diagnostic: AsrDiagnostic | null;\n    normalizationRevision: \'WHISPER_SHARED_BOUNDARY_V2\' | null;\n    semanticQC: \'UNVERIFIED\';\n    warnings: JsonValue[];\n    emptyResult: boolean | null;\n    automaticRetry: false;\n    retryable: false;\n    recovery: {\n        action: \'query\' | \'reprocessRaw\' | \'retryInference\' | \'none\';\n        reason: string;\n        willRunInference: boolean | null;\n    };\n    canRetry: boolean;\n    parentAttemptId: string | null;\n    processingRevision: string | null;\n    reusedInference: boolean;\n    hostAdopted: boolean;\n    cancelled: boolean;\n    render: {\n        workId: string;\n        version: number;\n    } | null;\n}',
   },
   {
     name: 'AsrProcessing',
@@ -6489,7 +6602,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BoundVideoExecution',
-    declaration: 'export interface BoundVideoExecution {\n    task: TaskRef;\n    cwd: string;\n    receipt: RenderReceipt | null;\n    reservation: ExecutionReservation;\n    artifacts: {\n        path: string;\n        sha256: string;\n        kind: string;\n    }[];\n    requestDigest: string;\n    snapshot?: unknown;\n    preparationBinding?: JsonValue | null;\n}',
+    declaration: 'export interface BoundVideoExecution {\n    ingestMemoTimedOut?: true;\n    subtitleSourceVersion?: number;\n    coverSourceVersion?: number;\n    inheritedEditorCovers?: Artifact[];\n    task: TaskRef;\n    cwd: string;\n    receipt: RenderReceipt | null;\n    reservation: ExecutionReservation;\n    artifacts: {\n        path: string;\n        sha256: string;\n        kind: string;\n    }[];\n    requestDigest: string;\n    snapshot?: unknown;\n    preparationBinding?: JsonValue | null;\n}',
   },
   {
     name: 'BoxProps',
@@ -6593,7 +6706,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CommandDefinition',
-    declaration: 'export interface CommandDefinition {\n    readonly definitionId?: CommandDefinitionId;\n    readonly name: string;\n    readonly description: string;\n    readonly input?: CommandInputDescriptor;\n    readonly recordInput?: boolean;\n    readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>;\n}',
+    declaration: 'export interface CommandDefinition {\n    readonly definitionId?: CommandDefinitionId;\n    readonly name: string;\n    readonly description: string;\n    readonly input?: CommandInputDescriptor;\n    readonly recordInput?: boolean | ((rawInput: string) => string | undefined);\n    readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>;\n}',
   },
   {
     name: 'CommandDefinitionId',
@@ -6745,7 +6858,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Content',
-    declaration: 'export interface Content {\n    platformCopy?: Partial<Record<\'douyin\' | \'wechat_channels\' | \'kuaishou\', {\n        title: string;\n        description: string;\n        lead?: string;\n    }>>;\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    subtitleCues?: {\n        text: string;\n        start: number;\n        end: number;\n        layers?: {\n            trackId: string;\n            text: string;\n            layout: {\n                x?: number;\n                y?: number;\n                fontSizePx?: number;\n                color?: string;\n                maxLines?: number;\n                maxCharsPerLine?: number;\n                lineSpacingPx?: number;\n                align?: \'left\' | \'center\' | \'right\';\n            };\n        }[];\n    }[];\n    subtitleFile?: SourceFile;\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}',
+    declaration: 'export interface Content {\n    platformCopy?: Partial<Record<\'douyin\' | \'wechat_channels\' | \'kuaishou\', {\n        title: string;\n        description: string;\n        lead?: string;\n    }>>;\n    title?: string;\n    subtitle?: string;\n    subtitleText?: string;\n    subtitleCues?: {\n        text: string;\n        start: number;\n        end: number;\n        layers?: {\n            trackId: string;\n            text: string;\n            layout: {\n                x?: number;\n                y?: number;\n                fontSizePx?: number;\n                color?: string;\n                maxLines?: number;\n                maxCharsPerLine?: number;\n                lineSpacingPx?: number;\n                align?: \'left\' | \'center\' | \'right\';\n            };\n        }[];\n    }[];\n    subtitleFile?: SourceFile;\n    subtitleProvenance?: \'ASR\' | \'SUBTITLE_FILE\' | \'USER_EDITED\';\n    transcriptRefs?: SourceFile[];\n    wav?: SourceFile;\n}',
   },
   {
     name: 'ContentBlockMap',
@@ -6932,6 +7045,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CredentialRef = Branded<\'CredentialRef\'>;',
   },
   {
+    name: 'CredentialWriteReceipt',
+    declaration: 'export interface CredentialWriteReceipt {\n    readonly ref: string;\n    readonly operationId: string;\n    readonly status: \'confirmed\' | \'not-attempted\' | \'unknown\' | \'denied\' | \'locked\' | \'cancelled\';\n}',
+  },
+  {
     name: 'CronInput',
     declaration: 'export interface CronInput {\n    readonly expression: string;\n    readonly time_zone: string;\n}',
   },
@@ -6994,10 +7111,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeliveryCheckMode',
     declaration: 'export type DeliveryCheckMode = \'off\' | \'observe\' | \'auto\';',
-  },
-  {
-    name: 'DeliveryRecoveryLog',
-    declaration: 'export interface DeliveryRecoveryLog {\n    at: string;\n    taskId: string;\n    stage: \'render\' | \'generate\' | \'subtitle\' | \'cover\' | \'card\';\n    version: number | null;\n    trigger: \'RENDER_WRITTEN\' | \'RENDER_ENDED\' | \'ORDER_RECEIPT\' | \'CARD_WRITE_FAILED\' | \'SWEEP\';\n    evidence: JsonValue[];\n    result: string;\n    reasonId: string | null;\n    mode: DeliveryCheckMode;\n}',
   },
   {
     name: 'DeliveryRetentionBounds',
@@ -7145,11 +7258,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EditingPatch',
-    declaration: 'export type EditingPatch = Partial<Omit<EditingPreferences, \'audio\' | \'color\' | \'targetDuration\'>> & {\n    color?: {\n        mode: \'auto\';\n    } | {\n        mode: \'original\';\n    } | {\n        mode: \'custom\';\n        brightness?: number;\n        contrast?: number;\n        saturation?: number;\n    };\n    targetDuration?: {\n        mode: \'smart\';\n    } | {\n        mode: \'range\';\n        minSeconds?: number;\n        maxSeconds?: number;\n    };\n    audio?: Partial<Omit<EditingPreferences[\'audio\'], \'loudness\'>> & {\n        loudness?: Partial<NonNullable<EditingPreferences[\'audio\'][\'loudness\']>>;\n    };\n};',
+    declaration: 'export type EditingPatch = Partial<Omit<EditingPreferences, \'audio\' | \'color\' | \'targetDuration\' | \'outputAspectRatio\'>> & {\n    outputAspectRatio?: EditingPreferences[\'outputAspectRatio\'] | null;\n    color?: {\n        mode: \'auto\';\n    } | {\n        mode: \'original\';\n    } | {\n        mode: \'custom\';\n        brightness?: number;\n        contrast?: number;\n        saturation?: number;\n    };\n    targetDuration?: {\n        mode: \'smart\';\n    } | {\n        mode: \'range\';\n        minSeconds?: number;\n        maxSeconds?: number;\n    };\n    audio?: Partial<Omit<EditingPreferences[\'audio\'], \'loudness\'>> & {\n        loudness?: Partial<NonNullable<EditingPreferences[\'audio\'][\'loudness\']>>;\n    };\n};',
   },
   {
     name: 'EditingPreferences',
-    declaration: 'export interface EditingPreferences {\n    speed?: number;\n    outputEncoding?: {\n        codec: \'h264\' | \'hevc\' | \'source-copy\';\n        bitDepth?: 8 | 10;\n        videoBitrateBps?: number;\n        maxFileBytes?: number;\n        audioCodec?: \'aac\' | \'source-pcm\';\n    };\n    selection?: {\n        mode: \'keep\' | \'remove\' | \'keep-words\';\n        ranges: {\n            startSeconds: number;\n            endSeconds: number;\n        }[];\n    };\n    crop?: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    outputSize?: {\n        width: number;\n        height: number;\n    };\n    pace: \'soothing\' | \'natural\' | \'tight\';\n    pause: \'preserve\' | \'moderate\' | \'tight\';\n    targetDuration: {\n        mode: \'smart\';\n    } | {\n        mode: \'range\';\n        minSeconds: number;\n        maxSeconds: number;\n    };\n    color: {\n        mode: \'auto\';\n    } | {\n        mode: \'original\';\n    } | {\n        mode: \'custom\';\n        brightness: number;\n        contrast: number;\n        saturation: number;\n    };\n    audio: {\n        loudness?: {\n            enabled: boolean;\n            integratedLufs: number;\n            truePeakDbtp: number;\n            lra: number;\n        };\n        originalEnabled: boolean;\n        originalVolume: number;\n        music: {\n            mode: \'none\';\n        } | {\n            mode: \'selected\';\n            sourceId: string;\n            volume: number;\n        };\n    };\n}',
+    declaration: 'export interface EditingPreferences {\n    speed?: number;\n    outputEncoding?: {\n        codec: \'h264\' | \'hevc\' | \'source-copy\';\n        bitDepth?: 8 | 10;\n        videoBitrateBps?: number;\n        maxFileBytes?: number;\n        audioCodec?: \'aac\' | \'source-pcm\';\n    };\n    selection?: {\n        mode: \'keep\' | \'remove\' | \'keep-words\';\n        ranges: {\n            startSeconds: number;\n            endSeconds: number;\n        }[];\n        frameRanges?: [\n            number,\n            number\n        ][];\n    };\n    crop?: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    outputSize?: {\n        width: number;\n        height: number;\n    };\n    outputAspectRatio?: \'4:3\' | \'9:16\';\n    pace: \'soothing\' | \'natural\' | \'tight\';\n    pause: \'preserve\' | \'moderate\' | \'tight\';\n    targetDuration: {\n        mode: \'smart\';\n    } | {\n        mode: \'range\';\n        minSeconds: number;\n        maxSeconds: number;\n    };\n    color: {\n        mode: \'auto\';\n    } | {\n        mode: \'original\';\n    } | {\n        mode: \'custom\';\n        brightness: number;\n        contrast: number;\n        saturation: number;\n    };\n    audio: {\n        loudness?: {\n            enabled: boolean;\n            integratedLufs: number;\n            truePeakDbtp: number;\n            lra: number;\n        };\n        originalEnabled: boolean;\n        originalVolume: number;\n        music: {\n            mode: \'none\';\n        } | {\n            mode: \'selected\';\n            sourc /* …truncated — full shape in source */',
   },
   {
     name: 'EncodedFileAttachment',
@@ -7461,7 +7574,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GenerationPlan',
-    declaration: 'export interface GenerationPlan {\n    presentation?: GenerationPresentation;\n    taskType?: \'auto\' | \'reference\' | \'edit\' | \'extend\';\n    watermark?: boolean;\n    returnLastFrame?: boolean;\n    provider: ProviderSelection | null;\n    ratio: string;\n    resolution: string;\n    duration: {\n        mode: \'fixed\';\n        seconds: number;\n    } | {\n        mode: \'auto\';\n    };\n    generateAudio: boolean;\n    count: 1;\n    format: \'mp4\' | \'mov\';\n    roles: {\n        roleId: string;\n        roleRevision: string;\n    }[];\n    references: {\n        sourceId: string;\n        kind: \'image\' | \'video\' | \'audio\';\n        role?: \'first_frame\' | \'last_frame\' | \'reference_image\' | \'reference_video\' | \'reference_audio\';\n    }[];\n    shots: Shot[];\n}',
+    declaration: 'export interface GenerationPlan {\n    presentation?: GenerationPresentation;\n    taskType?: \'auto\' | \'reference\' | \'edit\' | \'extend\';\n    watermark?: boolean;\n    returnLastFrame?: boolean;\n    provider: ProviderSelection | null;\n    ratio: string;\n    resolution: string;\n    duration: {\n        mode: \'fixed\';\n        seconds: number;\n    } | {\n        mode: \'auto\';\n    };\n    generateAudio: boolean;\n    count: number;\n    format: \'mp4\' | \'mov\';\n    roles: {\n        roleId: string;\n        roleRevision: string;\n    }[];\n    references: {\n        sourceId: string;\n        kind: \'image\' | \'video\' | \'audio\';\n        role?: \'first_frame\' | \'last_frame\' | \'reference_image\' | \'reference_video\' | \'reference_audio\';\n    }[];\n    shots: Shot[];\n}',
   },
   {
     name: 'GenerationPreparationRequest',
@@ -7829,7 +7942,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmConfigurableProvider',
-    declaration: 'export interface LlmConfigurableProvider {\n    provider: string;\n    displayName: string;\n    settingsNs: string;\n    settingsPath: readonly string[];\n    declared?: boolean;\n    defaultBaseURL?: string;\n    baseURLEnv?: readonly string[];\n    nativeAuth?: LlmNativeAuth;\n    error?: string;\n}',
+    declaration: 'export interface LlmConfigurableProvider {\n    provider: string;\n    displayName: string;\n    settingsNs: string;\n    settingsPath: readonly string[];\n    configurationMode?: \'managed\';\n    declared?: boolean;\n    defaultBaseURL?: string;\n    baseURLEnv?: readonly string[];\n    nativeAuth?: LlmNativeAuth;\n    error?: string;\n}',
   },
   {
     name: 'LlmDiscoveredModel',
@@ -8257,7 +8370,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NamedGenerationPreparation',
-    declaration: 'export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, \'settingsDraft\'> & {\n    selection: {\n        characterNames?: string[];\n        durationSeconds?: number;\n        model?: string;\n        resolution?: string;\n        ratio?: string;\n        generateAudio?: boolean;\n        presentation?: GenerationPlan[\'presentation\'];\n        taskType?: GenerationPlan[\'taskType\'];\n        format?: GenerationPlan[\'format\'];\n        watermark?: boolean;\n        returnLastFrame?: boolean;\n        references?: GenerationPlan[\'references\'];\n    };\n};',
+    declaration: 'export type NamedGenerationPreparation = Omit<GenerationPreparationRequest, \'settingsDraft\'> & {\n    selection: {\n        characterNames?: string[];\n        durationSeconds?: number;\n        count?: number;\n        model?: string;\n        resolution?: string;\n        ratio?: string;\n        generateAudio?: boolean;\n        presentation?: GenerationPlan[\'presentation\'];\n        taskType?: GenerationPlan[\'taskType\'];\n        format?: GenerationPlan[\'format\'];\n        watermark?: boolean;\n        returnLastFrame?: boolean;\n        references?: GenerationPlan[\'references\'];\n    };\n};',
   },
   {
     name: 'NativeFileApplication',
@@ -8330,6 +8443,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OriginalRecoveryWriteRequest',
     declaration: 'export type OriginalRecoveryWriteRequest = {\n    action: \'recoverOriginalRecovery\';\n    ownerEpoch: string;\n    sessionId: string;\n    taskId: string;\n    operationId: string;\n    expectedObservation: string;\n};',
+  },
+  {
+    name: 'OriginalRenderOperation',
+    declaration: 'export interface OriginalRenderOperation {\n    task: TaskRef;\n    operationId: string;\n    workId: string;\n    version: number;\n    reservationId: string;\n    kind: \'make\' | \'repair\';\n    status: \'RESERVED\' | \'PROCESSING\' | \'COMPLETED\' | \'FAILED\';\n    failureCode?: string;\n}',
   },
   {
     name: 'OTelEventRecord',
@@ -8557,7 +8674,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PreparedDeepSeekLlmApiExtensions',
-    declaration: 'export interface PreparedDeepSeekLlmApiExtensions {\n    readonly fields: Readonly<Partial<DeepSeekLlmApiExtensionMap>>;\n    accept(): Promise<void>;\n}',
+    declaration: 'export interface PreparedDeepSeekLlmApiExtensions {\n    readonly fields: Readonly<Partial<DeepSeekLlmApiExtensionMap>>;\n    accept(fields?: Readonly<Partial<DeepSeekLlmApiExtensionMap>>): Promise<void>;\n}',
   },
   {
     name: 'PreparedLlmCall',
@@ -8585,7 +8702,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PreStepDecision',
-    declaration: 'export type PreStepDecision = {\n    kind: \'reject\';\n} | {\n    kind: \'enter\';\n    messages: UserMessage[];\n    startsRequestSeries?: true;\n};',
+    declaration: 'export type PreStepDecision = {\n    kind: \'reject\';\n    code?: string;\n} | {\n    kind: \'enter\';\n    messages: UserMessage[];\n    startsRequestSeries?: true;\n    modelSelection?: Readonly<ModelSelection>;\n};',
   },
   {
     name: 'PreToolDecision',
@@ -8861,11 +8978,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RemoteAccessResource',
-    declaration: 'export type RemoteAccessResource = {\n    readonly kind: \'global\';\n} | {\n    [Kind in TypertResourceKind]: {\n        readonly kind: Kind;\n        readonly id: TypertResourceId<TypertResourceMap[Kind]>;\n    };\n}[TypertResourceKind];',
+    declaration: 'export type RemoteAccessResource = AccessResourceFor<TypertResourceMap>;',
   },
   {
     name: 'RemoteAccessResourceKind',
-    declaration: 'export type RemoteAccessResourceKind = \'global\' | TypertResourceKind;',
+    declaration: 'export type RemoteAccessResourceKind = RemoteAccessResource[\'kind\'];',
   },
   {
     name: 'RemoteAccessResourceOf',
@@ -8877,7 +8994,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RemoteError',
-    declaration: 'export class RemoteError<Code extends RemoteErrorCode = RemoteErrorCode> extends Error {\n    readonly isDSHRemoteError: true;\n    constructor(readonly code: Code, message: string, readonly details: RemoteErrorDetailsMap[Code], options?: ErrorOptions);\n}',
+    declaration: 'export class RemoteError<Code extends RemoteErrorCode = RemoteErrorCode> extends Error {\n    readonly code: Code;\n    readonly details: RemoteErrorDetailsMap[Code];\n    readonly isDSHRemoteError: true;\n    constructor(code: Code, message: string, details: RemoteErrorDetailsMap[Code], options?: ErrorOptions);\n}',
   },
   {
     name: 'RemoteErrorCode',
@@ -8913,7 +9030,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RendererCapabilities',
-    declaration: 'export interface RendererCapabilities {\n    fonts: (FontPin & Partial<FontInfo> & {\n        available: boolean;\n        reason?: string;\n    })[];\n    rendererIdentity: RendererIdentity;\n    limits: Record<string, number>;\n    sampleAvailability?: SampleAvailability;\n    samples: {\n        provenance?: string;\n        sampleId: string;\n        label: string;\n        source: RendererInput[\'source\'];\n        wav?: SourceFile;\n        transcripts?: SourceFile[];\n    }[];\n}',
+    declaration: 'export interface RendererCapabilities {\n    fonts: (FontPin & Partial<FontInfo> & {\n        available: boolean;\n        reason?: string;\n    })[];\n    rendererIdentity: RendererIdentity;\n    limits: Record<string, number>;\n    sampleAvailability?: SampleAvailability;\n    samples: (StyleSampleDescriptor & {\n        source: RendererInput[\'source\'];\n        wav?: SourceFile;\n        transcripts?: SourceFile[];\n    })[];\n}',
   },
   {
     name: 'RendererEditing',
@@ -8925,7 +9042,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RendererInput',
-    declaration: 'export interface RendererInput {\n    execution?: {\n        schemaVersion: 1;\n        scratchRoot: \'tmp\';\n        budgetMs: number;\n        remainingTimeoutMs: number;\n        progressTimeoutMs?: number;\n    };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    schemaVersion: 1;\n    mode: \'preview\' | \'final\';\n    snapshot: RenderSnapshot;\n    source: SourceFile & {\n        kind: \'image\' | \'video\';\n        frameSeconds?: number;\n    };\n    content: Omit<Content, \'transcriptRefs\'> & {\n        transcripts?: SourceFile[];\n        wav?: SourceFile;\n        editedCover?: EditedCover;\n    };\n    outputRoot: string;\n    runtime: {\n        ffmpeg: SourceFile;\n        ffprobe: SourceFile;\n    };\n}',
+    declaration: 'export interface RendererInput {\n    coverSource?: {\n        image?: SourceFile;\n        editing?: SourceFile;\n        master?: SourceFile;\n        originalRequest?: SourceFile;\n    };\n    reusedCovers?: (SourceFile & {\n        platform: string;\n        orientation: Orientation;\n        snapshotSha256: string;\n    })[];\n    execution?: {\n        schemaVersion: 1;\n        scratchRoot: \'tmp\';\n        budgetMs: number;\n        remainingTimeoutMs: number;\n        progressTimeoutMs?: number;\n    };\n    editing?: RendererEditing;\n    clip?: Clip;\n    subtitleRevision?: SubtitleRevision;\n    subtitleDisplay?: SubtitleDisplayProjection;\n    lockedDialogue?: SourceFile;\n    pauseAsr?: {\n        transcripts: SourceFile[];\n        wav: SourceFile;\n    };\n    schemaVersion: 1;\n    mode: \'preview\' | \'final\';\n    snapshot: RenderSnapshot;\n    source: SourceFile & {\n        kind: \'image\' | \'video\';\n        frameSeconds?: number;\n    };\n    content: Omit<Content, \'transcriptRefs\'> & {\n        wechatTitleDraft?: true;\n        transcripts?: SourceFile[];\n        wav?: SourceFile;\n        editedCover?: EditedCover;\n    };\n    outputRoot: string;\n    runtime: {\n        ffmpeg: SourceFile;\n        ffprobe: SourceFile;\n    };\n}',
   },
   {
     name: 'RendererResult',
@@ -8945,7 +9062,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RenderSnapshot',
-    declaration: 'export interface RenderSnapshot {\n    dialoguePlan?: SemanticSelectionPlan;\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    sourceInspection?: SourceInspection;\n    outputDirectory?: string;\n    sourceBinding?: {\n        sourceId: string;\n    } | {\n        sampleId: string;\n    } | {\n        sessionId: string;\n    };\n    workId?: string;\n    displayId?: string;\n    operationId?: string;\n    reservationId?: string;\n    id: string;\n    sha256: string;\n    ownerKey: string;\n    sessionId: string;\n    taskId: string;\n    version: number;\n    defaultsRevision: string;\n    draftRefs: DraftRef[];\n    styles: Styles;\n    targets: Target[];\n    fonts: FontPin[];\n    rendererIdentity: RendererIdentity;\n}',
+    declaration: 'export interface RenderSnapshot {\n    cueEdits?: SubtitleCueEdit[];\n    dialoguePlan?: SemanticSelectionPlan;\n    composition?: MediaComposition;\n    ingest?: MediaIngest;\n    sourceInspection?: SourceInspection;\n    outputDirectory?: string;\n    sourceBinding?: {\n        sourceId: string;\n    } | {\n        sampleId: string;\n    } | {\n        sessionId: string;\n    };\n    workId?: string;\n    displayId?: string;\n    operationId?: string;\n    reservationId?: string;\n    id: string;\n    sha256: string;\n    ownerKey: string;\n    sessionId: string;\n    taskId: string;\n    version: number;\n    defaultsRevision: string;\n    draftRefs: DraftRef[];\n    styles: Styles;\n    targets: Target[];\n    fonts: FontPin[];\n    rendererIdentity: RendererIdentity;\n}',
   },
   {
     name: 'RenderWarning',
@@ -9101,7 +9218,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SampleInfo',
-    declaration: 'export interface SampleInfo {\n    sampleId: string;\n    label: string;\n    kind: \'image\' | \'video\';\n    provenance: string;\n}',
+    declaration: 'export interface SampleInfo extends Required<StyleSampleDescriptor> {\n    kind: \'image\' | \'video\';\n}',
   },
   {
     name: 'SandboxEnforcement',
@@ -9144,6 +9261,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScheduleCatalogEntry = ScheduleRecord & {\n    readonly target: ScheduleTarget;\n    readonly involvedSessionIds: SessionId[];\n    readonly status: \'active\' | \'paused\' | \'ended\';\n    readonly createdAt?: string;\n    readonly updatedAt?: string;\n    readonly executionActive?: true;\n    readonly deliveryFloorEndsAt?: string;\n    readonly lastDelivery?: ScheduleDeliveryReceipt;\n};',
   },
   {
+    name: 'ScheduleChannelsAccount',
+    declaration: 'export interface ScheduleChannelsAccount {\n    readonly accountId: string;\n    readonly displayName: string;\n}',
+  },
+  {
+    name: 'ScheduleChannelsAccountRequest',
+    declaration: 'export type ScheduleChannelsAccountRequest = {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n} & ({\n    readonly action: \'view\';\n} | {\n    readonly action: \'candidates\';\n    readonly expectedVersion: string;\n} | {\n    readonly action: \'confirm\';\n    readonly expectedVersion: string;\n    readonly expectedBindingRevision: string | null;\n    readonly accountId: string;\n});',
+  },
+  {
+    name: 'ScheduleChannelsAccountResult',
+    declaration: 'export type ScheduleChannelsAccountResult = {\n    readonly status: \'ready\';\n    readonly version: string;\n    readonly bindingRevision: string | null;\n    readonly boundAccount: ScheduleChannelsAccount | null;\n    readonly candidates?: readonly ScheduleChannelsAccount[];\n} | {\n    readonly status: \'not_applicable\' | \'conflict\' | \'unavailable\';\n    readonly code?: string;\n};',
+  },
+  {
     name: 'ScheduleConflictResult',
     declaration: 'export interface ScheduleConflictResult {\n    readonly id: ScheduleId;\n    readonly code: \'schedule_conflict\';\n}',
   },
@@ -9160,28 +9289,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScheduleDeleteResult = {\n    readonly id: ScheduleId;\n    readonly deleted: true;\n} | {\n    readonly id: ScheduleId;\n    readonly deleted: false;\n    readonly code: \'schedule_not_found\';\n};',
   },
   {
+    name: 'ScheduleDeliveryCapture',
+    declaration: 'export interface ScheduleDeliveryCapture extends ScheduleInboxCapture {\n    readonly record: ScheduleTask[\'record\'];\n    readonly target: ScheduleTask[\'target\'];\n    readonly version: string;\n    readonly channelsReadAccountId?: string;\n    readonly generationBinding?: ScheduleTask[\'generationBinding\'];\n    readonly scheduledAt: ScheduleDeliveryReceipt[\'scheduledAt\'];\n    readonly messageId: string;\n    readonly runId?: string;\n    readonly assertCurrent: () => void;\n}',
+  },
+  {
     name: 'ScheduleDeliveryHistoryMiss',
     declaration: 'export interface ScheduleDeliveryHistoryMiss {\n    readonly id: ScheduleId;\n    readonly code: \'schedule_not_found\' | \'delivery_cursor_not_found\';\n}',
   },
   {
     name: 'ScheduleDeliveryHistoryPage',
-    declaration: 'export interface ScheduleDeliveryHistoryPage {\n    readonly id: ScheduleId;\n    readonly records: ScheduleDeliveryRecord[];\n    readonly earlierRecordsUnavailable: boolean;\n    readonly earlierRecordsPruned: boolean;\n    readonly retention: DeliveryRetentionBounds;\n    readonly nextBefore?: MessageId;\n}',
+    declaration: 'export interface ScheduleDeliveryHistoryPage {\n    readonly readOnlyLookup?: boolean;\n    readonly latestSuccessfulReadAt?: string;\n    readonly id: ScheduleId;\n    readonly records: ScheduleDeliveryRecord[];\n    readonly earlierRecordsUnavailable: boolean;\n    readonly earlierRecordsPruned: boolean;\n    readonly retention: DeliveryRetentionBounds;\n    readonly nextBefore?: MessageId;\n}',
   },
   {
     name: 'ScheduleDeliveryHistoryRequest',
-    declaration: 'export interface ScheduleDeliveryHistoryRequest {\n    readonly id: ScheduleId;\n    readonly limit: number;\n    readonly before?: MessageId;\n}',
+    declaration: 'export interface ScheduleDeliveryHistoryRequest {\n    readonly includeOutcomes?: boolean;\n    readonly id: ScheduleId;\n    readonly limit: number;\n    readonly before?: MessageId;\n}',
   },
   {
     name: 'ScheduleDeliveryHistoryResult',
     declaration: 'export type ScheduleDeliveryHistoryResult = ScheduleDeliveryHistoryPage | ScheduleDeliveryHistoryMiss;',
   },
   {
+    name: 'ScheduleDeliveryOutcome',
+    declaration: 'export interface ScheduleDeliveryOutcome {\n    readonly status: \'delivered\' | \'not_started\' | \'started\' | \'failed\' | \'read\' | \'login_required\' | \'unknown\';\n    readonly turn?: number;\n    readonly firstStage?: \'admission\' | \'tool\' | \'turn\';\n    readonly reason?: string;\n    readonly version?: string;\n    readonly evidenceSeq?: number;\n    readonly readAt?: string;\n    readonly receiptId?: string;\n    readonly publication?: {\n        readonly workId: string;\n        readonly version: number;\n        readonly platforms: ReadonlyArray<{\n            readonly platform: \'douyin\' | \'wechat_channels\' | \'kuaishou\';\n            readonly intentId: string;\n            readonly rootIntentId?: string;\n            readonly submissionState: string;\n            readonly publicVerification: string;\n            readonly lastObservedAt?: string;\n            readonly lastPublicEvidence?: {\n                readonly at: string;\n                readonly evidenceId: string;\n            };\n            readonly reason?: string;\n        }>;\n    };\n}',
+  },
+  {
     name: 'ScheduleDeliveryReceipt',
-    declaration: 'export interface ScheduleDeliveryReceipt {\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly targetSessionId: SessionId;\n}',
+    declaration: 'export interface ScheduleDeliveryReceipt {\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly targetSessionId: SessionId;\n    readonly origin?: \'manual\';\n    readonly runId?: string;\n}',
   },
   {
     name: 'ScheduleDeliveryRecord',
-    declaration: 'export interface ScheduleDeliveryRecord extends ScheduleDeliveryReceipt {\n    readonly prompt?: string;\n}',
+    declaration: 'export interface ScheduleDeliveryRecord extends ScheduleDeliveryReceipt {\n    readonly targetVersion?: string;\n    readonly batchSize?: number;\n    readonly version?: string;\n    readonly outcome?: ScheduleDeliveryOutcome;\n    readonly readOnlyLookup?: true;\n    readonly prompt?: string;\n}',
   },
   {
     name: 'ScheduleEditRequest',
@@ -9221,11 +9358,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleRunRequest',
-    declaration: 'export interface ScheduleRunRequest {\n    readonly id: ScheduleId;\n}',
+    declaration: 'export interface ScheduleRunRequest {\n    readonly id: ScheduleId;\n    readonly runId?: string;\n}',
   },
   {
     name: 'ScheduleRunResult',
     declaration: 'export type ScheduleRunResult = ScheduleCatalogEntry | ScheduleNotFoundResult | ScheduleExecutionPendingResult;',
+  },
+  {
+    name: 'ScheduleRuntime',
+    declaration: 'export class ScheduleRuntime {\n    constructor(private readonly ctx: Context, private readonly tasks: () => readonly ScheduleTask[], private readonly transact: <T>(work: () => Promise<T>) => Promise<T>, private readonly commit: (task: ScheduleTask, notify?: boolean) => Promise<void>, private readonly changed: () => void, private readonly limits: ScheduleRuntimeLimits, private readonly resolveAgent: (sessionId: SessionIdType) => Promise<Agent>);\n    requestDrive(): void;\n    async dispose(): Promise<void>;\n    async runNow(id: ScheduleId, signal?: AbortSignal, runId?: string): Promise<{\n        readonly task: ScheduleTask;\n        readonly admitted: boolean;\n    } | undefined>;\n    isExecutionActive(id: ScheduleId): boolean;\n    captureDelivery(sessionId: string, messageId: string): ScheduleDeliveryCapture | undefined;\n    captureInboxDelivery(sessionId: string, messageId: string): ScheduleDeliveryCapture | ScheduleInboxCapture | undefined;\n    deliveryFloorEnd(task: ScheduleTask): number | undefined;\n}',
+  },
+  {
+    name: 'ScheduleRuntimeLimits',
+    declaration: 'export interface ScheduleRuntimeLimits {\n    readonly retention: DeliveryRetentionBounds;\n    readonly newSessionIntervalMs: number;\n}',
   },
   {
     name: 'ScheduleSessionCreateSpec',
@@ -9238,6 +9383,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleTargetRequest',
     declaration: 'export type ScheduleTargetRequest = {\n    readonly kind: \'session\';\n    readonly sessionId: SessionId;\n} | {\n    readonly kind: \'new_once\';\n    readonly create?: ScheduleSessionCreateSpec;\n} | {\n    readonly kind: \'new\';\n    readonly create?: ScheduleSessionCreateSpec;\n};',
+  },
+  {
+    name: 'ScheduleTask',
+    declaration: 'export type ScheduleTask = z.infer<typeof scheduleTaskSchema>;',
   },
   {
     name: 'ScheduleTiming',
@@ -9541,7 +9690,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionHandle',
-    declaration: 'export interface SessionHandle extends AsyncDisposable {\n    readonly id: SessionId;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly access: SessionAccess;\n    read(offset?: number, length?: number, options?: SessionHandleReadOptions): Promise<SessionHandleReadResult>;\n    append(events: readonly SessionEvent[], options?: SessionHandleAppendOptions): Promise<void>;\n    flush(options?: SessionHandleFlushOptions): Promise<void>;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface SessionHandle extends AsyncDisposable {\n    readonly id: SessionId;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly access: SessionAccess;\n    read(offset?: number, length?: number, options?: SessionHandleReadOptions): Promise<SessionHandleReadResult>;\n    append(events: readonly SessionEvent[], options?: SessionHandleAppendOptions): Promise<void>;\n    flush(options?: SessionHandleFlushOptions): Promise<void>;\n    close(): Promise<void>;\n    readonly deferOwnerClose?: ((detachSession: () => void) => void) | undefined;\n}',
   },
   {
     name: 'SessionHandleAppendOptions',
@@ -10328,6 +10477,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Styles {\n    schemaVersion: 1;\n    editing?: EditingPreferences;\n    generation?: GenerationPlan;\n    subtitle: SubtitleStyle;\n    subtitleRatios?: Partial<Record<AdditionalSubtitleRatio, SubtitleStyle>>;\n    covers: Record<string, {\n        vertical: CoverStyle;\n        horizontal: CoverStyle;\n    }>;\n}',
   },
   {
+    name: 'StyleSampleDescriptor',
+    declaration: 'export interface StyleSampleDescriptor {\n    sampleId: string;\n    label: string;\n    provenance?: string;\n}',
+  },
+  {
     name: 'SubagentActivation',
     declaration: 'export interface SubagentActivation {\n    readonly childId: SessionId;\n    readonly messageId?: MessageId;\n    readonly result: Promise<SubagentResult>;\n    dispose(): Promise<void>;\n}',
   },
@@ -10484,6 +10637,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubprocessTerminalSpawnSpec {\n    argv: readonly string[];\n    cwd: string;\n    env?: Record<string, string> | undefined;\n    rows: number;\n    cols: number;\n    terminalType: string;\n    shellActivity?: boolean | undefined;\n    graceMs: number;\n    signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'SubtitleCueEdit',
+    declaration: 'export interface SubtitleCueEdit {\n    wordIndex: number;\n    endWordIndex: number;\n    text: string;\n}',
+  },
+  {
     name: 'SubtitleDisplayProjection',
     declaration: 'export interface SubtitleDisplayProjection {\n    schemaVersion: 1;\n    basis: \'TRANSCRIPT_WORDS\' | \'AUTHORED_CUES\';\n    bindingSha256: string;\n    units: {\n        sourceIndex: number;\n        sourceSha256: string;\n        text: string;\n        layers?: {\n            trackId: string;\n            text: string;\n        }[];\n    }[];\n}',
   },
@@ -10565,7 +10722,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TaskState',
-    declaration: 'export interface TaskState {\n    renderOperations?: Record<string, {\n        revision: number;\n        attempts: RenderAttempt[];\n    }>;\n    task: TaskRef;\n    overrides: Record<string, Style>;\n    versions: TaskVersion[];\n    createdDefaults?: {\n        revision: string;\n        styles: Styles;\n        unselectedFontTargets?: string[];\n    };\n    adoptedDefaults?: {\n        revision: string;\n        styles: Styles;\n        adoptedAt: number;\n    };\n    issued?: {\n        callId: string;\n        cwd: string;\n    };\n}',
+    declaration: 'export interface TaskState {\n    renderOperations?: Record<string, {\n        revision: number;\n        attempts: RenderAttempt[];\n        completedIngestResumed?: true;\n    }>;\n    task: TaskRef;\n    overrides: Record<string, Style>;\n    versions: TaskVersion[];\n    createdDefaults?: {\n        revision: string;\n        styles: Styles;\n        unselectedFontTargets?: string[];\n    };\n    adoptedDefaults?: {\n        revision: string;\n        styles: Styles;\n        adoptedAt: number;\n    };\n    issued?: {\n        callId: string;\n        cwd: string;\n    };\n}',
   },
   {
     name: 'TaskVersion',
@@ -10749,7 +10906,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolBatchInput',
-    declaration: 'export interface ToolBatchInput {\n    readonly calls: readonly ToolCallBlock[];\n    readonly signal: AbortSignal;\n    readonly maxParallelToolCalls?: number;\n    readonly agent?: Agent;\n    readonly toolSet?: ResolvedToolSet;\n    readonly log?: {\n        readonly turn: number;\n        readonly step: number;\n    };\n}',
+    declaration: 'export interface ToolBatchInput {\n    readonly calls: readonly ToolCallBlock[];\n    readonly signal: AbortSignal;\n    readonly maxParallelToolCalls?: number;\n    readonly agent?: Agent;\n    readonly toolSet?: ResolvedToolSet;\n    readonly rootCallId?: ToolCallId;\n    readonly parent?: ToolExecutionToken;\n    readonly log?: {\n        readonly turn: number;\n        readonly step: number;\n    };\n}',
   },
   {
     name: 'ToolBatchResult',
@@ -10949,7 +11106,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TurnEndReasonMap',
-    declaration: 'export interface TurnEndReasonMap {\n    completed: {\n        kind: \'completed\';\n    };\n    aborted: {\n        kind: \'aborted\';\n        reason: TurnEndCancelCause;\n    };\n    blocked: {\n        kind: \'blocked\';\n    };\n    error: {\n        kind: \'error\';\n        error: LlmFailure;\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    interrupted: {\n        kind: \'interrupted\';\n    };\n    forked: {\n        kind: \'forked\';\n    };\n}',
+    declaration: 'export interface TurnEndReasonMap {\n    completed: {\n        kind: \'completed\';\n    };\n    aborted: {\n        kind: \'aborted\';\n        reason: TurnEndCancelCause;\n    };\n    blocked: {\n        kind: \'blocked\';\n        code?: string;\n    };\n    error: {\n        kind: \'error\';\n        error: LlmFailure;\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    interrupted: {\n        kind: \'interrupted\';\n    };\n    forked: {\n        kind: \'forked\';\n    };\n}',
   },
   {
     name: 'TurnStartInput',
@@ -11052,18 +11209,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TypertRemoteValue<Value = unknown> {\n    readonly create: () => TypertSchema<Value>;\n    readonly description?: string | undefined;\n    readonly jsonSchema?: Readonly<Record<string, unknown>> | undefined;\n    readonly jsonSchemaError?: string | undefined;\n}',
   },
   {
-    name: 'TypertResource',
-    declaration: 'export interface TypertResource<Id> {\n    readonly [RESOURCE_ID]: Id;\n}',
-  },
-  {
-    name: 'TypertResourceId',
-    declaration: 'export type TypertResourceId<Resource> = Resource extends TypertResource<infer Id> ? Id : never;',
-  },
-  {
-    name: 'TypertResourceKind',
-    declaration: 'export type TypertResourceKind = Extract<keyof TypertResourceMap, string>;',
-  },
-  {
     name: 'TypertResourceMap',
     declaration: 'export interface TypertResourceMap {\n}',
   },
@@ -11145,7 +11290,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoSettingsBindings',
-    declaration: 'export interface VideoSettingsBindings {\n    stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>;\n    regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>;\n    readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>;\n    readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>;\n    root: string;\n    asrRuntime?: AsrRuntime;\n    asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>;\n    prepareSelectionFrames?(input: {\n        task: TaskRef;\n        operationId: string;\n        attemptId: string;\n        selection: AsrSelection;\n        timestamps: number[];\n    }, options: AsrControl & {\n        assertFrameCommit(record: AsrPreparationRecord): Promise<void>;\n    }): Promise<SelectionFrameEvidence>;\n    prepareAsr?(input: {\n        task: TaskRef;\n        operationId: string;\n        attemptId: string;\n        selection: AsrSelection;\n        processing?: AsrProcessing;\n    }, options: AsrControl): Promise<AsrResult>;\n    recoverAsr?(record: AsrPreparationRecord, options: AsrControl & {\n        failureOnly?: boolean;\n    }): Promise<AsrResult>;\n    cancelAsr?(input: {\n        task: TaskRef;\n        operationId: string;\n        attemptId: string;\n    }, captured: CapturedOwner): Promise<void> /* …truncated — full shape in source */',
+    declaration: 'export interface VideoSettingsBindings {\n    stopRunReport?(this: void, request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>;\n    regenerateRunReport?(this: void, request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>;\n    readRunReportAccount?(this: void, request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>;\n    readRunReport?(this: void, request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>;\n    root: string;\n    asrRuntime?: AsrRuntime;\n    asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>;\n    prepareSelectionFrames?(input: {\n        task: TaskRef;\n        operationId: string;\n        attemptId: string;\n        selection: AsrSelection;\n        timestamps: number[];\n    }, options: AsrControl & {\n        assertFrameCommit(record: AsrPreparationRecord): Promise<void>;\n    }): Promise<SelectionFrameEvidence>;\n    prepareAsr?(input: {\n        task: TaskRef;\n        operationId: string;\n        attemptId: string;\n        selection: AsrSelection;\n        processing?: AsrProcessing;\n    }, options: AsrControl): Promise<AsrResult>;\n    recoverAsr?(record: AsrPreparationRecord, options: AsrControl & {\n        failureOnly?: boolean;\n        sealedSelectionRead?: boolean;\n    }): Promise<AsrResult>;\n    canReadSealedSelection?(selection: AsrSelection): boolean; /* …truncated — full shape in source */',
   },
   {
     name: 'VideoSettingsContext',
@@ -11153,7 +11298,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoSettingsEngine',
-    declaration: 'export class VideoSettingsEngine {\n    readonly store: VideoSettingsStore;\n    constructor(readonly bindings: VideoSettingsBindings);\n    async close(): Promise<void>;\n    captureGenerationQueuePolicy(scope: {\n        ownerKey: string;\n    }, control: {\n        signal?: AbortSignal;\n        assertCurrent(): void;\n    }): Promise<{\n        configured: number;\n        verifiedLimit: null;\n        check(): void;\n        assertCurrent(): Promise<void>;\n    }>;\n    readGenerationConcurrency(): Promise<{\n        configured: number;\n        verifiedLimit: null;\n    }>;\n    async readGenerationPlanImpact(configId: string, captured: {\n        accountOwner: unknown;\n        assertCurrent(): void;\n    }): Promise<{\n        state: \'complete\';\n        count: number;\n        items: {\n            draftId: string;\n            name: string;\n            reason: string;\n            locator: {\n                section: string;\n                draftId: string;\n            };\n        }[];\n        scope: string;\n    }>;\n    call(request: VideoSettingsRequest, caller?: Caller, signal?: AbortSignal): Promise<VideoSettingsResponse>;\n    prepareGeneration(input: GenerationPreparationRequest | NamedGenerationPreparation, caller: Caller, control: {\n        readHuman: () => unknown;\n        signal?: AbortSignal;\n        rightsRoot?: string;\n    }): Promise<JsonValue>;\n    repairWork(request: Extract<VideoWorkActionRequest, {\n        action: \'repair\' | \'reviseSubtitle\';\n    }>, bound: BoundVideoExecution, c /* …truncated — full shape in source */',
+    declaration: 'export class VideoSettingsEngine {\n    readonly store: VideoSettingsStore;\n    constructor(readonly bindings: VideoSettingsBindings);\n    async close(): Promise<void>;\n    captureGenerationQueuePolicy(scope: {\n        ownerKey: string;\n    }, control: {\n        signal?: AbortSignal;\n        assertCurrent(): void;\n    }): Promise<{\n        configured: number;\n        verifiedLimit: null;\n        check(): void;\n        assertCurrent(): Promise<void>;\n    }>;\n    readGenerationConcurrency(): Promise<{\n        configured: number;\n        verifiedLimit: null;\n    }>;\n    async readGenerationPlanImpact(configId: string, captured: {\n        accountOwner: unknown;\n        assertCurrent(): void;\n    }): Promise<{\n        state: \'complete\';\n        count: number;\n        items: {\n            draftId: string;\n            name: string;\n            reason: string;\n            locator: {\n                section: string;\n                draftId: string;\n            };\n        }[];\n        scope: string;\n    }>;\n    call(request: VideoSettingsRequest | null | undefined, caller?: Caller, signal?: AbortSignal, restoreCoverFrameAdmission: boolean = false): Promise<VideoSettingsResponse>;\n    prepareGeneration(input: GenerationPreparationRequest | NamedGenerationPreparation, caller: Caller, control: {\n        readHuman: () => unknown;\n        signal?: AbortSignal;\n        rightsRoot?: string;\n    }): Promise<JsonValue>;\n    repairWork(request: Extract<VideoWorkActionRequest, {\n        action: \'r /* …truncated — full shape in source */',
   },
   {
     name: 'VideoSettingsError',
@@ -11177,15 +11322,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoSettingsStore',
-    declaration: 'export class VideoSettingsStore {\n    readonly root: string;\n    constructor(root: string);\n    memberRoot(ownerKey: string): string;\n    async captureAuthority(ownerKey: string, assertCurrent: AssertCurrent, expectedRevision?: number, dependencyScope?: DependencyScope): Promise<{\n        revision: number;\n        check: AssertCurrent;\n        retainDependency(key: string): void;\n        readonly dependencies: JsonValue;\n    }>;\n    async read(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;\n    async readAuthority(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;\n    async update<T>(ownerKey: string, assertCurrent: AssertCurrent, change: (state: VideoSettingsState) => T | Promise<T>): Promise<T>;\n    async readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: TaskVersion, task: TaskRef): Promise<RenderSnapshot | undefined>;\n    async writeSnapshot(ownerKey: string, assertCurrent: AssertCurrent, id: string, snapshot: RenderSnapshot): Promise<{\n        path: string;\n        sha256: string;\n    }>;\n}',
+    declaration: 'export class VideoSettingsStore {\n    readonly root: string;\n    constructor(root: string, private readonly historyShardBytes = HISTORY_SHARD_BYTES);\n    memberRoot(ownerKey: string): string;\n    async captureAuthority(ownerKey: string, assertCurrent: AssertCurrent, expectedRevision?: number, dependencyScope?: DependencyScope): Promise<{\n        revision: number;\n        check: AssertCurrent;\n        retainDependency(key: string): void;\n        readonly dependencies: JsonValue;\n    }>;\n    async read(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;\n    async readAuthority(ownerKey: string, assertCurrent: AssertCurrent): Promise<VideoSettingsState>;\n    async update<T>(ownerKey: string, assertCurrent: AssertCurrent, change: (state: VideoSettingsState) => T | Promise<T>): Promise<T>;\n    async readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: Pick<TaskVersion, \'version\' | \'snapshotId\' | \'snapshotSha256\'>, task: TaskRef): Promise<RenderSnapshot | undefined>;\n    async writeSnapshot(ownerKey: string, assertCurrent: AssertCurrent, id: string, snapshot: RenderSnapshot): Promise<{\n        path: string;\n        sha256: string;\n    }>;\n}',
   },
   {
     name: 'VideoSettingsSuccess',
-    declaration: 'export type VideoSettingsSuccess = ResponseIdentity & {\n    ok: true;\n} & ({\n    action: \'readGenerationConcurrency\' | \'saveGenerationConcurrency\';\n    generationConcurrency: GenerationConcurrency;\n} | {\n    action: \'ensureTask\';\n    currentTask: TaskRef;\n    created: boolean;\n} | {\n    action: \'selectionFramesPrepared\';\n    selectionFrames: SelectionFrameContext;\n} | {\n    action: \'readPreparation\' | \'cancelPreparation\' | \'retryPreparation\';\n    preparation: AsrPreparationView | null;\n    selection?: SemanticSelectionContext | VisualSelectionContext;\n    render?: RenderReceipt;\n} | {\n    action: \'read\';\n    features?: {\n        perSourceSelection: 1;\n    };\n    preparations?: AsrPreparationView[];\n    generationReadiness?: GenerationReadiness;\n    styles: Styles;\n    fonts: FontInfo[];\n    platforms: PlatformInfo[];\n    samples: SampleInfo[];\n    sampleAvailability: SampleAvailability;\n    limits: Record<string, number>;\n    draft?: Draft;\n    currentTask: TaskRef | null;\n    taskBaseline?: {\n        status: \'creation\' | \'execution\' | \'adoption\' | \'migration-required\';\n        revision?: string;\n    };\n    persistenceBinding?: {\n        root: string;\n    };\n} | {\n    action: \'openDraft\';\n    draft: Draft;\n} | {\n    action: \'patchDraft\';\n    draft: Draft;\n    changes: Change[];\n} | {\n    action: \'resetDraft\';\n    draft: Draft;\n    changes: Change[];\n} | {\n    action: \'copyStyle\';\n    drafts: Draft[];\n} | {\n    action: \'preview\';\n    draft: Draft;\n    preview: Preview;\n} | {\n  /* …truncated — full shape in source */',
+    declaration: 'export type VideoSettingsSuccess = ResponseIdentity & {\n    ok: true;\n} & ({\n    action: \'readGenerationConcurrency\' | \'saveGenerationConcurrency\';\n    generationConcurrency: GenerationConcurrency;\n} | {\n    action: \'ensureTask\';\n    currentTask: TaskRef;\n    created: boolean;\n} | {\n    action: \'selectionFramesPrepared\';\n    selectionFrames: SelectionFrameContext;\n} | {\n    action: \'readPreparation\' | \'cancelPreparation\' | \'retryPreparation\';\n    preparation: AsrPreparationView | null;\n    operation?: OriginalRenderOperation;\n    selection?: SemanticSelectionContext | VisualSelectionContext;\n    render?: RenderReceipt;\n} | {\n    action: \'read\';\n    features?: {\n        perSourceSelection: 1;\n    };\n    preparations?: AsrPreparationView[];\n    generationReadiness?: GenerationReadiness;\n    styles: Styles;\n    fonts: FontInfo[];\n    platforms: PlatformInfo[];\n    samples: SampleInfo[];\n    sampleAvailability: SampleAvailability;\n    limits: Record<string, number>;\n    draft?: Draft;\n    currentTask: TaskRef | null;\n    taskBaseline?: {\n        status: \'creation\' | \'execution\' | \'adoption\' | \'migration-required\';\n        revision?: string;\n    };\n    persistenceBinding?: {\n        root: string;\n    };\n} | {\n    action: \'openDraft\';\n    draft: Draft;\n} | {\n    action: \'patchDraft\';\n    draft: Draft;\n    changes: Change[];\n} | {\n    action: \'resetDraft\';\n    draft: Draft;\n    changes: Change[];\n} | {\n    action: \'copyStyle\';\n    drafts: Draft[];\n} | {\n    action: \'preview\';\n    dr /* …truncated — full shape in source */',
   },
   {
     name: 'VideoWorkActionRequest',
-    declaration: 'export type VideoWorkActionRequest = {\n    action: \'resumeGeneration\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n} | {\n    action: \'readPublication\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    platform: string;\n    account: string;\n} | {\n    action: \'reviseSubtitle\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    operationId: string;\n    outputDirectory?: string;\n    replacements: {\n        wordIndex: number;\n        text: string;\n    }[];\n} | {\n    action: \'repair\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    operationId: string;\n    outputDirectory?: string;\n    draftRefs?: DraftRef[];\n    targets?: Target[];\n    coverRevision?: {\n        title?: string;\n        subtitle?: string;\n        frameSeconds?: number;\n        editedCover?: {\n            imageReceiptId: string;\n            projectReceiptId: string;\n        };\n    };\n};',
+    declaration: 'export type VideoWorkActionRequest = {\n    action: \'resumeGeneration\';\n    coverFrame?: {\n        sha256: string;\n        seconds: number;\n    };\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n} | {\n    action: \'readPublication\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    platform: string;\n    account: string;\n} | {\n    action: \'reviseSubtitle\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    operationId: string;\n    recoveryOnly?: true;\n    outputDirectory?: string;\n    coverTitles?: {\n        title?: string;\n        subtitle?: string;\n    };\n    draftRefs?: DraftRef[];\n    replacements: {\n        wordIndex: number;\n        endWordIndex?: number;\n        text: string;\n    }[];\n} | {\n    action: \'repair\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    operationId: string;\n    recoveryOnly?: true;\n    outputDirectory?: string;\n    draftRefs?: DraftRef[];\n    targets?: Target[];\n    musicOnly?: true;\n    coverRevision?: {\n        title?: string;\n        subtitle?: string;\n        frameSeconds?: number;\n        platformCopy?: Content[\'platformCopy\'];\n        editedCover?: {\n            imageReceiptId: string;\n            projectReceiptId: string;\n        };\n    };\n};',
   },
   {
     name: 'VideoWorkGenerationRequest',
@@ -11205,11 +11350,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoWorksRequest',
-    declaration: 'export type VideoWorksRequest = OriginalRecoveryReadRequest | OriginalRecoveryWriteRequest | VideoWorkGenerationRequest | VideoWorkActionRequest | {\n    action: \'stopTask\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    task: TaskRef;\n    stopBinding: string;\n} | {\n    action: \'sourceConversation\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n} | {\n    action: \'list\';\n    ownerEpoch: string;\n    traceId?: string;\n    sort?: \'newest\' | \'oldest\';\n    query?: string;\n    status?: string;\n    from?: string;\n    to?: string;\n    cursor?: string;\n    limit?: number;\n} | {\n    action: \'detail\';\n    ownerEpoch: string;\n    traceId?: string;\n    projection?: \'basic\' | \'readiness\' | \'progress\' | \'proofreading\' | \'publishing\';\n    proofreadOffset?: number;\n    proofreadLimit?: number;\n    workId: string;\n    version?: number;\n} | {\n    action: \'files\';\n    ownerEpoch: string;\n    traceId?: string;\n    workId: string;\n    version: number;\n} | {\n    action: \'bindContext\';\n    ownerEpoch: string;\n    sessionId: string;\n    workId: string | null;\n    version?: number;\n} | {\n    action: \'revokeGrant\';\n    ownerEpoch: string;\n    workId: string;\n    sessionId: string;\n} | VideoWorkPlanRequest | VideoWorkPostprocessRequest | VideoDeliveryCheckRequest;',
+    declaration: 'export type VideoWorksRequest = OriginalRecoveryReadRequest | OriginalRecoveryWriteRequest | VideoWorkGenerationRequest | VideoWorkActionRequest | {\n    action: \'stopTask\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    task: TaskRef;\n    stopBinding: string;\n} | {\n    action: \'sourceConversation\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n} | {\n    action: \'list\';\n    ownerEpoch: string;\n    traceId?: string;\n    sort?: \'newest\' | \'oldest\';\n    query?: string;\n    status?: string;\n    from?: string;\n    to?: string;\n    cursor?: string;\n    limit?: number;\n} | {\n    action: \'detail\';\n    ownerEpoch: string;\n    traceId?: string;\n    projection?: \'basic\' | \'readiness\' | \'progress\' | \'proofreading\' | \'proofreadingIdentity\' | \'publishing\';\n    proofreadOffset?: number;\n    proofreadLimit?: number;\n    workId: string;\n    version?: number;\n} | {\n    action: \'files\';\n    ownerEpoch: string;\n    traceId?: string;\n    preview?: true;\n    workId: string;\n    version: number;\n} | {\n    action: \'rememberTarget\';\n    ownerEpoch: string;\n    workId: string;\n    version: number;\n    sessionId: string;\n} | {\n    action: \'bindContext\';\n    ownerEpoch: string;\n    sessionId: string;\n    workId: string | null;\n    version?: number;\n} | {\n    action: \'revokeGrant\';\n    ownerEpoch: string;\n    workId: string;\n    sessionId: string;\n} | VideoWorkPlanRequest | VideoWorkPostprocessRequest | VideoDeliveryCheckRequest;',
   },
   {
     name: 'VideoWorksResponse',
-    declaration: 'export type VideoWorksResponse = ({\n    ok: true;\n    ownerKey: string;\n    ownerEpoch: string;\n} & (OriginalRecoveryReadResult | {\n    action: \'list\';\n    items: WorkSummary[];\n    nextCursor: string | null;\n    history?: {\n        state: \'indexing\' | \'limited\' | \'complete\';\n        indexedSessions: number;\n        totalSessions: number;\n    };\n    needsAction?: DeliveryCheckItem[];\n    deliveryMode?: DeliveryCheckMode;\n} | {\n    action: \'detail\';\n    work: WorkDetail;\n} | {\n    action: \'stopTask\';\n    result: {\n        workId: string;\n        version: number;\n        stopBinding: string;\n        taskReport: TaskExecutionReport;\n    };\n} | {\n    action: \'files\';\n    files: WorkFile[];\n    rejected?: RejectedWorkFile[];\n} | {\n    action: \'sourceConversation\';\n    workId: string;\n    version: number;\n    sourceConversation: SourceConversation;\n} | {\n    action: \'bindContext\';\n    workId: string | null;\n    version: number | null;\n} | {\n    action: \'revokeGrant\';\n    revoked: boolean;\n} | {\n    action: VideoWorkActionRequest[\'action\'] | VideoWorkPlanRequest[\'action\'];\n    result: JsonValue;\n} | {\n    action: VideoWorkGenerationRequest[\'action\'];\n    result: VideoWorkGenerationResult;\n} | {\n    action: \'deliveryCheck.getMode\' | \'deliveryCheck.setMode\';\n    mode: DeliveryCheckMode;\n} | {\n    action: \'deliveryCheck.list\' | \'deliveryCheck.sweep\';\n    mode: DeliveryCheckMode;\n    items: DeliveryCheckItem[];\n} | {\n    action: \'deliveryCheck.logs\';\n    items: DeliveryRecoveryLog[];\n}) /* …truncated — full shape in source */',
+    declaration: 'export type VideoWorksResponse = ({\n    ok: true;\n    ownerKey: string;\n    ownerEpoch: string;\n} & (OriginalRecoveryReadResult | {\n    action: \'list\';\n    items: WorkSummary[];\n    nextCursor: string | null;\n    history?: {\n        state: \'indexing\' | \'limited\' | \'complete\';\n        indexedSessions: number;\n        totalSessions: number;\n    };\n    needsAction?: DeliveryCheckItem[];\n    deliveryMode?: DeliveryCheckMode;\n} | {\n    action: \'detail\';\n    work: WorkDetail;\n} | {\n    action: \'stopTask\';\n    result: {\n        workId: string;\n        version: number;\n        stopBinding: string;\n        taskReport: TaskExecutionReport;\n    };\n} | {\n    action: \'files\';\n    preview?: true;\n    files: WorkFile[];\n    rejected?: RejectedWorkFile[];\n} | {\n    action: \'rememberTarget\';\n    workId: string;\n    version: number;\n    sessionId: string;\n} | {\n    action: \'sourceConversation\';\n    workId: string;\n    version: number;\n    sourceConversation: SourceConversation;\n} | {\n    action: \'bindContext\';\n    workId: string | null;\n    version: number | null;\n} | {\n    action: \'revokeGrant\';\n    revoked: boolean;\n} | {\n    action: VideoWorkActionRequest[\'action\'] | VideoWorkPlanRequest[\'action\'];\n    result: JsonValue;\n} | {\n    action: VideoWorkGenerationRequest[\'action\'];\n    result: VideoWorkGenerationResult;\n} | {\n    action: \'deliveryCheck.getMode\' | \'deliveryCheck.setMode\';\n    mode: DeliveryCheckMode;\n} | {\n    action: \'deliveryCheck.list\' | \'deliveryCheck.sweep\';\n    mode: Deliver /* …truncated — full shape in source */',
   },
   {
     name: 'VisualSelectionContext',
@@ -11353,23 +11498,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkAction',
-    declaration: 'export interface WorkAction {\n    action: \'files\' | \'openSourceSession\' | \'resumeGeneration\' | \'readPublication\' | \'reviseSubtitle\' | \'repair\';\n    enabled: boolean;\n    reason: string | null;\n}',
+    declaration: 'export interface WorkAction {\n    missingBinding?: \'task\' | \'version\' | \'writer\' | \'preparation\' | \'source\' | \'member\';\n    action: \'files\' | \'openSourceSession\' | \'resumeGeneration\' | \'readPublication\' | \'reviseSubtitle\' | \'repair\';\n    enabled: boolean;\n    reason: string | null;\n}',
   },
   {
     name: 'WorkAsset',
     declaration: 'export interface WorkAsset {\n    relativePath: string;\n    kind: string;\n    sha256: string;\n    bytes: number | null;\n    role: \'video\' | \'master\' | \'cover\' | \'subtitle\' | \'transcript\' | \'audio\' | \'receipt\' | \'other\';\n}',
   },
   {
-    name: 'WorkCheck',
-    declaration: 'export interface WorkCheck {\n    code: string;\n    state: \'passed\' | \'failed\' | \'unknown\';\n    reason: string | null;\n}',
-  },
-  {
     name: 'WorkDetail',
-    declaration: 'export interface WorkDetail extends WorkSummary {\n    coverEditorSources?: {\n        target: {\n            platform: string;\n            orientation: Orientation;\n        };\n        canvas: {\n            width: number;\n            height: number;\n        };\n        sha256: string;\n        projectSha256: string | null;\n    }[];\n    postprocess?: WorkPostprocessView | null;\n    taskReport?: TaskExecutionReport;\n    sections?: {\n        basic: \'ready\';\n        readiness: \'unknown\' | \'loading\' | \'ready\';\n        progress: \'unknown\' | \'loading\' | \'ready\';\n        proofreading: \'unknown\' | \'loading\' | \'ready\';\n        publishing: \'unknown\' | \'loading\' | \'ready\';\n    };\n    generation?: WorkGenerationView;\n    planAvailable?: boolean;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    snapshot: JsonValue;\n    identities: {\n        [key: string]: JsonValue;\n    };\n    readiness: {\n        state: \'known\' | \'unknown\' | \'unavailable\';\n        checks: PlanReadiness | null;\n        reason: string | null;\n    };\n    progress: {\n        state: string;\n        stage: string | null;\n        providerTaskId: string | null;\n        actions: WorkAction[];\n    };\n    proofread: {\n        paging?: {\n            offset: number;\n            total: number;\n            nextOffset: number | null;\n        };\n        state: \'available\' | \'unavailable\';\n        master: WorkAsset | null;\n        transcripts: WorkAsset[];\n        checks: WorkCheck[];\n        reason: string | null;\n        sou /* …truncated — full shape in source */',
+    declaration: 'export interface WorkDetail extends WorkSummary {\n    coverTitles?: {\n        title?: string;\n        subtitle?: string;\n    };\n    coverEditorSources?: {\n        target: {\n            platform: string;\n            orientation: Orientation;\n        };\n        canvas: {\n            width: number;\n            height: number;\n        };\n        sha256: string;\n        projectSha256: string | null;\n    }[];\n    postprocess?: WorkPostprocessView | null;\n    taskReport?: TaskExecutionReport;\n    sections?: {\n        basic: \'ready\';\n        readiness: \'unknown\' | \'loading\' | \'ready\';\n        progress: \'unknown\' | \'loading\' | \'ready\';\n        proofreading: \'unknown\' | \'loading\' | \'ready\';\n        publishing: \'unknown\' | \'loading\' | \'ready\';\n    };\n    generation?: WorkGenerationView;\n    planAvailable?: boolean;\n    selectedVersion: number | null;\n    outcome?: WorkOutcome;\n    inheritedMusicEditing?: JsonValue;\n    snapshot: JsonValue;\n    identities: {\n        [key: string]: JsonValue;\n    };\n    readiness: {\n        state: \'known\' | \'unknown\' | \'unavailable\';\n        checks: PlanReadiness | null;\n        reason: string | null;\n    };\n    progress: {\n        state: string;\n        stage: string | null;\n        providerTaskId: string | null;\n        actions: WorkAction[];\n    };\n    proofread: {\n        paging?: {\n            offset: number;\n            total: number;\n            nextOffset: number | null;\n        };\n        state: \'available\' | \'unavailable\';\n        master: WorkAs /* …truncated — full shape in source */',
   },
   {
     name: 'WorkFile',
-    declaration: 'export interface WorkFile {\n    name: string;\n    kind: string;\n    relativePath: string;\n    sha256: string;\n    bytes: number;\n    mime: string;\n    token: string;\n    downloadUrl: string;\n}',
+    declaration: 'export interface WorkFile {\n    name: string;\n    kind: string;\n    relativePath: string;\n    absolutePath?: string;\n    sha256: string;\n    bytes: number;\n    mime: string;\n    token: string;\n    downloadUrl: string;\n}',
   },
   {
     name: 'WorkflowAgentEndInfo',
@@ -11425,11 +11566,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkOutcome',
-    declaration: 'export interface WorkOutcome {\n    asr?: AsrReviewEvidence;\n    partialMedia?: {\n        status: \'FAILED_NOT_ACCEPTED\';\n        failedStage: string;\n        completedTargets: Target[];\n    };\n    artifacts: (WorkAsset & {\n        platform?: string;\n        orientation?: Orientation;\n        artifactRole?: string;\n    })[];\n    verification: {\n        state: \'verified_scoped\' | \'unknown\';\n        stage: \'LOCAL_RENDER_COMPLETED\' | null;\n        checks: {\n            code: RenderFactCheck;\n            state: \'passed\';\n            reason: null;\n        }[];\n        reason: \'FACTS_NOT_RECORDED\' | \'FACTS_INVALID\' | \'RESULT_NOT_COMPLETED\' | null;\n    };\n    measurements: RenderFacts[\'measurements\'] | null;\n    warnings: RenderWarning[] | null;\n    retainedRecords: {\n        versions: number[];\n        fileBytes: \'NOT_RECHECKED\';\n    };\n    advice: {\n        code: \'REVIEW_DURATION_RANGE\';\n        details: DurationFailureDetails;\n    } | null;\n}',
+    declaration: 'export interface WorkOutcome {\n    asr?: AsrReviewEvidence;\n    partialMedia?: {\n        status: \'FAILED_NOT_ACCEPTED\';\n        failedStage: string;\n        completedTargets: Target[];\n        files?: {\n            relativePath: string;\n            sha256: string;\n        }[];\n    };\n    artifacts: (WorkAsset & {\n        platform?: string;\n        orientation?: Orientation;\n        artifactRole?: string;\n    })[];\n    verification: {\n        state: \'verified_scoped\' | \'unknown\';\n        stage: \'LOCAL_RENDER_COMPLETED\' | null;\n        checks: {\n            code: RenderFactCheck;\n            state: \'passed\';\n            reason: null;\n        }[];\n        reason: \'FACTS_NOT_RECORDED\' | \'FACTS_INVALID\' | \'RESULT_NOT_COMPLETED\' | null;\n    };\n    measurements: RenderFacts[\'measurements\'] | null;\n    warnings: RenderWarning[] | null;\n    retainedRecords: {\n        versions: number[];\n        fileBytes: \'NOT_RECHECKED\';\n    };\n    advice: {\n        code: \'REVIEW_DURATION_RANGE\';\n        details: DurationFailureDetails;\n    } | null;\n}',
   },
   {
     name: 'WorkPostprocessView',
-    declaration: 'export interface WorkPostprocessView {\n    workId: string;\n    sourceVersion: number;\n    operationId: string;\n    durableJobId: string | null;\n    state: \'FAILED\' | \'WAITING_SELECTION\' | \'RUNNING\' | \'UNKNOWN\' | \'COMPLETED\';\n    code: string | null;\n    resultVersion: number | null;\n    retryAvailable: boolean;\n}',
+    declaration: 'export interface WorkPostprocessView {\n    workId: string;\n    sourceVersion: number;\n    operationId: string;\n    durableJobId: string | null;\n    state: \'FAILED\' | \'WAITING_SELECTION\' | \'RUNNING\' | \'UNKNOWN\' | \'COMPLETED\';\n    code: string | null;\n    resultVersion: number | null;\n    retryAvailable: boolean;\n    coverFrame?: {\n        sha256: string;\n        seconds: number;\n    };\n}',
   },
   {
     name: 'Workspace',

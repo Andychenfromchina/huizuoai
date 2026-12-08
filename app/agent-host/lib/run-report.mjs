@@ -215,7 +215,20 @@ function validateBody(value) {
   const steps = list(value.steps, 'steps', plan.length, plan.length);
   steps.forEach((step, i) => {
     const at = `steps[${i}]`;
-    keys(step, at, ['stepId', 'kind', 'title', 'state', 'startedAt', 'finishedAt', 'autoRetries', 'paidJobIds', 'results', 'reason']);
+    keys(step, at, ['stepId', 'kind', 'title', 'state', 'startedAt', 'finishedAt', 'autoRetries', 'paidJobIds', 'results', 'reason'], ['activity']);
+    if (step.activity !== undefined) {
+      const x = step.activity, path = at + '.activity';
+      keys(x, path, ['stage','callId','operationId','phase','waitCode','checkpoint']);
+      for (const key of ['stage','callId','operationId']) id(x[key], path + '.' + key);
+      if (x.phase !== null) oneOf(x.phase, ['RENDERING','VERIFYING_OUTPUT'], path + '.phase');
+      if (x.waitCode !== null && !/^[A-Z][A-Z0-9_]{0,95}$/.test(x.waitCode)) fail(path + '.waitCode', 'reason code');
+      if (x.checkpoint !== null) {
+        keys(x.checkpoint, path + '.checkpoint', ['stage','callId','at']);
+        id(x.checkpoint.stage, path + '.checkpoint.stage');
+        id(x.checkpoint.callId, path + '.checkpoint.callId');
+        iso(x.checkpoint.at, path + '.checkpoint.at');
+      }
+    }
     // §3.2: one step per plan entry, same order, same stepId, kind and title.
     if (step.stepId !== plan[i].stepId || step.kind !== plan[i].kind || step.title !== plan[i].title) fail(at, 'matches request.plan in order');
     oneOf(step.state, STEP_STATES, `${at}.state`);

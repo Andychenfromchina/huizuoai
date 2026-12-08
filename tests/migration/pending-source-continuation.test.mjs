@@ -52,7 +52,7 @@ for(const text of ['20261116','素材在20261116目录','已经放在20261116。
 }
 for(const text of ['已经放在20261116，只查看状态','已经放在20261116，先别执行','已经放在20261116，暂停任务',
  '如果我同意，已经放在20261116','已经放在20261116，等我确认','已经放在20261116，可以开始吗？',
- '“已经放在20261116”','他说已经放在20261116']){
+ '“已经放在20261116”','他说已经放在20261116','已经放在20261116，不允许扣款','已经放在20261116，只核对文件，不制作']){
  test('pending source keeps the existing hold or non-instruction boundary: '+text,async t=>{
   const f=await fixture(t,text),calls=f.host.hostCalls().length;
   const result=await f.host.call('produce_video',supplement);
@@ -61,6 +61,8 @@ for(const text of ['已经放在20261116，只查看状态','已经放在2026111
  });
 }
 for(const [label,change] of [
+ ['different child folder',args=>args.sourceFolder+='/other'],
+ ['same folder name outside the original root',args=>args.sourceFolder='/other/20261116'],
  ['different title',args=>args.title='另一条作品'],['disabled subtitles',args=>args.subtitles=false],
  ['removed cover',args=>args.covers.pop()],['added publication',args=>args.platforms=['douyin']],
  ['new version',args=>args.newVersion=true],['changed selection',args=>args.selectionGoal='删掉一半'],
@@ -138,4 +140,31 @@ test('a new human production command remains a new request rather than a pending
  assert.notEqual(after.pipelines[result.pipeline].data.humanSource,original.data.humanSource);
  assert.equal(after.pipelines[result.pipeline].data.sourceContinuation,undefined);assert.equal(f.world.nextVersion,1);
  assert.equal(f.host.hostCalls('seedance_generate').length,0);assert.equal(f.host.hostCalls('platform_publish_direct').length,0);
+});
+
+test('a folder answer shared by two waiting tasks must identify the original task',async t=>{
+ const f=await fixture(t);
+ const nested=initial.sourceFolder+'/project', sourceFolder=nested+'/day';
+ f.events.at(-1).data.content[0].text='在新目录制作一个新视频，添加字幕和六封面';
+ f.world.folders[nested]=f.world.folders[initial.sourceFolder];
+ const second=await f.host.call('produce_video',{...initial,sourceFolder:nested});
+ assert.equal(second.error?.code,'SOURCE_FOLDER_TOO_LARGE',JSON.stringify(second));
+ assert.equal(Object.values(f.host.readRecord().pipelines).filter(p=>p.stage==='source-folder').length,2);
+ const start=event(749),reply=event(753);
+ start.seq=800;start.data.turn=12;start.time+=1000;
+ reply.seq=801;reply.time+=1000;reply.data.id='8dbd81cd-236a-4aca-ac54-5b5db26da3ed';
+ reply.data.content[0].text='已经放在'+sourceFolder;
+ f.events.push(start,reply);f.world.folders[sourceFolder]=['generated.mp4'];
+ const calls=f.host.hostCalls().length,previous=structuredClone(f.host.readRecord().pipelines);
+ const result=await f.host.call('produce_video',{...supplement,sourceFolder});
+ assert.equal(result.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(result));
+ assert.equal(f.host.hostCalls().length,calls);assert.deepEqual(f.host.readRecord().pipelines,previous);
+});
+
+for(const text of ['只查看状态','不允许扣款','等我确认'])test('a folder named like a hold cannot authorize preparation: '+text,async t=>{
+ const f=await fixture(t,text),sourceFolder=initial.sourceFolder+'/'+text,calls=f.host.hostCalls().length;
+ f.world.folders[sourceFolder]=['generated.mp4'];
+ const result=await f.host.call('produce_video',{...supplement,sourceFolder});
+ assert.equal(result.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(result));
+ assert.equal(f.host.hostCalls().length,calls);assert.deepEqual(f.host.readRecord().pipelines[f.pipeline.id].data.args,initial);
 });

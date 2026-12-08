@@ -48,11 +48,20 @@ async function setup(tasks: ScheduleTask[], limits = LIMITS, options: Parameters
     agents.set(request.sessionId, agentFor(test.ctx, request.sessionId))
     return { sessionId: request.sessionId }
   })
-  const commit = vi.fn(async (next: ScheduleTask) => {
+  const store = async (next: ScheduleTask) => {
     const index = tasks.findIndex(item => item.record.id === next.record.id)
     tasks[index] = next
-  })
-  const runtime = new ScheduleRuntime(test.ctx, () => tasks, work => work(), commit, () => {}, limits, test.resolveAgent)
+  }
+  const commit = vi.fn(store)
+  const runtime = new ScheduleRuntime(
+    test.ctx,
+    () => tasks,
+    work => work(),
+    (task, notify = true) => notify ? commit(task) : store(task),
+    () => {},
+    limits,
+    test.resolveAgent,
+  )
   runtimes.push(runtime)
   return { ...test, agents, commit, runtime }
 }
@@ -459,14 +468,22 @@ it('retries a failed receipt write in the Session that the first attempt created
   const reserved = SessionId('reserved')
   const tasks = [task({ kind: 'new_once', sessionId: reserved, create: { cwd: '/work' } })]
   const test = await setup(tasks)
+  test.createSession.mockImplementationOnce(async () => {
+    const agent = agentFor(test.ctx, reserved)
+    agent.followup.mockImplementation((message) => {
+      agent.session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] })
+    })
+    test.agents.set(reserved, agent)
+    return { sessionId: reserved }
+  })
   test.commit.mockRejectedValueOnce(new Error('task write failed'))
   test.runtime.requestDrive()
   await vi.advanceTimersByTimeAsync(1000)
   expect(tasks[0]).toMatchObject({ status: 'active', target: { kind: 'new_once', sessionId: reserved } })
   test.runtime.requestDrive()
   await vi.advanceTimersByTimeAsync(1000)
-  // The reminder that preceded the failed write arrives again in the same Session.
-  expect(test.agents.get(reserved)?.followup).toHaveBeenCalledTimes(2)
+  // The same Session proves the enqueue; recovery acknowledges its original message.
+  expect(test.agents.get(reserved)?.followup).toHaveBeenCalledTimes(1)
   expect(test.createSession).toHaveBeenCalledOnce()
   expect(tasks[0]).toMatchObject({ status: 'ended', target: { kind: 'session', sessionId: reserved } })
 })

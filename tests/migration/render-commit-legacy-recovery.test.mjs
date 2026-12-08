@@ -51,6 +51,7 @@ async function legacyFixture(t, { recovery = 'success', retryRender = 'success',
       if (request.recoveryOnly && !recoveryEnabled) return failure('RENDER_COMMIT_UNKNOWN');
       if (request.recoveryOnly) {
         if (recovery === 'missing') return failure('EXECUTION_BINDING_UNAVAILABLE');
+        if (recovery === 'mismatch') return failure('RENDER_COMMIT_EVIDENCE_MISMATCH');
         const result = await succeed(input);
         if (result.value && recovery === 'wrong-receipt') {
           result.value = { ...result.value, operation_id: 'produce-wrong-operation' };
@@ -114,36 +115,6 @@ test('legacy render commit UNKNOWN recovers the original operation without anoth
   assert.equal(f.w.published ?? 0, 0);
 });
 
-test('missing legacy reservation permits one fresh edit after recovery fails', async t => {
-  const f = await legacyFixture(t, { recovery: 'missing' });
-  const { result, pipeline } = await settle(f);
-  assert.equal(result.status, 'DONE', JSON.stringify(result));
-  assert.equal(pipeline.data.unknownRetryAttempt, 1);
-  assert.deepEqual(ordinaryRenders(f).map(request => request.operationId),
-    [f.originalOperationId, f.originalOperationId + '-retry-1']);
-  assert.equal(pipeline.steps.find(s => s.stage === 'render').retrySuperseded, true);
-  assert.equal(pipeline.data.unknownRetries.length, 1);
-  assert.equal(f.w.published ?? 0, 0);
-});
-
-test('wrong legacy recovery receipt is not adopted and a fresh edit remains allowed', async t => {
-  const f = await legacyFixture(t, { recovery: 'wrong-receipt' });
-  const { result, pipeline } = await settle(f);
-  assert.equal(result.status, 'DONE', JSON.stringify(result));
-  assert.equal(pipeline.data.unknownRetryAttempt, 1);
-  assert.equal(ordinaryRenders(f).length, 2);
-  assert.equal(pipeline.data.adoptedOutput.operationId, f.originalOperationId + '-retry-1');
-  assert.equal(f.w.published ?? 0, 0);
-});
-
-test('OUTCOME_UNKNOWN also permits a fresh edit after original recovery fails', async t => {
-  const f = await legacyFixture(t, { recovery: 'missing', wrapped: true });
-  const { result, pipeline } = await settle(f);
-  assert.equal(result.status, 'DONE', JSON.stringify(result));
-  assert.equal(pipeline.data.unknownRetryAttempt, 1);
-  assert.equal(ordinaryRenders(f).length, 2);
-});
-
 test('a different human request cannot borrow legacy commit recovery or force a fresh edit', async t => {
   const f = await legacyFixture(t, { changedHuman: true }), { result, pipeline } = await settle(f);
   assert.equal(result.error?.code, 'ORIGINAL_RENDER_BINDING_INVALID', JSON.stringify(result));
@@ -162,22 +133,47 @@ test('platform recovery continues the original publish flow without another rend
   assert.equal(f.h.hostCalls('platform_publish_direct').length, 1, JSON.stringify(result));
 });
 
-test('platform recovery failure permits a fresh edit before any publication', async t => {
-  const f = await legacyFixture(t, { platforms: true, recovery: 'missing' });
-  const { result, pipeline } = await settle(f);
-  assert.equal(pipeline.data.unknownRetryAttempt, 1, JSON.stringify(result));
-  assert.equal(ordinaryRenders(f).length, 2);
-  assert.equal(f.h.hostCalls('platform_publish_direct').length, 1, JSON.stringify(result));
-});
-
-test('an interrupted fresh edit stays retryable with at most one new render per call', async t => {
-  const f = await legacyFixture(t, { recovery: 'missing', retryRender: 'fail' });
+for (const [name, options, errorCode] of [
+  ['unavailable execution binding keeps the original commit open', { recovery: 'missing' }, 'EXECUTION_BINDING_UNAVAILABLE'],
+  ['wrong-operation receipt does not replace the original result', { recovery: 'wrong-receipt' }, 'RENDER_COMMIT_UNKNOWN'],
+  ['wrapped UNKNOWN keeps the original operation identity', { recovery: 'missing', wrapped: true }, 'EXECUTION_BINDING_UNAVAILABLE'],
+  ['a pending platform request never publishes an unconfirmed render', { recovery: 'missing', platforms: true }, 'EXECUTION_BINDING_UNAVAILABLE'],
+  ['repeated continuation never starts another render without a settled result', { recovery: 'missing', retryRender: 'fail' }, 'EXECUTION_BINDING_UNAVAILABLE'],
+]) test(name, async t => {
+  const f = await legacyFixture(t, options);
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { result, pipeline } = await settle(f);
-    assert.equal(result.error?.retryable, true, JSON.stringify(result));
-    assert.equal(pipeline.data.unknownRetryAttempt, attempt);
-    assert.equal(ordinaryRenders(f).length, attempt + 1);
-    assert.equal(ordinaryRenders(f).at(-1).operationId, f.originalOperationId + '-retry-' + attempt);
+    assert.equal(result.status, 'NEEDS_ATTENTION', JSON.stringify(result));
+    assert.equal(result.error.code, errorCode);
+    assert.equal(result.error.retryable, false);
+    assert.equal(pipeline.data.unknownRetryAttempt, undefined);
+    assert.equal(pipeline.data.adoptedOutput, undefined);
+    assert.equal(pipeline.steps.findLast(s => s.stage === 'render').retrySuperseded, undefined);
+    assert.deepEqual(ordinaryRenders(f).map(r => r.operationId), [f.originalOperationId]);
+    assert.deepEqual(f.renderCalls.filter(r => r.recoveryOnly).map(r => r.operationId),
+      Array(attempt).fill(f.originalOperationId));
+    const before = f.renderCalls.length;
+    const status = await f.h.call('task_status', {});
+    const item = status.taskReport.items.find(item => item.id === pipeline.id);
+    assert.equal(item.state, 'UNKNOWN');
+    assert.equal(item.reasonCode, errorCode);
+    assert.equal(f.renderCalls.length, before);
+    assert.equal(f.h.hostCalls('platform_publish_direct').length, 0);
     assert.equal(f.w.published ?? 0, 0);
+  }
+});
+
+test('a mismatched existing manifest keeps the original render and explains the registration conflict', async t => {
+  const fixture = await legacyFixture(t, { recovery: 'mismatch' });
+  for (let read = 0; read < 2; read++) {
+    const { result, pipeline } = await settle(fixture);
+    assert.equal(result.error.code, 'RENDER_COMMIT_EVIDENCE_MISMATCH');
+    assert.equal(result.error.retryable, false);
+    assert.match(result.next, /原操作/);
+    assert.match(result.next, /清单.*(不符|不一致)/);
+    assert.equal(pipeline.data.unknownRetryAttempt, undefined);
+    assert.equal(pipeline.data.adoptedOutput, undefined);
+    assert.deepEqual(ordinaryRenders(fixture).map(row => row.operationId), [fixture.originalOperationId]);
+    assert.equal(fixture.h.hostCalls('platform_publish_direct').length, 0);
   }
 });

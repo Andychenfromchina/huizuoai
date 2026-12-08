@@ -1,0 +1,163 @@
+{
+  "source": "Original shortdrama native723/731/732; no reasoning/provider/credential context",
+  "events": [
+    {
+      "seq": 719,
+      "type": "assistant/message",
+      "time": 1794652332466,
+      "data": {
+        "turn": 25,
+        "step": 1,
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "id": "call_00_yiRsWoW1j5skGRlgK3iN1343",
+              "name": "seedance_generate",
+              "arguments": "{\"jobId\": \"prep-6b76732a-8663-4082-91df-aa98ab908cf9\", \"mode\": \"postprocess\"}"
+            }
+          ],
+          "id": "5824134d-9dc5-4499-8d17-09a89b034df0"
+        },
+        "requestTrace": {
+          "version": 1,
+          "sessionId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4",
+          "turn": 25,
+          "step": 1,
+          "attemptId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4:2",
+          "canonicalPrefixLength": 719
+        }
+      }
+    },
+    {
+      "seq": 720,
+      "type": "request/images",
+      "time": 1794652332469,
+      "data": {
+        "sessionId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4",
+        "turn": 25,
+        "step": 1,
+        "attemptId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4:2",
+        "attemptSeq": 719,
+        "canonicalPrefixLength": 719
+      }
+    },
+    {
+      "seq": 722,
+      "type": "tool/call",
+      "time": 1794652332470,
+      "data": {
+        "turn": 25,
+        "step": 1,
+        "callId": "call_00_yiRsWoW1j5skGRlgK3iN1343",
+        "name": "seedance_generate",
+        "arguments": "{\"jobId\": \"prep-6b76732a-8663-4082-91df-aa98ab908cf9\", \"mode\": \"postprocess\"}"
+      }
+    },
+    {
+      "seq": 723,
+      "type": "tool/result",
+      "time": 1794652356252,
+      "data": {
+        "turn": 25,
+        "step": 1,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_yiRsWoW1j5skGRlgK3iN1343"
+          },
+          "toolCallId": "call_00_yiRsWoW1j5skGRlgK3iN1343",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"pipeline\":\"seedance:91507f14dc9a\",\"status\":\"RUNNING\",\"message\":\"原未执行的生成后处理计划和帧证据已核对，原渲染预留已查询为不存在。下一步只传本次返回的 selectionPlan 原样继续；包括 reason 在内不得改写任何字段，不调用 selectionFrames、不重新抽帧或选择封面。尚未重新渲染。\",\"jobId\":\"prep-6b76732a-8663-4082-91df-aa98ab908cf9\",\"localJobId\":\"generation-ec3c42f92a29415c945e8b66\",\"action\":\"selectionPrepared\",\"selection\":{\"basis\":\"VISUAL_FRAMES\",\"coordinateSystem\":\"WORKING_SOURCE_SECONDS\",\"operationId\":\"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\",\"task\":{\"sessionId\":\"session-03d47848-fadb-46f0-a16f-105c3704f4a4\",\"taskId\":\"generation-ec3c42f92a29415c945e8b66\"},\"attemptId\":\"0dfa37c9-d1c5-424d-8b21-f57a540945c1\",\"goal\":\"阅读当前生成素材的全部转写并查看真实画面，保留完整原片和已有台词时码；只补齐缺少的封面文案与选帧，保留明确指定内容，不把创作台词当作实际语音识别或听辨证据。\",\"sourceSha256\":\"930c0357d1a3320db7c7df20e1c6dc031ce0fc71f7a077ccb9479dda57f73e3a\",\"clockId\":\"2d55ce29c4c2837734bb4cf5a75b6bd2d1f1598b266e0923c53da53d2e10b0a6\",\"durationSeconds\":15.083333333333334,\"fps\":24,\"speed\":1,\"targetDuration\":{\"mode\":\"smart\"},\"speechEvidence\":\"EMPTY_TRANSCRIPTION_UNEXPLAINED\",\"semanticQC\":\"UNVERIFIED\",\"coverRequirements\":{\"frame\":true,\"subtitle\":true,\"title\":false}},\"selectionPlan\":{\"operationId\":\"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\",\"attemptId\":\"0dfa37c9-d1c5-424d-8b21-f57a540945c1\",\"basis\":\"VISUAL_FRAMES\",\"cover\":{\"frame\":{\"attemptId\":\"0dfa37c9-d1c5-424d-8b21-f57a540945c1\",\"frameId\":\"a08fc77b4f8684eef4d3dc18297ea0c6756fbb0f8d4e0438840f847078c24149\",\"operationId\":\"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"},\"subtitle\":\"两个人的清晨从两杯咖啡开始\"},\"evidenceFrames\":[{\"attemptId\":\"0dfa37c9-d1c5-424d-8b21-f57a540945c1\",\"frameId\":\"a08fc77b4f8684eef4d3dc18297ea0c6756fbb0f8d4e0438840f847078c24149\",\"operationId\":\"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"},{\"attemptId\":\"0dfa37c9-d1c5-424d-8b21-f57a540945c1\",\"frameId\":\"b32057d121dcf245730f0c69e50f579edc2b09022d1f59caaf1af24a9ed07d42\",\"operationId\":\"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}],\"ranges\":[{\"endSeconds\":15.08,\"startSeconds\":0}],\"reason\":\"保留完整 15 秒原片，不剪辑、不变速、不重新生成；语音为 EMPTY_TRANSCRIPTION_UNEXPLAINED，不补造字幕或台词；封面主标题沿用原任务冻结文案（coverRequirements.title=false，不另行提交新标题），仅补齐副标题与选帧，取 8 秒两人同框帧。\"},\"nextAction\":\"resume_original_plan\"}"
+            }
+          ],
+          "isError": false,
+          "id": "4f50908f-4587-48fa-b4e4-a372f37544d7"
+        }
+      }
+    },
+    {
+      "seq": 728,
+      "type": "assistant/message",
+      "time": 1794652365055,
+      "data": {
+        "turn": 25,
+        "step": 2,
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "id": "call_00_qvpzV3uU20eN7xiC2J8z6160",
+              "name": "produce_video",
+              "arguments": "{\"selectionPlan\": {\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"basis\": \"VISUAL_FRAMES\", \"cover\": {\"frame\": {\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"frameId\": \"a08fc77b4f8684eef4d3dc18297ea0c6756fbb0f8d4e0438840f847078c24149\", \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}, \"subtitle\": \"两个人的清晨从两杯咖啡开始\"}, \"evidenceFrames\": [{\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"frameId\": \"a08fc77b4f8684eef4d3dc18297ea0c6756fbb0f8d4e0438840f847078c24149\", \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}, {\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"frameId\": \"b32057d121dcf245730f0c69e50f579edc2b09022d1f59caaf1af24a9ed07d42\", \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}], \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\", \"ranges\": [{\"endSeconds\": 15.08, \"startSeconds\": 0}], \"reason\": \"保留完整 15 秒原片，不剪辑、不变速、不重新生成；语音为 EMPTY_TRANSCRIPTION_UNEXPLAINED，不补造字幕或台词；封面主标题沿用原任务冻结文案（coverRequirements.title=false，不另行提交新标题），仅补齐副标题与选帧，取 8 秒两人同框帧。\"}}"
+            }
+          ],
+          "id": "fc55b304-aeab-4ef8-841a-ad02c9f608d5"
+        },
+        "requestTrace": {
+          "version": 1,
+          "sessionId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4",
+          "turn": 25,
+          "step": 2,
+          "attemptId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4:3",
+          "canonicalPrefixLength": 728
+        }
+      }
+    },
+    {
+      "seq": 729,
+      "type": "request/images",
+      "time": 1794652365059,
+      "data": {
+        "sessionId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4",
+        "turn": 25,
+        "step": 2,
+        "attemptId": "session-03d47848-fadb-46f0-a16f-105c3704f4a4:3",
+        "attemptSeq": 728,
+        "canonicalPrefixLength": 728
+      }
+    },
+    {
+      "seq": 731,
+      "type": "tool/call",
+      "time": 1794652365060,
+      "data": {
+        "turn": 25,
+        "step": 2,
+        "callId": "call_00_qvpzV3uU20eN7xiC2J8z6160",
+        "name": "produce_video",
+        "arguments": "{\"selectionPlan\": {\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"basis\": \"VISUAL_FRAMES\", \"cover\": {\"frame\": {\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"frameId\": \"a08fc77b4f8684eef4d3dc18297ea0c6756fbb0f8d4e0438840f847078c24149\", \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}, \"subtitle\": \"两个人的清晨从两杯咖啡开始\"}, \"evidenceFrames\": [{\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"frameId\": \"a08fc77b4f8684eef4d3dc18297ea0c6756fbb0f8d4e0438840f847078c24149\", \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}, {\"attemptId\": \"0dfa37c9-d1c5-424d-8b21-f57a540945c1\", \"frameId\": \"b32057d121dcf245730f0c69e50f579edc2b09022d1f59caaf1af24a9ed07d42\", \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\"}], \"operationId\": \"generation-postprocess-8e35aace3cdd2343dd077ceba5463e6b3654bb9dad513f0c73f87a7405167ac8-recovery-1\", \"ranges\": [{\"endSeconds\": 15.08, \"startSeconds\": 0}], \"reason\": \"保留完整 15 秒原片，不剪辑、不变速、不重新生成；语音为 EMPTY_TRANSCRIPTION_UNEXPLAINED，不补造字幕或台词；封面主标题沿用原任务冻结文案（coverRequirements.title=false，不另行提交新标题），仅补齐副标题与选帧，取 8 秒两人同框帧。\"}}"
+      }
+    },
+    {
+      "seq": 732,
+      "type": "tool/result",
+      "time": 1794652415715,
+      "data": {
+        "turn": 25,
+        "step": 2,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_qvpzV3uU20eN7xiC2J8z6160"
+          },
+          "toolCallId": "call_00_qvpzV3uU20eN7xiC2J8z6160",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"status\":\"NEEDS_ATTENTION\",\"error\":{\"code\":\"INVALID_RENDER_FACTS\",\"message\":\"INVALID_RENDER_FACTS\",\"retryable\":false}}"
+            }
+          ],
+          "isError": false,
+          "id": "b68ecb61-6e0e-4848-b6ca-5e56b8e06374"
+        }
+      }
+    }
+  ]
+}

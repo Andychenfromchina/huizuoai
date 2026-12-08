@@ -10,6 +10,8 @@ import { basename, isAbsolute } from "node:path";
 
 import { CREATOR_IDENTITY_CHECK_MODES, bytesDigest, fileDigest } from "../contracts.js";
 import { AdapterOperationError } from "../executor.js";
+import { markWechatBeforeFileSelectionFailure } from './wechat-before-file-failure.js';
+import { WECHAT_COVER_PIXELS_UNVERIFIED } from '../publish-task-state.js';
 import { assertPublicationModeImplemented, normalizePublicationMode, DAY_POLICY } from "../publication-mode.js";
 const MONTH_SCHEDULE_POLICY = "ONE_CALENDAR_MONTH_LATER_ASIA_SHANGHAI";
 import { WECHAT_MARK_TAG_EXPRESSION, applyWechatAiMarkTag } from "./wechat-mark-tag.js";
@@ -45,7 +47,8 @@ const SAFE_PACKAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 const SAFE_ROW_IDENTITY = /^[^\u0000-\u001f\u007f]{1,600}$/u;
 const FINAL_MANAGEMENT_ROW_EVIDENCE_SCHEMA = "baishang-final-management-row-evidence.v1";
 const REUSED_INSPECTION_IDENTITY = Symbol("wechat-reused-inspection-identity");
-const PUBLISHED_AT_TOKEN_PATTERN = /刚刚|\d{1,3}(?:秒|分钟|小时|天)前|(?:今天|昨日|昨天)(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?|\d{4}(?:[-/.]\d{1,2}[-/.]\d{1,2}|年\d{1,2}月\d{1,2}日)(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}(?:[-/]\d{1,2}|月\d{1,2}日)(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/gu;
+// Relative time labels are separate UI fields. The same words occur inside captions.
+const PUBLISHED_AT_TOKEN_PATTERN = /(?<!\S)(?:刚刚|\d{1,3}(?:秒|分钟|小时|天)前|(?:今天|昨日|昨天)(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?)(?!\S)|\d{4}(?:[-/.]\d{1,2}[-/.]\d{1,2}|年\d{1,2}月\d{1,2}日)(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}(?:[-/]\d{1,2}|月\d{1,2}日)(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/gu;
 const WECHAT_RESUME_STATE_SCHEMA = "wechat-compose-resume-state.v1";
 const WECHAT_PREVIEW_RESUME_STATE_SCHEMA = "wechat-compose-resume-state.v2-blob-proof";
 const WECHAT_PIXEL_RESUME_STATE_SCHEMA = "wechat-compose-resume-state.v4-resample-proof";
@@ -140,7 +143,7 @@ const WECHAT_TEXT_BINDING_REASONS = new Set([
 // a text fragment elsewhere on the page is never treated as a duplicate.
 export const WECHAT_LIST_SNAPSHOT_EXPRESSION = `(({ accountId }) => {
   const normalize = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
-  const publishedAtTokens = (value) => normalize(value).match(/刚刚|\\d{1,3}(?:秒|分钟|小时|天)前|(?:今天|昨日|昨天)(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?|\\d{4}(?:[-/.]\\d{1,2}[-/.]\\d{1,2}|年\\d{1,2}月\\d{1,2}日)(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?|\\d{1,2}(?:[-/]\\d{1,2}|月\\d{1,2}日)(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?/gu) || [];
+  const publishedAtTokens = (value) => normalize(value).match(${PUBLISHED_AT_TOKEN_PATTERN}) || [];
   const escapeRegExp = (value) => value.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
   const expectedAccountId = typeof accountId === 'string' ? normalize(accountId) : '';
   const containsAccountId = (text) => expectedAccountId !== '' &&
@@ -354,9 +357,22 @@ export const WECHAT_MANAGEMENT_TARGET_CONTROLS_EXPRESSION = `(({expectedRowText}
   return {status:'BOUND_ROW_INSPECTED',row_classes:classes(row),row_attribute_names:Array.from(row.attributes).map(a=>a.name).filter(n=>/^[a-z0-9_-]{1,80}$/.test(n)).slice(0,24),controls};
 })`;
 
-export const WECHAT_VISIBILITY_READ_EXPRESSION = `(({expectedRowText,mode})=>{
+export const WECHAT_VISIBILITY_READ_EXPRESSION = `(({expectedRowText,expectedAccountId,openedForRow=false,mode})=>{
   const norm=v=>String(v||'').replace(/\\s+/g,' ').trim();
   const visible=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return n.isConnected&&s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0;};
+  // An earlier HOME observation cannot identify the account of this particular list/dialog.
+  try {
+    const outer=window.top, head=outer.document, accountIds=new Set();
+    if(location.origin!=='https://channels.weixin.qq.com'||location.pathname!=='/micro/content/post/list'||
+       outer.location.origin!==location.origin||outer.location.pathname!=='/platform/post/list'||
+       !/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(expectedAccountId||''))return {status:'DIALOG_NOT_VERIFIED'};
+    for(const node of head.querySelectorAll('header,[role="banner"]')){
+      if(!visible(node)||node.closest('main,[role="main"],[role="dialog"]'))continue;
+      for(const text of norm(node.innerText||node.textContent).matchAll(/视频号\\s*(?:ID|账号|帐号)\\s*[:：]\\s*([A-Za-z0-9][A-Za-z0-9._-]{2,127})(?![A-Za-z0-9._-])/gi))accountIds.add(text[1]);
+      for(const field of [node,...node.querySelectorAll('[data-account-id]')])if(visible(field)&&field.hasAttribute('data-account-id'))accountIds.add(field.getAttribute('data-account-id'));
+    }
+    if(accountIds.size!==1||!accountIds.has(expectedAccountId))return {status:'DIALOG_NOT_VERIFIED'};
+  } catch {return {status:'DIALOG_NOT_VERIFIED'};}
   const bodies=Array.from(document.querySelectorAll('${WX.listBody}')).filter(visible);
   if(bodies.length!==1)return {status:'LIST_NOT_UNIQUE'};
   const rows=Array.from(bodies[0].children).filter(n=>n.classList.contains('${WX.rowClass}')&&visible(n)&&norm(n.innerText||n.textContent)===expectedRowText);
@@ -390,8 +406,23 @@ export const WECHAT_VISIBILITY_READ_EXPRESSION = `(({expectedRowText,mode})=>{
     return /可见权限|谁可以看|可见范围/.test(text)&&/公开|私密|自己|所有人|部分可见/.test(text)&&!/扫码|二维码|验证码|登录/.test(text);
   });
   const panels=permissionPanels.filter(n=>!permissionPanels.some(other=>other!==n&&n.contains(other)));
-  if(panels.length!==1)return {status:'DIALOG_NOT_UNIQUE',dialog_count:dialogs.length,permission_panel_count:panels.length,panel_census:panelCensus,...diagnostics};
-  const dialog=panels[0],text=norm(dialog.innerText||dialog.textContent);
+  const controls=Array.from(bodies[0].querySelectorAll('${WX.rowVisibilityControl}')).filter(n=>norm(n.innerText||n.textContent)==='可见权限');
+  const linked=(control,panel)=>{
+    if(control.ownerDocument!==panel.ownerDocument)return false;
+    const references=(from,attr,to)=>to.id && /^[A-Za-z0-9_:.\u002d]{1,128}$/.test(to.id) &&
+      (from.getAttribute(attr)||'').split(/\\s+/).includes(to.id) && to.ownerDocument.querySelectorAll('[id="'+to.id+'"]').length===1;
+    return references(control,'aria-controls',panel)||references(control,'aria-owns',panel)||references(panel,'aria-labelledby',control);
+  };
+  const belongs=(panel,row)=>row.contains(panel)||controls.some(c=>row.contains(c)&&linked(c,panel));
+  const otherRows=Array.from(bodies[0].children).filter(n=>n!==rows[0]&&n.classList.contains('${WX.rowClass}'));
+  const candidates=panels.filter(p=>belongs(p,rows[0])&&!otherRows.some(r=>belongs(p,r)));
+  // A portal without linkage remains usable only after this inspection opened
+  // the target row's control into an empty surface and exactly one panel appeared.
+  const legacy=openedForRow && panels.length===1 && !otherRows.some(r=>belongs(panels[0],r)) &&
+    !controls.some(c=>rows[0].contains(c)&&(c.hasAttribute('aria-controls')||c.hasAttribute('aria-owns')));
+  const dialog=candidates.length===1?candidates[0]:legacy?panels[0]:null;
+  if(!dialog)return {status:'DIALOG_NOT_UNIQUE',dialog_count:dialogs.length,permission_panel_count:panels.length,panel_census:panelCensus,...diagnostics};
+  const text=norm(dialog.innerText||dialog.textContent);
   const choices=Array.from(dialog.querySelectorAll('input[type="radio"],[role="radio"]')).slice(0,12).map(n=>({
     label:norm(n.closest('label')?.innerText||n.parentElement?.innerText).slice(0,150),
     checked:n.checked===true||n.getAttribute('aria-checked')==='true',
@@ -445,6 +476,7 @@ export const WECHAT_CREATE_SNAPSHOT_EXPRESSION = `(() => {
     (node.isContentEditable === true || node.getAttribute?.('contenteditable') === 'true'));
   const title = editableTitleFields.length === 1 ? editableTitleFields[0] : null;
   const description = editableDescriptionFields.length === 1 ? editableDescriptionFields[0] : null;
+  const titleError = title?.closest?.('.post-short-title-wrap')?.querySelector('.error-title');
   const publishCandidates = Array.from(document.querySelectorAll('${WX.publishCandidatesCss}'))
     .filter((node) => visible(node) && normalize(node.innerText || node.textContent) === '发表');
   const publish = publishCandidates.length === 1 ? publishCandidates[0] : null;
@@ -492,6 +524,7 @@ export const WECHAT_CREATE_SNAPSHOT_EXPRESSION = `(() => {
   stage = 'CREATE_RESULT';
   return {
     shortTitle: String(title?.value || ''),
+    shortTitleCharacterError: visible(titleError) && normalize(titleError.innerText).startsWith('标题包含特殊字符'),
     description: normalize(description?.innerText || description?.textContent || ''),
     hasTitleField: editableTitleFields.length === 1,
     hasDescriptionField: editableDescriptionFields.length === 1,
@@ -1501,9 +1534,11 @@ async function openPage(session, { url, purpose, exclusive = false, inspectionPa
   if (inspecting && result?.createdForInspection !== true) {
     fail("WECHAT_INSPECTION_PAGE_INVALID", `${purpose}未取得Host新建的独立只读检查页`);
   }
+  let actionPageOwned = false;
   if (!inspecting) {
     const ownsActionPage = sessionMethod(session, ["ownsActionPage"], "ownsActionPage");
-    if (result?.createdForAction !== true || ownsActionPage(result?.page ?? result) !== true) {
+    actionPageOwned = result?.createdForAction === true && ownsActionPage(result?.page ?? result) === true;
+    if (!actionPageOwned) {
       fail("WECHAT_SESSION_CAPABILITY_MISSING", `${purpose}未取得Host独占操作页`);
     }
   }
@@ -1513,12 +1548,17 @@ async function openPage(session, { url, purpose, exclusive = false, inspectionPa
     inspectionPages.push(page);
     if (reuse instanceof Map) reuse.set(url, page);
   }
-  const getOrigin = sessionMethod(session, ["origin", "getOrigin"], "origin");
-  const observedOrigin = await (budget ? budget.run(() => getOrigin({ page })) : getOrigin({ page }));
-  if (observedOrigin !== WECHAT_CHANNELS_ORIGIN) fail("WECHAT_PAGE_ORIGIN_DRIFT", `${purpose}页面origin漂移`);
-  const readCurrentUrl = typeof session.currentUrl === "function" ? session.currentUrl.bind(session) : null;
-  const observedUrl = readCurrentUrl ? await (budget ? budget.run(() => readCurrentUrl(page)) : readCurrentUrl(page)) : url;
-  return { page, meta: result?.page ? result : {}, observedUrl };
+  try {
+    const getOrigin = sessionMethod(session, ["origin", "getOrigin"], "origin");
+    const observedOrigin = await (budget ? budget.run(() => getOrigin({ page })) : getOrigin({ page }));
+    if (observedOrigin !== WECHAT_CHANNELS_ORIGIN) fail("WECHAT_PAGE_ORIGIN_DRIFT", `${purpose}页面origin漂移`);
+    const readCurrentUrl = typeof session.currentUrl === "function" ? session.currentUrl.bind(session) : null;
+    const observedUrl = readCurrentUrl ? await (budget ? budget.run(() => readCurrentUrl(page)) : readCurrentUrl(page)) : url;
+    return { page, meta: result?.page ? result : {}, observedUrl };
+  } catch (error) {
+    if (actionPageOwned) await closeOwnedActionPage(session, page).catch(() => {});
+    throw error;
+  }
 }
 
 function isLoginRedirect(url) {
@@ -2593,7 +2633,10 @@ function assertFreshDraft(snapshot) {
   }
 }
 
-function assertFields(snapshot, fields) {
+function assertFields(snapshot, fields, checkTitleFeedback = true) {
+  if (checkTitleFeedback && snapshot?.shortTitleCharacterError === true) {
+    fail('WECHAT_SHORT_TITLE_CHARACTERS', '请修改视频号短标题，其中含有平台不支持的特殊字符。');
+  }
   if (String(snapshot?.shortTitle ?? '').trim() !== fields.shortTitle || normalizeText(snapshot?.description) !== fields.description) {
     fail("WECHAT_FIELD_READBACK_MISMATCH", "视频号短标题/描述真实键入后未持久化", "UNCERTAIN");
   }
@@ -2672,7 +2715,7 @@ function coverAppliedBindingDigest(asset,sourceCrop) {
   if(!HEX64.test(sourceCrop?.sha256??'') || typeof sourceCrop?.dataUrl!=='string' ||
       !sourceCrop.dataUrl.startsWith('data:image/png;base64,') ||
       bytesDigest(Buffer.from(sourceCrop.dataUrl.slice(22),'base64'))!==sourceCrop.sha256) {
-    fail('WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED','已应用封面缺少Host验证的不可变裁剪图');
+    fail(WECHAT_COVER_PIXELS_UNVERIFIED,'已应用封面缺少Host验证的不可变裁剪图');
   }
   return digestText(JSON.stringify({schema_version:'wechat-applied-cover-jpeg70.v1',source_sha256:asset.sha256,
     source_size:asset.byteSize,source_crop_sha256:sourceCrop.sha256,algorithm:'canvas-jpeg-70'}));
@@ -2695,7 +2738,7 @@ async function assertAppliedCoverProof(session,page,frame,asset,sourceCrop,expec
   const exact=entries.filter(item=>item.scaled_pixel_comparison==='EXACT_JPEG_70_REPLAY' &&
     item.scaled_pixel_algorithm==='canvas-jpeg-70' && item.source_crop_sha256===sourceCrop.sha256);
   if(proof?.verified!==true || typeof proof.previewSrc!=='string' || exact.length!==1) {
-    fail('WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED','主封面未通过同任务裁剪图JPEG精确重放');
+    fail(WECHAT_COVER_PIXELS_UNVERIFIED,'主封面未通过同任务裁剪图JPEG精确重放');
   }
   const digest=digestText(JSON.stringify([normalizeText(proof.previewSrc)]));
   if(expectedDigest!==null&&digest!==expectedDigest) fail('WECHAT_COMPOSE_COVER_PREVIEW_DRIFT','主封面来源在精确核验期间漂移');
@@ -2988,6 +3031,28 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
   async function inspectListOnIndependentPages(input, purpose, { mutation = false } = {}) {
     return withIndependentInspection(purpose, async (inspectionPages) => {
       const list=await inspectList(session, input, purpose, timing, inspectionPages, { mutation });
+      const target = input.locateWorkDraft;
+      if (target && SAFE_ROW_IDENTITY.test(target.id) && typeof target.check === 'function' && list.accountVerified &&
+          !list.loginBlocked && !list.operatorBlocked && list.listRootVerified && list.rowsScopedToList &&
+          list.matches.length === 1 && stableWechatRowIdentity(list.matches[0]) === target.id && list.matches[0].status === 'DRAFT') {
+        await target.check();
+        const frame = list.page.frame({ name:'content' });
+        if (frame && new URL(frame.url()).origin === WECHAT_CHANNELS_ORIGIN && new URL(frame.url()).pathname === LIST_FRAME_URL) {
+          // Reveal only the already matched row. This does not click an edit or publish control.
+          const revealed = await frame.evaluate(id => {
+            const rows = [...document.querySelectorAll('[data-id],[id]')].filter(node => node.getAttribute('data-id') === id || node.id === id);
+            if (rows.length !== 1) return false;
+            rows[0].scrollIntoView({block:'center'});
+            return true;
+          }, target.id);
+          if (revealed && inspectionPages.includes(list.page)) {
+            await target.check();
+            await list.page.bringToFront();
+            inspectionPages.splice(inspectionPages.indexOf(list.page),1);
+            list.originalDraftLocated = true;
+          }
+        }
+      }
       // Only an explicit read-only status inspection gets pixels, while the
       // independent management page is still owned and open. Submit polling
       // and ordinary creator gates must not acquire diagnostic screenshots.
@@ -3003,7 +3068,11 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
           if(input.inspectVisibility===true&&list.targetControls?.status==='BOUND_ROW_INSPECTED') {
             let opened=null;
             try {
-              const args={expectedRowText:list.matches[0].text};
+              const args={expectedRowText:list.matches[0].text,expectedAccountId:input.account??input.plan?.account};
+              const beforeOpen=()=>evaluateFrame(session,list.page,list.frame,'wechat.management.visibility-read',WECHAT_VISIBILITY_READ_EXPRESSION,{...args,mode:'READ'});
+              const canOpen=read=>read?.status==='DIALOG_NOT_UNIQUE'&&read.dialog_count===0&&read.permission_panel_count===0;
+              const prior=await beforeOpen();
+              if(!canOpen(prior)){list.visibilityRead={...prior,ui_inspection_click_attempted:false};return list;}
               const hover=typeof session.hoverWechatManagementVisibility==='function'
                 ?await session.hoverWechatManagementVisibility({page:list.page,frame:list.frame,...args})
                 :{status:'HOVER_CAPABILITY_UNAVAILABLE',hover_attempted:false};
@@ -3012,6 +3081,8 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
                 hover_raw_candidate_count:hover.raw_candidate_count??null,hover_candidates:hover.candidates??[],hover_points:hover.hover_points??[]};
               if(hover.status!=='HOVER_REQUESTED')return list;
               await timing.sleep(500);
+              const fresh=await beforeOpen();
+              if(!canOpen(fresh)){list.visibilityRead={...fresh,ui_inspection_click_attempted:false};return list;}
               opened=typeof session.openWechatManagementVisibility==='function'
                 ?await session.openWechatManagementVisibility({page:list.page,frame:list.frame,...args})
                 :await evaluateFrame(session,list.page,list.frame,'wechat.management.visibility-open',WECHAT_VISIBILITY_READ_EXPRESSION,{...args,mode:'OPEN'});
@@ -3019,7 +3090,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
               if(opened?.status==='OPEN_REQUESTED') {
                 for(let attempt=0;attempt<6;attempt++) {
                   await timing.sleep(500);
-                  const observed=await evaluateFrame(session,list.page,list.frame,'wechat.management.visibility-read',WECHAT_VISIBILITY_READ_EXPRESSION,{...args,mode:'READ'});
+                  const observed=await evaluateFrame(session,list.page,list.frame,'wechat.management.visibility-read',WECHAT_VISIBILITY_READ_EXPRESSION,{...args,mode:'READ',openedForRow:true});
                   list.visibilityRead={...observed,ui_inspection_click_attempted:true,hover_status:hover.status,hover_attempted:hover.hover_attempted,hover_points:hover.hover_points??[]};
                   if(observed?.status==='VISIBILITY_DIALOG_READ' && observed.screenshot_safe===true) {
                     list.visibilityScreenshot=await session.screenshotEvidence(list.page,'wechat-management-visibility-read');
@@ -3087,6 +3158,76 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     });
   }
 
+  /**
+   * Read-only census of the signed-in account's management list, with no work to match. It opens the management list
+   * on an inspection page of its own, verifies the expected account once, and waits for the same stable-list evidence
+   * as every other list read. It never opens a compose page, signs in, clicks a row control, or writes anything.
+   * @param {{platform: string, origin: string, account: string, identityCheckMode: string}} input The expected stable
+   *   account ID and the explicit single-use identity check.
+   * @returns {Promise<object>} Account and login state, the rows with their visible status, and whether the list was
+   *   read completely. An empty list is complete only with explicit empty-list evidence.
+   */
+  async function readAccountManagement(input) {
+    assertWechatInput(input, "readAccountManagement");
+    if (identityCheckMode(input) !== CREATOR_IDENTITY_CHECK_MODES.EXPLICIT_SINGLE_USE) {
+      fail("WECHAT_EXPLICIT_IDENTITY_CHECK_REQUIRED", "视频号账号管理页查阅只接受显式单次账号核检");
+    }
+    const expectedAccountId = accountId(input.account);
+    let list;
+    try {
+      list = await inspectListOnIndependentPages({ platform: input.platform, origin: input.origin, account: input.account,
+        identityCheckMode: input.identityCheckMode }, "wechat-account-management-read");
+    } catch (error) {
+      throw attachListRead(error, listReadRecord(false, "FULL_LIST", 0, 0, readFailureReason(error)));
+    }
+    const sessionVerified = list.loginBlocked !== true;
+    const accountVerified = sessionVerified && list.accountVerified === true;
+    const listRead = wechatListRead(list);
+    const rows = accountVerified ? (list.rows ?? []) : [];
+    return {
+      origin: WECHAT_CHANNELS_ORIGIN,
+      account: input.account,
+      accountVerified,
+      sessionVerified,
+      loginState: !sessionVerified ? "LOGIN_REQUIRED" : accountVerified ? "SIGNED_IN" : "ACCOUNT_MISMATCH",
+      observedAt: new Date(timing.now()).toISOString(),
+      // Exhaustive only for an explicit empty list. A stable non-empty list proves the visible rows, not the rows behind
+      // further paging.
+      listComplete: accountVerified && listRead.complete === true,
+      visibleRowsComplete: accountVerified && list.inspectionComplete === true && list.listRootVerified === true &&
+        list.rowsTruncated === false && list.rawVisibleRowCount === list.rowCount &&
+        ["EXPLICIT_EMPTY_STABLE", "NON_TARGET_ROWS_STABLE"].includes(list.negativeProof),
+      rows: rows.map((row) => ({
+        row_identity: stableWechatRowIdentity(row), text: row.text.slice(0, 500), text_truncated: row.text.length > 500,
+        digest: row.digest, status: row.status,
+        published_at_text: row.publishedAtEvidenceValid === true ? row.publishedAtText : null,
+        thumbnail_present: row.thumbnailPresent === true,
+      })),
+      evidence: {
+        kind: "wechat-channels-account-management.v1",
+        identity_check_mode: CREATOR_IDENTITY_CHECK_MODES.EXPLICIT_SINGLE_USE,
+        identity_surface_visited: list.identitySurfaceVisited === true,
+        expected_account_id: expectedAccountId,
+        observed_account_id: accountVerified ? expectedAccountId : null,
+        account_id_matched: accountVerified,
+        login_blocked: !sessionVerified,
+        management_path: "/platform/post/list",
+        management_row_count: accountVerified ? list.rowCount : 0,
+        raw_visible_row_count: accountVerified ? list.rawVisibleRowCount : null,
+        rows_truncated: list.rowsTruncated === true,
+        management_negative_proof: list.negativeProof ?? null,
+        management_proof_samples: list.sampleCount ?? 0,
+        management_proof_span_ms: list.stableSpanMs ?? 0,
+        list_root_verified: list.listRootVerified === true,
+        rows_scoped_to_list: list.rowsScopedToList === true,
+        empty_scoped_to_list: list.emptyScopedToList === true,
+        list_read: listRead,
+        compose_visited: false,
+        external_writes_performed: false,
+      },
+    };
+  }
+
   async function readCreator(input) {
     assertWechatInput(input, "readCreator");
     let list;
@@ -3113,6 +3254,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       duplicateFound,
       evidence: {
         kind: "wechat-channels-cdp-dom-v1",
+        ...(input.locateWorkDraft ? { original_draft_located:list.originalDraftLocated === true } : {}),
         expected_account_id: expectedAccountId,
         observed_account_id: accountVerified ? expectedAccountId : null,
         account_id_matched: accountVerified,
@@ -3190,6 +3332,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       fail("WECHAT_UPLOAD_ALREADY_ATTEMPTED", "同一授权的视频号上传已尝试或正在执行，禁止并发/自动重试");
     }
     inFlightUploads.add(input.idempotencyKey);
+    let effectStarted = isOwnedContinuation;
     try {
     const accountClaimKey = claimedAccount(input);
     const sealed = await loadSealedPackage(input);
@@ -3242,7 +3385,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       const snapshot=await evaluateFrame(session,adopted.page,frame,'wechat.create.snapshot',WECHAT_CREATE_SNAPSHOT_EXPRESSION);
       if(copyRevision) {
         copyFieldsComplete=String(snapshot?.shortTitle ?? '').trim()===sealed.fields.shortTitle && normalizeText(snapshot?.description)===sealed.fields.description;
-        assertFields(snapshot,copyFieldsComplete?sealed.fields:copyRevision.oldFields);
+        assertFields(snapshot,copyFieldsComplete?sealed.fields:copyRevision.oldFields,copyFieldsComplete);
       }
       else if(coverOnly) assertFields(snapshot,sealed.fields);
       // A previous crop/final click can have succeeded despite a later proof
@@ -3268,7 +3411,6 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       throw error;
     }
 
-    let effectStarted = resumingOwned;
     let executionStage = 'VIDEO_BINDING';
     let composePageDescriptor = resumingOwned ? {target_id:input.resumeOwnedBinding.owner.target_id,origin:WECHAT_CHANNELS_ORIGIN,path:'/platform/post/create'} : null;
     const beginUploadMutation = async () => {
@@ -3351,7 +3493,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       executionStage = 'FIELDS';
       if(copyRevision) {
         const current=await evaluateFrame(session,created.page,created.frame,'wechat.create.snapshot',WECHAT_CREATE_SNAPSHOT_EXPRESSION);
-        assertFields(current,copyFieldsComplete?sealed.fields:copyRevision.oldFields);
+        assertFields(current,copyFieldsComplete?sealed.fields:copyRevision.oldFields,copyFieldsComplete);
         if(current.coverDialogOpen!==false || current.uploadReady!==true || current.coverEditReady!==true)
           fail('WECHAT_RESUME_STATE_DRIFT','文案修改前原页已变化');
         if(!copyFieldsComplete)await input.beforeBoundComposeMutation({stage:'copy_revision',proof_scope:'ORIGINAL_FIELDS_SOURCE_BYTES_MATCHED'});
@@ -3415,9 +3557,9 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
           const selected=await coverCropProof(session,created.page,created.frame,sealed.portraitCover,'SELECT_VERIFIED_UPLOAD');
           if(selected?.clicked!==true || selected?.selected_pixel_exact!==true) fail('WECHAT_COVER_SELECTION_UNVERIFIED','未找到唯一像素完全相同的已上传封面','UNCERTAIN');
           proof=await poll(()=>coverCropProof(session,created.page,created.frame,sealed.portraitCover),value=>value?.verified===true,
-            {clock:timing,timeoutMs:timing.coverTimeoutMs,code:'WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED',message:'选择已核验封面后裁剪预览像素仍未对应'});
+            {clock:timing,timeoutMs:timing.coverTimeoutMs,code:WECHAT_COVER_PIXELS_UNVERIFIED,message:'选择已核验封面后裁剪预览像素仍未对应'});
         }
-        if(proof?.verified!==true || typeof proof?.previewSrc!=='string') fail('WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED','上传封面与裁剪预览未形成完全相同像素证据','UNCERTAIN');
+        if(proof?.verified!==true || typeof proof?.previewSrc!=='string') fail(WECHAT_COVER_PIXELS_UNVERIFIED,'上传封面与裁剪预览未形成完全相同像素证据','UNCERTAIN');
         coverBinding={verified:true,digest:coverPixelBindingDigest(sealed.portraitCover)};
         currentCropPixelVerified=true;
         selectedCoverPreviewDigest=digestText(JSON.stringify([normalizeText(proof.previewSrc)]));
@@ -3501,7 +3643,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       const recheckExistingCrop=finishExisting?stage=>async()=>{
         const proof=await coverCropProof(session,created.page,created.frame,sealed.portraitCover,'CURRENT_CROP_PROOF');
         if(proof?.verified!==true || !normalizeText(proof.previewSrc)) {
-          fail('WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED','封面确认紧前当前裁剪预览像素未匹配');
+          fail(WECHAT_COVER_PIXELS_UNVERIFIED,'封面确认紧前当前裁剪预览像素未匹配');
         }
         // Crop and final confirm may each re-encode the same picture. Compare
         // current pixels against the sealed cover, not a previous blob URL.
@@ -3566,7 +3708,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         const appliedPixelsVerified=applied?.verified===true &&
           digestText(JSON.stringify([normalizeText(applied.previewSrc)]))===outerCoverPreviewDigest;
         if(!appliedPixelsVerified && !(directHumanExecution && currentCropPixelVerified)) {
-          failWithDiagnostic('WECHAT_COVER_PREVIEW_PROVENANCE_UNVERIFIED','当前已应用封面未对应已验证封面或确认阶段',
+          failWithDiagnostic(WECHAT_COVER_PIXELS_UNVERIFIED,'当前已应用封面未对应已验证封面或确认阶段',
             {schema_version:'wechat-applied-cover-diagnostic.v1',applied_verified:applied?.verified===true,
               applied_reason:typeof applied?.reason==='string'?applied.reason.slice(0,60):null,fresh_crop_proof:freshCropProof},'UNCERTAIN');
         }
@@ -3578,7 +3720,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         selectedCoverPreviewDigest=outerCoverPreviewDigest;
       }
       // Round 8 (B2): the custom cover is applied (dialog closed, one stable
-      // main-form preview that replaced the default frame, provenance proven).
+      // main-form preview that replaced the default frame, matching pixels verified).
       await emitAdapterStep(input, WECHAT_CHANNELS_PLATFORM, "COVERS_APPLIED");
 
       if (sealed.aigcDisclosureRequired) {
@@ -3697,11 +3839,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
     } catch (error) {
       if (!effectStarted) {
         if (created.actionPageOwned === true) await closeOwnedActionPage(session, created.page).catch(() => {});
-        if (error instanceof AdapterOperationError) throw error;
-        if (error?.outcome === "DEFINITIVE_NOT_APPLIED") {
-          throw operationError(error, "WECHAT_UPLOAD_NOT_APPLIED", "DEFINITIVE_NOT_APPLIED");
-        }
-        throw operationError(error, "WECHAT_UPLOAD_NOT_APPLIED", "DEFINITIVE_NOT_APPLIED");
+        throw error;
       }
       if (created.actionPageOwned === true && composePageLifecycle !== null) {
         await sessionMethod(session, ["retainActionPage"], "retainActionPage")(created.page);
@@ -3709,6 +3847,14 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       if (error instanceof AdapterOperationError && error.outcome === "UNCERTAIN") throw error;
       throw operationError(error, "WECHAT_UPLOAD_CALL_UNCERTAIN", "UNCERTAIN", executionStage);
     }
+    } catch (error) {
+      if (!effectStarted) {
+        const outcome = error?.outcome === 'UNCERTAIN' ? 'UNCERTAIN' : 'DEFINITIVE_NOT_APPLIED';
+        const rejected = error instanceof AdapterOperationError ? error
+          : operationError(error, 'WECHAT_UPLOAD_NOT_APPLIED', outcome);
+        throw markWechatBeforeFileSelectionFailure(rejected);
+      }
+      throw error;
     } finally {
       inFlightUploads.delete(input.idempotencyKey);
     }
@@ -3747,7 +3893,7 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
         draft.fields={...draft.fields,shortTitle:observedTitle};
       }
     }
-    assertFields(snapshot, pendingTitleWrite?preparedTitleRevision.oldFields:draft.fields);
+    assertFields(snapshot, pendingTitleWrite?preparedTitleRevision.oldFields:draft.fields,!pendingTitleWrite);
     if (snapshot?.loginBlocked === true || snapshot?.operatorBlocked === true ||
         snapshot?.uploadReady !== true || snapshot?.coverApplied !== true ||
         (draft.aigcDisclosureRequired && snapshot?.aigcDisclosureApplied !== true) ||
@@ -4180,12 +4326,15 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
       };
     } catch (error) {
       if (!clickMayHaveBeenSent) {
-        await closeOwnedActionPage(session, draft.page).catch(() => {});
-        pending.delete(input.uploadRef);
+        const correctTitle = error?.code === 'WECHAT_SHORT_TITLE_CHARACTERS';
+        if (!correctTitle) {
+          await closeOwnedActionPage(session, draft.page).catch(() => {});
+          pending.delete(input.uploadRef);
+        }
         const wrapped=new AdapterOperationError(
           `视频号发布点击前重验未形成充分证据: ${String(error?.message || error)}`,
           // Round 8 (B2): a refused SUBMIT_CLICKED claim keeps its own code.
-          { code: isAdapterStepHookFailure(error) ? error.code : "WECHAT_SUBMIT_CREATOR_RECHECK_UNVERIFIED", outcome: "DEFINITIVE_NOT_APPLIED" }
+          { code: correctTitle || isAdapterStepHookFailure(error) ? error.code : "WECHAT_SUBMIT_CREATOR_RECHECK_UNVERIFIED", outcome: "DEFINITIVE_NOT_APPLIED" }
         );
         wrapped.receiptDiagnostic={schema_version:'wechat-submit-preflight-diagnostic.v1',stage:submitStage,
           underlying_code:typeof error?.code==='string'?error.code:'UNCLASSIFIED',actual_click_attempted:false};
@@ -4304,5 +4453,5 @@ export function createWechatChannelsDriver({ session, clock } = {}) {
   // Round 3 (PB-02): WeChat lookups now come from its map, so its receipts carry selector evidence too.
   const selectorMark = () => ({ driver: WECHAT_SELECTORS.mark(), module: 0 });
   const selectorEvidence = (since = null) => WECHAT_SELECTORS.evidence({ since: since?.driver ?? null });
-  return Object.freeze({ readAccountIdentity, readCreator, inspectUploadReadiness, inspectBoundCompose, completeBoundCompose, upload, resumeCompose, preflightSubmit, submit, preflight, selectorMark, selectorEvidence });
+  return Object.freeze({ readAccountIdentity, readAccountManagement, readCreator, inspectUploadReadiness, inspectBoundCompose, completeBoundCompose, upload, resumeCompose, preflightSubmit, submit, preflight, selectorMark, selectorEvidence });
 }

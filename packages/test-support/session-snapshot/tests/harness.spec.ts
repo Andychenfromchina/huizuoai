@@ -7,7 +7,34 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it, vi, type TestContext } from 'vitest'
 import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
 import { runScenario, snapshotSpillRoot, type AgentUnderTest, type InputStep } from '../src/harness.ts'
-import { launchAcpTestAgent } from '../src/launcher.ts'
+import { launchAcpTestAgent, materializeProfilePatch } from '../src/launcher.ts'
+
+it('resolves authored packages inside their own workspace and ignores a parent checkout', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'dsh-authored-lookup-'))
+  try {
+    const workspace = join(parent, 'checkout')
+    const cwd = join(parent, 'runtime')
+    const patch = join(workspace, 'patch.yml')
+    const relativePackage = join('node_modules', 'snapshot-owned-example')
+    const ambient = join(parent, relativePackage)
+    const local = join(workspace, relativePackage)
+    await Promise.all([mkdir(workspace), mkdir(cwd), mkdir(ambient, { recursive: true })])
+    await Promise.all([
+      writeFile(join(ambient, 'package.json'), '{"name":"snapshot-owned-example"}'),
+      writeFile(join(workspace, 'pnpm-workspace.yaml'), 'packages: []\n'),
+      writeFile(patch, '- name: snapshot-owned-example\n'),
+    ])
+    const linked = join(cwd, '.dsh', 'profiles', 'sdk', relativePackage)
+    materializeProfilePatch(patch, cwd, 'sdk', cwd, 0)
+    await expect(realpath(linked)).rejects.toMatchObject({ code: 'ENOENT' })
+    await mkdir(local, { recursive: true })
+    await writeFile(join(local, 'package.json'), '{"name":"snapshot-owned-example"}')
+    materializeProfilePatch(patch, cwd, 'sdk', cwd, 1)
+    expect(await realpath(linked)).toBe(await realpath(local))
+  } finally {
+    await rm(parent, { recursive: true, force: true })
+  }
+})
 
 const fsControl = vi.hoisted(() => ({
   cleanupFailure: undefined as Error | undefined,

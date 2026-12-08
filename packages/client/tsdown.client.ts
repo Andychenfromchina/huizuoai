@@ -82,7 +82,7 @@ function styleInjectionModule(
  * Everything else under @deepseek-ai/* is either a module-table entry
  * (external) or a leak the purity gate rejects.
  */
-export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|session|llm|tools|brand|official-bundles|deque|output-retention|typert-protocol|util-crypto|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/registry$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-spill-policy\/notice$|@deepseek-ai\/dsh-video-settings\/remote-codecs$)/
+export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|session|llm|tools|brand|official-bundles|deque|output-retention|typert-protocol|util-crypto|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/registry$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-spill-policy\/notice$|@deepseek-ai\/dsh-video-settings\/(?:remote-codecs|disk-error-messages)$)/
 
 /**
  * Vendored framework libraries: rescoped into @deepseek-ai, so the gate below
@@ -137,11 +137,16 @@ export function clientBundle(
 ): BuildFaceConfig {
   const manifest = readPackageManifest(packageDir)
   const lib = clientLibraryConfig(manifest, libEntry, options.lib)
+  // A package that ships its own `dist` half asks for it explicitly; every other package keeps the
+  // Node library as its only Node-side artifact.
+  const dist = options.distCompanion === true && manifest.name === DIST_COMPANION_PACKAGE
+    ? [distCompanionConfig(manifest, lib)]
+    : []
   return ({ env }) => {
     const face = buildFace(env?.DSH_BUILD_FACE)
     const clientEntry = face === undefined ? 'src/client/index.ts' : 'lib/types/client/index.js'
     const client = clientConfig(manifest, packageDir, clientEntry, options.clientBanner, options.dualClient === true)
-    const node = [lib, ...(options.companions ?? [])]
+    const node = [lib, ...dist, ...(options.companions ?? [])]
     const clientFaces = options.dualClient === true
       ? [nodeClientConfig(manifest, clientEntry), client]
       : [client]
@@ -237,6 +242,8 @@ interface ClientBundleOptions {
   readonly dualClient?: boolean
   /** Additional Node-side configs emitted alongside the package library. */
   readonly companions?: readonly UserConfig[]
+  /** Emit this package's own `dist` companion (bundle, sourcemap and declarations). Off unless the package opts in. */
+  readonly distCompanion?: boolean
   /** Overrides for the package's primary Node-side library config. */
   readonly lib?: UserConfig
   /** Optional legal or attribution text selected by emitted client filename. */
@@ -282,6 +289,30 @@ function clientLibraryConfig(
       alwaysBundle: (specifier: string) => !isBuiltin(specifier) && !isProductionDependency(specifier),
     },
     ...overrides,
+  }
+}
+
+/** The one package that may emit its own `dist` companion, and only when it opts in. */
+const DIST_COMPANION_PACKAGE = '@deepseek-ai/dsh-video-settings'
+/**
+ * The package's own `dist` half: the same entry, dependency rules, defines, platform and target as
+ * the Node library, emitted as `index.mjs` with its own sourcemap and declarations.
+ * The library's own build hooks stay with the library config: they prepare `lib/types`, which this
+ * companion only reads, and running them twice would make the two builds order-dependent.
+ */
+function distCompanionConfig(manifest: PackageManifest, lib: UserConfig): UserConfig {
+  const { hooks: _libraryHooks, ...reusable } = lib
+  return {
+    ...reusable,
+    name: `${manifest.name}/dist`,
+    outDir: 'dist',
+    fixedExtension: true,
+    sourcemap: true,
+    // This builder emits no declaration for the `lib/types` JavaScript entry, so the companion's
+    // official output is the bundle and its sourcemap. Any `dist/index.d.mts` beside it has no
+    // producer here and is never presented as a current artifact.
+    dts: false,
+    clean: false,
   }
 }
 

@@ -1626,7 +1626,7 @@ async function waitForStableDouyinCoverPreviewBaseline(session, page) {
   );
 }
 
-function douyinCoverPreviewProvenance(portraitBinding, landscapeBinding, composeBinding) {
+function douyinCoverFrameMatches(portraitBinding, landscapeBinding, composeBinding) {
   const roleBinding = {
     portrait_3_4: portraitBinding,
     landscape_4_3: landscapeBinding
@@ -5232,7 +5232,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
              coverPreviewBinding.roles?.landscape_4_3?.digest === initialCoverPreviewBinding.roles?.landscape_4_3?.digest))) {
         throw new Error("douyin main compose did not replace both per-role cover previews with distinct new bindings");
       }
-      const coverPreviewProvenance = douyinCoverPreviewProvenance(
+      const coverFrameMatches = douyinCoverFrameMatches(
         portraitCoverBinding,
         landscapeCoverBinding,
         coverPreviewBinding
@@ -5345,7 +5345,6 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         },
         coverPreviewDigest: coverPreviewBinding.digest,
         coverPreviewRoles: coverPreviewBinding.roles,
-        coverPreviewProvenance,
         initialCoverPreviewStatus: initialCoverPreviewBinding.status,
         initialCoverPreviewSampleCount: initialCoverPreviewBinding.baselineSampleCount,
         initialCoverPreviewStableSpanMs: initialCoverPreviewBinding.baselineStableSpanMs,
@@ -5386,7 +5385,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
              coverPreviewBinding.roles.landscape_4_3.digest !== initialCoverPreviewBinding.roles.landscape_4_3.digest)
           : initialCoverPreviewBinding.status === "EXPLICIT_EMPTY",
         coverPreviewDigest: coverPreviewBinding.digest,
-        coverPreviewProvenance,
+        coverPreviewProvenance: coverFrameMatches,
         composeEvidence,
         ...(resumeState === null ? {} : { resumeState })
       };
@@ -5630,6 +5629,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       preparedByRef.set(state.upload_ref, {
         page,
         actionPageOwned: true,
+        targetId: state.target_id,
         account: expected.account,
         accountClaimKey: accountPolicy.accountClaimKey,
         identityCheckMode: accountPolicy.mode,
@@ -5658,11 +5658,6 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
         },
         coverPreviewDigest: state.applied_cover_preview_sha256,
         coverPreviewRoles: coverPreview.roles,
-        coverPreviewProvenance: {
-          schemaVersion: "douyin-cover-preview-resume-provenance.v1",
-          finalCoverVerification: "FINAL_COVER_UNVERIFIED",
-          resumedFromDigest: state.applied_cover_preview_sha256
-        },
         initialCoverPreviewStatus: state.initial_cover_preview_status,
         initialCoverPreviewSampleCount: null,
         initialCoverPreviewStableSpanMs: null,
@@ -5701,6 +5696,22 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
     }
   }
 
+  async function assertPreparedComposePage(prepared) {
+    const url = new URL(await requirePageOrigin(session, prepared.page));
+    if (url.pathname !== COMPOSE_PATH) {
+      throw notApplied("DOUYIN_COMPOSE_STATE_LOST", "请返回本次上传绑定的抖音合成页后核验。");
+    }
+    // Older preparations retain the original live Page. Newer and resumed
+    // preparations also carry the native target recorded by this upload.
+    if (prepared.targetId) {
+      const descriptor = typeof session.describeActionPage === "function" && session.ownsActionPage?.(prepared.page) === true
+        ? await session.describeActionPage(prepared.page, { origin: ORIGIN, path: COMPOSE_PATH }).catch(() => null) : null;
+      if (descriptor?.target_id !== prepared.targetId || descriptor.origin !== ORIGIN || descriptor.path !== COMPOSE_PATH) {
+        throw notApplied("DOUYIN_COMPOSE_PAGE_BINDING_DRIFT", "请重新连接并返回本次上传绑定的原合成页核验。");
+      }
+    }
+  }
+
   async function preflightSubmit(input) {
     assertPublicationModeImplemented(PLATFORM, input?.plan);
     assertFixedInput(input,{phase:'submit',needsPlan:true});
@@ -5711,7 +5722,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
        p.accountClaimKey!==policy.accountClaimKey||p.identityCheckMode!==policy.mode||submitAttempts.has(input.idempotencyKey))
       throw notApplied('DOUYIN_PREPARED_UPLOAD_MISMATCH','preflight must bind current prepared upload');
     const page=p.page;
-    if(new URL(await requirePageOrigin(session,page)).pathname!==COMPOSE_PATH)throw notApplied('DOUYIN_COMPOSE_STATE_LOST','compose page changed');
+    await assertPreparedComposePage(p);
     if(normalize(await session.readValue(page,TITLE_SELECTOR),200)!==p.copy.title||!await verifyStableCaptionBinding(session,page,p.copy.caption))
       throw notApplied('DOUYIN_COMPOSE_COPY_DRIFT','preflight copy changed');
     const body=normalize(await session.visibleText(page),20000);
@@ -5730,9 +5741,9 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
     if(typeof controls.count==='function'&&await controls.count()===1&&typeof controls.scrollIntoViewIfNeeded==='function')await controls.scrollIntoViewIfNeeded({timeout:5000});
     // Preflight must not reserve the node. A normal resolution installs an
     // expando that makes the subsequent real submit resolution fail closed.
-    const resolved=await session.resolveUniqueClickable(controls,{expectedText:'发布',inspectOnly:true});
-    if(resolved?.candidateCount!==1||resolved.visible!==true||resolved.disabled!==false||resolved.textMatched!==true)
-      throw notApplied('DOUYIN_SUBMIT_CONTROL_AMBIGUOUS','preflight publish control must be unique visible enabled');
+    const resolved=await session.resolveUniqueClickable(controls,{expectedText:'发布',inspectOnly:true,hitTest:true});
+    if(resolved?.candidateCount!==1||resolved.visible!==true||resolved.disabled!==false||resolved.textMatched!==true||resolved.occluded===true)
+      throw notApplied('DOUYIN_SUBMIT_CONTROL_AMBIGUOUS','preflight publish control must be unique visible enabled and not covered');
     // PB-12: read the visibility back before any submit opportunity is spent.
     let ready={ready:true,external_writes_performed:false};
     if((p.visibility??'PUBLIC')!=='PUBLIC') {
@@ -5791,10 +5802,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
     let clickMayHaveBeenSent = false;
     try {
       const page = prepared.page;
-      const currentUrl = await requirePageOrigin(session, page);
-      if (!/\/creator-micro\/content\/post\/video/.test(currentUrl)) {
-        throw notApplied("DOUYIN_COMPOSE_STATE_LOST", "抖音 compose 页已丢失，未点击发布");
-      }
+      await assertPreparedComposePage(prepared);
       if (normalize(await session.readValue(page, TITLE_SELECTOR), 200) !== prepared.copy.title ||
           !await verifyStableCaptionBinding(session, page, prepared.copy.caption)) {
         throw notApplied("DOUYIN_COMPOSE_COPY_DRIFT", "抖音提交前文案与已批准内容漂移");
@@ -5845,10 +5853,7 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
           "抖音最终点击前出现无法绑定到本次upload的匹配作品或草稿"
         );
       }
-      const finalComposeUrl = await requirePageOrigin(session, page);
-      if (!/\/creator-micro\/content\/post\/video/.test(finalComposeUrl)) {
-        throw notApplied("DOUYIN_COMPOSE_STATE_LOST", "抖音独立重验后 compose 页已丢失，未点击发布");
-      }
+      await assertPreparedComposePage(prepared);
       if (normalize(await session.readValue(page, TITLE_SELECTOR), 200) !== prepared.copy.title ||
           !await verifyStableCaptionBinding(session, page, prepared.copy.caption)) {
         throw notApplied("DOUYIN_COMPOSE_COPY_DRIFT", "抖音独立重验后文案与已批准内容漂移");
@@ -5884,17 +5889,18 @@ export function createDouyinDriver({ session, clock = Date.now, postSubmitTimeou
       }
       const publishControls = page.locator(PUBLISH_CONTROL_SELECTOR).filter({ hasText: PUBLISH_CONTROL_TEXT });
       if(typeof publishControls.count==='function'&&await publishControls.count()===1&&typeof publishControls.scrollIntoViewIfNeeded==='function')await publishControls.scrollIntoViewIfNeeded({timeout:5000});
-      const resolved = await session.resolveUniqueClickable(publishControls, { expectedText: "发布" });
+      const resolved = await session.resolveUniqueClickable(publishControls, { expectedText: "发布", hitTest: true });
       SEL.note("compose", "publish_button", PUBLISH_LOOKUP, resolved?.candidateCount ?? null);
       if (resolved?.candidateCount !== 1 || !resolved?.binding || resolved.visible !== true ||
-          resolved.disabled !== false || resolved.textMatched !== true) {
-        throw notApplied("DOUYIN_SUBMIT_CONTROL_AMBIGUOUS", "抖音原compose页未且仅出现一个可用发布控件");
+          resolved.disabled !== false || resolved.textMatched !== true || resolved.occluded === true) {
+        throw notApplied("DOUYIN_SUBMIT_CONTROL_AMBIGUOUS", "抖音原compose页未且仅出现一个可用且未被遮挡的发布控件");
       }
       let submittedAtMs = null;
       const clicked = await session.clickResolvedControl(resolved.binding, {
         expectedText: "发布",
         assertActive: input.assertActive,
         onBeforeMutation: async () => {
+          await assertPreparedComposePage(prepared);
           const mutationBoundaryCoverPreview = await composeCoverPreviewSnapshot(page);
           if (!matchesPreparedDouyinCoverPreview(mutationBoundaryCoverPreview, prepared)) {
             throw notApplied(

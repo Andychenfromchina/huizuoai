@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { canonicalDigest, parseJsonNoDuplicates, validateLocalReferenceImage, containsPositiveSubtitleIntent,
   FORBIDDEN_POSITIVE_SUBTITLE_PHRASES, REQUIRED_TEXT_FREE_PROMPT_MARKERS, TEXT_FREE_PROMPT_TAIL, VIDEO_GENERATION_POLICY_SHA256 } from './executor.js';
 import { validateProviderBinding, sameProviderRequestBinding } from './provider-config.js';
-import { assertTrustedCatalog, contractError, decimalInteger, exactFields, quoteSeedance, timestamp, validateSeedanceSpec, seedanceModelCapabilities } from './seedance-catalog.js';
+import { SEEDANCE_FLASH_MODEL, assertTrustedCatalog, contractError, decimalInteger, exactFields, quoteSeedance, timestamp, validateSeedanceSpec, seedanceModelCapabilities } from './seedance-catalog.js';
 
 export const JOB_V6 = 'ark-human-video-job.v6';
 const hex = /^[a-f0-9]{64}$/;
@@ -339,6 +339,21 @@ function validateJobV7(job,{catalog,forDispatch=false}={}) {
     spec_sha256:canonicalDigest(job.settings),characters_sha256:canonicalDigest(job.characters),provider_sha256:canonicalDigest(job.provider_binding)};
   for(const [key,value]of Object.entries(expected))if(p[key]!==value)contractError('PREPARATION_DRIFT','preparation.'+key);
   if(job.references!==undefined&&!Array.isArray(job.references))contractError('INVALID_REFERENCE','references');
+  if(job.settings.model===SEEDANCE_FLASH_MODEL){
+    const refs=job.references??[], content=[];
+    const voices=job.characters.filter(c=>c.uses_voice&&job.settings.generate_audio);
+    for(const c of job.characters)if(c.image)content.push({type:'image_url',role:'reference_image'});
+    for(const c of voices)content.push({type:'audio_url',role:'reference_audio'});
+    for(const r of refs){
+      if(!r||!['audio','image','video'].includes(r.kind))contractError('INVALID_REFERENCE','reference.kind');
+      if(r.path!==undefined&&r.kind==='video')contractError('REFERENCE_UPLOAD_UNIMPLEMENTED','reference.video');
+      const role=r.role??'reference_'+r.kind;
+      if(role!=='reference_'+r.kind&&!(r.kind==='image'&&['first_frame','last_frame'].includes(role)))contractError('API_PARAMETER_UNSUPPORTED','reference.role');
+      content.push({type:r.kind+'_url',role});
+    }
+    // The prompt and current account's character audio are read from their bound bytes at dispatch.
+    validateContent(content,job.settings,seedanceModelCapabilities(job.settings.model,catalog),refs,{pendingVoices:voices.length,prepared:true});
+  }
   return job;
 }
 function validDialogueText(value){return typeof value==='string'&&value.isWellFormed()&&!badText.test(value);}
@@ -428,12 +443,14 @@ function referenceContent(ref) {
   if(!roles.includes(role))contractError('API_PARAMETER_UNSUPPORTED','reference.role');
   return {type,[type]:{url},role};
 }
-function validateContent(content,spec,caps,refs) {
+function validateContent(content,spec,caps,refs,{pendingVoices=0,prepared=false}={}) {
   const count=kind=>content.filter(x=>x.type===kind+'_url').length;
   const image=count('image'),video=count('video'),audio=count('audio');
   if(image>caps.images||video>caps.videos||audio>caps.audios||image+video+audio>caps.total)contractError('API_REFERENCE_LIMIT','content');
   const frames=content.filter(x=>['first_frame','last_frame'].includes(x.role));
   if(frames.length&&(video||audio||content.some(x=>x.role==='reference_image')||frames.filter(x=>x.role==='first_frame').length!==1||frames.filter(x=>x.role==='last_frame').length>1))
+    contractError('API_PARAMETER_UNSUPPORTED','content.frame_roles');
+  if(spec.model===SEEDANCE_FLASH_MODEL&&frames.length&&spec.omni_reference_task_type!==undefined&&spec.omni_reference_task_type!=='auto')
     contractError('API_PARAMETER_UNSUPPORTED','content.frame_roles');
   if(/^doubao-seedance-1-0/.test(spec.model)&&content.some(x=>x.role==='reference_image'))contractError('API_PARAMETER_UNSUPPORTED','content.reference_image');
   if(/^doubao-seedance-2-0/.test(spec.model)&&audio>0&&!video&&!image)contractError('API_PARAMETER_UNSUPPORTED','content.audio_only');
@@ -441,10 +458,14 @@ function validateContent(content,spec,caps,refs) {
   if(['edit','extend'].includes(spec.omni_reference_task_type)&&!video)contractError('API_PARAMETER_UNSUPPORTED','content.reference_video');
   for(const kind of ['video','audio']){
     const durations=refs.filter(r=>r.kind===kind&&r.durationSeconds!==undefined).map(r=>r.durationSeconds);
+    if(spec.model===SEEDANCE_FLASH_MODEL&&durations.length!==count(kind)-(kind==='audio'?pendingVoices:0))contractError('REFERENCE_DURATION_UNVERIFIED','reference.durationSeconds');
     const limit=caps.duration_max,min=kind==='video'&&spec.omni_reference_task_type==='edit'?4:2;
-    if(durations.some(n=>!Number.isFinite(n)||n<min||n>limit)||durations.reduce((a,b)=>a+b,0)>limit)contractError('API_PARAMETER_UNSUPPORTED','reference.durationSeconds');
+    const total=durations.reduce((a,b)=>a+b,0);
+    // Sample-derived fractional seconds can round a sum at the exact limit upward.
+    if(durations.some(n=>!Number.isFinite(n)||n<min||n>limit)||total-limit>Number.EPSILON*limit*durations.length)
+      contractError('API_PARAMETER_UNSUPPORTED','reference.durationSeconds');
   }
-  if(!content.some(c=>c.type!=='text'||c.text.trim()))contractError('INVALID_PROMPT','content');
+  if(!prepared&&!content.some(c=>c.type!=='text'||c.text.trim()))contractError('INVALID_PROMPT','content');
 }
 function buildOrdinaryPayload({job,providerBinding,prompt,lockedDialogueBytes,bindings=[],localImages=new Map(),catalog}) {
   validateJobV7(job,{catalog});validateProviderBinding(providerBinding,job.settings.model,{catalog});
@@ -493,7 +514,9 @@ function buildOrdinaryPayload({job,providerBinding,prompt,lockedDialogueBytes,bi
     generate_audio:s.generate_audio,return_last_frame:s.return_last_frame,watermark:s.watermark};
   if(!caps.audioGeneration)delete payload.generate_audio;
   if(caps.formats.includes('mov'))payload.output_format=s.output_format;
-  if(s.omni_reference_task_type!==undefined)payload.omni_reference_task_type=s.omni_reference_task_type;
+  const hasReferences=content.some(item=>item.role?.startsWith('reference_'));
+  const type=s.omni_reference_task_type??(s.model===SEEDANCE_FLASH_MODEL&&hasReferences?'reference':undefined);
+  if(type!==undefined)payload.omni_reference_task_type=type;
   if(Buffer.byteLength(JSON.stringify(payload))>64*1024*1024)contractError('API_REQUEST_TOO_LARGE','payload');
   return payload;
 }

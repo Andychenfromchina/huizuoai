@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,mkdtemp,mkdir,writeFile,rm,realpath,rename,chmod} from 'node:fs/promises';
+import {readFile,mkdtemp,mkdir,writeFile,rm,realpath,rename,chmod,cp} from 'node:fs/promises';
 import {readFileSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -134,7 +134,7 @@ export function visibleStatus(result,text='真实原作品'){
 
 // Reuse the registered native-card setup; only the creator-site boundary is
 // controlled. The initial receipt/claim/child are made by the real publisher.
-async function initialPublished(t,{retry=false,onResult=async()=>{},platformName='kuaishou',processing=false}={}){
+async function initialPublished(t,{retry=false,stopAtDraft=false,onResult=async()=>{},platformName='kuaishou',processing=false,memberCopy=false}={}){
  const root=await realpath(await mkdtemp(join(tmpdir(),'initial-publish-read-')));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(join(root,'workspace'));
  const world=createWorld();world.task={sessionId:SESSION,taskId:'original-task'};
  await mkdir(join(root,'host'));
@@ -158,7 +158,9 @@ async function initialPublished(t,{retry=false,onResult=async()=>{},platformName
  const counts={upload:0,submit:0},origin=platformName==='douyin'?'https://creator.douyin.com':'https://cp.kuaishou.com';let historical=retry;
  const adapter={platforms:[platformName],async preflight(){return {loggedIn:true,canPublish:true,accountName:'fixture-account',accountId:platformName==='douyin'?'fixture-dy-id':'fixture-kh-id',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
   async upload(input){counts.upload++;if(historical)throw Object.assign(Error('historical initial management read'),{code:'KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN',outcome:'DEFINITIVE_NOT_APPLIED',receiptDiagnostic:{schema_version:'kuaishou-before-file-diagnostic.v1',stage:'INITIAL_MANAGEMENT_READ',resuming_bound:false,action_page_created:false,file_selection_attempted:false,upload_started:false,submit_attempted:false,source_video_sha256:input.sealedAssets.video.sha256,source_video_byte_size:input.sealedAssets.video.byteSize}});const l=input.composePageLifecycle;await l.recordOwned({target_id:'fixture-'+platformName+'-target',origin,path:platformName==='douyin'?'/creator-micro/content/post/video':'/article/publish/video'});
-   await l.recordFileBound({video_file_binding_sha256:input.sealedAssets.video.sha256});await l.recordPrepared({intent_id:input.intentId,package_digest:input.packageDigest,video_sha256:input.sealedAssets.video.sha256,copy_sha256:input.sealedAssets.copy.sha256,portrait_cover_sha256:input.sealedAssets.covers.portrait_3_4.sha256,landscape_cover_sha256:input.sealedAssets.covers.landscape_4_3.sha256});return {uploadRef:'fixture-upload',...(platformName==='douyin'?{dualCoversBound:true,coverDefaultPreviewsReplaced:true,coverPreviewDigest:input.sealedAssets.covers.portrait_3_4.sha256}:{custom_cover_bound:true,custom_cover_default_preview_replaced:true,custom_cover_preview_digest:input.sealedAssets.covers.portrait_3_4.sha256})};},
+   await l.recordFileBound({video_file_binding_sha256:input.sealedAssets.video.sha256});
+   if(stopAtDraft)throw Object.assign(Error('fixture stopped on the bound page'),{code:'KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN',outcome:'UNCERTAIN'});
+   await l.recordPrepared({intent_id:input.intentId,package_digest:input.packageDigest,video_sha256:input.sealedAssets.video.sha256,copy_sha256:input.sealedAssets.copy.sha256,portrait_cover_sha256:input.sealedAssets.covers.portrait_3_4.sha256,landscape_cover_sha256:input.sealedAssets.covers.landscape_4_3.sha256});return {uploadRef:'fixture-upload',...(platformName==='douyin'?{dualCoversBound:true,coverDefaultPreviewsReplaced:true,coverPreviewDigest:input.sealedAssets.covers.portrait_3_4.sha256}:{custom_cover_bound:true,custom_cover_default_preview_replaced:true,custom_cover_preview_digest:input.sealedAssets.covers.portrait_3_4.sha256})};},
   async submit(){
    counts.submit++;
    if (!processing) return structuredSubmission(platformName);
@@ -172,9 +174,15 @@ async function initialPublished(t,{retry=false,onResult=async()=>{},platformName
  const publisher=createDirectHumanPublisher({workspaceRoot:join(root,'workspace'),hostStateRoot:h.userData,adapter});t.after(()=>publisher.close());
  const access=createHostManifestAccess(h.ctx,sessionAuthority,()=>false);publisher.bindHostManifestAccess(access);
  const direct=createDirectHumanPublishTool(publisher,join(root,'workspace'),sessionAuthority,intentAuthority,{consent,preflight});h.ctx.tools.register(direct);
- const call=(args,name=direct.name)=>access.withManifest(path,{agent},{...world.task,workId:manifest.work_id,version:4,sha256:sha(bytes)},reference=>h.call(name,{manifestPath:reference,...(name===direct.name?{platforms:[platformName]}:{}),...args}));
+ if(memberCopy)await cp(run,join(root,'workspace','published-copy'),{recursive:true});
+ const call=(args,name=direct.name)=>{
+  const publish=reference=>h.call(name,{manifestPath:reference,...(name===direct.name?{platforms:[platformName]}:{}),...args});
+  if(memberCopy)return publish('published-copy/manifest.json');
+  return access.withManifest(path,{agent},{...world.task,workId:manifest.work_id,version:4,sha256:sha(bytes)},publish);
+ };
  const card=await call({});assert.equal(card.status,'CONFIRMATION_REQUIRED',JSON.stringify(card));h.human('确认发布');
  let result=await call({confirmationId:card.confirmationId});
+ if (stopAtDraft) return {h, call, counts, publisher, intentId:result.child_intents.kuaishou.intent_id, rootId:result.intent_id};
  const version={version:4,status:'COMPLETED',kind:'make',operationId:receipt.operation_id,requestDigest:receipt.request_sha256,receipt,
   artifacts:[{kind:'video',path:relative(root,join(receipt.output_root,manifest.video.path)),sha256:manifest.video.sha256}]};
  const work={workId:manifest.work_id,cwd:root,task:world.task,versions:[version]};
@@ -200,6 +208,38 @@ function structuredSubmission(platform){
   managementRow:{rowKey:'original-post-123',status:'PUBLISHED',thumbnailPresent:true,publishedAtText:date,digest},
   managementEvidence:{schema_version:'baishang-final-management-row-evidence.v1',platform,row_identity:rowIdentity,row_digest:digest,management_status:'PUBLISHED',thumbnail_present:true,published_at_text:date}};
 }
+test('TC-082 the ordinary conversation locates the original unsubmitted child without inferring a Kuaishou account from its display name', async t => {
+  const f = await initialPublished(t, {stopAtDraft:true});
+  const original = await f.publisher.taskStates.get(f.rootId, 'kuaishou');
+  assert.equal(original.publication, 'NOT_SUBMITTED');
+  for (const ask of ['继续把原作品发到快手，文案和封面沿用之前已经确认的。', '继续发布原来的快手草稿']) {
+    f.h.human(ask);
+    const located = await f.call({});
+    assert.equal(located.status, 'PUBLISH_INTENT_ACCOUNT_UNVERIFIED');
+    assert.equal(located.intent_id, f.intentId);
+    assert.equal(located.publish_task.task_id, f.rootId);
+    assert.equal(located.confirmationId, undefined);
+    assert.match(located.message, /原任务页/);
+    assert.equal(located.external_writes_performed, false);
+  }
+  assert.deepEqual(await f.publisher.taskStates.get(f.rootId, 'kuaishou'), original);
+  assert.deepEqual(f.counts, {upload:1, submit:0});
+});
+
+test('TC-082 a natural request to resume a previously submitted Kuaishou draft locates the original operation read-only', async t => {
+  const f = await initialPublished(t);
+  const previous = {...f.counts};
+  f.h.human('继续发布原来的快手草稿');
+  const result = await f.call({});
+  assert.equal(result.intent_id, f.intentId);
+  assert.equal(result.publish_task.task_id, f.original.task_child.root_id);
+  assert.equal(result.publish_task.platforms.kuaishou.next, 'STATUS_READ_ONLY');
+  assert.equal(result.confirmationId, undefined);
+  assert.equal(result.external_writes_performed, false);
+  assert.deepEqual(f.counts, previous);
+  assert.deepEqual(await readFile(f.originalPath), f.originalBytes);
+});
+
 test('same-manifest initial TASK carries its confirmed account through ordinary status read',async t=>{
  const f=await initialPublished(t);assert.equal(f.original.identity_policy.platforms.kuaishou.mode,'SKIPPED_BY_DEFAULT');
  assert.deepEqual(f.original.confirmed_accounts?.kuaishou.account,{name:'fixture-account',id:null});let reads=0;
@@ -305,6 +345,9 @@ for(const recovery of [false,true])test('same-manifest real WorkStore observer p
  const result=await service.call({action:'readPublication',ownerEpoch:'epoch',workId:f.work.workId,version:4,platform:'douyin',account:'current_session'},{sessionId:header.id});
  assert.equal(result.result.status,'PUBLISHED_VERIFIED',JSON.stringify(result));assert.equal(result.result.external_writes_performed,false);
  state=await store.read(ownerKey,check);assert.equal(state.works[f.work.workId].versions.at(-1).publishing.at(-1).status,'PUBLISHED_VERIFIED');
+ assert.equal(state.works[f.work.workId].versions.at(-1).publishing.at(-1).publicationBinding?.intentId,f.intentId);
+ await assert.rejects(service.call({action:'readPublication',ownerEpoch:'epoch',workId:f.work.workId,version:4,platform:'douyin',
+   account:'current_session'},{sessionId:header.id},undefined,{publicationIntentId:'0'.repeat(64)}),error=>error.code==='PUBLICATION_BINDING_UNAVAILABLE');
  const observed=await service.call({action:'detail',projection:'basic',ownerEpoch:'epoch',workId:f.work.workId,version:4},{sessionId:header.id});
  assert.equal(observed.work.publishing.items.at(-1).intentId,f.intentId);
  assert.equal(observed.work.publishing.items.at(-1).managementVerification,'PUBLISHED_VERIFIED');
@@ -928,4 +971,45 @@ test('r40 original search does not require a complete unfiltered list to find it
  assert.equal(result.status,'PUBLISHED_VERIFIED',JSON.stringify(result));assert.equal(flow.filters,1);
  assert.equal(result.submit_attempted,false);assert.equal(result.upload_attempted,false);
  assert.deepEqual(await readFile(f.originalPath),f.originalBytes);assert.equal(f.counts.submit,1);
+});
+
+test('member publish copy resolves the signed submission to the exact version in the original chat',async t=>{
+ const f=await initialPublished(t,{memberCopy:true});
+ assert.equal(f.original.manifest_path,'published-copy/manifest.json');
+ const read=()=>harvestPublicationResults({works:[f.work],value:f.result,check(){},publishReceiptRoot:f.h.userData});
+ const [observed]=await read();
+ assert.equal(observed.version,4);
+ assert.equal(observed.workId,f.work.workId);
+ assert.equal(observed.payload.publicationPreview.manifestPath,'output/manifest.json');
+ assert.equal(observed.payload.publicationBinding.originalReceiptSha256,sha(f.originalBytes));
+ for(const field of ['work_id','session_id','version','manifest_sha256']){
+  const saved=f.version.receipt[field];
+  f.version.receipt[field]=field==='version'?5:'wrong';
+  await assert.rejects(read,{code:'FILE_MISSING'});
+  f.version.receipt[field]=saved;
+ }
+ await writeFile(join(f.root,'output','manifest.json'),'{}');
+ await assert.rejects(read,{code:'PUBLICATION_BINDING_CHANGED'});
+ assert.deepEqual(await readFile(f.originalPath),f.originalBytes);
+ assert.equal(f.counts.submit,1);
+});
+
+test('missing publish aggregate recovers only the exact originally submitted child receipt', async t => {
+ const f=await initialPublished(t,{memberCopy:true});
+ const read=value=>harvestPublicationResults({works:[f.work],value,check(){},publishReceiptRoot:f.h.userData});
+ await rename(f.result.task_result_path,f.result.task_result_path+'.held');
+ const [observed]=await read(f.result);
+ assert.equal(observed.payload.status,'SUBMITTED');
+ assert.equal(observed.payload.publicationBinding.originalReceiptSha256,sha(f.originalBytes));
+ for(const mutate of [
+  value=>{value.execution_trace[0].receipt.sha256='f'.repeat(64);},
+  value=>{value.results.kuaishou.status='PUBLISHED';},
+  value=>{value.execution_trace[0].attempt++;value.child_intents.kuaishou.attempt++;},
+ ]){
+   const changed=structuredClone(f.result);mutate(changed);
+   await assert.rejects(read(changed),{code:'PUBLICATION_BINDING_CHANGED'});
+ }
+ await rename(f.originalPath,f.originalPath+'.held');
+ await assert.rejects(read(f.result),{code:'FILE_MISSING'});
+ assert.equal(f.counts.submit,1);
 });

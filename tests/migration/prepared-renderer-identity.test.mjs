@@ -8,7 +8,7 @@ const current=structuredClone(actual.original);
 for(const change of actual.currentChanges)Object.assign(current.files.find(row=>row.path===change.path),change);
 
 test('prepared speech reservation binds current trusted renderer and retains historical producer',async t=>{
- for(const mode of ['valid','forged-renderer','changed-asr','changed-source','owner-during-capabilities','cancel-during-capabilities','capabilities-replaced','preparation-changed','forged-producer'])await t.test(mode,async t=>{
+ for(const mode of ['valid','sealed-runtime','foreign-runtime-path','unrecognized-runtime','forged-renderer','changed-asr','changed-source','owner-during-capabilities','cancel-during-capabilities','capabilities-replaced','preparation-changed','forged-producer'])await t.test(mode,async t=>{
   const f=await gate2CoverPlan(t,{configureSelection(selection){selection.rendererIdentity=structuredClone(actual.original);selection.request.dialogueReview=true;}});
   const plan={...f.plan,dialogue:{task:f.task,operationId:f.operationId,sourceSha256:f.selection.selected.source.sha256,wavSha256:f.result.content.wav.sha256,
    coordinateSystem:'SOURCE_WAV_ABSOLUTE_SECONDS',corrections:[],sentences:[{firstWordIndex:0,lastWordIndex:0}]}};
@@ -34,8 +34,15 @@ test('prepared speech reservation binds current trusted renderer and retains his
    if(mode==='preparation-changed')await f.mutate(r=>{r.selection.selected.source.sha256='e'.repeat(64);r.selectionPlan.dialogue.sourceSha256='e'.repeat(64);r.intentDigest=f.digest(r.selection);});
    await options.assertCurrent();return null;
   };
+  if(['sealed-runtime','foreign-runtime-path','unrecognized-runtime'].includes(mode)){
+   const runtime=Object.fromEntries(Object.entries(f.selection.runtime).map(([role,pin])=>[role,{path:'/signed-desktop/'+role,sha256:'d'.repeat(64)}]));
+   f.bindings.runtime=runtime;
+   f.bindings.canReadSealedSelection=saved=>mode!=='unrecognized-runtime'&&f.digest(saved)===f.digest(before.selection);
+   snapshot.runtime=structuredClone(runtime);
+   if(mode==='foreign-runtime-path')snapshot.runtime.ffmpeg.path='/different/ffmpeg';
+  }
   const input={task:f.task,operationId:f.operationId,kind:'make',title:plan.cover.title,requestDigest:f.digest(snapshot),snapshot};
-  if(mode==='valid'){
+  if(['valid','sealed-runtime'].includes(mode)){
    const reservation=await f.service.reserveExecution(input,f.caller,run.signal);
    assert.equal(reservation.replayed,false);assert.equal(capabilities,1);assert.equal(display,1);
    assert.equal((await f.service.reserveExecution(input,f.caller,run.signal)).replayed,true);
@@ -43,7 +50,7 @@ test('prepared speech reservation binds current trusted renderer and retains his
    const after=await f.read();assert.deepEqual(after.attempts,before.attempts);assert.deepEqual(after.selection,before.selection);
    const state=await f.store.read(f.begun.ownerKey,()=>{});assert.deepEqual(state.works[reservation.workId].versions[0].snapshot.rendererIdentity,current);
   }else{
-   const expected={'forged-renderer':'RENDERER_CHANGED','changed-asr':'ASR_EVIDENCE_CONFLICT','changed-source':'ASR_SELECTION_CHANGED','owner-during-capabilities':'MEMBER_CHANGED','capabilities-replaced':'RENDERER_CHANGED','preparation-changed':'DISPLAY_INPUT_SOURCE_CHANGED','forged-producer':'ASR_SELECTION_CHANGED'}[mode];
+   const expected={'foreign-runtime-path':'ASR_SELECTION_CHANGED','unrecognized-runtime':'ASR_SELECTION_CHANGED','forged-renderer':'RENDERER_CHANGED','changed-asr':'ASR_EVIDENCE_CONFLICT','changed-source':'ASR_SELECTION_CHANGED','owner-during-capabilities':'MEMBER_CHANGED','capabilities-replaced':'RENDERER_CHANGED','preparation-changed':'DISPLAY_INPUT_SOURCE_CHANGED','forged-producer':'ASR_SELECTION_CHANGED'}[mode];
    await assert.rejects(f.service.reserveExecution(input,f.caller,run.signal),error=>expected?error.code===expected:error.name==='AbortError');
    const state=await f.store.read(f.begun.ownerKey,()=>{});assert.equal(Object.keys(state.operations).length,0);
   }

@@ -9,7 +9,7 @@ English | [中文](2026-11-11-build91-session-reader.zh.md)
 
 ## Summary
 
-Adds optional account ownership to JSONL Session headers and optional user-effort provenance to model selections.
+Adds optional account ownership to JSONL Session headers and an optional reasoning-effort source to model selections.
 
 ## Table of Contents
 
@@ -44,7 +44,7 @@ Existing records without either optional field remain valid and retain automatic
 <a id="verification"></a>
 ## Verification
 
-V4-to-V5 migration tests: 24/24; preserved backup migration: 21/21 recovered and 151/151 current after reopen; T4 effort and provenance tests: 16/16; Agent and AgentLoop model/request tests: 44/44; model selector component tests: 60/60.
+V4-to-V5 migration tests: 24/24; preserved backup migration: 21/21 recovered and 151/151 current after reopen; T4 effort and selection-source tests: 16/16; Agent and AgentLoop model/request tests: 44/44; model selector component tests: 60/60.
 
 <a id="dev-note"></a>
 ## Dev Note

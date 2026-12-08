@@ -4,10 +4,10 @@
 // them under core/, the candidate keeps them at the repository root (no core/ layer).
 // All assertions, fixtures and imports are otherwise byte-identical to the R71 test.
 // R71 chat C — C6 / C7 (PRD R6, R7 interim): the Host's frame-evidence plan check (pipelines.mjs verifyPlan).
-// Ports the claude-b90-hf6 and claude-b90-hf9 cases to source. RED on 801b1202 (a frame-cover plan that carries the
+// Ports the claude-b90-hf6 and claude-b90-hf9 cases to source. Before the fix (a frame-cover plan that carries the
 // required platformCopy is refused; a refused plan names no check), GREEN with PATCH-R71-C.
 // Run from the app test tree: node --test tests/migration/r71-c-frame-plan.test.mjs
-// The fixtures below are copied unchanged from host-pipelines.test.mjs at 801b1202 (visualSelectionHost, sharedFrameHost,
+// The fixtures below are copied unchanged from the original host-pipelines.test.mjs cases (visualSelectionHost, sharedFrameHost,
 // sharedImageChoiceHost); they are controlled Host boundaries only (no frame extraction, model or render).
 import test from 'node:test';import assert from 'node:assert/strict';
 import {loadHost,createWorld,createHost,SID,SESSION} from './helpers/pipeline-fake-host.mjs';

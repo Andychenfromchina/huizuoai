@@ -186,6 +186,27 @@ function verifyToolResultWriterParity(fixture: string, actual: string): void {
   expect(written, 'native tool-result messages match migration output').toEqual(expected)
 }
 
+/** Exercise the adjacent-generation reader and the present-day retired Office tool responses independently. */
+function verifyRetiredOfficeMigration(fixture: string, current: string): void {
+  expect(sessionHeaderVersion(fixture, 'retired Office recording')).toBe(4)
+  const migrated = prepareSessionSnapshotFixtureForComparison(fixture)
+  expect(sessionHeaderVersion(migrated, 'migrated Office recording')).toBe(SESSION_FORMAT_VERSION)
+  const original = parseSessionLog(fixture)
+  expect(parseSessionLog(migrated)).toStrictEqual(original)
+  const written = parseSessionLog(current)
+  const receivedCalls = (events: typeof original) => events.flatMap(event => event.type === 'tool/call'
+    ? [{ id: event.data.callId, name: event.data.name, arguments: event.data.arguments }] : [])
+  const calls = receivedCalls(original)
+  expect(calls.map(call => call.name)).toEqual(['skill', 'office_tools', 'render_document', 'office_tools'])
+  expect(receivedCalls(written)).toEqual(calls)
+  const results = (events: typeof original) => events.flatMap(event => event.type === 'tool/result'
+    ? [{ id: event.data.message.toolCallId, failed: event.data.message.isError, code: event.data.error?.code }] : [])
+  expect(results(original)).toEqual(calls.map(call => ({ id: call.id, failed: false, code: undefined })))
+  expect(results(written)).toEqual(calls.map((call, index) => ({
+    id: call.id, failed: index > 0, code: index > 0 ? 'UNKNOWN_TOOL' : undefined,
+  })))
+}
+
 function headerOf(log: string): JsonObject {
   return records(log)[0] ?? {}
 }
@@ -1395,6 +1416,9 @@ describe('headless recorded-session snapshots', () => {
                 .map(event => event.type)).toEqual([
                 'assistant/attempt', 'llm/retry', 'llm/retry-started', 'assistant/message',
               ])
+            }
+            if (scenario.name === 'office-render-tools' && primaryFixture !== undefined) {
+              verifyRetiredOfficeMigration(primaryFixture, actualLogs[0]!.content)
             }
             if (retainedToolInput !== undefined && primaryFixture !== undefined) {
               verifyToolResultWriterParity(primaryFixture, actualLogs[0]!.content)

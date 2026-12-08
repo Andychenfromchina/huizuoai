@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write tests/migration/golden/workspace-binding/README.md
+/golden-fixtures-workspace-binding-desktop-batch:
+  en: c8e8c303bd825875
+  zh: da5fb4dd2d55e660
+/golden-fixtures-workspace-binding-desktop-batch/fixtures:
+  en: 624a553e665ec27a
+  zh: 9a239364c20da33f
+/golden-fixtures-workspace-binding-desktop-batch/regeneration:
+  en: 078d033e2e831804
+  zh: 519cb8cc8ef192e2

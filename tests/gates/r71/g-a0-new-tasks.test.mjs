@@ -4,7 +4,7 @@
 // finish. Stage timings never reach member text (R1.3 / B1).
 //
 // Owner of the behaviour: chat C (R1.1, R1.2: pipelines.mjs readinessGate, task-record.mjs syncTaskRuns; HF1-DIAG + HF2).
-// RED on 801b1202: the refusal is TASK_RECORD_UNAVAILABLE (任务记录未能保存), retryable:false, every later call fails the
+// Before the fix: the refusal is TASK_RECORD_UNAVAILABLE (任务记录未能保存), retryable:false, every later call fails the
 //   same way (task-record.mjs syncTaskRuns accepts a released snapshot only when readiness.status is 'BLOCKED').
 // GREEN: every check below, for both pipelines, for a thrown and for a timed-out check.
 import test from 'node:test';

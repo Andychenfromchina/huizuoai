@@ -251,6 +251,10 @@ interface ToolBatchInput {
    * Undefined admits only unconditional registrations.
    */
   readonly toolSet?: ResolvedToolSet
+  /** Root model-requested call shared by nested calls in this batch; omitted for a root batch. */
+  readonly rootCallId?: ToolCallId
+  /** Enclosing transport token propagated to every call for Native and PTC nested authorization. */
+  readonly parent?: ToolExecutionToken
   /**
    * Committed model step receiving root call/result events; requires `agent`.
    * Undefined when `agent` is absent or for calls outside a model response, such

@@ -38,8 +38,9 @@ export async function driverFixture(t,change,provided,newTitle='深夜的办公�
  const intent=provided?.intentId??'a'.repeat(64),binding=provided?structuredClone(provided.composePageBinding):{schema_version:'baishang-compose-page-resume-binding.v1',owner:{intent_id:intent,package_id:'package',source_video_sha256:video.sha256,platform:'wechat_channels',target_id:'original-target',origin,path:'/platform/post/create',upload_idempotency_key:intent+':wechat_channels:upload'},state:{revision:1,state:'FILE_BOUND',video_file_binding_sha256:'b'.repeat(64),resume_state_sha256:null,submit_attempt_count:0}};
  const snapshot={...oldFields,coverDialogOpen:false,uploadReady:true,coverEditReady:true,loginBlocked:false,operatorBlocked:false,coverPreviewSources:['blob:default-frame'],fileInputCount:1};
  const counts={video:0,cover:0,typed:[],clicks:[],stages:[],preview:0,prepared:0};let now=0;
+ const titleOverflow = () => snapshot.shortTitle.replace(/[^\x00-\x7f]/g, 'xx').length > 32;
  const session={async retainActionPage(){},ownsActionPage:page=>page.url===origin+binding.owner.path,
-  async resolveUniqueTextClickable({text,inspectOnly}){assert.equal(text,'发表');assert.equal(inspectOnly,true);return {candidateCount:1,visible:true,disabled:[...snapshot.shortTitle].length>16,textMatched:true,readOnly:true,binding:null};},
+  async resolveUniqueTextClickable({text,inspectOnly}){assert.equal(text,'发表');assert.equal(inspectOnly,true);return {candidateCount:1,visible:true,disabled:titleOverflow(),textMatched:true,readOnly:true,binding:null};},
   async newInspectionPage({url}){return {page:{url},createdForInspection:true};},async closeInspectionPage(){},async origin(){return origin;},async currentUrl(p){return p.url;},async visibleText(){return '视频号助手 内容管理';},
   async getDefaultFrameContext({frameUrlIncludes}){return {url:origin+frameUrlIncludes,name:'content',isDefault:true};},
   async adoptBoundActionPage(owner){return {page:{url:origin+owner.path},adopted:true,target_id:owner.target_id,origin,path:owner.path};},
@@ -51,7 +52,7 @@ export async function driverFixture(t,change,provided,newTitle='深夜的办公�
    if(label==='wechat.cover.select-uploaded')return {dialogCount:1,clicked:true,newCandidateCount:1,selectedSrc:'blob:target-cover'};
    if(label==='wechat.cover.exact-crop-proof'){assert.equal(args.expectedSha256,cover.sha256);return {verified:true,previewSrc:'blob:target-cover'};}
    if(label==='wechat.cover.empty-upload')return {verified:true,dialog_count:1,image_input_count:1,selected_file_count:0,uploaded_image_count:0};
-   if(label.includes('snapshot')){if(preparedPage)snapshot.publishButton={exists:true,candidateCount:1,disabled:[...snapshot.shortTitle].length>16};return structuredClone(snapshot);}
+   if(label.includes('snapshot')){if(preparedPage)snapshot.publishButton={exists:true,candidateCount:1,disabled:titleOverflow()};return structuredClone(snapshot);}
    throw Error('unhandled browser observation '+label);
   },
   async typeText({text,kind,onBeforeMutation}){await onBeforeMutation?.();counts.typed.push(kind);snapshot[kind==='short-title'?'shortTitle':'description']=text;return {typed:true};},
@@ -83,30 +84,40 @@ export async function driverFixture(t,change,provided,newTitle='深夜的办公�
  }
  input.composePageBinding=freeze(binding);return {snapshot,driver:createWechatChannelsDriver({session,clock:{now:()=>now,sleep:async ms=>{now+=ms;},pollMs:1000}}),input,counts,fields};
 }
-for(const [label,title,length] of [
- ['6 characters including two internal spaces','三招  定下',6],
- ['16 characters','1234567890abcdef',16],
- ['17 characters','1234567890abcdefg',17],
- ['16 Unicode characters','😀'.repeat(16),16],
- ['17 Unicode characters','😀'.repeat(17),17],
- ['overlong clause','1234567890 abcdefg',18],
+for(const [label,title,length,bound] of [
+ ['four visible characters with two internal spaces','三招  定下',4,'min'],
+ ['six visible characters with two internal spaces','三招  定下目标',7],
+ ['16 ASCII characters','1234567890abcdef',8],
+ ['17 ASCII characters','1234567890abcdefg',9],
+ ['32 ASCII characters','A'.repeat(32),16],
+ ['33 ASCII characters','A'.repeat(33),17],
+ ['16 Unicode characters','😀'.repeat(16),32],
+ ['17 Unicode characters','😀'.repeat(17),34],
+ ['half-width clause','1234567890 abcdefg',9],
+ ['mixed clause at the limit','原'.repeat(15)+'AB',16],
+ ['mixed clause over the limit','原'.repeat(15)+'ABC',17],
 ])test('P0 WeChat title validation through field save: '+label,async t=>{
  const description='本片实际内容 #职场';
- const error={code:'PUBLISH_COPY_LIMIT_EXCEEDED',copy_limit_issues:[{platform:'wechat_channels',field:'short_title',length,limit:16,unit:'grapheme'}]};
+ const rejected=bound==='min'||length>16;
+ const error={code:'PUBLISH_COPY_LIMIT_EXCEEDED',copy_limit_issues:[{platform:'wechat_channels',field:'short_title',length,
+  ...(bound==='min'?{limit:6,bound}:{limit:16,unit:'wechat_title'})}]};
  for(const raw of [JSON.stringify({title,description}),`短标题：${title}\n描述：${description}`]){
-  if(length>16)assert.throws(()=>parseWechatCopy(raw),error);
+  if(rejected)assert.throws(()=>parseWechatCopy(raw),error);
   else assert.deepEqual(parseWechatCopy(raw),{shortTitle:title,description});
   assert.deepEqual(parseWechatCopy(raw,{validatePublication:false}),{shortTitle:title,description});
  }
  const f=await driverFixture(t,'complete',undefined,title),before=await readFile(f.input.sealedAssets.copy.path);
- if(length>16){
+ assert.deepEqual(before,Buffer.from(f.input.plan.copy.inline));
+ if(rejected){
   await assert.rejects(f.driver.completeBoundCompose(f.input),error);
   assert.deepEqual(f.counts.typed,[]);assert.equal(f.counts.cover,0);assert.equal(f.counts.prepared,0);
+  assert.deepEqual(f.counts.clicks,[]);assert.deepEqual(f.counts.stages,[]);
  }else{
   const result=await f.driver.completeBoundCompose(f.input);
   assert.equal(result.accepted,true);assert.equal(f.snapshot.shortTitle,title);
   assert.equal(f.snapshot.description,f.fields.description);assert.equal(f.counts.prepared,1);
   assert.deepEqual(f.counts.typed,['description','short-title']);
+  assert.equal(f.counts.cover,1);assert.deepEqual(f.counts.clicks,['编辑','确定']);
  }
  assert.equal(f.counts.video,0);
  assert.deepEqual(await readFile(f.input.sealedAssets.copy.path),before,'source copy stays unchanged');
@@ -148,7 +159,7 @@ test('r37 same WC failure reports bounded execution stage without a new browser 
 for(const [pageTitle,expectedTitle,typed] of [
  [originalLongTitle,correctedShortTitle,['short-title']],
  ['团队实测AI员工','团队实测AI员工',[]],
- ['三招  定下','三招  定下',[]],
+ ['三招  定下目标','三招  定下目标',[]],
 ]) test('PREPARED short title on bound original page '+pageTitle,async t=>{
  const f=await driverFixture(t,{pageTitle});
  const resumed=await f.driver.resumeCompose(f.input);
@@ -163,6 +174,18 @@ for(const [pageTitle,expectedTitle,typed] of [
  assert.equal(f.counts.cover,0);
 });
 
+test('PREPARED original page refuses a four-visible-character title with two internal spaces',async t=>{
+ const pageTitle='三招  定下',f=await driverFixture(t,{pageTitle});
+ const before=await readFile(f.input.sealedAssets.copy.path),binding=structuredClone(f.input.composePageBinding);
+ await assert.rejects(f.driver.resumeCompose(f.input),{
+  code:'PUBLISH_COPY_LIMIT_EXCEEDED',message:/长度4，最少6/,outcome:'DEFINITIVE_NOT_APPLIED'
+ });
+ assert.equal(f.snapshot.shortTitle,pageTitle);assert.equal(f.snapshot.description,f.fields.description);
+ assert.deepEqual(await readFile(f.input.sealedAssets.copy.path),before);assert.deepEqual(f.input.composePageBinding,binding);
+ assert.deepEqual(f.counts.typed,[]);assert.deepEqual(f.counts.clicks,[]);assert.deepEqual(f.counts.stages,[]);
+ assert.equal(f.counts.video,0);assert.equal(f.counts.cover,0);assert.equal(f.counts.prepared,0);
+});
+
 test('a manual edit to a five-character historical title must satisfy all fresh publication rules', async t => {
  const f=await driverFixture(t,{originalTitle:'三招定高下',pageTitle:'三招，定高下'});
  await assert.rejects(f.driver.resumeCompose(f.input),{code:'DIRECT_PUBLISH_COPY_FORMAT_INVALID'});
@@ -170,4 +193,29 @@ test('a manual edit to a five-character historical title must satisfy all fresh 
  assert.deepEqual(f.counts.clicks,[]);
  assert.equal(f.counts.video,0);
  assert.equal(f.counts.cover,0);
+});
+
+test('an inline Channels short-title error on the corrected value stops before cover selection', async t => {
+  const f = await driverFixture(t, 'complete');
+  f.snapshot.shortTitleCharacterError = true;
+  await assert.rejects(f.driver.completeBoundCompose(f.input), {code:'WECHAT_SHORT_TITLE_CHARACTERS'});
+  assert.ok(f.counts.typed.includes('short-title'));
+  assert.equal(f.counts.video, 0);
+  assert.equal(f.counts.cover, 0);
+  assert.deepEqual(f.counts.clicks, []);
+});
+
+test('a late Channels character warning preserves the prepared page and submit claim', async t => {
+  const f = await driverFixture(t,{pageTitle:correctedShortTitle});
+  const resumed = await f.driver.resumeCompose(f.input);
+  const input = {...f.input, uploadRef:resumed.uploadRef, idempotencyKey:f.input.intentId+':wechat_channels:submit'};
+  assert.equal((await f.driver.preflightSubmit(input)).ready,true);
+  f.snapshot.shortTitleCharacterError=true;
+  await assert.rejects(f.driver.submit(input), e => e.code==='WECHAT_SHORT_TITLE_CHARACTERS' &&
+    e.receiptDiagnostic?.actual_click_attempted===false);
+  assert.deepEqual(f.counts.clicks, []);
+  assert.equal(f.counts.video,0);
+  await assert.rejects(f.driver.submit(input),{code:'WECHAT_SUBMIT_ALREADY_ATTEMPTED'});
+  f.snapshot.shortTitleCharacterError=false;
+  assert.equal((await f.driver.preflightSubmit(input)).ready,true);
 });

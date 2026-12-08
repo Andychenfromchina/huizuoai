@@ -285,8 +285,8 @@ def reprocess_parent(request, root, runtime):
                       ("failure", "asr-failure.json"), ("rawResult", "raw-asr.json")):
         if not isinstance(parent[key], dict) or parent[key].get("path") != str(parent_root / name):
             reject("ASR_REPROCESS_PARENT_PATH_MISMATCH")
-    # Historical executable pins are provenance, not permission to execute old
-    # code or a claim that today's file bytes attest yesterday's process.
+    # Historical pins record which executables the earlier process used. They do not authorize
+    # running those executables or attest to past execution from current file bytes.
     for key in ("runtimeManifest", "worker", "producer", "model"):
         ref = parent[key]
         if (not isinstance(ref, dict) or not isinstance(ref.get("path"), str)

@@ -31,8 +31,13 @@ test(`${originalEvidence?'original full-source clock':'visual plan'} produces ac
  const runtime={ffmpeg:await pin(join(runtimeRoot,'bin/ffmpeg')),ffprobe:await pin(join(runtimeRoot,'bin/ffprobe'))};
  const fonts=JSON.parse(run('python3',['-B','-c','import sys,json;sys.path.insert(0,sys.argv[1]);from font_resources import default_fonts;print(json.dumps(default_fonts()))',media]));
  const targets=[{kind:'editing'},{kind:'cover',platform:'douyin',orientation:'vertical'}];
- const frozenTitle='大陈与助理苏菲：深夜加班到清晨，15秒电影感竖版短片';
- const coverSubtitle='两个人的清晨从两杯咖啡开始';
+ // The cover renderer refuses copy that cannot fit above its minimum font floor (TEXT_CANNOT_FIT,
+ // asserted by r67-t4). A title this fixture can actually produce keeps the visual acceptance real.
+ const frozenTitle='大陈与苏菲';
+ // The cover subtitle limit is a product rule (engine COVER_SUBTITLE_TOO_LONG, tool schema, renderer);
+ // this fixture must stay inside it or the real render rejects the plan it is meant to accept.
+ const coverSubtitle='清晨从两杯咖啡开始';
+ assert.ok(Array.from(coverSubtitle).length<=10,'cover subtitle fixture must respect the product limit');
  let originalSource;
  const f=await gate2CoverPlan(t,{visual:true,coverRequirements:{frame:true,subtitle:true,title:false},coverFrameSeconds:originalEvidence?8:1,
   async sourceFactory(cwd){
@@ -104,12 +109,46 @@ with wave.open(str(p/'silence.wav'),'wb') as out:
  const source=readFileSync(join(root,'packages/settings/video-settings/src/engine.ts'),'utf8');
  const start=source.indexOf('        const snapshot: RenderSnapshot ='),end=source.indexOf('        renderInput = input;',start);
  assert.ok(start>=0&&end>start);
- const code=ts.transpileModule('export function construct(){'+source.slice(start,end)+'return input}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ // The projected slice reads the Engine's own cover-input declaration, which lives outside the
+ // extracted range. Carry that exact declaration into the projection instead of a hand-written
+ // stand-in, so the test cannot drift from the product definition again.
+ const coverStart=source.indexOf('    const coverInputs = {');
+ assert.ok(coverStart>=0,'engine must declare its cover inputs before the projected slice');
+ let depth=0,coverEnd=coverStart;
+ for(;coverEnd<source.length;coverEnd++){const character=source[coverEnd];if(character==='{')depth++;else if(character==='}'&&--depth===0){coverEnd=source.indexOf('\n',coverEnd);break;}}
+ assert.ok(depth===0&&coverEnd>coverStart,'cover input declaration must be a complete statement');
+ const coverDefinition=source.slice(coverStart,coverEnd);
+ assert.match(coverDefinition,/trusted\?\.coverSource/);assert.match(coverDefinition,/trusted\?\.reusedCovers/);
+ assert.equal(source.slice(start,end).includes('const coverInputs'),false,'the extracted slice must not redeclare the cover inputs');
+ // Every outer variable the projected slice reads must be supplied here: the carried declaration
+ // above and the parameters below. A later Engine change that reads another outer variable fails
+ // this assertion instead of surfacing as an opaque ReferenceError inside the projection.
+ const projected='function construct(){'+coverDefinition+'\n'+source.slice(start,end)+'\nreturn input}';
+ const declared=new Set(),read=new Set();
+ const declare=name=>{if(ts.isIdentifier(name))declared.add(name.text);else if(ts.isObjectBindingPattern(name)||ts.isArrayBindingPattern(name))for(const element of name.elements)if(!ts.isOmittedExpression(element))declare(element.name);};
+ const scan=node=>{
+  if(ts.isTypeNode(node)||ts.isInterfaceDeclaration(node)||ts.isTypeAliasDeclaration(node)||ts.isBindingElement(node))return;
+  if(ts.isVariableDeclaration(node)||ts.isParameter(node))declare(node.name);
+  if(ts.isFunctionDeclaration(node)&&node.name)declared.add(node.name.text);
+  if(ts.isPropertyAccessExpression(node)){scan(node.expression);return;}
+  if(ts.isPropertyAssignment(node)){scan(node.initializer);return;}
+  if(ts.isShorthandPropertyAssignment(node)){read.add(node.name.text);return;}
+  if(ts.isIdentifier(node)){read.add(node.text);return;}
+  ts.forEachChild(node,scan);
+ };
+ scan(ts.createSourceFile('projection.ts',projected,ts.ScriptTarget.ES2022,true,ts.ScriptKind.TS));
+ const supplied=['selected','request','dialoguePlan','linkage','sourceBinding','sourceInspection','id','version','caps','subtitleDisplay','runRoot','clip','dialogueRevision','trusted','pauseAsr','clone','randomUUID','styleSha256'];
+ assert.deepEqual([...read].filter(name=>!declared.has(name)&&!supplied.includes(name)&&name!=='undefined').sort(),[],
+  'the projection must supply every outer variable the Engine slice reads');
+ const code=ts.transpileModule('export function construct(){'+coverDefinition+'\n'+source.slice(start,end)+'return input}',{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const exports={},linkage={workId:reservation.workId,displayId:reservation.displayId,operationId:f.operationId,reservationId:reservation.reservationId};
- new Function('exports','selected','request','dialoguePlan','linkage','sourceBinding','sourceInspection','id','version','caps','subtitleDisplay','runRoot','clip','dialogueRevision','trusted','clone','randomUUID','styleSha256',code)
+ // pauseAsr stays a parameter: the Engine assigns it in earlier branches this slice cannot carry.
+ new Function('exports','selected','request','dialoguePlan','linkage','sourceBinding','sourceInspection','id','version','caps','subtitleDisplay','runRoot','clip','dialogueRevision','trusted','clone','randomUUID','styleSha256','pauseAsr',code)
   (exports,selected,{task:f.task,targets},null,linkage,f.selection.sourceBinding,undefined,{ownerKey:f.begun.ownerKey},reservation.version,
-   {rendererIdentity:f.selection.rendererIdentity},undefined,outputRoot,clip,undefined,undefined,structuredClone,randomUUID,styleSha256);
+   {rendererIdentity:f.selection.rendererIdentity},undefined,outputRoot,clip,undefined,undefined,structuredClone,randomUUID,styleSha256,undefined);
  const input=exports.construct.call({bindings:{runtime}});
+ // This run supplies no trusted revision, so the Engine's own definition contributes no inherited cover inputs.
+ assert.deepEqual([input.coverSource,input.reusedCovers,input.pauseAsr],[undefined,undefined,undefined]);
  input.execution={schemaVersion:1,scratchRoot:'tmp',budgetMs:120000,remainingTimeoutMs:120000};input.requestSha256=styleSha256(input);
  const requestPath=join(outputRoot,'request.json');await writeFile(requestPath,JSON.stringify(input));
  run('python3',['-B',join(media,'render_settings.py'),'--request',requestPath],150000);

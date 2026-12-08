@@ -152,8 +152,9 @@ export class SessionCommandController {
     return this.agents.serializeImageAdmission(agent, async () => {
       try {
         await this.requireModel(request)
-        if (request.reasoningEffortSource !== undefined && request.reasoningEffortSource !== 'user'
-          || request.reasoningEffortSource === 'user' && request.reasoningEffort === undefined) {
+        const source: unknown = request.reasoningEffortSource
+        if (source !== undefined && source !== 'user'
+          || source === 'user' && request.reasoningEffort === undefined) {
           throw new RemoteError('gateway/bad-request', 'reasoningEffortSource must be user with an explicit reasoningEffort', {})
         }
         const selected: AgentModelSelection = {
@@ -166,11 +167,23 @@ export class SessionCommandController {
         }
         await this.ctx.llm.resolveCallConfig(selected)
         agent.model.select(selected)
-        void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
-          this.ctx.logger.warn(
-            `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,
-          )
-        })
+        // A proven user effort must be durable before the acknowledgement: the next Session reads the saved default.
+        // Any other selection keeps the background save, so consecutive switches are never blocked by persistence.
+        if (selected.reasoningEffortSource === 'user') {
+          try {
+            await this.ctx.agentDefaultModel.saveSelection(selected)
+          } catch (error: unknown) {
+            this.ctx.logger.warn(
+              `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,
+            )
+          }
+        } else {
+          void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
+            this.ctx.logger.warn(
+              `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,
+            )
+          })
+        }
         return { selected: { ...selected } }
       } catch (error) {
         if (remoteErrorOf(error) !== undefined) throw error
@@ -334,6 +347,8 @@ export class SessionCommandController {
         const content = await this.ctx.attachments.admitPromptContent(admission.content)
         const message: UserMessage = createUserMessage({ content, source })
         this.agents.assertCurrentAgent(agent)
+        // A live blank Session follows the marked default until its first request: record it before the followup.
+        this.agents.seedDefaultUserEffort(agent)
         using binding = this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, request.requestId)
         if (request.mode === 'steer') agent.steer(message)
         else agent.followup(message)

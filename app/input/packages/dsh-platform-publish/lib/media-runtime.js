@@ -6,7 +6,7 @@ import { PlatformBridgeError } from './contracts.js';
 export const MEDIA_RUNTIME_PACKAGE = '@baishang-ai/dsh-media-runtime-darwin-arm64';
 
 // BEGIN release proof binding: generated from the verified media runtime.
-const proofManifestSha256 = '596dc3919e6ad3c96c500894d62e0f3f9019a54fe8c67ef488cb41fe85791622';
+const proofManifestSha256 = 'bc61738efcd07d16052d14264b9f07b1b9354edb2db39954324679c9093e5b34';
 export const BUNDLED_MEDIA_RUNTIME_PINS = Object.freeze({
   ffmpeg: Object.freeze({ sha256: '00a5a0329d4e014b403fcaaa7404e48af0bd436e966ba3041a1359a2c21bde04', version: '8.0.3-huizuo.11-subtitle-silence' }),
   ffprobe: Object.freeze({ sha256: '61c38f568b7b9a57cda2d0b0d2313ede60bab858d6cdc83c813e6dba2bcc8cc8', version: '8.0.3-huizuo.11-subtitle-silence' }),

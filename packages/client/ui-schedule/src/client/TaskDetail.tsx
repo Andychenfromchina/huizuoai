@@ -2,7 +2,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { DirectoryAccess, UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ScheduleCatalogEntry, ScheduleCreateRequest, ScheduleEditRequest, ScheduleId } from '@deepseek-ai/dsh-schedule/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -12,6 +13,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { CatalogFeedback } from './CatalogFeedback.tsx'
 import { DeliveryHistory, type DeliveryHistoryInjected } from './DeliveryHistory.tsx'
+import { ChannelsReadAccount, type ChannelsAccountCall } from './ChannelsReadAccount.tsx'
 import type { CatalogDeleteOutcome, CatalogSnapshot } from './catalog-source.ts'
 import { TaskEditorFields, draftTarget, newTaskDraft, projectChoices, reapplyTaskDraft, taskDraft, taskDraftIssue, taskDraftPatch } from './TaskEditorFields.tsx'
 import type { TaskEditorDraft } from './TaskEditorFields.tsx'
@@ -57,6 +59,10 @@ export type TaskDetailTab = 'rule' | 'records'
 
 /** Deletion, Host edit and run, saved-history, and linked-Session actions one task's detail calls. */
 export interface TaskDetailInjected extends DeliveryHistoryInjected {
+  /** The current member whose plan and candidate list may be displayed. */
+  readonly hooks: { readonly channelMember: UiWorkspace['directoryAccess'] }
+  /** Query or explicitly confirm the read-only binding through the protected schedule Remote. */
+  readonly loadChannelsAccount?: ChannelsAccountCall
   /** Host-owned edit, run, and new-Session interval actions. */
   readonly hostActions: HostTaskActions
   /**
@@ -81,7 +87,7 @@ export interface TaskDetailInjected extends DeliveryHistoryInjected {
 }
 
 /** One task's detail, as the Tasks page and the task tab both compose it. */
-type TaskDetailCommonProps = TaskDetailInjected
+type TaskDetailCommonProps = Omit<TaskDetailInjected, 'hooks'> & { readonly channelMember: DirectoryAccess }
   & TaskEditorStoreProps
   & PropsLocale<'schedule.manager'>
   & Pick<PropsRuntime<'main'>, 'useSessions' | 'useWorkspaces'>
@@ -112,6 +118,40 @@ type TaskDetailCommonProps = TaskDetailInjected
     /** Close this detail; a view with no list to return to omits the control. */
     readonly onClose?: () => void
   }
+
+/** Read the latest outcome for this exact saved inbox receipt; an unreachable history never changes the schedule. */
+function ScheduleAdmission({ task, loadHistory, t }: Pick<TaskDetailInjected, 'loadHistory'> &
+  PropsLocale<'schedule.manager'> & { task: ScheduleCatalogEntry }) {
+  const last = task.lastDelivery
+  const [fact, setFact] = useState<{ key: string; status: 'blocked' | 'entered'; reason?: string }>()
+  const key = JSON.stringify([task.id, task.updatedAt, last?.targetSessionId, last?.messageId, last?.scheduledAt])
+  const id = task.id
+  const active = task.executionActive === true
+  const message = last?.messageId
+  const target = last?.targetSessionId
+  const at = last?.scheduledAt
+  useEffect(() => {
+    if (!message || !target || !at) return
+    let subscribed = true
+    setFact(undefined)
+    void loadHistory({ id, limit: 1, includeOutcomes: true }).then((answer) => {
+      if (!subscribed || !answer.ok || !('records' in answer.value) || answer.value.id !== id) return
+      const row = answer.value.records[0]
+      if (row?.messageId !== message || row.targetSessionId !== target || row.scheduledAt !== at) return
+      const outcome = row.outcome
+      if (!outcome || !Number.isInteger(outcome.evidenceSeq)) return
+      if (outcome.status === 'failed' || outcome.status === 'not_started' && outcome.firstStage === 'admission')
+        setFact({ key, status: 'blocked', ...(outcome.reason ? { reason: outcome.reason } : {}) })
+      else if (outcome.status === 'read' || outcome.status === 'login_required') setFact({ key, status: 'entered' })
+    }).catch(() => {})
+    return () => { subscribed = false }
+  }, [id, key, message, target, at, active, loadHistory])
+  const current = fact?.key === key ? fact : undefined
+  return <p>{t('rule.definitionSaved')}{' · '}
+    {t(current?.status === 'blocked' ? 'rule.latestBlocked' : current?.status === 'entered' ? 'rule.admitted' : 'rule.admissionUnverified')}
+    {current?.reason && <> · <code>{current.reason}</code></>}
+  </p>
+}
 
 /** New and existing tasks use the same editable page; only submission and saved-task actions differ. */
 export type TaskDetailProps = TaskDetailCommonProps & ({
@@ -148,7 +188,7 @@ export interface TaskDetailController {
  * @returns the shown task and catalog row, its element id, its confirmation, and the detail props.
  */
 export function useTaskDetail(
-  injected: TaskDetailInjected & TaskEditorStoreProps & PropsLocale<'schedule.manager'> & Pick<PropsRuntime<'main'>, 'useSessions' | 'useWorkspaces'>,
+  injected: InjectFace<TaskDetailInjected> & TaskEditorStoreProps & PropsLocale<'schedule.manager'> & Pick<PropsRuntime<'main'>, 'useSessions' | 'useWorkspaces'>,
   catalog: CatalogSnapshot<ScheduleCatalogEntry>,
   taskId: ScheduleId | undefined,
 ): TaskDetailController {
@@ -156,6 +196,7 @@ export function useTaskDetail(
   const [tab, setTab] = useState<TaskDetailTab>('rule')
   const [confirmId, setConfirmId] = useState<ScheduleId | null>(null)
   const id = useId()
+  const channelMember = injected.useChannelMember(snapshot => snapshot)
   const savedDraft = injected.useStore(state => taskId === undefined ? undefined : state.drafts[`task:${taskId}`])
   useEffect(() => {
     setRetained(null)
@@ -171,6 +212,7 @@ export function useTaskDetail(
     record, task,
     props: {
       ...injected,
+      channelMember,
       status: catalog.status,
       deleting: catalog.deleting,
       id,
@@ -352,10 +394,18 @@ function TaskDetailView(props: TaskDetailProps): ReactNode {
         {tab === 'rule' && <>
           {task !== undefined && <>
             <header className={css.detailHeader}><h2 className={css.readonlyName}>{task.title}</h2></header>
+            {props.authoritative && <ScheduleAdmission
+              key={JSON.stringify([props.channelMember.ownerKey, props.channelMember.generation, task.id])}
+              task={task} loadHistory={loadHistory} t={t} />}
             <div className={css.nextRun}><p>{task.status === 'active'
               ? <>{t('detail.nextRun')} <time dateTime={nextRunAt}>{next?.absolute}</time>{' '}
                 <span className={css.nextRunRelative}>{next?.relative}</span></>
               : t(`status.${task.status}`)}</p></div>
+            {props.authoritative && task.kind === 'rrule' && task.status === 'active' && task.target.kind === 'session' && props.loadChannelsAccount
+              && props.channelMember.allowed && props.channelMember.ownerKey && <ChannelsReadAccount
+              key={JSON.stringify([task.target.sessionId, task.updatedAt, props.channelMember.ownerKey, props.channelMember.generation])}
+              id={task.id} sessionId={task.target.sessionId} load={props.loadChannelsAccount}
+              disabled={busy || dirty} t={t} />}
             {linkedId !== undefined && linkedState !== 'available' && task.target.kind === 'session'
               && <p className={css.detailNotice} role="status">{t(linkedState === 'archived' ? 'detail.sessionArchived'
                 : linkedState === 'loading' ? 'detail.sessionLoading' : 'detail.sessionUnavailable')}</p>}
@@ -384,7 +434,7 @@ function TaskDetailView(props: TaskDetailProps): ReactNode {
           {failure === null && issue !== undefined && issue !== 'incomplete'
             && <p className={css.saveFailure} role="status">{t(issue)}</p>}
         </>}
-        {tab === 'records' && task !== undefined && <DeliveryHistory id={task.id} latestMessageId={task.lastDelivery?.messageId}
+        {tab === 'records' && task !== undefined && <DeliveryHistory id={task.id} latestMessageId={task.lastDelivery?.messageId} executionActive={executionActive}
           timeZone={recordTimeZone(task)} loadHistory={loadHistory} onOpenSession={onOpenSession}
           sessionTitles={Object.fromEntries(choices.map(choice => [choice.value, choice.label]))}
           availableSessionIds={sessions.ids.filter(value => sessionLinkState(value, sessions, workspaces) === 'available')} t={t} />}

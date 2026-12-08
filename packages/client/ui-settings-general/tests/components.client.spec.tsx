@@ -3,7 +3,7 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, bindSnapshotSelector, makeTranslate, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
@@ -234,14 +234,23 @@ describe('current version', () => {
     ['当前版本：1.2.3-rc.4', zh],
   ])('renders the localized release label %s', (expected, dictionary) => {
     vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
-    const translate: TriggerContentProps['t'] = (key, params) => {
-      let text = (dictionary as Record<string, string>)[key] ?? key
-      for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
-      return text
-    }
+    const translate = makeTranslate(dictionary)
     render(<CurrentVersionRow {...kit} t={translate} />)
     expect(screen.getByText(expected)).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('shows the installed runtime fingerprint next to the public release label', async () => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '0.2.2.1.109')
+    vi.stubEnv('DSH_CLIENT_RELEASE_ID', 'huizuo-109-unified-r1')
+    vi.stubGlobal('dshDesktop', { runtimeIdentity: { read: async () => ({
+      status: 'recorded', buildNumber: '109', buildId: 'huizuo-source-9915f37c6ce4',
+    }) } })
+    try {
+      const view = render(<CurrentVersionRow {...kit} t={key => key} />)
+      await waitFor(() => { expect(view.container.textContent).toContain('huizuo-source-9915f37c6ce4') })
+      expect(view.container.textContent).toContain('huizuo-109-unified-r1')
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('includes the product build number when supplied', () => {
@@ -258,11 +267,7 @@ describe('current version', () => {
     vi.stubEnv('DSH_CLIENT_VERSION', '0.2.2.1.107')
     vi.stubEnv('DSH_CLIENT_BUILD_NUMBER', '107')
     vi.stubEnv('DSH_CLIENT_RELEASE_ID', 'huizuo-source-a91c3873866d')
-    const translate: TriggerContentProps['t'] = (key, params) => {
-      let text = (dictionary as Record<string, string>)[key] ?? key
-      for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
-      return text
-    }
+    const translate = makeTranslate(dictionary)
     const view = render(<CurrentVersionRow {...kit} t={translate} />)
     expect(view.container.textContent).toBe(expected)
     expect(view.container.children).toHaveLength(1)

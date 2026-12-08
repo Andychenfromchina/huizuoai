@@ -888,7 +888,8 @@ test('an uncertain read preserves only a specifically proven zero-submit record'
  assert.equal(projectTaskResult({...base,records:{wechat_channels:zero}}).platforms.wechat_channels.state,'FILE_SELECTED');
  for(const record of [{...zero,submit_actions:null},{...zero,submit_actions:1},{...zero,state:'UNKNOWN_AFTER_SUBMIT',publication:'UNKNOWN'}]) {
   const row=projectTaskResult({...base,records:{wechat_channels:record}}).platforms.wechat_channels;
-  assert.equal(row.state,'UNKNOWN_AFTER_SUBMIT');assert.equal(row.may_have_submitted,true);assert.equal(row.next,'RESUME');
+  // A platform that may already have submitted is only ever told to read its original operation again.
+  assert.equal(row.state,'UNKNOWN_AFTER_SUBMIT');assert.equal(row.may_have_submitted,true);assert.equal(row.next,'STATUS_READ_ONLY');
  }
  const held=projectTaskResult({...base,records:{wechat_channels:{...zero,needs_support:{code:'ORIGINAL_ERROR'}}}}).platforms.wechat_channels;
  assert.equal(held.state,'FILE_SELECTED');assert.equal(held.next,'NEEDS_SUPPORT');
@@ -994,4 +995,145 @@ test('r40 current KH possible submission remains read-only with incomplete recov
  assert.equal(r.platforms.kuaishou.next,'STATUS_READ_ONLY');assert.equal(r.platforms.kuaishou.may_have_submitted,true);assert.equal(r.card,undefined);
  const p=Object.values(f.host.readRecord().pipelines).find(x=>x.kind==='publish');assert.deepEqual(p.data.platforms.wechat_channels,f.before.wechat_channels);assert.deepEqual(p.data.platforms.douyin,f.before.douyin);
  assert.ok(f.seen.direct>0);assert.equal(f.seen.status??0,0);
+});
+
+for (const reupload of [true, undefined]) test(`publish refuses a nonempty repost list before any platform call (reupload=${reupload})`, async t => {
+  const {host, seen} = await fixture(t);
+  host.human('我已删除快手原草稿，请把同一成片重新上传到快手。');
+  const calls = [];
+  const execute = host.ctx.tools.execute;
+  host.ctx.tools.execute = input => {
+    if (input.name.startsWith('platform_publish_')) calls.push(input.name);
+    return execute(input);
+  };
+  const result = await host.call('publish', {
+    version:1, platforms:['kuaishou'], ...(reupload ? {reupload} : {}),
+    intentResolution:{cleanupFacts:[{platform:'kuaishou',kind:'DRAFT_ABSENT'}], repostDeletedPlatforms:['kuaishou']},
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(result.error?.code, 'REUPLOAD_CLEANUP_FACT_REQUIRED', JSON.stringify(result));
+  assert.equal(seen.direct, 0);
+  assert.equal(seen.reads, 0);
+});
+
+test('an empty repost list keeps the normal confirmation path when reupload is omitted', async t => {
+  const {host} = await fixture(t);
+  const result = await host.call('publish', {
+    version:1, platforms:['kuaishou'],
+    intentResolution:{cleanupFacts:[{platform:'kuaishou',kind:'DRAFT_ABSENT'}], repostDeletedPlatforms:[]},
+  });
+  assert.equal(result.card.card_id, 'native-first-card');
+});
+
+test('deleted unsubmitted Kuaishou draft keeps its accepted facts and the original one-platform confirmation', async t => {
+  const {host, seen} = await fixture(t);
+  const cardId = 'a'.repeat(32);
+  const resolution = {cleanupFacts:[{platform:'kuaishou', kind:'DRAFT_ABSENT'}], repostDeletedPlatforms:[]};
+  seen.directResult = {status:'CONFIRMATION_REQUIRED',card:{card_id:cardId, platforms:['kuaishou']}};
+  const first = await host.call('publish', {version:1, platforms:['kuaishou']});
+  assert.equal(first.card.card_id, cardId);
+  const record = host.records.get(SID), p = Object.values(record.pipelines).find(x => x.kind === 'publish');
+  p.data.reupload = {requestSource:'original',resolution, platforms:{kuaishou:{state:'CLOSED',proof:{persisted:true},
+    binding:{platform:'kuaishou',submit_attempted:false}}}};
+  host.records.save(SID, record);
+  host.human('我已删除快手原草稿，为什么还会卡住，请修软件');
+  const explain = await host.call('publish',{version:1, platforms:['kuaishou']});
+  assert.equal(explain.publication ?? explain.result?.publication, 'NO_ACTION_THIS_TURN', JSON.stringify(explain));
+  assert.equal(seen.direct, 1);
+  host.human('确认只发快手一次');
+  await host.call('publish', {version:1, platforms:['kuaishou']});
+  assert.equal(seen.direct, 2);
+  assert.deepEqual(seen.lastDirect.platforms,['kuaishou']);
+  assert.equal(seen.lastDirect.confirmationId,cardId);
+  assert.deepEqual(seen.lastDirect.intentResolution,resolution);
+});
+
+test('explicit reupload can reuse the bound cleanup source on a later turn', async t => {
+  const {host, seen} = await fixture(t);
+  const cardId='c'.repeat(32);
+  seen.directResult={status:'CONFIRMATION_REQUIRED',card:{card_id:cardId, platforms:['kuaishou']}};
+  await host.call('publish',{version:1,platforms:['kuaishou']});
+  const rec=host.records.get(SID), p=Object.values(rec.pipelines).find(p=>p.kind==='publish');
+  const resolution={cleanupFacts:[{platform:'kuaishou',kind:'DRAFT_ABSENT',source:{humanMessageId:'old-human'}}],repostDeletedPlatforms:[]};
+  p.data.taskIntentId='d'.repeat(64);
+  p.data.platforms.kuaishou.intentId='e'.repeat(64);
+  p.data.reupload={requestSource:'original',resolution,platforms:{kuaishou:{state:'CLOSED',proof:{persisted:true},
+    binding:{platform:'kuaishou',manifest_sha256:manifestHash,submit_attempted:false,task_intent_id:p.data.taskIntentId,
+      intent_id:p.data.platforms.kuaishou.intentId}}}};
+  host.records.save(SID,rec);
+  host.human('请把这条成片重新发布到快手。');
+  const value=await host.call('publish',{version:1,platforms:['kuaishou'],reupload:true});
+  assert.equal(value.overall,'NEEDS_CONFIRMATION',JSON.stringify(value));
+  assert.deepEqual(seen.lastDirect.intentResolution,resolution);
+  assert.equal(p.data.reupload.requestSource,'original');
+});
+for (const terminal of ['SUBMITTED','UNKNOWN_AFTER_SUBMIT']) test('5923 local adapter single Kuaishou submission '+terminal, async t=>{
+ const {host,seen}=await fixture(t), platform='kuaishou', id='a'.repeat(32), child='b'.repeat(64), root='c'.repeat(64);
+ seen.directResult={status:'CONFIRMATION_REQUIRED',card:{card_id:id,platforms:[platform]}};
+ const first=await host.call('publish',{version:1,platforms:[platform]});
+ const rec=host.records.get(SID),p=Object.values(rec.pipelines).find(x=>x.kind==='publish');
+ p.data.reupload={resolution:{cleanupFacts:[{platform,kind:'DRAFT_ABSENT',source:{humanMessageId:'recorded'}}],repostDeletedPlatforms:[]},platforms:{kuaishou:{state:'CLOSED',proof:{persisted:true},binding:{platform,submit_attempted:false}}}};
+ host.records.save(SID,rec);
+ host.human('确认只发快手一次');
+ seen.directResult={status:terminal,publish_task:{task_id:root,platforms:{kuaishou:{state:terminal,intent_id:child,may_have_submitted:true,next:terminal==='SUBMITTED'?'NONE':'STATUS_READ_ONLY'}}}};
+ const submitted=await host.call('publish',{version:1,platforms:[platform]});
+ assert.equal(seen.direct,2);assert.equal(seen.lastDirect.confirmationId,id);
+ assert.equal(submitted.platforms.kuaishou.next,terminal==='SUBMITTED'?'NONE':'STATUS_READ_ONLY',JSON.stringify(submitted));
+ host.human('把这条成片发布到快手。');
+ await host.call('publish',{manifestPath:first.manifestPath,platforms:[platform]});
+ assert.equal(seen.direct,2);assert.equal(seen.resumes??0,0);
+});
+
+test('a numbered work and its version preserve exactly the named publication destinations', async () => {
+  const {productionPublishPlatforms} = await import('../../app/input/packages/dsh-platform-publish/lib/publish-consent.js');
+  for (const [rawText, expected] of [
+    ['把作品 202611300001 V2 发布到快手',['kuaishou']],
+    ['发布作品 202611300001 V2 到快手',['kuaishou']],
+    ['把作品 202611300001 V2 同时发布到抖音、视频号和快手',platforms],
+    ['把那条视频发到视频号',['wechat_channels']],
+    ['怎么把作品 202611300001 V2 发布到快手？',[]],
+    ['不要把作品 202611300001 V2 发布到快手',[]],
+  ]) assert.deepEqual(productionPublishPlatforms({rawText,humanMessageId:'m'},platforms),expected,rawText);
+});
+
+test('publish distinguishes absent capability before dispatch from UNKNOWN_TOOL after dispatch on the same request', async t => {
+  for (const registered of [false, true]) await t.test(registered ? 'entered executor' : 'absent at admission', async t => {
+    const { host, seen } = await fixture(t);
+    const target = ['douyin', 'wechat_channels'];
+    const execute = host.ctx.tools.execute;
+    let directCalls = 0;
+    host.ctx.tools.executable = name => name === 'platform_publish_direct' && !registered ? undefined : { name };
+    host.ctx.tools.execute = async input => {
+      if (input.name !== 'platform_publish_direct') return execute(input);
+      directCalls++;
+      return { results: [{ callId: input.calls[0].id, result: {
+        isError: true, error: { info: { code: 'UNKNOWN_TOOL' } },
+        content: [{ type: 'text', text: 'Error: UNKNOWN_TOOL' }],
+      } }], additionalContexts: [], concluded: false };
+    };
+    const first = await host.call('publish', { version: 1, platforms: target });
+    const pipeline = () => Object.values(host.readRecord().pipelines).find(p => p.kind === 'publish');
+    const attempt = pipeline().steps.find(s => s.stage === 'publish' && s.name === 'platform_publish_direct');
+    assert.equal(attempt.state, registered ? 'STARTED' : 'FAILED');
+    if (!registered) {
+      assert.equal(attempt.toolOutcome, 'NOT_DISPATCHED');
+      assert.equal(attempt.execution.state, 'NOT_STARTED');
+    }
+    // Reopen with the same binding. An unreadable status cannot clear an ambiguous write.
+    const previous = host.ctx.tools.execute;
+    host.ctx.tools.execute = async input => {
+      if (input.name !== 'platform_publish_status_read') return previous(input);
+      throw Object.assign(new Error('status unavailable'), { code: 'UNKNOWN_TOOL' });
+    };
+    const resumed = await host.call('publish', { manifestPath: first.manifestPath, expectedPublishBinding: first.publishBinding.revision, platforms: target });
+    for (const pf of target) {
+      const row = resumed.platforms[pf];
+      assert.equal(row.may_have_submitted, registered);
+      assert.equal(row.state, registered ? 'UNKNOWN_AFTER_SUBMIT' : 'FAILED_NO_WRITE');
+      if (registered) assert.equal(row.next, 'STATUS_READ_ONLY');
+      else assert.equal(row.publication, 'NOT_SUBMITTED');
+    }
+    assert.equal(directCalls, registered ? 1 : 0);
+    assert.equal(seen.resumes ?? 0, 0);
+  });
 });

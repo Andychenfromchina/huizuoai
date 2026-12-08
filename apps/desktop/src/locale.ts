@@ -1,6 +1,17 @@
 /** Typed shell copy for every shipped language owned by the Electron shell. */
 
 export const en = {
+  localAcceptanceTitle: '{product} · Local acceptance (signed out)',
+  rootActionFailed: 'ROOT action incomplete',
+  rootPreserveFailure: 'Success is unconfirmed. Do not retry, change the ID or reimport. Keep the original execution record.',
+  rootResultUnknown: 'Result unknown',
+  rootQuestions: 'Controlled ROOT questions',
+  rootLoadIntent: 'Load this question intent',
+  rootIntentBound: 'Intent bound',
+  rootBoundNotice: 'Bound to this Host. The single-question limit is inactive. No question submitted or charge made.',
+  rootEnableLimit: 'Enable the single-question limit',
+  rootLimitEnabled: 'Single-question limit enabled',
+  rootLimitNotice: 'Only the limit is enabled. No question was automatically submitted. Model dispatch and charges are unconfirmed.',
   cliCommandMenu: 'Manage dsh Command…',
   cliCommandTitle: 'Manage dsh Command',
   cliCommandLocation: 'Desktop command: {path}',
@@ -182,6 +193,17 @@ export const en = {
 export type DesktopMessages = { readonly [Key in keyof typeof en]: string }
 
 export const zh = {
+  localAcceptanceTitle: '{product} · 本地验收（未登录）',
+  rootActionFailed: 'ROOT 受控动作未完成',
+  rootPreserveFailure: '未确认成功时不得重试、换 ID 或重新导入；请保留原执行记录核查。',
+  rootResultUnknown: '结果未知',
+  rootQuestions: 'ROOT 受控问答',
+  rootLoadIntent: '装入本次受控问答意图',
+  rootIntentBound: '本次意图已绑定',
+  rootBoundNotice: '已绑定当前 Host；尚未启用单问限额、提交问答或扣费。',
+  rootEnableLimit: '启用本次单问限额',
+  rootLimitEnabled: '本次单问限额已启用',
+  rootLimitNotice: '仅已启用一次问答限额；尚未自动提交问答，不代表模型已发送或已扣费。',
   cliCommandMenu: '管理 dsh 命令…',
   cliCommandTitle: '管理 dsh 命令',
   cliCommandLocation: 'Desktop 命令：{path}',
@@ -361,6 +383,17 @@ export const zh = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  localAcceptanceTitle: '{product} · ローカル検証（未ログイン）',
+  rootActionFailed: 'ROOT 操作未完了',
+  rootPreserveFailure: '成功が確認できるまで再試行、ID 変更、再インポートは行わず、元の実行記録を保管してください。',
+  rootResultUnknown: '結果不明',
+  rootQuestions: '制御付き ROOT 質問',
+  rootLoadIntent: '今回の質問の意図を読み込む',
+  rootIntentBound: '意図を関連付けました',
+  rootBoundNotice: '現在の Host に関連付けました。質問上限は無効です。送信も課金もありません。',
+  rootEnableLimit: '1 回の質問の上限を有効にする',
+  rootLimitEnabled: '1 回の質問の上限を有効にしました',
+  rootLimitNotice: '上限のみを有効にしました。質問は自動送信されていません。モデル送信と課金は未確認です。',
   cliCommandMenu: 'dsh コマンドを管理…',
   cliCommandTitle: 'dsh コマンドを管理',
   cliCommandLocation: 'デスクトップコマンド: {path}',
@@ -540,6 +573,17 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  localAcceptanceTitle: '{product} · Verificación local (sin sesión)',
+  rootActionFailed: 'Acción ROOT incompleta',
+  rootPreserveFailure: 'Éxito sin confirmar. No reintentes, cambies el ID ni vuelvas a importar. Conserva el registro original.',
+  rootResultUnknown: 'Resultado desconocido',
+  rootQuestions: 'Preguntas ROOT controladas',
+  rootLoadIntent: 'Cargar la intención de esta pregunta',
+  rootIntentBound: 'Intención vinculada',
+  rootBoundNotice: 'Vinculada al Host actual. El límite está inactivo. No se ha enviado ninguna pregunta ni realizado ningún cargo.',
+  rootEnableLimit: 'Activar el límite para una pregunta',
+  rootLimitEnabled: 'Límite para una pregunta activado',
+  rootLimitNotice: 'Solo se ha activado el límite. No se ha enviado ninguna pregunta automáticamente. El envío al modelo y el cargo están sin confirmar.',
   cliCommandMenu: 'Administrar el comando dsh…',
   cliCommandTitle: 'Administrar el comando dsh',
   cliCommandLocation: 'Comando de escritorio: {path}',
@@ -719,6 +763,17 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  localAcceptanceTitle: '{product} · Vérification locale (hors connexion)',
+  rootActionFailed: 'Action ROOT inachevée',
+  rootPreserveFailure: 'Succès non confirmé. Ne réessayez pas, ne changez pas d’identifiant et ne réimportez pas. Conservez le journal initial.',
+  rootResultUnknown: 'Résultat inconnu',
+  rootQuestions: 'Questions ROOT contrôlées',
+  rootLoadIntent: 'Charger l’intention de cette question',
+  rootIntentBound: 'Intention associée',
+  rootBoundNotice: 'Associée au Host actuel. La limite est inactive. Aucune question soumise et aucun débit effectué.',
+  rootEnableLimit: 'Activer la limite pour une question',
+  rootLimitEnabled: 'Limite pour une question activée',
+  rootLimitNotice: 'Seule la limite est activée. Aucune question soumise automatiquement. L’envoi au modèle et le débit restent à confirmer.',
   cliCommandMenu: 'Gérer la commande dsh…',
   cliCommandTitle: 'Gérer la commande dsh',
   cliCommandLocation: 'Commande de bureau : {path}',
@@ -898,6 +953,17 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  localAcceptanceTitle: '{product} · Lokale Prüfung (abgemeldet)',
+  rootActionFailed: 'ROOT-Aktion unvollständig',
+  rootPreserveFailure: 'Erfolg unbestätigt. Nicht erneut versuchen, die ID ändern oder erneut importieren. Das ursprüngliche Protokoll aufbewahren.',
+  rootResultUnknown: 'Ergebnis unbekannt',
+  rootQuestions: 'Kontrollierte ROOT-Fragen',
+  rootLoadIntent: 'Absicht dieser Frage laden',
+  rootIntentBound: 'Absicht verknüpft',
+  rootBoundNotice: 'Mit dem aktuellen Host verknüpft. Das Limit ist inaktiv. Keine Frage gesendet und keine Gebühr erhoben.',
+  rootEnableLimit: 'Limit für eine Frage aktivieren',
+  rootLimitEnabled: 'Limit für eine Frage aktiviert',
+  rootLimitNotice: 'Nur das Limit wurde aktiviert. Keine Frage automatisch gesendet. Modellaufruf und Abrechnung sind unbestätigt.',
   cliCommandMenu: 'dsh-Befehl verwalten…',
   cliCommandTitle: 'dsh-Befehl verwalten',
   cliCommandLocation: 'Desktop-Befehl: {path}',
@@ -1077,6 +1143,17 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  localAcceptanceTitle: '{product} · Локальная проверка (без входа)',
+  rootActionFailed: 'Действие ROOT не завершено',
+  rootPreserveFailure: 'Успех не подтверждён. Не повторяйте операцию, не меняйте ID и не импортируйте повторно. Сохраните исходную запись.',
+  rootResultUnknown: 'Результат неизвестен',
+  rootQuestions: 'Контролируемые запросы ROOT',
+  rootLoadIntent: 'Загрузить намерение запроса',
+  rootIntentBound: 'Намерение привязано',
+  rootBoundNotice: 'Привязано к текущему Host. Лимит не включён. Вопрос не отправлен, списаний не было.',
+  rootEnableLimit: 'Включить лимит на один вопрос',
+  rootLimitEnabled: 'Лимит на один вопрос включён',
+  rootLimitNotice: 'Включён только лимит. Вопрос не отправлялся автоматически. Отправка модели и списание не подтверждены.',
   cliCommandMenu: 'Управление командой dsh…',
   cliCommandTitle: 'Управление командой dsh',
   cliCommandLocation: 'Команда Desktop: {path}',
@@ -1256,6 +1333,17 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  localAcceptanceTitle: '{product} · Verificação local (sem sessão)',
+  rootActionFailed: 'Ação ROOT incompleta',
+  rootPreserveFailure: 'Sucesso não confirmado. Não tente novamente, não altere o ID nem importe de novo. Guarde o registo original.',
+  rootResultUnknown: 'Resultado desconhecido',
+  rootQuestions: 'Perguntas ROOT controladas',
+  rootLoadIntent: 'Carregar a intenção desta pergunta',
+  rootIntentBound: 'Intenção associada',
+  rootBoundNotice: 'Associada ao Host atual. O limite está inativo. Nenhuma pergunta enviada e nenhuma cobrança efetuada.',
+  rootEnableLimit: 'Ativar o limite para uma pergunta',
+  rootLimitEnabled: 'Limite para uma pergunta ativado',
+  rootLimitNotice: 'Só o limite foi ativado. Nenhuma pergunta enviada automaticamente. O envio ao modelo e a cobrança não estão confirmados.',
   cliCommandMenu: 'Gerenciar comando dsh…',
   cliCommandTitle: 'Gerenciar comando dsh',
   cliCommandLocation: 'Comando da área de trabalho: {path}',

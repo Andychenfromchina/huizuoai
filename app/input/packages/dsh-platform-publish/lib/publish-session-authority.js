@@ -60,6 +60,23 @@ export function createPublishSessionAuthority(ctx) {
         throw new PlatformBridgeError('PUBLISH_PLAN_OWNER_INVALID','定时计划只能由其当前Host主员工驱动执行',409);
       return ctx.get('schedule')?.captureDelivery(agent.id,messageId);
     },
+    /**
+     * The member-confirmed Channels account of one saved schedule, read from the schedule service's own record under
+     * the current member's admission. Tool arguments never supply an account.
+     * @param {object} agent The Host main agent driving the delivery.
+     * @param {string} scheduleId Schedule the current delivery belongs to.
+     * @returns {Promise<{version: string, bindingRevision: string, accountId: string, displayName: string}|null>} The
+     *   binding for the current definition version, or null when there is none or it cannot be read.
+     */
+    async scheduleChannelsAccount(agent,scheduleId) {
+      if(!isRuntimeRoot(agent)||ctx.sessions?.get?.(agent.id)!==agent.session||agent.status!=='running'||ctx.agents.currentInitiator?.()!==agent)
+        throw new PlatformBridgeError('PUBLISH_PLAN_OWNER_INVALID','定时计划只能由其当前Host主员工驱动执行',409);
+      const schedule=ctx.get('schedule'),persistence=ctx.get('sessionPersistence'),admission=persistence?.captureAdmission?.();
+      if(typeof schedule?.channelsReadAccount!=='function'||!admission)return null;
+      const current=await schedule.channelsReadAccount({id:scheduleId,sessionId:agent.id},undefined,()=>persistence.assertAdmission(admission));
+      return current?.code||!current?.accountId||!current.bindingRevision?null
+        :{version:current.version,bindingRevision:current.bindingRevision,accountId:current.accountId,displayName:current.displayName};
+    },
   });
 }
 

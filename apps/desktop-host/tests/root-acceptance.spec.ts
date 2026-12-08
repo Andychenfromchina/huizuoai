@@ -146,7 +146,7 @@ describe('createRootAcceptanceControl', () => {
   })
 
   it('rejects an activation receipt that does not echo the fixed intent', async () => {
-    const activate: RootAcceptanceActivator = async (fixed) => ({ ...armedReceipt(fixed), memberId: 'member-2' })
+    const activate: RootAcceptanceActivator = async fixed => ({ ...armedReceipt(fixed), memberId: 'member-2' })
     const { control } = setup(activate)
     await control(bind(intent()))
     await expect(control({ type: 'root-acceptance-trigger', requestId: 2 }))

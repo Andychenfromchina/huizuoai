@@ -116,3 +116,36 @@ test('stages: an answered model error is model_response; a failure before dispat
   assert.equal(classifyFailure(record, {}).stage, 'unknown');
   assert.equal(classifyFailure(record, {}).kind, 'unknown_hop');
 });
+
+test('a platform dispatch waiting for its acknowledgement keeps the original request', async () => {
+  const client = billing('not_found');
+  const step = createAutoRetryStep({ client: client.client });
+  const proxy = facts({ sendingMarked: true, providerContacted: false, usageAuthority: 'server_proxy' });
+  const failure = { code: 'TRANSPORT' };
+  step.attemptStarted();
+  const decision = await step.onFailure(failure, proxy);
+  assert.equal(decision.stage, 'model_request');
+  assert.equal(decision.action, 'stop');
+  assert.equal(decision.reason, 'PROXY_RESULT_REQUIRES_RECONCILIATION');
+  assert.equal(decision.ref, step.requestId);
+  assert.equal(client.calls.recover.length, 0);
+  assert.equal(classifyFailure(failure, { ...proxy, responseStatus: 502 }).stage, 'model_response');
+});
+
+
+test('old and current proxy 429 diagnostics keep the original for reconciliation', async () => {
+  for (const stage of ['after_provider', 'proxy_response']) {
+    const { client, calls } = billing('unknown');
+    const step = createAutoRetryStep({ client, sleep: async () => assert.fail('no proxy retry') });
+    const error = { code: 'PROXY_DISPATCH_UNKNOWN', message: 'unknown' };
+    const observed = { sendingMarked: true, providerContacted: false, responseStatus: 429, usageAuthority: 'server_proxy',
+      billing: { operation: 'proxy_dispatch', kind: 'http', stage, httpStatus: 429 } };
+    const original = step.identity();
+    step.attemptStarted();
+    assert.equal(classifyFailure(error, observed).kind, 'never');
+    const decision = await step.onFailure(error, observed);
+    assert.equal(decision.reason, 'PROXY_RESULT_REQUIRES_RECONCILIATION');
+    assert.equal(decision.ref, original.requestId);
+    assert.deepEqual(calls, { recover: [], cancel: [] });
+  }
+});

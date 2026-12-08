@@ -1,0 +1,334 @@
+{
+  "schema": "native-postprocess-routing-fixture.v1",
+  "sources": [
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r36/GENERATION2-DELTA-529-536-20261115T150627374841Z.json",
+      "sha256": "926f764688d58164d34647d58828934e9a80030dbe2f59399b9d8a8e11b46b8f"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r36/GENERATION2-DELTA-536-586-20261115T150756606656Z.json",
+      "sha256": "f0dc256e604397eed5df7ed0c8cb7fac1c1edaafa6e3f19a0593d5dadb8470a3"
+    },
+    {
+      "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/normal-acceptance-r36/GENERATION2-DELTA-607-636-20261115T151155363804Z.json",
+      "sha256": "2be5f2ad014e36170cafefc2e1690bb69d1786790e42aeb7609445007a12a02c"
+    }
+  ],
+  "events": [
+    {
+      "type": "turn/start",
+      "seq": 532,
+      "time": 1794755175465,
+      "data": {
+        "turn": 5
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 535,
+      "time": 1794755175495,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "继续做好刚才那条视频的字幕和封面。封面大字写“按下回车”，小字写“这是我们最后的机会”，用第8秒两个人同框的画面，按照我保存的样式，把抖音、视频号和快手的横版、竖版封面都做齐。"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "9f449622-f4f0-4251-be9e-e4bb04c3bae6",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "460c1a0c-a2da-4e7f-aa23-f6c119417c46"
+      },
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 549,
+      "time": 1794755211852,
+      "data": {
+        "turn": 5,
+        "step": 2,
+        "callId": "call_00_bM1cSuOSCGOTncJ8hI445252",
+        "name": "produce_video",
+        "arguments": "{\"coverFrameSeconds\": 8, \"coverSubtitle\": \"这是我们最后的机会\", \"covers\": [{\"orientation\": \"vertical\", \"platform\": \"douyin\"}, {\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"horizontal\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"vertical\", \"platform\": \"kuaishou\"}, {\"orientation\": \"horizontal\", \"platform\": \"kuaishou\"}], \"source\": \"/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/workspace/media-output/run-d3CEuE/generated.mp4\", \"subtitles\": true, \"title\": \"按下回车\"}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 550,
+      "time": 1794755211878,
+      "data": {
+        "turn": 5,
+        "step": 2,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_bM1cSuOSCGOTncJ8hI445252"
+          },
+          "toolCallId": "call_00_bM1cSuOSCGOTncJ8hI445252",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"field\":\"selectionPlan\",\"expected\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+            }
+          ],
+          "isError": false,
+          "id": "1d2c075c-5a1d-45d5-bccc-b8eb6e549d0c"
+        }
+      },
+      "sourceEventSeqs": [
+        549
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 563,
+      "time": 1794755241227,
+      "data": {
+        "turn": 5,
+        "step": 4,
+        "callId": "call_00_kNtfOCQWBht6hwNNZbXC4747",
+        "name": "video_settings",
+        "arguments": "{\"request\": {\"action\": \"openDraft\", \"ownerEpoch\": \"63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09\", \"scope\": \"task\", \"target\": {\"kind\": \"cover\", \"orientation\": \"vertical\", \"platform\": \"douyin\"}}}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 564,
+      "time": 1794755241665,
+      "data": {
+        "turn": 5,
+        "step": 4,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_kNtfOCQWBht6hwNNZbXC4747"
+          },
+          "toolCallId": "call_00_kNtfOCQWBht6hwNNZbXC4747",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"action\":\"openDraft\",\"error\":{\"code\":\"TASK_BASELINE_MIGRATION_REQUIRED\",\"message\":\"原任务缺少可用的设置基线，需要先恢复任务记录。\",\"field\":null,\"expected\":null,\"received_type\":null,\"hint\":\"原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。\",\"retryable\":false,\"example\":null,\"execution\":{\"state\":\"UNKNOWN\"}}}"
+            }
+          ],
+          "isError": false,
+          "id": "5c3cdc9f-ab22-4008-bd34-3ff61ff2fa4b"
+        }
+      },
+      "sourceEventSeqs": [
+        563
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 572,
+      "time": 1794755261545,
+      "data": {
+        "turn": 5,
+        "step": 5,
+        "callId": "call_00_JUGzT5tc2fjTHeppIBoX5668",
+        "name": "video_settings",
+        "arguments": "{\"request\": {\"action\": \"ensureTask\", \"ownerEpoch\": \"63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09\"}}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 573,
+      "time": 1794755261607,
+      "data": {
+        "turn": 5,
+        "step": 5,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_JUGzT5tc2fjTHeppIBoX5668"
+          },
+          "toolCallId": "call_00_JUGzT5tc2fjTHeppIBoX5668",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"ownerKey\":\"63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09\",\"ownerEpoch\":\"63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09\",\"defaultsRevision\":\"d56e8698de49bfd98edbf2b303139b0df7adf8d6e40304b0df65c44a3e137274\",\"action\":\"ensureTask\",\"currentTask\":{\"sessionId\":\"session-986c9fd0-9807-43be-be26-c88e763fa185\",\"taskId\":\"session-986c9fd0-9807-43be-be26-c88e763fa185\"},\"created\":false}"
+            }
+          ],
+          "isError": false,
+          "id": "3f7cb607-e45b-4c49-95af-6911e3f225e3"
+        }
+      },
+      "sourceEventSeqs": [
+        572
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 581,
+      "time": 1794755273458,
+      "data": {
+        "turn": 5,
+        "step": 6,
+        "callId": "call_00_egdgoX7p9JM6MsdEtAm04622",
+        "name": "video_settings",
+        "arguments": "{\"request\": {\"action\": \"openDraft\", \"ownerEpoch\": \"63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09\", \"scope\": \"task\", \"target\": {\"kind\": \"cover\", \"orientation\": \"vertical\", \"platform\": \"douyin\"}}}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 582,
+      "time": 1794755274087,
+      "data": {
+        "turn": 5,
+        "step": 6,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_egdgoX7p9JM6MsdEtAm04622"
+          },
+          "toolCallId": "call_00_egdgoX7p9JM6MsdEtAm04622",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"action\":\"openDraft\",\"error\":{\"code\":\"TASK_BASELINE_MIGRATION_REQUIRED\",\"message\":\"原任务缺少可用的设置基线，需要先恢复任务记录。\",\"field\":null,\"expected\":null,\"received_type\":null,\"hint\":\"原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。\",\"retryable\":false,\"example\":null,\"execution\":{\"state\":\"UNKNOWN\"}}}"
+            }
+          ],
+          "isError": false,
+          "id": "6e69571a-9a6e-4599-8eed-458597cf756d"
+        }
+      },
+      "sourceEventSeqs": [
+        581
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "turn/start",
+      "seq": 609,
+      "time": 1794755450863,
+      "data": {
+        "turn": 6
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 613,
+      "time": 1794755450893,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "这条视频已经生成好了。继续从原来的生成任务完成这条成片的字幕和封面，文案、选帧和三平台横竖版要求沿用上一条。"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "9ebae76a-b667-46b8-9206-d2120f2c9f2d",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "fb35c4af-29ef-47ce-98dc-30af0d9821d3"
+      },
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 618,
+      "time": 1794755462906,
+      "data": {
+        "turn": 6,
+        "step": 1,
+        "callId": "call_00_kXcsrM8K74tfrhB4tnbj0962",
+        "name": "video_settings",
+        "arguments": "{\"request\": {\"action\": \"openDraft\", \"ownerEpoch\": \"63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09\", \"scope\": \"task\", \"target\": {\"kind\": \"cover\", \"orientation\": \"vertical\", \"platform\": \"douyin\"}}}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 619,
+      "time": 1794755463489,
+      "data": {
+        "turn": 6,
+        "step": 1,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_kXcsrM8K74tfrhB4tnbj0962"
+          },
+          "toolCallId": "call_00_kXcsrM8K74tfrhB4tnbj0962",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"action\":\"openDraft\",\"error\":{\"code\":\"TASK_BASELINE_MIGRATION_REQUIRED\",\"message\":\"原任务缺少可用的设置基线，需要先恢复任务记录。\",\"field\":null,\"expected\":null,\"received_type\":null,\"hint\":\"原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。\",\"retryable\":false,\"example\":null,\"execution\":{\"state\":\"UNKNOWN\"}}}"
+            }
+          ],
+          "isError": false,
+          "id": "8900e4fe-7811-4628-bb49-4e6c412b351b"
+        }
+      },
+      "sourceEventSeqs": [
+        618
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 625,
+      "time": 1794755472257,
+      "data": {
+        "turn": 6,
+        "step": 2,
+        "callId": "call_00_smKeAuvrGMseLO773FFh2606",
+        "name": "produce_video",
+        "arguments": "{\"coverFrameSeconds\": 8, \"coverSubtitle\": \"这是我们最后的机会\", \"covers\": [{\"orientation\": \"vertical\", \"platform\": \"douyin\"}, {\"orientation\": \"horizontal\", \"platform\": \"douyin\"}, {\"orientation\": \"vertical\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"horizontal\", \"platform\": \"wechat_channels\"}, {\"orientation\": \"vertical\", \"platform\": \"kuaishou\"}, {\"orientation\": \"horizontal\", \"platform\": \"kuaishou\"}], \"source\": \"/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/workspace/media-output/run-d3CEuE/generated.mp4\", \"subtitles\": true, \"title\": \"按下回车\"}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 626,
+      "time": 1794755478672,
+      "data": {
+        "turn": 6,
+        "step": 2,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_smKeAuvrGMseLO773FFh2606"
+          },
+          "toolCallId": "call_00_smKeAuvrGMseLO773FFh2606",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"pipeline\":\"produce:e747b3ae1cdb\",\"status\":\"NEEDS_ATTENTION\",\"stage\":\"recovery-read\",\"error\":{\"code\":\"TASK_BASELINE_MIGRATION_REQUIRED\",\"message\":\"原任务缺少可用的设置基线，需要先恢复任务记录。\",\"execution\":{\"state\":\"UNKNOWN\"},\"hint\":\"把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。\",\"retryable\":false},\"next\":\"把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。\",\"message\":\"原剪辑在recovery-read阶段停止（TASK_BASELINE_MIGRATION_REQUIRED）。把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。\"}"
+            }
+          ],
+          "isError": false,
+          "id": "125df64e-b27c-4c75-89b5-57f916ed0aaa"
+        }
+      },
+      "sourceEventSeqs": [
+        625
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "turn/end",
+      "seq": 636,
+      "time": 1794755508048,
+      "data": {
+        "turn": 6,
+        "reason": {
+          "kind": "completed"
+        }
+      }
+    }
+  ]
+}

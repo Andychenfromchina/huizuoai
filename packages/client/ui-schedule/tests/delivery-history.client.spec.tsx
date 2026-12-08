@@ -75,13 +75,121 @@ const RUNNER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const SAMPLED_INSTANT = records[0]!.scheduledAt
 const TASK_ZONE = zoneDifferingFrom(SAMPLED_INSTANT, RUNNER_ZONE)
 
+it('shows the distinct source rejection and missing first steps of the original Channels deliveries', async () => {
+  const plan = 'schedule-7b3dc50c-1bb0-4114-b779-c44cd2182862' as ScheduleId
+  const target = 'session-738d3d6d-0a42-4988-b7e6-9ed80c82691a' as SessionId
+  const original = [
+    { scheduledAt: '2026-11-30T22:00:00.000Z', deliveredAt: '2026-11-30T22:00:01.281Z',
+      messageId: '0d15b284-f816-4ddb-9feb-dea8255b25a5', outcome: { status: 'not_started', turn: 77 } },
+    { scheduledAt: '2026-11-30T16:00:00.000Z', deliveredAt: '2026-11-30T16:00:00.825Z',
+      messageId: '2c0ef173-42f2-402b-9a88-b0ffa52d95e6', outcome: { status: 'not_started', turn: 76 } },
+    { scheduledAt: '2026-11-30T10:00:00.000Z', deliveredAt: '2026-11-30T10:00:01.171Z',
+      messageId: 'ac9009ef-2bca-443a-9c9d-e9ea9ee0d661', outcome: { status: 'failed', turn: 74,
+        firstStage: 'tool', reason: 'SCHEDULE_TASK_SOURCE_UNBOUND', evidenceSeq: 4763 } },
+  ] as const
+  const loadHistory = vi.fn<DeliveryHistoryInjected['loadHistory']>().mockResolvedValue({
+    ok: true, value: { id: plan, records: original.map(item => ({ ...item, targetSessionId: target, readOnlyLookup: true as const,
+      prompt: '视频号发布/管理能力做只读查阅（platform_publish_status_read，platform=wechat_channels）',
+      messageId: item.messageId as ScheduleDeliveryRecord['messageId'] })),
+    earlierRecordsUnavailable: false, earlierRecordsPruned: false, retention: { days: 30, records: 200 } },
+  })
+  render(<DeliveryHistory id={plan} {...unlinked()} latestMessageId={undefined}
+    loadHistory={loadHistory} t={makeTranslate(zh)} timeZone="Asia/Shanghai" />)
+  const rows = await screen.findAllByRole('region', { name: zh['delivery.label'] })
+  expect(rows).toHaveLength(3)
+  for (const [index, row] of rows.entries()) {
+    const input = original[index]!
+    expect(row.textContent).toContain(index < 2 ? '已投递，读取未开始' : '执行受阻')
+    const details = row.querySelector('details')!
+    fireEvent.click(details.querySelector('summary')!)
+    expect(details.open).toBe(true)
+    expect(details.textContent).toContain(input.messageId)
+    expect(details.textContent).toContain(plan)
+    expect(details.textContent).toContain(target)
+    expect(details.textContent).toContain(index < 2 ? '具体原因未记录' : 'SCHEDULE_TASK_SOURCE_UNBOUND')
+    expect(row.querySelector(`time[datetime="${input.deliveredAt}"]`)).not.toBeNull()
+  }
+  expect(screen.queryByText('已查阅')).toBeNull()
+  expect(loadHistory).toHaveBeenCalledExactlyOnceWith({ id: plan, limit: 20, includeOutcomes: true })
+})
+
+it('distinguishes an unstarted task, a saved login request, and an unverified target account', async () => {
+  const history = { id, earlierRecordsUnavailable: false, earlierRecordsPruned: false, retention: { days: 30, records: 200 } }
+  const loadHistory = vi.fn<DeliveryHistoryInjected['loadHistory']>()
+    .mockResolvedValueOnce({ ok: true, value: { ...history, records: [{ ...records[0]!,
+      outcome: { status: 'not_started', turn: 75 } }], readOnlyLookup: true } })
+    .mockResolvedValueOnce({ ok: true, value: { ...history, readOnlyLookup: true, records: [{ ...records[1]!,
+      outcome: { status: 'login_required', reason: 'WECHAT_LOGIN_REQUIRED', evidenceSeq: 10, receiptId: 'original-receipt' } }] } })
+    .mockResolvedValueOnce({ ok: true, value: { ...history, records: [{ ...records[2]!,
+      outcome: { status: 'unknown', firstStage: 'tool', reason: 'WECHAT_ACCOUNT_MISMATCH' } }] } })
+  const props = { id, ...unlinked(), loadHistory, t: makeTranslate(zh) }
+  const view = render(<DeliveryHistory {...props} latestMessageId={records[0]!.messageId} />)
+  await screen.findByText('已投递，执行未开始')
+  expect(screen.queryByText('已投递，读取未开始')).toBeNull()
+  view.rerender(<DeliveryHistory {...props} latestMessageId={records[1]!.messageId} />)
+  await screen.findByText('需要重新登录视频号')
+  expect(screen.getByText('WECHAT_LOGIN_REQUIRED')).toBeDefined()
+  expect(screen.getByText('original-receipt')).toBeDefined()
+  expect(screen.getByText(zh['delivery.loginNext'])).toBeDefined()
+  expect(screen.queryByText(/在本计划的「规则」页/)).toBeNull()
+  expect(screen.queryByText('本次未核实为目标视频号，请检查正在使用的账号。')).toBeNull()
+  expect(screen.queryByText('已查阅')).toBeNull()
+  view.rerender(<DeliveryHistory {...props} latestMessageId={records[2]!.messageId} />)
+  await screen.findByText('WECHAT_ACCOUNT_MISMATCH')
+  expect(screen.getByText('结果未核实')).toBeDefined()
+  expect(screen.getByText('本次未核实为目标视频号，请检查正在使用的账号。')).toBeDefined()
+  expect(screen.queryByText('需要重新登录视频号')).toBeNull()
+  expect(screen.queryByText(zh['delivery.loginNext'])).toBeNull()
+  expect(screen.queryByText(/在本计划的「规则」页/)).toBeNull()
+  expect(screen.queryByText('已查阅')).toBeNull()
+})
+
+it('preserves the admission refusal and directs the next delivery to this plan’s lookup account', async () => {
+  const loadHistory = vi.fn<DeliveryHistoryInjected['loadHistory']>().mockResolvedValue({
+    ok: true, value: { id, records: [{ ...records[0]!, outcome: { status: 'not_started',
+      firstStage: 'admission', reason: 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND' } }], earlierRecordsUnavailable: false,
+    earlierRecordsPruned: false, retention: { days: 30, records: 200 } },
+  })
+  render(<DeliveryHistory id={id} {...unlinked()} availableSessionIds={[sessionId]} latestMessageId={undefined}
+    loadHistory={loadHistory} t={makeTranslate(zh)} />)
+  await screen.findByText('SCHEDULE_PLATFORM_ACCOUNT_UNBOUND')
+  const details = screen.getByText('SCHEDULE_PLATFORM_ACCOUNT_UNBOUND').closest('details')!
+  fireEvent.click(details.querySelector('summary')!)
+  expect(details.textContent).toContain('没有管理页读取回执')
+  expect(details.textContent).toContain('在本计划的「规则」页选择「查阅账号」，点击「确认绑定」')
+  expect(details.textContent).toContain('供后续投递使用')
+  expect(details.textContent).not.toContain(zh['delivery.loginNext'])
+  expect(details.textContent).not.toContain(zh['delivery.inspectNext'])
+  expect(details.textContent).not.toContain('已查阅')
+})
+
+it.each([
+  ['SCHEDULE_PLATFORM_READ_UNAVAILABLE', '缺少可用的独立业务查阅入口，本次没有读取平台'],
+  ['SCHEDULE_TOOL_OUT_OF_SCOPE', '该工具或平台超出本次只读范围'],
+])('refreshes the same open receipt on agent idle and explains the recorded rejection %s', async (reason, explanation) => {
+  const history = { id, readOnlyLookup: true, earlierRecordsUnavailable: false, earlierRecordsPruned: false,
+    retention: { days: 30, records: 200 } }
+  const loadHistory = vi.fn<DeliveryHistoryInjected['loadHistory']>()
+    .mockResolvedValueOnce({ ok: true, value: { ...history, records: [{ ...records[0]!, outcome: { status: 'delivered' } }] } })
+    .mockResolvedValueOnce({ ok: true, value: { ...history, records: [{ ...records[0]!,
+      outcome: { status: 'failed', firstStage: 'tool', reason, evidenceSeq: 42 } }] } })
+  const props = { id, ...unlinked(), loadHistory, latestMessageId: records[0]!.messageId, t: makeTranslate(zh) }
+  const view = render(<DeliveryHistory {...props} executionActive />)
+  await screen.findByText('已投递，后续结果未记录')
+  view.rerender(<DeliveryHistory {...props} executionActive={false} />)
+  await screen.findByText(explanation)
+  expect(screen.getByText(reason)).toBeDefined()
+  expect(screen.queryByText('已查阅')).toBeNull()
+  expect(loadHistory).toHaveBeenCalledTimes(2)
+})
+
 describe.each([en, zh])('saved delivery records', (dictionary) => {
   it('renders multiple saved instructions and exact times with escaped HTML and no legacy notice', async () => {
     const h = mount(dictionary)
     expect(screen.queryByText(dictionary['delivery.empty'])).toBeNull()
     expect(screen.getByRole('status', { name: dictionary['delivery.loading'] }).textContent).toBe('')
     await screen.findAllByRole('region', { name: dictionary['delivery.label'] })
-    expect(h.loadHistory).toHaveBeenCalledExactlyOnceWith({ id, limit: 20 })
+    expect(h.loadHistory).toHaveBeenCalledExactlyOnceWith({ id, limit: 20, includeOutcomes: true })
     const regions = screen.getAllByRole('region', { name: dictionary['delivery.label'] })
     expect(regions).toHaveLength(20)
     for (const [index, region] of regions.entries()) {
@@ -288,7 +396,7 @@ describe.each([en, zh])('saved delivery records', (dictionary) => {
     } })
     fireEvent.click(screen.getByRole('button', { name: dictionary[mode === 'cursor' ? 'delivery.refresh' : 'delivery.retry'] }))
     await screen.findByText(dictionary['delivery.empty'])
-    expect(loadHistory).toHaveBeenLastCalledWith({ id, limit: 20 })
+    expect(loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, includeOutcomes: true })
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -423,7 +531,7 @@ it('appends real-sized pages stably without duplicate IDs and contains overlappi
   const more = screen.getByRole('button', { name: en['delivery.loadMore'] })
   act(() => { more.click(); more.click() })
   expect(h.loadHistory).toHaveBeenCalledTimes(2)
-  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, before: records[19]!.messageId })
+  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, includeOutcomes: true, before: records[19]!.messageId })
   expect(more.hasAttribute('disabled')).toBe(true)
   const overlapping = result(19, 39)
   await resolve(pending, overlapping)
@@ -449,7 +557,7 @@ it.each(['remote', 'reject', 'cursor', 'missing'] as const)('preserves records o
   h.loadHistory.mockResolvedValueOnce(mode === 'remote' || mode === 'reject' ? result(20, 40) : result(0, 20))
   fireEvent.click(screen.getByRole('button', { name: en[mode === 'cursor' ? 'delivery.refresh' : 'delivery.retry'] }))
   await act(async () => { await h.loadHistory.mock.results[2]!.value })
-  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, ...(mode === 'remote' || mode === 'reject' ? { before: records[19]!.messageId } : {}) })
+  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, includeOutcomes: true, ...(mode === 'remote' || mode === 'reject' ? { before: records[19]!.messageId } : {}) })
   expect(occurrences()).toHaveLength(mode === 'remote' || mode === 'reject' ? 40 : 20)
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -463,7 +571,7 @@ it.each(['success', 'rejection'] as const)('refreshes the newest page while igno
   fireEvent.click(screen.getByRole('button', { name: en['delivery.loadMore'] }))
   h.view.rerender(<DeliveryHistory {...h.props} latestMessageId={'new-receipt' as ScheduleDeliveryRecord['messageId']} />)
   expect(h.loadHistory).toHaveBeenCalledTimes(3)
-  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20 })
+  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, includeOutcomes: true })
   if (outcome === 'success') await resolve(older, result(20, 40))
   else await reject(older)
   expect(occurrences()).toHaveLength(20)
@@ -486,7 +594,7 @@ it('preserves loaded records on failed receipt refresh and retries newest rather
   h.loadHistory.mockResolvedValueOnce(result(40, 45))
   fireEvent.click(screen.getByRole('button', { name: en['delivery.retry'] }))
   await screen.findByText(formatScheduleNextRun(records[44]!.scheduledAt, en['time.locale']))
-  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20 })
+  expect(h.loadHistory).toHaveBeenLastCalledWith({ id, limit: 20, includeOutcomes: true })
   expect(occurrences()).toHaveLength(5)
 })
 
@@ -500,4 +608,24 @@ it.each(['success', 'rejection'] as const)('ignores a late %s after view unmount
   if (outcome === 'success') await resolve(pending, result())
   else await reject(pending)
   expect(document.body.textContent).toBe('')
+})
+
+
+it('shows the saved publication facts for this occurrence when its details are expanded', async () => {
+  const at='2026-10-29T07:00:00.000Z', later='2026-10-29T07:10:00.000Z', intent='a'.repeat(64)
+  const historical:ScheduleDeliveryRecord={ ...records[0]!,outcome:{ status:'unknown',publication:{ workId:'work-5923',version:2,platforms:[{
+    platform:'kuaishou',intentId:intent,submissionState:'SUBMITTED',publicVerification:'UNKNOWN',lastPublicEvidence:{ at,evidenceId:'receipt-T1' },
+    lastObservedAt:later,reason:'ORIGINAL_ROW_NOT_VERIFIED' }] } } }
+  const loadHistory=vi.fn<DeliveryHistoryInjected['loadHistory']>().mockResolvedValue({ ok:true,value:{ id,records:[historical,records[1]!],
+    earlierRecordsUnavailable:false,earlierRecordsPruned:false,retention:{ days:30,records:200 } } })
+  render(<DeliveryHistory id={id} {...unlinked()} latestMessageId={historical.messageId} loadHistory={loadHistory} t={makeTranslate(zh)} />)
+  const [current,old]=await screen.findAllByRole('region',{ name:zh['delivery.label'] })
+  const details=current!.querySelector('details')!
+  fireEvent.click(details.querySelector('summary')!)
+  expect(details.open).toBe(true)
+  for(const label of ['work-5923','V2','快手','已提交','待核实','receipt-T1',intent,'ORIGINAL_ROW_NOT_VERIFIED'])
+    expect(details.textContent).toContain(label)
+  for(const when of [at,later])expect(details.querySelector('time[datetime="'+when+'"]')).not.toBeNull()
+  expect(old!.textContent).not.toContain(intent)
+  expect(loadHistory).toHaveBeenCalledTimes(1)
 })

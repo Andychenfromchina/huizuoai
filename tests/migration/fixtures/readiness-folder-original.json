@@ -1,0 +1,33 @@
+{
+  "sourceRecordSha256": "3aa8f3ac40a68863ade36ab8b5d85b71d69daacdb40bed0142b9171fc8aeac86",
+  "pipelineId": "produce:1516b869969c",
+  "originalRequestText": "根据大陈人设，剪辑20260806文件夹的视频素材",
+  "args": {
+    "sourceFolder": "20260806",
+    "roles": [
+      "大陈"
+    ],
+    "selectionGoal": "按“大陈（AI初创公司创始人，亲切）”的人设选段：保留主角亲口讲的判断、依据与可执行建议，以及现场证据；删去设备调试、等待、重复口播和无效铺垫；保留完整语句与事实限定，不改变原意，形成紧凑的短视频。"
+  },
+  "sourceFile": "DJI_20260805214524_0001_D.MP4",
+  "readOnlySteps": [
+    {
+      "stage": "settings-capture",
+      "name": "video_settings",
+      "state": "DONE",
+      "toolOutcome": "RETURNED"
+    },
+    {
+      "stage": "source-folder",
+      "name": "glob",
+      "state": "DONE",
+      "toolOutcome": "RETURNED"
+    },
+    {
+      "stage": "read",
+      "name": "video_settings",
+      "state": "DONE",
+      "toolOutcome": "RETURNED"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "description": "Normal r18 seq1079 input and real read-only V2 files response; diagnostic tokens redacted. Tests rebase only source cwd and generated fixture bytes.",
+  "args": {
+    "redoOfVersion": 2,
+    "coverOnly": true,
+    "newVersion": true,
+    "source": "/Users/andy/Documents/视频素材/media-output/run-LGT2yN/editing/edited-final.mp4",
+    "title": "天亮之前",
+    "coverSubtitle": "两个人的清晨从两杯咖啡开始",
+    "coverFrameSeconds": 8,
+    "covers": [
+      {
+        "platform": "douyin",
+        "orientation": "horizontal"
+      },
+      {
+        "platform": "douyin",
+        "orientation": "vertical"
+      }
+    ]
+  },
+  "sessionCwd": "/Users/andy/Documents/视频素材",
+  "hostWorkspace": "/Users/andy/Library/Application Support/BaishangAI/official-electron/profile-v1/baishang-electron-v1/workspace",
+  "filesResult": {
+    "ok": true,
+    "action": "files",
+    "ownerKey": "63316e0279d195b67308f227918dbaa3ee1c0138ce4727b47384af37b562da09",
+    "ownerEpoch": "diagnostic-original-owner",
+    "files": [
+      {
+        "name": "edited-final.mp4",
+        "kind": "video",
+        "mime": "video/mp4",
+        "sha256": "61cc6112b34817e4349d5f587f1a2ad34492b8909872cbf6849107ecfdf2abed",
+        "bytes": 10824817,
+        "relativePath": "media-output/run-LGT2yN/editing/edited-final.mp4",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "edited-analysis.wav",
+        "kind": "audio",
+        "mime": "audio/wav",
+        "sha256": "37ff3f8048b27f5ed988f15d4980003b333a19161908b7d06ce063fee1aba1d4",
+        "bytes": 483406,
+        "relativePath": "media-output/run-LGT2yN/editing/edited-analysis.wav",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "before.png",
+        "kind": "preview",
+        "mime": "image/png",
+        "sha256": "edcf7f02923cd207339f33413101028fbe0518b900264b62dfc40a10827c7909",
+        "bytes": 973220,
+        "relativePath": "media-output/run-LGT2yN/editing/before.png",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "after.png",
+        "kind": "preview",
+        "mime": "image/png",
+        "sha256": "6f0725f66926cd6777cf99dbb50347d44c1835fbb9d76e708cce56c140aeb4c6",
+        "bytes": 846368,
+        "relativePath": "media-output/run-LGT2yN/editing/after.png",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "before.mp4",
+        "kind": "preview",
+        "mime": "video/mp4",
+        "sha256": "d03042cda742f9e366f8b7166284669b110ab6a0a12bafafc9438085823f357c",
+        "bytes": 14851897,
+        "relativePath": "media-output/run-LGT2yN/editing/before.mp4",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "after.mp4",
+        "kind": "preview",
+        "mime": "video/mp4",
+        "sha256": "7e9bfc411fa2b27d8e496153265ae38346d9e0295d77f63d75190ab5c529cdfd",
+        "bytes": 10824817,
+        "relativePath": "media-output/run-LGT2yN/editing/after.mp4",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "clean-cover-frame.png",
+        "kind": "preview",
+        "mime": "image/png",
+        "sha256": "09258ed4d2baff92920832c664b516858d92b4b06669e1dcd48533b5e2c467e1",
+        "bytes": 660851,
+        "relativePath": "media-output/run-LGT2yN/editing/clean-cover-frame.png",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "content-qc.json",
+        "kind": "receipt",
+        "mime": "application/json; charset=utf-8",
+        "sha256": "ed6a7ca57d14f90a071849980f21cfe35bf5b235e853177812d744c86391828b",
+        "bytes": 22355,
+        "relativePath": "media-output/run-LGT2yN/editing/content-qc.json",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "editing-receipt.json",
+        "kind": "receipt",
+        "mime": "application/json; charset=utf-8",
+        "sha256": "da36a703ba158933daf40b54318499cc4273005fa74bbe9157f1e8ac6d209fdd",
+        "bytes": 66203,
+        "relativePath": "media-output/run-LGT2yN/editing/editing-receipt.json",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "cover.png",
+        "kind": "image",
+        "mime": "image/png",
+        "sha256": "2578e4ce89923c31c148580a9a59da339db8c0b15e39e3d5a22f4234b029a2af",
+        "bytes": 595672,
+        "relativePath": "media-output/run-LGT2yN/cover-douyin-vertical/cover.png",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      },
+      {
+        "name": "preview.png",
+        "kind": "preview",
+        "mime": "image/png",
+        "sha256": "0b28f3f031df6ff4955b7dfb9185143eb6205f2951a702736350d8a49bc1d9a5",
+        "bytes": 98343,
+        "relativePath": "media-output/run-LGT2yN/cover-douyin-vertical/preview.png",
+        "token": "<diagnostic-only-redacted>",
+        "downloadUrl": "<diagnostic-only-redacted>"
+      }
+    ],
+    "rejected": []
+  }
+}

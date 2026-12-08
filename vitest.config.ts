@@ -193,15 +193,19 @@ const liveshareRemoteBuild = fileURLToPath(new URL('./packages/experimental/live
 const generatedRemoteAliases = existsSync(liveshareRemoteBuild) ? {} : {
   '@deepseek-ai/dsh-experimental-liveshare/remote': fileURLToPath(new URL('./packages/experimental/liveshare/tests/generated-remote-stub.ts', import.meta.url)),
 }
-const testingAliases = {
-  ...claudeCodeTestingAliases,
-  ...generatedRemoteAliases,
-  // Explicit entries keep JavaScript importers and emitted siblings on the same source plane.
-  '@deepseek-ai/cordis': fileURLToPath(new URL('./vendor/cordis/src/index.ts', import.meta.url)),
-  '@deepseek-ai/dsh-web-search-deepseek': fileURLToPath(new URL('./packages/web/web-search-deepseek/src/index.ts', import.meta.url)),
-  '@horizon/harness-membership/file-store': fileURLToPath(new URL('./packages/harness-membership/src/file-store.ts', import.meta.url)),
-  '@horizon/harness-membership': fileURLToPath(new URL('./packages/harness-membership/src/index.ts', import.meta.url)),
-}
+// Host MJS and the TypeScript AgentLoop must share the module that owns the native request identity.
+const testingAliases = [
+  { find: /^@deepseek-ai\/dsh-llm$/, replacement: fileURLToPath(new URL('./packages/llm/llm/src/index.ts', import.meta.url)) },
+  ...Object.entries({
+    ...claudeCodeTestingAliases,
+    ...generatedRemoteAliases,
+    // Explicit entries keep JavaScript importers and emitted siblings on the same source plane.
+    '@deepseek-ai/cordis': fileURLToPath(new URL('./vendor/cordis/src/index.ts', import.meta.url)),
+    '@deepseek-ai/dsh-web-search-deepseek': fileURLToPath(new URL('./packages/web/web-search-deepseek/src/index.ts', import.meta.url)),
+    '@horizon/harness-membership/file-store': fileURLToPath(new URL('./packages/harness-membership/src/file-store.ts', import.meta.url)),
+    '@horizon/harness-membership': fileURLToPath(new URL('./packages/harness-membership/src/index.ts', import.meta.url)),
+  }).map(([find, replacement]) => ({ find, replacement })),
+]
 
 export default defineConfig({
   plugins: [pathsPlugin(), standardDecoratorPlugin()],

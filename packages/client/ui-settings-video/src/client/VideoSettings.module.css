@@ -1,3 +1,6 @@
+@font-face { font-family: "Noto Sans CJK SC"; font-style: normal; font-weight: 500; font-display: swap; src: url("/api/baishang/delivery-results/editor/fonts/NotoSansCJKsc-Medium.otf") format("opentype"); }
+@font-face { font-family: "Noto Sans CJK SC"; font-style: normal; font-weight: 700; font-display: swap; src: url("/api/baishang/delivery-results/editor/fonts/NotoSansCJKsc-Bold.otf") format("opentype"); }
+@font-face { font-family: "Noto Sans CJK SC"; font-style: normal; font-weight: 900; font-display: swap; src: url("/api/baishang/delivery-results/editor/fonts/NotoSansCJKsc-Black.otf") format("opentype"); }
 .section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -159,6 +162,12 @@
   gap: 6px;
   min-width: 0;
 }
+
+.deliveryOption { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; padding: 6px; border-radius: var(--dsw-radius-sm); cursor: pointer; }
+.deliveryOption > input { margin: 0; accent-color: var(--dsw-alias-state-business-primary); }
+.deliveryOption > small { grid-column: 2; color: var(--dsw-alias-label-secondary); }
+.deliveryOption > input:checked + span { font-weight: 600; }
+.deliveryOption:has(input:focus-visible) { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
 
 .field > input { min-width: 0; max-width: 100%; box-sizing: border-box; }
 

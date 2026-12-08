@@ -1,0 +1,915 @@
+{
+  "originSha256": "ca1e2f6e521fad254c553aca3c1a476dfccb927d7b358ad299475115821abed4",
+  "frameRate": {
+    "numerator": 30000,
+    "denominator": 1001
+  },
+  "durationSeconds": 59.7597,
+  "words": [
+    {
+      "word": "做",
+      "start": 1.0200000000000022,
+      "end": 1.62
+    },
+    {
+      "word": "生",
+      "start": 1.62,
+      "end": 1.9
+    },
+    {
+      "word": "意",
+      "start": 1.9,
+      "end": 1.96
+    },
+    {
+      "word": "的",
+      "start": 1.96,
+      "end": 2.44
+    },
+    {
+      "word": "今年",
+      "start": 2.44,
+      "end": 2.68
+    },
+    {
+      "word": "你有",
+      "start": 2.68,
+      "end": 3.12
+    },
+    {
+      "word": "賺",
+      "start": 3.12,
+      "end": 3.26
+    },
+    {
+      "word": "到",
+      "start": 3.26,
+      "end": 3.44
+    },
+    {
+      "word": "錢",
+      "start": 3.44,
+      "end": 3.68
+    },
+    {
+      "word": "嗎?",
+      "start": 3.68,
+      "end": 4.0
+    },
+    {
+      "word": "去",
+      "start": 5.32,
+      "end": 5.56
+    },
+    {
+      "word": "年",
+      "start": 5.56,
+      "end": 5.7
+    },
+    {
+      "word": "到",
+      "start": 5.7,
+      "end": 5.88
+    },
+    {
+      "word": "現在",
+      "start": 5.88,
+      "end": 6.32
+    },
+    {
+      "word": "我們",
+      "start": 6.32,
+      "end": 7.14
+    },
+    {
+      "word": "大概",
+      "start": 7.14,
+      "end": 7.54
+    },
+    {
+      "word": "接",
+      "start": 7.54,
+      "end": 7.92
+    },
+    {
+      "word": "觸",
+      "start": 7.92,
+      "end": 8.0
+    },
+    {
+      "word": "了",
+      "start": 8.0,
+      "end": 8.22
+    },
+    {
+      "word": "有",
+      "start": 8.22,
+      "end": 8.46
+    },
+    {
+      "word": "兩",
+      "start": 8.46,
+      "end": 8.66
+    },
+    {
+      "word": "千",
+      "start": 8.66,
+      "end": 8.94
+    },
+    {
+      "word": "多",
+      "start": 8.94,
+      "end": 9.32
+    },
+    {
+      "word": "家",
+      "start": 9.32,
+      "end": 9.84
+    },
+    {
+      "word": "各",
+      "start": 9.84,
+      "end": 10.08
+    },
+    {
+      "word": "行",
+      "start": 10.08,
+      "end": 10.28
+    },
+    {
+      "word": "各",
+      "start": 10.28,
+      "end": 10.46
+    },
+    {
+      "word": "業",
+      "start": 10.46,
+      "end": 10.6
+    },
+    {
+      "word": "的",
+      "start": 10.6,
+      "end": 11.9
+    },
+    {
+      "word": "企",
+      "start": 11.9,
+      "end": 12.38
+    },
+    {
+      "word": "業",
+      "start": 12.38,
+      "end": 12.5
+    },
+    {
+      "word": "家",
+      "start": 12.5,
+      "end": 13.2
+    },
+    {
+      "word": "有",
+      "start": 13.2,
+      "end": 13.54
+    },
+    {
+      "word": "做",
+      "start": 13.54,
+      "end": 13.66
+    },
+    {
+      "word": "實",
+      "start": 13.66,
+      "end": 14.04
+    },
+    {
+      "word": "體",
+      "start": 14.04,
+      "end": 14.18
+    },
+    {
+      "word": "的,",
+      "start": 14.18,
+      "end": 14.88
+    },
+    {
+      "word": "有",
+      "start": 14.88,
+      "end": 14.92
+    },
+    {
+      "word": "做",
+      "start": 14.92,
+      "end": 15.92
+    },
+    {
+      "word": "工",
+      "start": 15.92,
+      "end": 16.34
+    },
+    {
+      "word": "廠",
+      "start": 16.34,
+      "end": 16.46
+    },
+    {
+      "word": "的",
+      "start": 16.46,
+      "end": 17.0
+    },
+    {
+      "word": "到",
+      "start": 18.240000000000002,
+      "end": 18.84
+    },
+    {
+      "word": "今年",
+      "start": 18.84,
+      "end": 19.3
+    },
+    {
+      "word": "一",
+      "start": 19.3,
+      "end": 20.2
+    },
+    {
+      "word": "圈",
+      "start": 20.2,
+      "end": 20.3
+    },
+    {
+      "word": "下來",
+      "start": 20.3,
+      "end": 21.0
+    },
+    {
+      "word": "百",
+      "start": 22.02,
+      "end": 22.44
+    },
+    {
+      "word": "分",
+      "start": 22.44,
+      "end": 22.74
+    },
+    {
+      "word": "之",
+      "start": 22.74,
+      "end": 22.82
+    },
+    {
+      "word": "十",
+      "start": 22.82,
+      "end": 23.88
+    },
+    {
+      "word": "不到",
+      "start": 23.88,
+      "end": 24.48
+    },
+    {
+      "word": "的",
+      "start": 24.48,
+      "end": 25.46
+    },
+    {
+      "word": "這些",
+      "start": 25.46,
+      "end": 25.78
+    },
+    {
+      "word": "三",
+      "start": 25.78,
+      "end": 26.08
+    },
+    {
+      "word": "家",
+      "start": 26.08,
+      "end": 26.38
+    },
+    {
+      "word": "還有",
+      "start": 26.38,
+      "end": 27.06
+    },
+    {
+      "word": "可能",
+      "start": 27.06,
+      "end": 27.34
+    },
+    {
+      "word": "會",
+      "start": 27.34,
+      "end": 27.64
+    },
+    {
+      "word": "賺",
+      "start": 27.64,
+      "end": 27.78
+    },
+    {
+      "word": "到",
+      "start": 27.78,
+      "end": 27.98
+    },
+    {
+      "word": "點",
+      "start": 27.98,
+      "end": 28.14
+    },
+    {
+      "word": "錢",
+      "start": 28.14,
+      "end": 28.72
+    },
+    {
+      "word": "90",
+      "start": 28.72,
+      "end": 29.62
+    },
+    {
+      "word": "%",
+      "start": 29.62,
+      "end": 29.86
+    },
+    {
+      "word": "的",
+      "start": 29.86,
+      "end": 30.52
+    },
+    {
+      "word": "不是",
+      "start": 30.52,
+      "end": 31.26
+    },
+    {
+      "word": "在",
+      "start": 31.26,
+      "end": 31.62
+    },
+    {
+      "word": "苦",
+      "start": 31.62,
+      "end": 31.82
+    },
+    {
+      "word": "苦",
+      "start": 31.82,
+      "end": 31.98
+    },
+    {
+      "word": "支",
+      "start": 31.98,
+      "end": 32.24
+    },
+    {
+      "word": "撐,",
+      "start": 32.24,
+      "end": 32.54
+    },
+    {
+      "word": "就是",
+      "start": 32.54,
+      "end": 32.6
+    },
+    {
+      "word": "在",
+      "start": 32.6,
+      "end": 32.94
+    },
+    {
+      "word": "虧",
+      "start": 32.94,
+      "end": 33.0
+    },
+    {
+      "word": "錢",
+      "start": 33.0,
+      "end": 33.72
+    },
+    {
+      "word": "現在",
+      "start": 33.72,
+      "end": 34.7
+    },
+    {
+      "word": "這",
+      "start": 34.7,
+      "end": 35.0
+    },
+    {
+      "word": "件",
+      "start": 35.0,
+      "end": 35.1
+    },
+    {
+      "word": "有",
+      "start": 35.1,
+      "end": 35.28
+    },
+    {
+      "word": "大",
+      "start": 35.28,
+      "end": 35.54
+    },
+    {
+      "word": "環",
+      "start": 35.54,
+      "end": 35.78
+    },
+    {
+      "word": "境",
+      "start": 35.78,
+      "end": 36.6
+    },
+    {
+      "word": "我不知道",
+      "start": 36.6,
+      "end": 37.14
+    },
+    {
+      "word": "還",
+      "start": 37.14,
+      "end": 37.76
+    },
+    {
+      "word": "沒有",
+      "start": 37.76,
+      "end": 38.98
+    },
+    {
+      "word": "能",
+      "start": 38.98,
+      "end": 39.36
+    },
+    {
+      "word": "夠",
+      "start": 39.36,
+      "end": 39.64
+    },
+    {
+      "word": "一直",
+      "start": 39.64,
+      "end": 39.98
+    },
+    {
+      "word": "持續",
+      "start": 39.98,
+      "end": 40.22
+    },
+    {
+      "word": "在",
+      "start": 40.22,
+      "end": 40.52
+    },
+    {
+      "word": "賺",
+      "start": 40.52,
+      "end": 40.6
+    },
+    {
+      "word": "錢",
+      "start": 40.6,
+      "end": 40.94
+    },
+    {
+      "word": "的",
+      "start": 40.94,
+      "end": 41.36
+    },
+    {
+      "word": "三",
+      "start": 41.36,
+      "end": 41.5
+    },
+    {
+      "word": "家",
+      "start": 41.5,
+      "end": 41.84
+    },
+    {
+      "word": "或者",
+      "start": 41.84,
+      "end": 42.38
+    },
+    {
+      "word": "是",
+      "start": 42.38,
+      "end": 43.08
+    },
+    {
+      "word": "工",
+      "start": 43.08,
+      "end": 43.52
+    },
+    {
+      "word": "廠",
+      "start": 43.52,
+      "end": 43.7
+    },
+    {
+      "word": "你要",
+      "start": 43.7,
+      "end": 44.7
+    },
+    {
+      "word": "是",
+      "start": 44.7,
+      "end": 44.9
+    },
+    {
+      "word": "做",
+      "start": 44.9,
+      "end": 45.04
+    },
+    {
+      "word": "什麼",
+      "start": 45.04,
+      "end": 45.36
+    },
+    {
+      "word": "呢",
+      "start": 45.36,
+      "end": 45.72
+    },
+    {
+      "word": "那我們",
+      "start": 46.49999999999999,
+      "end": 47.059999999999995
+    },
+    {
+      "word": "在",
+      "start": 47.059999999999995,
+      "end": 47.62
+    },
+    {
+      "word": "深",
+      "start": 47.62,
+      "end": 47.66
+    },
+    {
+      "word": "圳",
+      "start": 47.66,
+      "end": 47.92
+    },
+    {
+      "word": "跟",
+      "start": 47.92,
+      "end": 48.26
+    },
+    {
+      "word": "管",
+      "start": 48.26,
+      "end": 48.52
+    },
+    {
+      "word": "轍",
+      "start": 48.52,
+      "end": 48.58
+    },
+    {
+      "word": "這邊",
+      "start": 48.58,
+      "end": 48.86
+    },
+    {
+      "word": "很多",
+      "start": 49.42,
+      "end": 49.88
+    },
+    {
+      "word": "三",
+      "start": 49.88,
+      "end": 50.16
+    },
+    {
+      "word": "家",
+      "start": 50.16,
+      "end": 50.4
+    },
+    {
+      "word": "都",
+      "start": 50.4,
+      "end": 51.04
+    },
+    {
+      "word": "看",
+      "start": 51.04,
+      "end": 51.14
+    },
+    {
+      "word": "起來",
+      "start": 51.14,
+      "end": 51.46
+    },
+    {
+      "word": "情況",
+      "start": 51.46,
+      "end": 51.74
+    },
+    {
+      "word": "不",
+      "start": 51.74,
+      "end": 52.06
+    },
+    {
+      "word": "太",
+      "start": 52.06,
+      "end": 52.22
+    },
+    {
+      "word": "樂",
+      "start": 52.22,
+      "end": 52.44
+    },
+    {
+      "word": "觀",
+      "start": 52.44,
+      "end": 52.66
+    },
+    {
+      "word": "如果你",
+      "start": 52.66,
+      "end": 53.62
+    },
+    {
+      "word": "還",
+      "start": 53.62,
+      "end": 53.84
+    },
+    {
+      "word": "賺",
+      "start": 53.84,
+      "end": 53.92
+    },
+    {
+      "word": "到",
+      "start": 53.92,
+      "end": 54.12
+    },
+    {
+      "word": "錢",
+      "start": 54.12,
+      "end": 54.44
+    },
+    {
+      "word": "憑",
+      "start": 54.44,
+      "end": 54.68
+    },
+    {
+      "word": "運",
+      "start": 54.68,
+      "end": 54.88
+    },
+    {
+      "word": "氣",
+      "start": 54.88,
+      "end": 54.98
+    },
+    {
+      "word": "是",
+      "start": 54.98,
+      "end": 55.26
+    },
+    {
+      "word": "說",
+      "start": 55.26,
+      "end": 55.68
+    },
+    {
+      "word": "你是",
+      "start": 55.68,
+      "end": 55.98
+    },
+    {
+      "word": "做",
+      "start": 55.98,
+      "end": 56.18
+    },
+    {
+      "word": "什麼",
+      "start": 56.18,
+      "end": 56.44
+    },
+    {
+      "word": "的",
+      "start": 56.44,
+      "end": 57.02
+    },
+    {
+      "word": "字幕by索兰娅",
+      "start": 58.72,
+      "end": 59.72
+    }
+  ],
+  "originalPlan": {
+    "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+    "transcriptSha256": "b7e173104c67d6e2af60c1eb3cf4be7856c4c2305bc0c9f9540ab948a53a4532",
+    "operationId": "produce-cd3624cca921",
+    "reason": "按大陈（AI初创创始人、亲切）人设保留完整判断链：用“今年你有赚到钱吗”做钩子，接“接触两千多家企业”的事实依据，再给“不到百分之十还在赚钱、九成在苦苦支撑或亏钱”的结论，保留“深圳这边很多家不太乐观”的现场观察和“还赚到钱是凭运气”的收尾；整段删去中间夹带的口误、半截设问（43.7–45.72）以及片尾“字幕by索兰娅”署名（58.72–59.72），不改变原意与事实限定。",
+    "ranges": [
+      {
+        "startSeconds": 1.02,
+        "endSeconds": 4.0
+      },
+      {
+        "startSeconds": 5.32,
+        "endSeconds": 17.0
+      },
+      {
+        "startSeconds": 18.24,
+        "endSeconds": 33.72
+      },
+      {
+        "startSeconds": 36.6,
+        "endSeconds": 43.7
+      },
+      {
+        "startSeconds": 46.5,
+        "endSeconds": 57.02
+      }
+    ],
+    "dialogue": {
+      "task": {
+        "sessionId": "session-5710aee6-b1f9-4169-8a49-9203bf5a95a9",
+        "taskId": "local-1a58b1b33f7cc11bbfef4b57"
+      },
+      "operationId": "produce-cd3624cca921",
+      "sourceSha256": "f310a8de3b801d04af2d49e21f87cea5d4d49fde1881f08b6d11b4547160c80f",
+      "wavSha256": "6b94ee5cfd6a8c9fe24afc8155c7e70f01ef35e1bf312ce6a554e3a9fad22954",
+      "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+      "coverage": "selected-ranges",
+      "corrections": [],
+      "sentences": [
+        {
+          "firstWordIndex": 0,
+          "lastWordIndex": 9
+        },
+        {
+          "firstWordIndex": 10,
+          "lastWordIndex": 31
+        },
+        {
+          "firstWordIndex": 32,
+          "lastWordIndex": 41
+        },
+        {
+          "firstWordIndex": 42,
+          "lastWordIndex": 62
+        },
+        {
+          "firstWordIndex": 63,
+          "lastWordIndex": 75
+        },
+        {
+          "firstWordIndex": 83,
+          "lastWordIndex": 99
+        },
+        {
+          "firstWordIndex": 105,
+          "lastWordIndex": 112
+        },
+        {
+          "firstWordIndex": 113,
+          "lastWordIndex": 123
+        },
+        {
+          "firstWordIndex": 124,
+          "lastWordIndex": 137
+        }
+      ]
+    },
+    "cover": {
+      "title": "仅一成能赚钱",
+      "subtitle": "聊过两千多家企业，九成在苦苦支撑",
+      "frame": {
+        "operationId": "produce-cd3624cca921",
+        "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+        "frameId": "1042564febefd4951abf57390c2d1bbb6192cc00ec1220227967ba041af10b4c"
+      }
+    }
+  },
+  "correctedPlan": {
+    "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+    "cover": {
+      "frame": {
+        "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+        "frameId": "1042564febefd4951abf57390c2d1bbb6192cc00ec1220227967ba041af10b4c",
+        "operationId": "produce-cd3624cca921"
+      },
+      "subtitle": "聊过两千多家企业，九成在苦苦支撑",
+      "title": "仅一成能赚钱"
+    },
+    "dialogue": {
+      "contextProposalCount": 0,
+      "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+      "corrections": [],
+      "coverage": "selected-ranges",
+      "operationId": "produce-cd3624cca921",
+      "sentences": [
+        {
+          "firstWordIndex": 0,
+          "lastWordIndex": 9
+        },
+        {
+          "firstWordIndex": 10,
+          "lastWordIndex": 31
+        },
+        {
+          "firstWordIndex": 32,
+          "lastWordIndex": 41
+        },
+        {
+          "firstWordIndex": 42,
+          "lastWordIndex": 62
+        },
+        {
+          "firstWordIndex": 63,
+          "lastWordIndex": 75
+        },
+        {
+          "firstWordIndex": 83,
+          "lastWordIndex": 99
+        },
+        {
+          "firstWordIndex": 105,
+          "lastWordIndex": 112
+        },
+        {
+          "firstWordIndex": 113,
+          "lastWordIndex": 123
+        },
+        {
+          "firstWordIndex": 124,
+          "lastWordIndex": 137
+        }
+      ],
+      "sourceSha256": "f310a8de3b801d04af2d49e21f87cea5d4d49fde1881f08b6d11b4547160c80f",
+      "task": {
+        "sessionId": "session-5710aee6-b1f9-4169-8a49-9203bf5a95a9",
+        "taskId": "local-1a58b1b33f7cc11bbfef4b57"
+      },
+      "wavSha256": "6b94ee5cfd6a8c9fe24afc8155c7e70f01ef35e1bf312ce6a554e3a9fad22954"
+    },
+    "operationId": "produce-cd3624cca921",
+    "ranges": [
+      {
+        "endSeconds": 4,
+        "startSeconds": 1.02
+      },
+      {
+        "endSeconds": 17,
+        "startSeconds": 5.32
+      },
+      {
+        "endSeconds": 33.72,
+        "startSeconds": 18.24
+      },
+      {
+        "endSeconds": 43.7,
+        "startSeconds": 36.6
+      },
+      {
+        "endSeconds": 57.02,
+        "startSeconds": 45.8
+      }
+    ],
+    "reason": "按大陈（AI初创创始人、亲切）人设保留完整判断链：用“今年你有赚到钱吗”做钩子，接“接触两千多家企业”的事实依据，再给“不到百分之十还在赚钱、九成在苦苦支撑或亏钱”的结论，保留“深圳这边很多家不太乐观”的现场观察和“还赚到钱是凭运气”的收尾；删去中间夹带的口误、半截设问（43.7–45.72）以及片尾“字幕by索兰娅”署名（58.72–59.72），不改变原意与事实限定；每段起点终点均落在词与词之间，不穿词。",
+    "transcriptSha256": "b7e173104c67d6e2af60c1eb3cf4be7856c4c2305bc0c9f9540ab948a53a4532"
+  },
+  "originalError": {
+    "code": "SELECTION_CROSSES_WORD",
+    "message": "选段计划未通过校验：选段切点落在一个词的中间，须移动到词与词之间",
+    "execution": {
+      "state": "NOT_STARTED"
+    },
+    "details": {
+      "stage": "editing",
+      "conflictWordIndex": 105,
+      "wordStart": 46.49999999999999,
+      "wordEnd": 47.059999999999995,
+      "frameRate": "30000/1001",
+      "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+      "sourceSha256": "f310a8de3b801d04af2d49e21f87cea5d4d49fde1881f08b6d11b4547160c80f",
+      "wavSha256": "6b94ee5cfd6a8c9fe24afc8155c7e70f01ef35e1bf312ce6a554e3a9fad22954",
+      "requestedRanges": [
+        {
+          "startSeconds": 46.5,
+          "endSeconds": 57.02
+        }
+      ],
+      "alignedRanges": [
+        [
+          46.47976666666667,
+          57.023633333333336
+        ]
+      ],
+      "rangesTruncated": false,
+      "automaticSnap": "NOT_APPLIED"
+    },
+    "field": "selectionPlan.ranges",
+    "expected": "切点位于词与词之间，不穿词",
+    "hint": "原请求执行结果未知；保留原任务和参数，只读核对原操作，不重新提交。",
+    "retryable": true
+  }
+}

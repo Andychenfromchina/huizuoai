@@ -101,6 +101,8 @@ export class JsonlSessionHandle implements SessionHandle {
   private accepting = true
   /** Set before releasing the lease so a late callback cannot reuse it. */
   private writesClosed = false
+  /** Set only while the owning persistence service is retiring its consumers. */
+  deferOwnerClose?: ((detachSession: () => void) => void) | undefined
 
   constructor(
     private readonly storage: JsonlHandleStorage,
@@ -316,7 +318,7 @@ export class JsonlSessionHandle implements SessionHandle {
     this.storage.assertAdmission(this.admission, this.header)
     // This synchronous acceptance runs before the corresponding Session.log
     // push. Its immutable snapshot is now owed durability even after revoke.
-    this.buffered.push(materializeAppendBatch([event])[0]!)
+    this.buffered.push(...materializeAppendBatch([event]))
     if (this.batchTimer !== undefined || this.drainPaused) return
     this.batchTimer = setTimeout(() => {
       this.batchTimer = undefined
@@ -443,14 +445,21 @@ export class JsonlBackendTracker {
   /** `null` marks a claim whose handle is still being constructed. */
   private readonly writers = new Map<SessionId, JsonlSessionHandle | null>()
   private readonly pending = new Map<SessionId, PendingSession>()
-  private ctx: Context | undefined
   /** The exact store captured in the injecting scope, never re-resolved during teardown. */
-  private sessionStore: SessionStore | undefined
+  private sessionOwner: { ctx: Context; store: SessionStore } | undefined
   private readonly acceptorDisposers = new Set<() => void>()
+  private readonly retiringSessions = new Set<() => void>()
+
+  /** Keep original writers and their store routes available to retiring consumers. */
+  prepareProviderUnload(): void {
+    for (const writer of this.writers.values()) {
+      if (writer !== null) writer.deferOwnerClose = (detachSession) => { this.retiringSessions.add(detachSession) }
+    }
+  }
   /** The first capability of an exact Session is never rebound to a new epoch. */
   private readonly liveSessions = new WeakMap<Session, {
     admission?: SessionAdmission | undefined
-    failure?: unknown
+    failure?: Error
     writer?: JsonlSessionHandle | undefined
     detach?: (() => void) | undefined
   }>()
@@ -543,9 +552,12 @@ export class JsonlBackendTracker {
     this.openHandles.add(handle)
     if (handle.access === 'write') {
       this.writers.set(handle.id, handle)
-      const session = this.sessionStore?.get(handle.id)
+      const owner = this.sessionOwner
       try {
-        if (session !== undefined) this.bindSession(session, handle)
+        if (owner !== undefined) {
+          const session = owner.store.get(handle.id)
+          if (session !== undefined) this.bindSession(owner.ctx, session, handle)
+        }
       } catch (error: unknown) {
         try { await handle.close() } catch (closeError: unknown) {
           throw new AggregateError([error, closeError], 'writer binding and cleanup failed')
@@ -604,52 +616,54 @@ export class JsonlBackendTracker {
    * @returns the outer resource disposer that closes remaining handles.
    */
   install(ctx: Context): () => Promise<void> {
-    const tracker = this
     const closeAll = async (): Promise<void> => {
       const errors: unknown[] = []
       // Every close cuts its ingress synchronously before any close is awaited.
-      const settled = await Promise.allSettled([...tracker.openHandles].map(handle => handle.close()))
+      const settled = await Promise.allSettled([...this.openHandles].map(handle => handle.close()))
       for (const result of settled) {
         if (result.status === 'rejected') errors.push(result.reason)
       }
-      for (const detach of tracker.acceptorDisposers) detach()
-      tracker.acceptorDisposers.clear()
-      if (errors.length > 0) throw new AggregateError(errors, `${tracker.name} dispose failed`)
+      for (const detachSession of this.retiringSessions) {
+        try { detachSession() } catch (error: unknown) { errors.push(error) }
+      }
+      this.retiringSessions.clear()
+      for (const detach of this.acceptorDisposers) detach()
+      this.acceptorDisposers.clear()
+      if (errors.length > 0) throw new AggregateError(errors, `${this.name} dispose failed`)
     }
-    const installListeners = (ownerCtx: Context): (() => Promise<void>) => ownerCtx.effect(function* () {
+    const installListeners = (ownerCtx: Context): (() => Promise<void>) => ownerCtx.effect(function* (this: JsonlBackendTracker) {
       yield ownerCtx.on('internal/dispatch', (_mode, name, args) => {
         if (name !== 'session/created' && name !== 'session/event') return
         const [session] = args as [Session]
-        tracker.bindSession(session, tracker.writers.get(session.id) ?? undefined)
+        this.bindSession(ownerCtx, session, this.writers.get(session.id) ?? undefined)
       })
       yield ownerCtx.on('session/flush', (session: Session) => {
-        const writer = tracker.liveWriter(session, false)
-        if (writer === null || writer === undefined) return undefined
+        const writer = this.liveWriter(session, false)
+        if (writer === undefined) return undefined
         return (async () => {
           await writer.drainLive()
           await writer.flush()
         })()
       })
       yield ownerCtx.on('session/disposed', (session: Session) => {
-        const binding = tracker.liveSessions.get(session)
-        const writer = binding?.writer
-        if (binding?.detach !== undefined) {
+        const binding = this.liveSessions.get(session)
+        if (binding === undefined) return
+        const writer = binding.writer
+        if (binding.detach !== undefined) {
           binding.detach()
-          tracker.acceptorDisposers.delete(binding.detach)
+          this.acceptorDisposers.delete(binding.detach)
           binding.detach = undefined
         }
-        if (writer === null || writer === undefined) return
-        binding!.writer = undefined
+        if (writer === undefined) return
+        binding.writer = undefined
         writer.close().catch((error: unknown) => {
           ownerCtx.logger.warn(`session-persistence: final drain for session "${session.id}" failed: ${String(error)}`)
         })
       })
-    }, `${this.name} live routing`)
-    this.ctx = ctx
+    }.bind(this), `${this.name} live routing`)
     // Keep the optional sessions dependency pending without making pure storage require it.
     const dependent = ctx.inject(['sessions'], (sessionCtx) => {
-      this.ctx = sessionCtx
-      this.sessionStore = sessionCtx.sessions
+      this.sessionOwner = { ctx: sessionCtx, store: sessionCtx.sessions }
       installListeners(sessionCtx)
     })
     return ctx.effect(function* () {
@@ -659,7 +673,10 @@ export class JsonlBackendTracker {
     }, `${this.name} persistence-owned handles`)
   }
 
-  /** Retain the backend that created or opened the handle through its final commit and close. */
+  /**
+   * Retain the backend that created or opened the handle through its final commit and close.
+   * @param persistence - Persistence service that owns the current backend.
+   */
   bindPersistence(persistence: SessionPersistence): void {
     this.backend = persistence
   }
@@ -671,8 +688,7 @@ export class JsonlBackendTracker {
     return this.backend
   }
 
-  private bindSession(session: Session, writer?: JsonlSessionHandle): void {
-    const ctx = this.ctx!
+  private bindSession(ctx: Context, session: Session, writer?: JsonlSessionHandle): void {
     let binding = this.liveSessions.get(session)
     if (binding === undefined) {
       binding = {}
@@ -680,12 +696,12 @@ export class JsonlBackendTracker {
       try {
         binding.admission = this.persistence().captureAdmission()
       } catch (error: unknown) {
-        binding.failure = error
+        binding.failure = error instanceof Error ? error : new Error('Session admission capture failed', { cause: error })
       }
     }
     if (binding.detach === undefined) {
-      binding.detach = session.bindAppendAcceptor(event => {
-        this.liveWriter(session, true)?.enqueueLive(event, error => {
+      binding.detach = session.bindAppendAcceptor((event) => {
+        this.liveWriter(session, true)?.enqueueLive(event, (error) => {
           ctx.logger.warn(`session-persistence: background write for session "${session.id}" failed (buffered events retained): ${String(error)}`)
         })
       })
@@ -696,12 +712,12 @@ export class JsonlBackendTracker {
       this.persistence().assertAdmission(binding.admission, session.header)
       binding.writer = writer
     } catch (error: unknown) {
-      binding.failure = error
+      binding.failure = error instanceof Error ? error : new Error('Session admission check failed', { cause: error })
     }
   }
 
   private liveWriter(session: Session, accepting: boolean): JsonlSessionHandle | undefined {
-    if (this.sessionStore?.get(session.id) !== session) throw new SessionHandleClosedError(session.id, 'route')
+    if (this.sessionOwner?.store.get(session.id) !== session) throw new SessionHandleClosedError(session.id, 'route')
     const binding = this.liveSessions.get(session)
     if (binding === undefined) throw new SessionHandleClosedError(session.id, 'route')
     if (accepting) {

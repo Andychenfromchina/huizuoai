@@ -12,7 +12,7 @@ const fail = (code, message) => { throw new PlatformBridgeError(code, message, 4
 const encoded = value => Buffer.from(JSON.stringify(value) + '\n');
 export const identityPolicyDigest = value => bytesDigest(encoded(value));
 
-/** Identity reads follow the resolved manifest policy; text is provenance only. */
+/** Identity reads follow the resolved manifest policy; text identifies the original instruction. */
 export function parseDirectIdentityPolicy(text, accounts, platforms, identityModes = {}) {
   if (typeof text !== 'string' || !text.trim()) {
     fail('DIRECT_IDENTITY_AUTHORITY_INVALID', '账号策略须保留非空来源文本');

@@ -56,6 +56,15 @@ function remoteEventSource(ctx: Context): TypertRemoteEventSource {
           const source = carrierKeyOf(this)
           const reuse = event === 'plugin-manager/install-log' || event === 'plugin-manager/install-state' || event.startsWith('cordis/')
           const gateway = ctx.typertGateway
+          if (event === 'runReport/updated') {
+            const notice = args[0]
+            if (!gateway.hasRemoteEventGuard || !source || !('id' in source) || typeof source.id !== 'string' || !source.id
+              || args.length !== 1 || !notice || typeof notice !== 'object' || Array.isArray(notice)
+              || !('sessionId' in notice) || !('runId' in notice) || !('revision' in notice)
+              || notice.sessionId !== source.id || typeof notice.runId !== 'string' || !notice.runId
+              || typeof notice.revision !== 'number' || !Number.isSafeInteger(notice.revision) || notice.revision < 1
+              || Object.keys(notice).length !== 3) return
+          }
           let admission: object | undefined
           if (typeof gateway.captureRemoteEvent === 'function') {
             try {
@@ -63,7 +72,8 @@ function remoteEventSource(ctx: Context): TypertRemoteEventSource {
               admission = gateway.captureRemoteEvent(event, source, reuse ? { reuse: true } : undefined)
             } catch { return } // A stale notification cannot veto its producer's committed work.
           }
-          queue.push({ event, args: assertJsonArgs(event, args), ...admission === undefined ? {} : { admission }, ...resources === undefined ? {} : { resources } })
+          queue.push({ event, args: assertJsonArgs(event, args), ...admission === undefined ? {} : { admission },
+            ...resources === undefined ? {} : { resources } })
         }) as never)
       }
       return ctx.on(event as never, (function (
@@ -178,8 +188,8 @@ function forwardWaterfall(
   }
   if (!queue.push(dispatch)) void continueWaterfall().then(settled.resolve, settled.reject)
   return settled.promise.then(
-    value => { assertCurrent(); return value },
-    error => { assertCurrent(); throw error },
+    (value) => { assertCurrent(); return value },
+    (error: unknown) => { assertCurrent(); throw error },
   )
 }
 

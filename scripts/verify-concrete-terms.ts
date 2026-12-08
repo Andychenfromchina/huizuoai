@@ -1,14 +1,30 @@
 /** Reject one ambiguous origin label from maintained tracked files. */
 
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import browserWireV1 from './fixtures/browser-wire-v1-term-sites.json' with { type: 'json' }
+import retainedMedia from './fixtures/legacy-media-and-extension-term-sites.json' with { type: 'json' }
+import memberLedgerV1 from './fixtures/member-ledger-v1-term-sites.json' with { type: 'json' }
+import registrarV1 from './fixtures/registrar-v1-term-sites.json' with { type: 'json' }
 import { historicalSchemaRegion } from './historical-schema-region.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const blockedTerm = 'prove' + 'nance'
 const excludedPrefixes = ['vendor/', '.agents/notes/archived/'] as const
+
+// These files and line numbers have been checked against the original writers and readers.
+const reviewedSites = new Map<string, { sha256: string; lines: number[]; legacyPath?: boolean }>(
+  [...browserWireV1, ...memberLedgerV1, ...registrarV1, ...retainedMedia].map(site => [site.file, site]),
+)
+
+function retainedSite(file: string, source: string) {
+  const site = reviewedSites.get(file)
+  if (site && createHash('sha256').update(source).digest('hex') === site.sha256) return site
+  return undefined
+}
 
 /** One blocked term occurrence in a tracked path or text line. */
 export interface ConcreteTermViolation {
@@ -34,17 +50,20 @@ function containsBlockedTerm(value: string): boolean {
  * Find the blocked term in one maintained tracked file.
  * @param file - repository-relative tracked path.
  * @param source - text contents or symlink target.
- * @returns violations outside vendored sources, frozen Agent Notes, historical schemas and their checked generated regions.
+ * @returns violations outside vendored sources, frozen Agent Notes, historical schemas,
+ * and the individually reviewed compatibility locations.
  */
 export function findConcreteTermViolations(file: string, source: string): ConcreteTermViolation[] {
   if (isExcluded(file)) return []
   const violations: ConcreteTermViolation[] = []
-  if (containsBlockedTerm(file)) violations.push({ file, line: null })
+  const site = retainedSite(file, source)
+  if (containsBlockedTerm(file) && site?.legacyPath !== true) violations.push({ file, line: null })
   const lines = source.split(/\r?\n/u)
   const schemaRegion = historicalSchemaRegion(file, source)
+  const reviewedLines = site?.lines ?? []
   for (const [index, line] of lines.entries()) {
     if (schemaRegion !== undefined && index >= schemaRegion[0] && index < schemaRegion[1]) continue
-    if (containsBlockedTerm(line)) violations.push({ file, line: index + 1 })
+    if (containsBlockedTerm(line) && !reviewedLines.includes(index + 1)) violations.push({ file, line: index + 1 })
   }
   return violations
 }

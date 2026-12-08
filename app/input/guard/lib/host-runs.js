@@ -10,12 +10,12 @@ export function activeOutputsFor(root) {
 }
 export const FINISHED_RUN = '{"schema_version":"baishang-local-exec-finished.v1","cleanup_status":"OWNED_GROUP_STOPPED"}\n';
 const sameIdentity = (a, b) => a.dev === b.dev && a.ino === b.ino;
-function directory(path, userSelectedRoot = false) {
+function directory(path, userSelectedRoot = false, accessMode = constants.X_OK) {
   const info = lstatSync(path);
   if (!info.isDirectory() || info.isSymbolicLink() || realpathSync(path) !== path) {
     throw Error('EMPLOYEE_HOST_RUN_DIRECTORY_INVALID');
   }
-  if (userSelectedRoot) accessSync(path, constants.W_OK | constants.X_OK);
+  if (userSelectedRoot) accessSync(path, accessMode);
   else if (info.uid !== process.getuid() || (info.mode & 0o077) !== 0) throw Error('EMPLOYEE_HOST_RUN_DIRECTORY_INVALID');
   return info;
 }
@@ -53,8 +53,8 @@ export function createHostRuns(outputRoot, { userSelectedRoot = false } = {}) {
   const active = activeOutputsFor(outputRoot);
   if (!identitiesByRoot.has(outputRoot)) identitiesByRoot.set(outputRoot, new Map());
   const identities = identitiesByRoot.get(outputRoot);
-  const checkRoot = () => {
-    if (!sameIdentity(directory(outputRoot, userSelectedRoot), rootIdentity)) throw Error('EMPLOYEE_HOST_RUN_ROOT_DRIFT');
+  const checkRoot = (accessMode) => {
+    if (!sameIdentity(directory(outputRoot, userSelectedRoot, accessMode), rootIdentity)) throw Error('EMPLOYEE_HOST_RUN_ROOT_DRIFT');
   };
   const assertOwned = (path, { finished = false, allowFinished = false } = {}) => {
     if (typeof finished !== 'boolean' || typeof allowFinished !== 'boolean') throw Error('EMPLOYEE_HOST_RUN_STATE_INVALID');
@@ -70,7 +70,7 @@ export function createHostRuns(outputRoot, { userSelectedRoot = false } = {}) {
   };
   return Object.freeze({
     allocate() {
-      checkRoot();
+      checkRoot(constants.X_OK | constants.W_OK);
       const path = mkdtempSync(join(outputRoot, 'run-'));
       identities.set(path, runIdentity(outputRoot, path));
       active.add(path);
@@ -81,6 +81,7 @@ export function createHostRuns(outputRoot, { userSelectedRoot = false } = {}) {
       // Host callers must first stop all writers, including provider downloads.
       assertOwned(path, { allowFinished: true });
       if (!active.has(path)) return path; // Valid completed run: no rewrite.
+      checkRoot(constants.X_OK | constants.W_OK);
       writeFileSync(markerPath(outputRoot, path), FINISHED_RUN, { flag: 'wx', mode: 0o600 });
       active.delete(path);
       return path;

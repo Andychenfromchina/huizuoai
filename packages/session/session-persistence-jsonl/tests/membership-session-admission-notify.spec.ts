@@ -28,7 +28,7 @@ it('does not treat a same-implementation membership notification as a new admiss
     const admission = ctx.sessionPersistence.captureAdmission()
     // @ts-expect-error -- deliberate runtime service notification used to verify the actual admission policy.
     ctx.emit('internal/service', 'membershipSession')
-    expect(() => ctx.sessionPersistence.assertAdmission(admission)).not.toThrow()
+    expect(() =>{  ctx.sessionPersistence.assertAdmission(admission) }).not.toThrow()
   } finally {
     await ctx.fiber.dispose()
     await rm(root, { recursive: true, force: true })
@@ -65,7 +65,7 @@ it('rejects the old admission after the actual membership implementation is repl
         })
       },
     })
-    expect(() => ctx.sessionPersistence.assertAdmission(admission)).toThrow()
+    expect(() =>{  ctx.sessionPersistence.assertAdmission(admission) }).toThrow()
   } finally {
     await ctx.fiber.dispose()
     await rm(root, { recursive: true, force: true })

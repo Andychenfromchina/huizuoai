@@ -1235,9 +1235,15 @@ def final_encode(ffmpeg, inputs, graph_path, output, width, height, fps, tags, c
     codec = (settings or {}).get('codec', 'h264')
     if ((settings or {}).get('audioCodec') == 'source-pcm') != (audio_spec is not None):
         raise ValueError('EDIT_AUDIO_FORMAT_LIMIT')
+    # Pin the encoder and MP4/MOV track clock to the exact output fraction. The default
+    # track timescale rewrites avg_frame_rate (e.g. 1864000/62133 -> 559203/18640) even
+    # though the decoded frame count is correct, which the strict fraction check rejects.
+    exact_fps = Fraction(fps)
     common = [ffmpeg, '-hide_banner', '-nostdin', '-v', 'error', '-n', '-filter_complex_threads', '1', *inputs,
               '-filter_complex_script', str(graph_path), '-map', '[vout]', '-map', '[aout]',
-              '-r', str(fps), '-fps_mode', 'cfr']
+              '-r', str(fps), '-fps_mode', 'cfr',
+              '-enc_time_base:v', str(exact_fps.denominator) + '/' + str(exact_fps.numerator),
+              '-video_track_timescale', str(exact_fps.numerator)]
     if frame_count is not None:
         if type(frame_count) is not int or frame_count < 1:
             raise ValueError('EDIT_OUTPUT_FRAME_COUNT_MISMATCH')

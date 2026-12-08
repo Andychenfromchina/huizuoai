@@ -18,7 +18,7 @@ function record(value: unknown): value is Record<string, unknown> {
 function pins(value: unknown, label: string): FilePin[] {
   if (!Array.isArray(value) || value.length === 0) throw new Error(`huizuo adapter: empty artifact inputs: ${label}`)
   const seen = new Set<string>()
-  return value.map(item => {
+  return value.map((item) => {
     if (!record(item) || typeof item.path !== 'string' || typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(item.sha256)
       || typeof item.bytes !== 'number' || !Number.isSafeInteger(item.bytes) || item.bytes < 0 || seen.has(item.path)) {
       throw new Error(`huizuo adapter: invalid artifact pin: ${label}`)
@@ -50,7 +50,10 @@ function actualFiles(root: string, sourceRoot: string): FilePin[] {
 }
 
 /** Check the normal-build log, every TypeScript input, and exact dist files for both membership workspaces. */
-export function verifyHuizuoBuildArtifacts(manifestPath: string, sourceRoot: string): { readonly path: string, readonly sha256: string, readonly fileSet: ReadonlySet<string> } {
+export function verifyHuizuoBuildArtifacts(
+  manifestPath: string,
+  sourceRoot: string,
+): { readonly path: string; readonly sha256: string; readonly fileSet: ReadonlySet<string> } {
   if (!isAbsolute(manifestPath) || resolve(manifestPath) !== manifestPath) throw new Error('huizuo adapter: artifact manifest path must be absolute')
   const bytes = readFileSync(manifestPath)
   const value: unknown = JSON.parse(bytes.toString('utf8'))
@@ -67,7 +70,7 @@ export function verifyHuizuoBuildArtifacts(manifestPath: string, sourceRoot: str
   if (JSON.stringify(Object.keys(value.membershipProjects).sort()) !== JSON.stringify([...PROJECTS].sort())) {
     throw new Error('huizuo adapter: membership project set differs')
   }
-  const entries = value.entries.map(entry => {
+  const entries = value.entries.map((entry) => {
     if (!record(entry) || typeof entry.path !== 'string') throw new Error('huizuo adapter: invalid artifact entry')
     return entry.path
   })

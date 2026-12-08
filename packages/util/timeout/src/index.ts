@@ -10,14 +10,23 @@
  * Providers translate it through {@link timeoutOf} before returning to callers.
  */
 export class TimeoutReason extends Error {
+  /** Capability-owned code reported when the deadline expires. */
+  readonly code: string
+  /** Deadline duration in milliseconds. */
+  readonly timeoutMs: number
   override name = 'TimeoutReason'
 
   /**
    * @param code Capability-owned timeout code (e.g. `BASH_TIMEOUT`).
    * @param timeoutMs The deadline that elapsed, in milliseconds.
    */
-  constructor(readonly code: string, readonly timeoutMs: number) {
+  constructor(
+    code: string,
+    timeoutMs: number,
+  ) {
     super(`${code} after ${timeoutMs}ms`)
+    this.code = code
+    this.timeoutMs = timeoutMs
   }
 }
 

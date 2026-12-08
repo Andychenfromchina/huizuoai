@@ -214,8 +214,9 @@ export class BasicCompactionEngine extends CompactionEngine {
       { agent, failure, signal },
       next,
     ) => {
+      const cancelled = () => signal.aborted
       if ((failure.code !== CONTEXT_WINDOW_EXCEEDED_CODE
-        && failure.code !== REQUEST_INPUT_BUDGET_EXCEEDED_CODE) || signal.aborted) return next()
+        && failure.code !== REQUEST_INPUT_BUDGET_EXCEEDED_CODE) || cancelled()) return next()
       this.overflowAgents.set(agent.session, agent)
       const target = routedTarget(agent.session)
       if (target === undefined) return next()
@@ -235,13 +236,13 @@ export class BasicCompactionEngine extends CompactionEngine {
       }
       // A prune can succeed before summarization fails. For a local serialization budget
       // the projected history must actually shrink; a new surface generation alone proves no reduction.
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- cancellation may arrive during compaction.
-      const reduced = !signal.aborted && agent.session.surface.replaceGeneration > generation
+      const cancelledDuringRecovery = cancelled()
+      const reduced = !cancelledDuringRecovery && agent.session.surface.replaceGeneration > generation
         && (historyBytes === undefined || Buffer.byteLength(JSON.stringify(agent.session.deriveMessages())) < historyBytes)
       if (recoveryFailure !== undefined) {
         ctx.logger.warn(`context-overflow compaction failed: ${recoveryFailure}; ${reduced
           ? 'retrying from the replacement surface'
-          : signal.aborted ? 'cancellation prevents retry' : 'preserving the original request error'}`)
+          : cancelledDuringRecovery ? 'cancellation prevents retry' : 'preserving the original request error'}`)
       }
       if (!reduced) return next()
       if (result !== null) logResult(result, 'context overflow recovery')

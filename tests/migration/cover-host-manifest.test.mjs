@@ -12,7 +12,7 @@ registerHooks({resolve(s,c,n){if(s==='@deepseek-ai/dsh-atomic-write')return {url
 const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url)));
 const fileMod={...mod,pipelines:{...mod.pipelines,registerPipelines:options=>mod.pipelines.registerPipelines({...options,
  config:{...options.config,readFile:path=>readFileSync(path)}})}};
-async function coverFixture(t,version=4,{separateHostWorkspace=false,recordedFiles,workId='original-work',originalInputPath}={}){
+async function coverFixture(t,version=4,{separateHostWorkspace=false,recordedFiles,workId='original-work',originalInputPath,cardVersions,cardDelivery}={}){
  const cwd=realpathSync(mkdtempSync(join(tmpdir(),'cover-host-manifest-'))),world=createWorld(),task={sessionId:SESSION,taskId:'original-task'};
  const pin=(name,bytes)=>{const path=join(cwd,name);mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes);return {path,sha256:createHash('sha256').update(bytes).digest('hex')};};
  world.task=task;world.baseline={status:'execution',revision:mod.settings.sha256(world.styles)};
@@ -22,8 +22,8 @@ async function coverFixture(t,version=4,{separateHostWorkspace=false,recordedFil
  const filesReply=recordedFiles?{...structuredClone(recordedFiles),files:recordedFiles.files.map(file=>file.kind==='video'?{...file,sha256:source.sha256,bytes:22,absolutePath:source.path}:file)}:null;
  const bound={task,workId,version,source},before=structuredClone(bound),execute=host.ctx.tools.execute;let readReply;
  host.ctx.tools.execute=async batch=>{const [call]=batch.calls,request=JSON.parse(call.arguments).request,settle=value=>({results:[{callId:call.id,result:ok(value)}],additionalContexts:[],concluded:false});
-  if(call.name==='video_cards'&&request.action==='list')return settle({ok:true,items:[{workId,taskId:task.taskId,sourceSessionId:SESSION,latestVersion:version}]});
-  if(call.name==='video_cards'&&request.action==='detail')return settle({ok:true,work:{workId,selectedVersion:request.version,snapshot:{task,styles:world.styles,targets:[{kind:'cover',platform:'douyin',orientation:'vertical'}]}}});
+  if(call.name==='video_cards'&&request.action==='list')return settle({ok:true,items:[{workId,taskId:task.taskId,sourceSessionId:SESSION,latestVersion:version,versions:cardVersions}]});
+  if(call.name==='video_cards'&&request.action==='detail')return settle({ok:true,work:{workId,selectedVersion:request.version,delivery:cardDelivery,coverTitles:{title:'客户到了',subtitle:'大陈马上来'},snapshot:{task,styles:world.styles,targets:[{kind:'cover',platform:'douyin',orientation:'vertical'}]}}});
   const result=await execute(batch);if(call.name==='video_settings'&&request.action==='read')readReply=result.results[0].result.value;return result;};
  t.after(()=>{rmSync(host.userData,{recursive:true,force:true});rmSync(cwd,{recursive:true,force:true});});return {cwd,world,task,workId,version,source,host,pin,bound,before,filesReply,readReply:()=>readReply};
 }
@@ -71,6 +71,67 @@ async function pickedCoverFixture(t){
  assert.equal(listed.candidates[0].runId,Object.values(f.host.readRecord().taskRuns).find(r=>r.plan.items.some(i=>i.id===selected.id)).id);
  return {...f,args,oldArgs:{...args,title:'旧封面'},call,calls,selected,listed,manifest,recoveryReceipt:()=>recoveryReceipt};
 }
+test('a named cover-only completion stays on its own work despite unrelated continuation choices',async t=>{
+ const f=await pickedCoverFixture(t);
+ const rec=f.host.records.get(SID);
+ rec.identity={...rec.identity,...f.task,workId:f.workId,displayId:'202612010004'};
+ f.host.records.save(SID,rec);
+ f.host.human('继续完成6封面');
+ const before=f.calls.length;
+ const wrong=await f.call({coverOnly:true,workId:'another-work',version:2,covers:[{platform:'douyin',orientation:'horizontal'}]});
+ assert.equal(wrong.error?.code,'COVER_BASE_REQUIRED');
+ assert.equal(f.calls.length,before);
+ const result=await f.call({workId:f.workId,version:2,coverOnly:true,source:f.cwd+'/wrong-video.mp4',
+   covers:[{platform:'douyin',orientation:'horizontal'}]});
+ assert.equal(result.error?.code,'PIPELINE_SOURCE_MISMATCH',JSON.stringify(result));
+ assert.equal(f.calls.length,before);
+ f.host.human('继续');
+ const unbound=await f.call(f.args);
+ assert.equal(unbound.error?.code,'RESUME_CHOICE_REQUIRED');
+});
+test('cover-only work version reaches the named base and retains its master',async t=>{
+ const f=await completedCoverFixture(t,true,4,f=>{
+   const record=f.host.records.get(SID);
+   record.identity={...record.identity,...f.task,workId:f.workId,displayId:'202612010004'};
+   f.host.records.save(SID,record);
+   f.host.human('继续完成6封面');
+   return {workId:'202612010004',version:2,source:f.source.path,coverOnly:true,covers:[{platform:'douyin',orientation:'horizontal'}]};
+ });
+ assert.equal(f.repairArgs.request.version,2);assert.equal(f.repairArgs.request.workId,f.workId);
+ assert.equal(f.host.hostCalls('video_settings_render').length,0);
+});
+
+test('verified final path completes missing cover targets on its unique session version',async t=>{
+ const sha='e'.repeat(64),existing={kind:'cover',role:'cover',platform:'douyin',orientation:'vertical',relativePath:'existing-work/original.png',sha256:sha};
+ const f=await completedCoverFixture(t,true,4,f=>{
+   const record=f.host.records.get(SID);
+   record.identity={...f.task,workId:f.workId,displayId:'202612010004',ownerEpoch:'epoch-1'};
+   f.host.records.save(SID,record);
+   f.host.human('继续完成6封面');
+   return {source:f.source.path,newVersion:true,coverOnly:true,title:'客户到了',coverSubtitle:'大陈马上来',coverFrameSeconds:undefined,
+     covers:['vertical','horizontal'].map(orientation=>({platform:'douyin',orientation}))};
+ },{cardVersions:[{version:1,status:'FAILED'},{version:2,status:'COMPLETED'},{version:4,status:'FAILED'}],
+  cardDelivery:{artifacts:[existing]},recordedFiles:{ok:true,files:[{kind:'video',relativePath:'existing-work/final.mp4'},
+  {kind:'cover',relativePath:existing.relativePath,sha256:sha,mime:'image/png'}]}});
+ assert.equal(f.repairArgs.request.workId,f.workId);assert.equal(f.repairArgs.request.version,2);
+ assert.deepEqual(f.repairArgs.request.coverRevision,{});
+ assert.deepEqual(f.repairArgs.request.targets,[{kind:'cover',platform:'douyin',orientation:'horizontal'}]);
+});
+test('shared inherited video requires an explicit base when two completed versions have the same path',async t=>{
+ const f=await coverFixture(t,4,{cardVersions:[{version:2,status:'COMPLETED'},{version:4,status:'COMPLETED'}]});
+ const record=f.host.records.get(SID);record.identity={...f.task,workId:f.workId,ownerEpoch:'epoch-1'};
+ f.host.records.save(SID,record);f.host.human('继续完成6封面');
+ const execute=f.host.ctx.tools.execute;let repairs=0;
+ f.host.ctx.tools.execute=async batch=>{
+   const [call]=batch.calls,request=JSON.parse(call.arguments).request;
+   if(call.name==='video_cards'&&request.action==='files')return {results:[{callId:call.id,result:ok({ok:true,files:[{kind:'video',absolutePath:f.source.path,sha256:f.source.sha256}]})}],additionalContexts:[],concluded:false};
+   if(call.name==='video_cards'&&request.action==='repair')repairs++;
+   return execute(batch);
+ };
+ const result=await f.host.produce({coverOnly:true,source:f.source.path,covers:[{platform:'douyin',orientation:'horizontal'}]});
+ assert.equal(result.error?.code,'COVER_BASE_REQUIRED');assert.equal(repairs,0);
+});
+
 test('native picked cover recovery accepts the original arguments after the same-turn choice reply',async t=>{
  const f=await pickedCoverFixture(t);f.host.human(pickedNative.choice);
  const picked=await f.call(pickedNative.firstChoiceArguments);assert.equal(picked.sameTask,'RESUME_TARGET');
@@ -410,7 +471,7 @@ test('native copy revision: component restrictions and completion stops retain a
  ])assert.equal(newTaskIntent(text,{revision:'copy'}),false,text);
  assert.equal(newTaskIntent(nativeCopyHuman.data.content[0].text),false,'bounded copy prose is not general media authority');
 });
-test('native copy revision: exact turn 42 request reaches its same-work repair with original source provenance',async t=>{
+test('native copy revision: exact turn 42 request reaches its same-work repair using the original source identity',async t=>{
  const f=await coverFixture(t,4,{workId:'6af98765-7809-4a48-8689-470d3b30636c'}),execute=f.host.ctx.tools.execute,calls=[];
  f.host.ctx.sessions.get(SESSION).snapshotEvents().splice(0,2,...structuredClone(nativeCopyRevision.filter(event=>['turn/start','user/message'].includes(event.type))));
  f.host.ctx.tools.execute=async batch=>{

@@ -60,6 +60,14 @@ var VideoErrorPresentation = (() => {
     videoErrorText: () => videoErrorText
   });
 
+  // core/packages/settings/video-settings/lib/types/disk-error-messages.js
+  var mediaDiskPathMessages = {
+    "storage.disk.ENOENT": "\u78C1\u76D8\u68C0\u67E5\u6240\u9700\u7684\u76EE\u5F55\u4E0D\u5B58\u5728\u3002",
+    "storage.disk.ENOTDIR": "\u78C1\u76D8\u68C0\u67E5\u8DEF\u5F84\u4E2D\u6709\u4E00\u9879\u4E0D\u662F\u76EE\u5F55\u3002",
+    "storage.disk.EACCES": "\u6CA1\u6709\u6743\u9650\u8BFB\u53D6\u78C1\u76D8\u68C0\u67E5\u6240\u9700\u7684\u76EE\u5F55\u3002",
+    "storage.disk.EPERM": "\u6CA1\u6709\u6743\u9650\u8BFB\u53D6\u78C1\u76D8\u68C0\u67E5\u6240\u9700\u7684\u76EE\u5F55\u3002"
+  };
+
   // core/packages/client/ui-settings-video/src/client/video-error-contract.ts
   var errorFieldPaths = [
     "source.frameSeconds",
@@ -391,6 +399,7 @@ var VideoErrorPresentation = (() => {
     TASK_BASELINE_MIGRATION_REQUIRED: "\u65E7\u4EFB\u52A1\u7F3A\u5C11\u5F53\u524D\u6240\u9700\u57FA\u7EBF\uFF0C\u8BF7\u4EA4\u7EF4\u62A4\u5904\u7406\u5E76\u4FDD\u7559\u5386\u53F2\u3002",
     TASK_BINDING_CONFLICT: "\u4EFB\u52A1\u7ED1\u5B9A\u4E0E\u5F53\u524D\u4E0A\u4E0B\u6587\u51B2\u7A81\uFF0C\u8BF7\u6838\u5BF9\u539F\u4EFB\u52A1\u3002",
     TASK_CREATION_TOOL_REQUIRED: "\u8BF7\u901A\u8FC7\u73B0\u6709\u4EFB\u52A1\u521B\u5EFA\u5165\u53E3\u53D6\u5F97\u771F\u5B9E\u4EFB\u52A1\uFF0C\u518D\u7EE7\u7EED\u5236\u4F5C\u3002",
+    TASK_EXECUTION_UNTRUSTED: "\u672C\u6B21\u64CD\u4F5C\u4E0E\u539F\u4EFB\u52A1\u7684\u6267\u884C\u8BB0\u5F55\u5C1A\u672A\u5BF9\u5E94\u3002\u8BF7\u5728\u539F\u4F5C\u54C1\u5361\u6838\u5BF9\u7248\u672C\u548C\u64CD\u4F5C\u8BB0\u5F55\u3002",
     TASK_HISTORY_UNAVAILABLE: "\u4EFB\u52A1\u5386\u53F2\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u4FDD\u7559\u5F53\u524D\u8BB0\u5F55\uFF0C\u4E0D\u8981\u65B0\u5EFA\u66FF\u4EE3\u4EFB\u52A1\u3002",
     TASK_NOT_OWNED: "\u6B64\u4EFB\u52A1\u4E0D\u5C5E\u4E8E\u5F53\u524D\u8D26\u53F7\u6216\u4F1A\u8BDD\uFF0C\u8BF7\u6253\u5F00\u5BF9\u5E94\u7684\u4EFB\u52A1\u3002",
     TASK_VERSION_NOT_FOUND: "\u672A\u627E\u5230\u6307\u5B9A\u7248\u672C\uFF0C\u8BF7\u8BFB\u53D6\u539F\u4EFB\u52A1\u7684\u6709\u6548\u7248\u672C\u3002",
@@ -418,7 +427,7 @@ var VideoErrorPresentation = (() => {
     MEDIA_UPLOAD_SIZE_INVALID: "\u65E0\u6CD5\u786E\u8BA4\u7D20\u6750\u5927\u5C0F\uFF0C\u5C1A\u672A\u5F00\u59CB\u4E0A\u4F20\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u539F\u7D20\u6750\u3002",
     MEDIA_UPLOAD_SIZE_MISMATCH: "\u7D20\u6750\u5927\u5C0F\u5728\u8BFB\u53D6\u4E2D\u53D1\u751F\u53D8\u5316\uFF0C\u4E0A\u4F20\u5DF2\u505C\u6B62\uFF0C\u8BF7\u6838\u5BF9\u539F\u7D20\u6750\u3002",
     MEDIA_UPLOAD_SESSION_CHANGED: "\u4E0A\u4F20\u671F\u95F4\u8D26\u53F7\u6216\u5BF9\u8BDD\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5728\u539F\u8D26\u53F7\u4E0B\u6838\u5BF9\u7D20\u6750\u3002",
-    EDIT_DISK_SPACE_CHECK_FAILED: "\u65E0\u6CD5\u8BFB\u53D6\u78C1\u76D8\u7A7A\u95F4\uFF0C\u4E0A\u4F20\u524D\u68C0\u67E5\u672A\u901A\u8FC7\uFF0C\u8BF7\u68C0\u67E5\u76EE\u5F55\u6743\u9650\u3002",
+    EDIT_DISK_SPACE_CHECK_FAILED: "\u65E0\u6CD5\u5B8C\u6210\u672C\u6B21\u78C1\u76D8\u68C0\u67E5\u3002",
     RENDER_TIMEOUT: "\u672C\u5730\u5A92\u4F53\u5904\u7406\u8D85\u65F6\uFF0C\u8BF7\u67E5\u770B\u539F\u4EFB\u52A1\u72B6\u6001\u3002"
   };
   function videoErrorMessage(code) {
@@ -541,8 +550,9 @@ var VideoErrorPresentation = (() => {
     const stage = known && typeof error.stage === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(error.stage) && !/secret|token|password|credential|authorization|api_?key/iu.test(error.stage) ? error.stage : void 0;
     const operationId = known && typeof error.operationId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(error.operationId) ? error.operationId : void 0;
     const hint = execution !== "NOT_STARTED" && validation ? queryHint : known && (error.hint === queryHint || error.hint === preserveHint) ? error.hint : correctable && field !== void 0 && error.hint === validationHint ? "\u53EF\u4FEE\u6B63\u8BE5\u5B57\u6BB5\uFF1B\u518D\u6B21\u63D0\u4EA4\u4ECD\u987B\u4FDD\u7559\u539F\u64CD\u4F5C\u6807\u8BC6\u5E76\u901A\u8FC7\u539F\u5165\u53E3\u6821\u9A8C\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002" : void 0;
+    const message = error.code === "EDIT_DISK_SPACE_CHECK_FAILED" && typeof error.field === "string" && Object.hasOwn(mediaDiskPathMessages, error.field) ? mediaDiskPathMessages[error.field] : videoErrorMessage(error.code);
     return {
-      message: videoErrorMessage(error.code),
+      message,
       field,
       expected,
       received_type,
@@ -674,6 +684,16 @@ const productionSha = v => /^[a-f0-9]{64}$/u.test(v ?? '');
 // Unicode code points). Native maxlength counts UTF-16 units, not characters.
 const validSubtitleText = value => productionText(value, 240) && [...value].length <= 120 && !/[\u0000-\u001f\u007f]/u.test(value);
 const SUBTITLE_LINE_LIMIT = 12;
+// A split row carries the right half of an authored parent line. The cut is only
+// legal with real source-word evidence, so the source word index must be present
+// and the right text must pass the same text and length rules as the left text.
+const validSubtitleSplit = (split, lineLimit) => {
+  if (!productionObject(split)) return false;
+  const keys = Object.keys(split);
+  if (keys.length !== 2 || !Object.hasOwn(split, 'rightText') || !Object.hasOwn(split, 'sourceWordIndex')) return false;
+  if (!validSubtitleText(split.rightText) || [...split.rightText].length > lineLimit) return false;
+  return Number.isSafeInteger(split.sourceWordIndex) && split.sourceWordIndex >= 0;
+};
 const validSubtitleReplacements = (rows, lineLimit = SUBTITLE_LINE_LIMIT) => {
   if (!Array.isArray(rows) || !rows.length || rows.length > 500) return false;
   const ranges = Object.hasOwn(rows[0] ?? {}, 'endWordIndex');
@@ -681,10 +701,16 @@ const validSubtitleReplacements = (rows, lineLimit = SUBTITLE_LINE_LIMIT) => {
   let lastEnd = -1;
   for (const row of rows) {
     if (!productionObject(row) || !Object.hasOwn(row,'wordIndex') || !Number.isSafeInteger(row.wordIndex) || row.wordIndex < 0 ||
-        seen.has(row.wordIndex) || Object.keys(row).length !== (ranges ? 3 : 2) || !Object.hasOwn(row, 'text')) return false;
+        seen.has(row.wordIndex) || !Object.hasOwn(row, 'text')) return false;
+    const keys = Object.keys(row);
+    const split = Object.hasOwn(row, 'split');
+    // Range rows stay homogeneous; an authored split row adds exactly one key.
+    if (ranges ? (keys.length !== 3 && !(split && keys.length === 4)) : keys.length !== 2) return false;
     if (ranges) {
       if (!Number.isSafeInteger(row.endWordIndex) || row.endWordIndex < row.wordIndex || row.wordIndex <= lastEnd ||
           !(row.text === '' || validSubtitleText(row.text) && [...row.text].length <= lineLimit)) return false;
+      // A split addresses one parent line, so both ends are the same line index.
+      if (split && (row.text === '' || row.endWordIndex !== row.wordIndex || !validSubtitleSplit(row.split, lineLimit))) return false;
       lastEnd = row.endWordIndex;
     } else if (!validSubtitleText(row.text)) return false;
     seen.add(row.wordIndex);
@@ -693,33 +719,162 @@ const validSubtitleReplacements = (rows, lineLimit = SUBTITLE_LINE_LIMIT) => {
 };
 // Pick a real word boundary for a caret in the edited sentence. Ignore punctuation
 // for alignment only. Inserted or corrected characters stay in the user's text.
+// Only an exact alignment on both sides grants a cut: an approximate match must never
+// borrow a neighbouring boundary, so an unverifiable caret returns null and the caller
+// keeps the text and the caret exactly where the user left them.
 function splitSubtitleAtCaret(words, left, right) {
-  const chars = value => Array.from(value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu,''));
-  const tokens = words.map(word => chars(word.text)), source = tokens.flat();
-  const distances = (query, reference) => {
-    let row = reference.map((_, i) => i + 1);
-    row.unshift(0);
-    for (const char of query) {
-      const next = [row[0] + 1];
-      for (let i = 0; i < reference.length; i++)
-        next.push(Math.min(row[i + 1] + 1, next[i] + 1, row[i] + Number(char !== reference[i])));
-      row = next;
-    }
-    return row;
-  };
-  const before = chars(left), after = chars(right);
-  const prefix = distances(before, source), suffix = distances(after.reverse(), [...source].reverse());
-  const preferred = source.length * before.length / Math.max(1, before.length + after.length);
-  let offset = 0, best = 1, score = Infinity, displacement = Infinity;
+  const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu,'');
+  const tokens = words.map(word => normalize(word.text)), before = normalize(left);
+  if (before + normalize(right) !== tokens.join('')) return null;
+  let offset = 0, cut = null;
   for (let i = 1; i < words.length; i++) {
     offset += tokens[i - 1].length;
-    const cost = prefix[offset] + suffix[source.length - offset], delta = Math.abs(offset - preferred);
-    if (cost < score || cost === score && delta < displacement) { best = i; score = cost; displacement = delta; }
+    if (offset > before.length) break;
+    if (offset === before.length) {
+      if (cut !== null) return null;
+      cut = i;
+    }
   }
-  return best;
+  return cut;
+}
+// Navigate to a real boundary without editing the draft or silently moving its split.
+function nearestSubtitleCaret(words, text, from) {
+  const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]/gu,'');
+  const offsets = new Map();
+  let source = '';
+  for (const [i,word] of words.entries()) {
+    if (i > 0) offsets.set(source.length, !offsets.has(source.length) && word.cutBefore !== false);
+    source += normalize(word.text);
+  }
+  if (normalize(text) !== source) return null;
+  let nearest = null;
+  let offset = 0;
+  for (const {index,segment} of new Intl.Segmenter().segment(text)) {
+    if (index && offsets.get(offset) && (nearest === null || Math.abs(index - from) < Math.abs(nearest - from))) nearest = index;
+    offset += normalize(segment).length;
+  }
+  // Normalization can depend on neighbouring characters. Confirm both complete halves.
+  if (nearest === null) return null;
+  const cut = splitSubtitleAtCaret(words,text.slice(0,nearest),text.slice(nearest));
+  return cut !== null && words[cut].cutBefore !== false ? nearest : null;
 }
 const states = new Set(['PASS', 'FAIL', 'BLOCKED', 'NEEDS_REVIEW', 'NOT_RUN', 'NOT_VERIFIED', 'NOT_APPLICABLE', 'AVAILABLE']);
 const publication = new Set(['NOT_REQUESTED', 'NOT_SUBMITTED', 'SUBMITTED', 'UNDER_REVIEW', 'PUBLISHED_VERIFIED', 'REJECTED', 'REMOVED', 'UNKNOWN', 'VERIFICATION_BLOCKED']);
+// An authored draft row addresses one parent line. A row written against the sealed
+// one-word-per-sentence projection carries the parent row index; a row written against
+// this projection carries the display word index its line starts with. Resolve each row
+// to exactly one line by shape and sealed text, and refuse to guess: an unresolved row
+// must block the save instead of being read as a display word index or disappearing.
+function resolveAuthoredDraftRows(edits, cues, wordsByIndex) {
+  const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const unresolved = { ok: false, reason: 'SUBTITLE_DRAFT_ROW_UNRESOLVED', edits: {} };
+  if (!isObject(edits) || !Array.isArray(cues)) return unresolved;
+  const byDisplay = new Map(), byParent = new Map(), byText = new Map();
+  for (const cue of cues) {
+    if (!isObject(cue) || !Array.isArray(cue.wordIndices) || !cue.wordIndices.length || !Number.isSafeInteger(cue.index)) continue;
+    const displayKey = cue.wordIndices[0] + ':' + cue.wordIndices.at(-1);
+    byDisplay.set(displayKey, byDisplay.has(displayKey) ? null : cue);
+    byParent.set(cue.index, byParent.has(cue.index) ? null : cue);
+    const sameText = byText.get(cue.text);
+    if (sameText) sameText.push(cue);
+    else byText.set(cue.text, [cue]);
+  }
+  const resolved = {};
+  for (const row of Object.values(edits)) {
+    if (!isObject(row) || !Number.isSafeInteger(row.wordIndex) || !Number.isSafeInteger(row.endWordIndex)
+      || row.wordIndex < 0 || row.endWordIndex < row.wordIndex) return unresolved;
+    const display = byDisplay.get(row.wordIndex + ':' + row.endWordIndex) ?? null;
+    const parent = row.wordIndex === row.endWordIndex ? byParent.get(row.wordIndex) ?? null : null;
+    const candidates = [...new Set([display, parent].filter(cue => cue && cue.text === row.text))];
+    // The draft key binds this version and transcript. Its sealed text and times also survive
+    // a new projection where earlier lines gained words and all following display indexes moved.
+    const hasTimes = Number.isFinite(row.startSeconds) && Number.isFinite(row.endSeconds);
+    const matches = hasTimes ? (byText.get(row.text) ?? []).filter(cue =>
+      Math.abs(cue.start - row.startSeconds) < 1e-6 && Math.abs(cue.end - row.endSeconds) < 1e-6) : candidates;
+    if (matches.length !== 1) return unresolved;
+    const [cue] = matches, first = cue.wordIndices[0], last = cue.wordIndices.at(-1);
+    if (Object.hasOwn(resolved, first)) return unresolved;
+    const entry = { ...row, wordIndex: first, endWordIndex: last, text: cue.text, startSeconds: cue.start, endSeconds: cue.end };
+    if (row.split) {
+      const cut = cue.wordIndices.slice(1).filter(index => {
+        const word = wordsByIndex?.get(index);
+        return word?.cutBefore === true && word.sourceWordIndex === row.split.sourceWordIndex;
+      });
+      if (cut.length !== 1) return unresolved;
+      entry.split = { ...row.split, cutWordIndex: cut[0] };
+    }
+    resolved[first] = entry;
+  }
+  return { ok: true, reason: null, edits: resolved };
+}
+// One edit row per parent line. A split only adds the right half. Stored rows that overlap
+// the edited display range are replaced; every other stored row keeps its own line.
+function applyAuthoredSentenceRows(edits, rows, cues, wordsByIndex, first, last) {
+  const next = { ...edits };
+  for (const change of Object.values(edits)) {
+    if (!change || change.endWordIndex === undefined) continue;
+    if (change.wordIndex <= last && change.endWordIndex >= first) delete next[change.wordIndex];
+  }
+  const byWord = new Map();
+  for (const cue of cues) {
+    if (!Array.isArray(cue?.wordIndices)) continue;
+    for (const index of cue.wordIndices) if (!byWord.has(index)) byWord.set(index, cue);
+  }
+  for (const row of rows) {
+    const cue = byWord.get(row.first);
+    if (!cue) continue;
+    const cueFirst = cue.wordIndices[0], cueLast = cue.wordIndices.at(-1);
+    const previous = edits[cueFirst];
+    const isRight = Boolean(previous?.split) && row.first !== cueFirst;
+    const entry = { wordIndex: cueFirst, endWordIndex: cueLast, text: cue.text ?? '',
+      replacement: row.text ?? '', deleted: row.deleted === true,
+      startSeconds: wordsByIndex.get(cueFirst)?.startSeconds, endSeconds: wordsByIndex.get(cueLast)?.endSeconds };
+    if (entry.deleted) entry.replacement = '';
+    else if (row.split) entry.split = { rightText: row.split.rightText, sourceWordIndex: row.split.sourceWordIndex, cutWordIndex: row.split.cutWordIndex };
+    else if (previous?.split && !row.joinSplit) {
+      entry.split = isRight ? { ...previous.split, rightText: row.text ?? '' } : { ...previous.split };
+      entry.replacement = isRight ? (previous.replacement ?? '') : (row.text ?? '');
+    }
+    if (row.joinSplit && entry.replacement === cue.text) continue;
+    next[cueFirst] = entry;
+  }
+  return next;
+}
+// An authored replacement addresses the parent line (cue.index): never the dense word index
+// and never the display row number. The cue is found by its first display word.
+function authoredReplacementRows(edits, cues) {
+  const byFirstWord = new Map();
+  for (const cue of cues ?? []) {
+    if (!Array.isArray(cue?.wordIndices) || !cue.wordIndices.length) continue;
+    const first = cue.wordIndices[0];
+    byFirstWord.set(first, byFirstWord.has(first) ? null : cue);
+  }
+  const rows = [];
+  let ok = true;
+  for (const edit of Object.values(edits).sort((a, b) => a.wordIndex - b.wordIndex)) {
+    const cue = byFirstWord.get(edit.wordIndex);
+    if (!cue || !Number.isSafeInteger(cue.index)) { ok = false; continue; }
+    const row = { wordIndex: cue.index, endWordIndex: cue.index, text: edit.replacement ?? '' };
+    if (edit.split) {
+      const sourceWordIndex = edit.split.sourceWordIndex;
+      if (!Number.isSafeInteger(sourceWordIndex) || sourceWordIndex < 0) { ok = false; continue; }
+      row.split = { rightText: edit.split.rightText, sourceWordIndex };
+    }
+    rows.push(row);
+  }
+  rows.sort((a, b) => a.wordIndex - b.wordIndex);
+  if (new Set(rows.map(row => row.wordIndex)).size !== rows.length) ok = false;
+  return { ok, rows };
+}
+// A stored authored draft that cannot be verified against the current projection is never
+// replaced. The word evidence can be temporarily unreadable while the sealed sentences stay,
+// and a write computed from an empty resolve would drop every stored row. One decode flag
+// controls both the editing entry and every draft write, so the rows survive until the same
+// projection can resolve them again.
+function authoredDraftLocked(draft) { return Boolean(draft) && draft.ok !== true; }
+function authoredDraftWrite(draft, stored, next) {
+  return authoredDraftLocked(draft) ? { written: false, edits: stored } : { written: true, edits: next };
+}
 
 const productionEvidence = value => value === null || (productionObject(value) && (
   (productionText(value.path) && productionSha(value.sha256)) ||
@@ -778,7 +933,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       detailFailed: "视频卡片详情读取失败", filesUnavailable: "本版本暂无可用文件", previewUnavailable: "本版本暂无可播放成片",
       openDetail: "打开完整视频卡片", openDetailFailed: "完整视频卡片打开失败", unknownSection: "本记录尚未提供此项证据", recordTitle: "视频作品",
       word: "字幕词", sourceAudio: "校对母版", wordEdits: "字幕修正", noWords: "没有可用的原始逐词时间轴",
-      aiEdit: "回到原对话用 AI 修改", resumeGeneration: "继续原任务收集", readPublication: "核验原发布状态",
+      resumeCoverFrame: "用当前画面制作字幕和封面", continueSavedFrame: "用已选画面继续制作", completePlatformCovers: "补齐三平台封面", reconcilePlatformCovers: "继续核对已有封面", parentCover: "查看 V{v} 未改动的封面", exportParentCover: "导出 V{v} 封面", chooseCoverFrame: "请在原片中停到要用作封面的画面。", aiEdit: "回到原对话用 AI 修改", resumeGeneration: "继续原任务收集", readPublication: "核验原发布状态",
       repair: "从原母版重新制作", reviseSubtitle: "保存字幕修正并重新制作", actionRunning: "正在执行所选操作…",
       postprocessActionFailed: "本次恢复未完成，正在重新读取作品状态。原素材和失败记录已保留，请勿重复启动恢复。",
       actionRecorded: "操作已返回，正在读取作品记录", actionUncertain: "操作未确认，请先核对记录；再次点击将使用同一操作编号",
@@ -831,7 +986,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       detailFailed: "Video card details could not be loaded", filesUnavailable: "No files are available for this version", previewUnavailable: "No playable video is available for this version",
       openDetail: "Open full video card", openDetailFailed: "The full video card could not be opened", unknownSection: "This record has no evidence for this section", recordTitle: "Video work",
       word: "Word", sourceAudio: "Proofreading master", wordEdits: "Subtitle corrections", noWords: "No original word timeline is available",
-      aiEdit: "Edit with AI in the original conversation", resumeGeneration: "Resume collection of the original task", readPublication: "Check original publication",
+      resumeCoverFrame: "Make subtitles and covers with this frame", continueSavedFrame: "Continue with the saved frame", completePlatformCovers: "Complete platform covers", reconcilePlatformCovers: "Continue checking existing covers", parentCover: "View unchanged cover from V{v}", exportParentCover: "Export V{v} cover", chooseCoverFrame: "Pause the original video at the frame you want for the cover.", aiEdit: "Edit with AI in the original conversation", resumeGeneration: "Resume collection of the original task", readPublication: "Check original publication",
       repair: "Rebuild from original master", reviseSubtitle: "Save corrections and rebuild", actionRunning: "Performing the selected action…",
       postprocessActionFailed: "Recovery did not complete. Refreshing the work record; preserve the source and failure, and do not start recovery again.",
       actionRecorded: "Action returned; refreshing the work record", actionUncertain: "The outcome is unconfirmed. Check the record; retrying uses the same operation ID",
@@ -878,8 +1033,8 @@ const productionEvidence = value => value === null || (productionObject(value) &
     Object.assign(en, {"actualOutcome": "Actual outcome for this version", "outcomeUnknown": "Completion checks unverified", "completionVerified": "File and binding checks recorded at completion", "actualArtifacts": "Committed artifacts", "artifactsUnknown": "Actual artifact scope missing or unrecognized", "noCommittedArtifacts": "No committed artifacts recorded", "renderMeasurements": "Renderer measurements (not independent quality checks)", "noMeasurements": "No measurements recorded", "renderWarnings": "Recorded warnings", "noRenderWarnings": "No warnings recorded", "retainedRecords": "Retained historical version records", "recordsNotRechecked": "Historical files not rechecked", "noRetainedRecords": "No earlier versions recorded", "recentRecords": "Only the latest 50 records are listed", "durationAdvice": "Review the target duration range and frame step. This explains the failure only; parameters are not changed and no retry is started.", "achievableDuration": "Achievable duration range", "requestedDuration": "Requested duration range", "frameDuration": "Frame step", "beforeDuration": "Duration before processing", "afterDuration": "Duration after processing", "pauseReduced": "Pause duration reduced", "RENDER_BINDING_VERIFIED": "Render binding check", "INPUT_FILES_VERIFIED": "Input file check", "RENDER_REQUEST_FILE_VERIFIED": "Render request file check", "ARTIFACT_FILES_VERIFIED": "Artifact file check", "PREVIEW_PARENTS_VERIFIED": "Preview parent check", "SNAPSHOT_FILE_VERIFIED": "Settings snapshot file check", "ASR_ACCURACY_UNVERIFIED": "ASR accuracy unverified", "BROWSER_PREVIEW_AUDIO_AAC_FORMAL_MASTER_PCM16": "AAC browser preview audio; PCM16 formal master", "PREVIEW_AUDIO_REENCODED_AAC_FORMAL_AUDIO_UNCHANGED": "Preview audio re-encoded as AAC; formal audio retained", "SYNTHETIC_PREVIEW_NOT_ASR": "Synthetic preview, not an ASR result", "PRODUCIBLE_NOT_USED_BY_CURRENT_UPLOAD": "This landscape cover is producible but unused by the current upload", "FACTS_NOT_RECORDED": "Completion checks not recorded", "FACTS_INVALID": "Completion check record could not be verified", "RESULT_NOT_COMPLETED": "This version is not completed", "outcome_video": "Video", "outcome_master": "Master", "outcome_cover": "Cover", "outcome_subtitle": "Subtitle file", "outcome_transcript": "Transcript", "outcome_audio": "Audio", "outcome_receipt": "Receipt", "outcome_other": "Other artifact"});
     Object.assign(zh, { requestScope: '请求范围', requestedAction: '请求动作', requestOperation: '操作记录', requestedTargets: '请求处理目标', requestedDrafts: '请求使用的草稿版本', requestedWords: '请求改词数', originalWordNumber: '原文词序号', notRecorded: '未记录', requestScopeUnknown: '请求范围未知：记录结构不完整或无法识别', vertical: '竖版', horizontal: '横版' });
     Object.assign(en, { requestScope: 'Requested scope', requestedAction: 'Requested action', requestOperation: 'Operation record', requestedTargets: 'Requested targets', requestedDrafts: 'Requested draft versions', requestedWords: 'Requested word changes', originalWordNumber: 'Original word number', notRecorded: 'Not recorded', requestScopeUnknown: 'Requested scope unknown: incomplete or unrecognized record', vertical: 'Vertical', horizontal: 'Horizontal' });
-    Object.assign(zh, { historyPaused:'历史记录加载进度暂未推进，已暂停自动读取。可手动重新读取；当前搜索仍不完整。', metadataSlow:'读取较慢，其他区域仍可操作；本次等待最多5秒。', historyLimited:'旧会话记录较多，当前搜索尚不完整。可重新加载全部记录，耗时可能较长。',loadedDialogue:'已加载台词',loadMoreDialogue:'加载更多台词',historyIndexing:'正在补充旧会话记录，当前搜索尚不完整：', coverReadUnavailable:'封面读取不可用', loadingSection:'正在加载当前区域…', lastSevenDays: '最近7天', today: '今天', allDates: '不限日期', workColumn: '作品', statusColumn: '状态', createdColumn: '创建时间（本地）', versionsColumn: '版本', coverColumn: '封面', workCoverMissing: '本版本封面不可用', selectedState: '当前查看版本', latestState: '最新版本', specs: '视频规格', styles: '样式', subtitleStyle: '字幕', coverStyle: '封面', editingStyle: '剪辑', localTextPreview: '本地文字预览（未重新渲染）', subtitleDiff: '字幕修改前后', beforeText: '修改前', afterText: '修改后', changedWords: '修改词数', affectedInterval: '对应原时间轴', repairHistory: '已记录返修版本', suggestedAction: '可用操作与限制', preservedVersion: '仍可查看的已完成版本', currentChecks: '当前版本已记录检查', verificationUnknown: '修复验证范围尚未提供', roleThumbnail: '作品封面', recordedStyles: '已记录样式', NOT_REQUESTED: '未要求发布', NOT_SUBMITTED: '尚未提交', SUBMITTED: '已提交，待公开核验', UNDER_REVIEW: '审核中', PUBLISHED_VERIFIED: '已发布并核验', REJECTED: '未通过', UNKNOWN: '未知', VERIFICATION_BLOCKED: '核验受阻' });
-    Object.assign(en, { historyPaused:'History loading has not advanced, so automatic reads are paused. Reload manually; search is still incomplete.', metadataSlow:'This read is taking longer. Other areas remain usable; this wait ends after 5 seconds.', historyLimited:'Historical records exceed the incremental cache. Reload all records to complete search; this may take longer.',loadedDialogue:'Loaded dialogue',loadMoreDialogue:'Load more dialogue',historyIndexing:'Loading historical records; search is not yet complete:', coverReadUnavailable:'Cover read unavailable', loadingSection:'Loading this section…', lastSevenDays: 'Last 7 days', today: 'Today', allDates: 'All dates', workColumn: 'Work', statusColumn: 'Status', createdColumn: 'Created (local)', versionsColumn: 'Versions', coverColumn: 'Cover', workCoverMissing: 'Cover unavailable for this version', selectedState: 'Selected version', latestState: 'Latest version', specs: 'Video specifications', styles: 'Styles', subtitleStyle: 'Subtitles', coverStyle: 'Covers', editingStyle: 'Editing', localTextPreview: 'Local text preview (not re-rendered)', subtitleDiff: 'Subtitle changes', beforeText: 'Before', afterText: 'After', changedWords: 'Changed words', affectedInterval: 'Original timeline interval', repairHistory: 'Recorded repair versions', suggestedAction: 'Available actions and limits', preservedVersion: 'Completed version still available', currentChecks: 'Recorded checks for this version', verificationUnknown: 'Repair verification scope unavailable', roleThumbnail: 'Work cover', recordedStyles: 'Recorded styles', NOT_REQUESTED: 'Not requested', NOT_SUBMITTED: 'Not submitted', SUBMITTED: 'Submitted; public verification pending', UNDER_REVIEW: 'Under review', PUBLISHED_VERIFIED: 'Published and verified', REJECTED: 'Rejected', UNKNOWN: 'Unknown', VERIFICATION_BLOCKED: 'Verification blocked' });
+    Object.assign(zh, { historyPaused:'历史记录加载进度暂未推进，已暂停自动读取。可手动重新读取；当前搜索仍不完整。', metadataSlow:'读取较慢，其他区域仍可操作；本次等待最多5秒。', historyLimited:'旧会话记录较多，当前搜索尚不完整。可重新加载全部记录，耗时可能较长。',loadedDialogue:'已加载字幕词条',loadMoreDialogue:'加载更多台词',historyIndexing:'正在补充旧会话记录，当前搜索尚不完整：', coverReadUnavailable:'封面读取不可用', loadingSection:'正在加载当前区域…', lastSevenDays: '最近7天', today: '今天', allDates: '不限日期', workColumn: '作品', statusColumn: '状态', createdColumn: '创建时间（本地）', versionsColumn: '版本', coverColumn: '封面', workCoverMissing: '本版本封面不可用', selectedState: '当前查看版本', latestState: '最新版本', specs: '视频规格', styles: '样式', subtitleStyle: '字幕', coverStyle: '封面', editingStyle: '剪辑', localTextPreview: '本地文字预览（未重新渲染）', subtitleDiff: '字幕修改前后', beforeText: '修改前', afterText: '修改后', changedWords: '修改词数', affectedInterval: '对应原时间轴', repairHistory: '已记录返修版本', suggestedAction: '可用操作与限制', preservedVersion: '仍可查看的已完成版本', currentChecks: '当前版本已记录检查', verificationUnknown: '修复验证范围尚未提供', roleThumbnail: '作品封面', recordedStyles: '已记录样式', NOT_REQUESTED: '未要求发布', NOT_SUBMITTED: '尚未提交', SUBMITTED: '已提交，待公开核验', UNDER_REVIEW: '审核中', PUBLISHED_VERIFIED: '已发布并核验', REJECTED: '未通过', UNKNOWN: '未知', VERIFICATION_BLOCKED: '核验受阻' });
+    Object.assign(en, { historyPaused:'History loading has not advanced, so automatic reads are paused. Reload manually; search is still incomplete.', metadataSlow:'This read is taking longer. Other areas remain usable; this wait ends after 5 seconds.', historyLimited:'Historical records exceed the incremental cache. Reload all records to complete search; this may take longer.',loadedDialogue:'Loaded subtitle tokens',loadMoreDialogue:'Load more dialogue',historyIndexing:'Loading historical records; search is not yet complete:', coverReadUnavailable:'Cover read unavailable', loadingSection:'Loading this section…', lastSevenDays: 'Last 7 days', today: 'Today', allDates: 'All dates', workColumn: 'Work', statusColumn: 'Status', createdColumn: 'Created (local)', versionsColumn: 'Versions', coverColumn: 'Cover', workCoverMissing: 'Cover unavailable for this version', selectedState: 'Selected version', latestState: 'Latest version', specs: 'Video specifications', styles: 'Styles', subtitleStyle: 'Subtitles', coverStyle: 'Covers', editingStyle: 'Editing', localTextPreview: 'Local text preview (not re-rendered)', subtitleDiff: 'Subtitle changes', beforeText: 'Before', afterText: 'After', changedWords: 'Changed words', affectedInterval: 'Original timeline interval', repairHistory: 'Recorded repair versions', suggestedAction: 'Available actions and limits', preservedVersion: 'Completed version still available', currentChecks: 'Recorded checks for this version', verificationUnknown: 'Repair verification scope unavailable', roleThumbnail: 'Work cover', recordedStyles: 'Recorded styles', NOT_REQUESTED: 'Not requested', NOT_SUBMITTED: 'Not submitted', SUBMITTED: 'Submitted; public verification pending', UNDER_REVIEW: 'Under review', PUBLISHED_VERIFIED: 'Published and verified', REJECTED: 'Rejected', UNKNOWN: 'Unknown', VERIFICATION_BLOCKED: 'Verification blocked' });
     Object.assign(zh, { historyContinue: '继续恢复历史', historyComplete: '历史记录已恢复', historyFailed: '历史记录恢复失败，已恢复内容仍可使用；请手动重试。', lastReadSuccess: '最近成功读取：', historyRecovered: '上次历史恢复失败已恢复：', historyFailureFormat: '格式', historyFailurePermission: '权限', historyFailureOwner: '归属', historyFailureMissing: '缺件', historyFailureRuntime: '运行时' });
     Object.assign(en, { historyContinue: 'Resume history recovery', historyComplete: 'History recovered', historyFailed: 'History recovery failed. Recovered content remains available; retry manually.', lastReadSuccess: 'Last successful read: ', historyRecovered: 'The previous history failure has recovered: ', historyFailureFormat: 'format', historyFailurePermission: 'permission', historyFailureOwner: 'owner', historyFailureMissing: 'missing', historyFailureRuntime: 'runtime' });
     Object.assign(zh, { workMusic: '背景音乐', chooseWorkMusic: '选择本地音乐', removeWorkMusic: '移除音乐', workMusicSet: '已设置音乐', workMusicVolume: '音乐音量', applyWorkMusic: '应用音乐并重新制作', continueWorkMusic: '继续原请求', workMusicUnavailable: '当前版本无法返修。', workMusicSessionUnavailable: '原对话不可用。', workMusicEditingUnavailable: '此版本没有可用的剪辑设置。', workMusicPreparing: '正在提交音乐修改…', workMusicFailed: '音乐修改未提交，请检查后重试。', workMusicUncertain: '提交结果未确认。继续时沿用原请求，不重新上传。', workMusicInvalidFile: '请选择非空的本地音频文件。' });
@@ -892,10 +1047,10 @@ const productionEvidence = value => value === null || (productionObject(value) &
       editPublicationConversation: '在原对话修改发布内容', publicationRecordsReadAt: '发布记录最近读取', publicationDetails: '发布详情', fileDetails: '文件详情', verifiedFile: '已核验',
       publishDraftHeading: '请修改以下作品的发布内容，只生成发布预览，暂不发布。',
       shortTitle: '短标题', publishTitle: '标题', publishDescription: '正文', publishTopics: '话题',
-      publishLead: '首句', publishVisibility: '可见范围', publishIntent: '原发布意图', managementVerification: '管理页核验',
+      publishLead: '首句', publishVisibility: '可见范围', plannedPublishVisibility: '计划可见范围', publishIntent: '原发布意图', managementVerification: '管理页核验', laterRead: '此后核验', laterReadUnconfirmed: '{time} 未能确认（{status}）；当前公开状态待核实',
       lastCompletedVersion: '最新完成版本', usableVersion: '当前可用版本', timelineVersion: '查看字幕来源版本', discardSubtitleEdits: '放弃字幕草稿', timelineUnavailable: '未能核验原始时间轴，请从原对话核对制作记录。',
       noRecordedDiagnostics: '本任务没有已记录诊断。', noDiagnosticsInCategory: '此分类没有记录。',
-      noPublicationRecord:'暂无发布记录', verifiedCovers:'已核验封面', effects:'操作记录', effectModel:'模型调用',
+      previousPublishAttempts:'历史发布尝试', previousNoWrite:'第 {attempt} 次 · 未写入', attemptNotSubmitted:'第 {attempt} 次 · 未提交', submittedSummary:'已提交发布', uncertainSubmission:'提交结果待核实', noPublicationRecord:'暂无发布记录', verifiedCovers:'已核验封面', effects:'操作记录', effectModel:'模型调用',
       effectEncode:'成片编码', effectUpload:'上传尝试', effectSubmit:'提交尝试', effectRecorded:'已发生', effectNone:'未发生', pictureQuality:'画面质量',
       diagnosticRedacted:'脱敏摘要', diagnosticFact:'已记录此事件', inspectOriginal:'在原对话核对这条记录', notVerified:'未核验', unknownStage:'未记录阶段', localFinal:'本版本成片', manualApproval:'等待人工审批',
       resumeAvailable:'可恢复', resumeUnavailable:'未提供恢复入口', operationAvailability:'操作可用性',
@@ -910,11 +1065,11 @@ const productionEvidence = value => value === null || (productionObject(value) &
       editPublicationConversation: 'Edit publication in the original conversation', publicationRecordsReadAt: 'Publication records last read', publicationDetails: 'Publication details', fileDetails: 'File details', verifiedFile: 'Verified',
       publishDraftHeading: 'Please update the publication details for this work. Only prepare a preview. Do not publish yet.',
       shortTitle: 'Short title', publishTitle: 'Title', publishDescription: 'Description', publishTopics: 'Topics',
-      publishLead: 'Lead', publishVisibility: 'Visibility', publishIntent: 'Original publication intent', managementVerification: 'Management-page verification',
+      publishLead: 'Lead', publishVisibility: 'Visibility', plannedPublishVisibility: 'Planned visibility', publishIntent: 'Original publication intent', managementVerification: 'Management-page verification', laterRead: 'Later check', laterReadUnconfirmed: '{time}: not confirmed ({status}); current public status pending verification',
       lastCompletedVersion: 'Latest completed version', usableVersion: 'Current usable version', timelineVersion: 'View the subtitle source version', discardSubtitleEdits: 'Discard subtitle draft',
       timelineUnavailable: 'The original timeline could not be verified. Check the production record in the original conversation.',
       noRecordedDiagnostics: 'This task has no recorded diagnostics.', noDiagnosticsInCategory: 'No records in this category.',
-      noPublicationRecord:'No publication record', verifiedCovers:'Verified covers', effects:'Recorded operations', effectModel:'Model call',
+      previousPublishAttempts:'Previous publication attempts', previousNoWrite:'Attempt {attempt} · No changes made', attemptNotSubmitted:'Attempt {attempt} · Not submitted', submittedSummary:'Submitted for publication', uncertainSubmission:'Submission unconfirmed', noPublicationRecord:'No publication record', verifiedCovers:'Verified covers', effects:'Recorded operations', effectModel:'Model call',
       effectEncode:'Final video encoding', effectUpload:'Upload attempt', effectSubmit:'Submission attempt', effectRecorded:'Occurred', effectNone:'Did not occur', pictureQuality:'Picture quality',
       diagnosticRedacted:'Redacted summary', diagnosticFact:'Event recorded', inspectOriginal:'Review this entry in the original conversation', notVerified:'Unverified', unknownStage:'Stage not recorded', localFinal:'Local final video', manualApproval:'Awaiting approval',
       resumeAvailable:'Recovery available', resumeUnavailable:'No recovery action available', operationAvailability:'Available actions',
@@ -925,6 +1080,8 @@ const productionEvidence = value => value === null || (productionObject(value) &
       sourceTask: 'Original task', deliveryVerified: 'File identity verified', preview: 'Preview', video: 'Final video',
       subtitle: 'Subtitle', transcript: 'Subtitle data', receipt: 'Receipt or QC file', image: 'Image',
     });
+    Object.assign(zh, { loadedSubtitleLines:'已载入 {count} 句',reloadSubtitlePages:'字幕分页读取中断。请从第一页重新读取，原草稿已保留。',splitDraftPage:'请加载更多台词以恢复草稿。原修改已保留。',splitDraftUnknown:'草稿与本版字幕时间轴无法对应。原修改已保留。',splitDraftText:'分行后的改字与原词时间不符。可合回本句保留改字，或恢复分行时的文字。',joinSubtitleHalves:'合回本句',splitExisting:'这句已分行。先合回本句即可重新分行或删除整句。',splitSelection:'请先取消选区，将光标放在要分行的位置。',splitPlaceCaret:'将光标放在句中要分行的位置。',splitInsideWord:'此处没有可核对的词界时间，请换一个位置。',splitNoContinuousTime:'此处缺少连续的词时间，无法分行。',splitCrossesCut:'词时间跨过剪切点，无法在这里分行。',splitAmbiguous:'此句对应多个词时间，无法确定分行位置。',splitMapping:'此句的原音时间与成片时间无法对应，仍可改字。',splitNoTiming:'此句缺少可核对的词时间，仍可改字。',splitDerivationPending:'词级切点准备中，可先校对整句。',splitDerivationFailed:'词级切点未完成，封存字幕仍可校对。',moveToSplit:'移到可分行处' });
+    Object.assign(en, { loadedSubtitleLines:'{count} complete lines',reloadSubtitlePages:'Subtitle page loading was interrupted. Reload from the first page. Your draft is preserved.',splitDraftPage:'Load more dialogue to restore your draft. Your edits are preserved.',splitDraftUnknown:'The draft could not be matched to this subtitle timeline. Your edits are preserved.',splitDraftText:'The edited halves no longer match the word timing. Rejoin to keep the edits or restore the split text.',joinSubtitleHalves:'Rejoin sentence',splitExisting:'This sentence already has a split. Rejoin it to choose a new split or delete the sentence.',splitSelection:'Clear the selection and place the cursor where you want to split.',splitPlaceCaret:'Place the cursor inside the sentence to split it.',splitInsideWord:'This position has no verified word timing. Choose another position.',splitNoContinuousTime:'There is no continuous word timing at this position.',splitCrossesCut:'The word timing crosses a video cut here.',splitAmbiguous:'This sentence matches several word timings. The split position is uncertain.',splitMapping:'The source and output timings do not match. You can still edit the text.',splitNoTiming:'This sentence has no verified word timing. You can still edit the text.',splitDerivationPending:'Word-level split points are loading. You can proofread the sealed sentence.',splitDerivationFailed:'Word-level split points did not finish. The sealed sentence remains editable.',moveToSplit:'Move to available split' });
     Object.assign(zh, { editSentence:'编辑整句', wordDetails:'逐词校对', mergeNext:'与下行合并', splitSentence:'在光标处分行', deleteSentence:'删除此行', undoSentence:'撤销修改', deletedSentence:'已删行',wholeSentenceRequired:'这行已整句改写。请放弃本次逐词草稿，再点字幕行编辑整句。',emptyTrack:'当前草稿已删除全部字幕。', sentenceLength:'每行最多{limit}字，请缩短或在光标处分行。', sentenceRejected:'这行超过当前字幕样式的字数上限，请缩短或分行。', emptySentence:'可输入字幕，或选择“删除此行”。' });
     Object.assign(en, { editSentence:'Edit sentence', wordDetails:'Edit individual words', mergeNext:'Merge with next', splitSentence:'Split at cursor', deleteSentence:'Delete row', undoSentence:'Undo edit', deletedSentence:'Row deleted',wholeSentenceRequired:'This sentence was rewritten. Discard the word draft, then click the row to edit the sentence.',emptyTrack:'All captions have been removed from this draft.', sentenceLength:'Each row allows up to {limit} characters. Shorten it or split at the cursor.', sentenceRejected:'This row exceeds the current subtitle style limit. Shorten or split it.', emptySentence:'Enter a caption or choose Delete row.' });
     Object.assign(zh, { subtitleTimeline:'字幕时间轴', segmentPreview:'当前片段预览', playSegment:'播放此片段', selectedWords:'选中片段的字幕词', proofEvidence:'校对依据', historyTools:'历史与恢复', searchIncomplete:'搜索尚不完整', latestShort:'最新', availableShort:'可用', viewedShort:'查看中' });
@@ -937,6 +1094,12 @@ const productionEvidence = value => value === null || (productionObject(value) &
     Object.assign(en, { renderLeaveBlocked: 'The render commit is unconfirmed. Stay with this work and check the original request.', continueRender: 'Check original render request', renderCommitUnknown: 'The render commit receipt is unconfirmed. The original operation is retained; check that request without starting a new render.' });
     Object.assign(zh, { localRenderCompleted: '本地制作完成', localAttemptFailed: '本次处理未完成', partialMedia: '已保留局部产物，当前版本尚未完成', failedStage: '未完成阶段', completedTargets: '已有阶段产物', measurementDetails: '实际测量记录', LOW_OR_MISSING_WORD_CONFIDENCE: '部分字幕词置信度偏低或未提供，需人工校对', deliveryState: '交付登记状态', partial: '局部产物保留' });
     Object.assign(en, { localRenderCompleted: 'Local production completed', localAttemptFailed: 'This attempt is incomplete', partialMedia: 'Partial artifacts retained; this version is incomplete', failedStage: 'Incomplete stage', completedTargets: 'Targets with retained stage artifacts', measurementDetails: 'Actual measurement record', LOW_OR_MISSING_WORD_CONFIDENCE: 'Some words have low or missing confidence and need manual proofreading.', deliveryState: 'Delivery registration state', partial: 'Partial artifacts retained' });
+    zh.stoppedWithPendingFiles = '已停止，有未接纳文件';
+    en.stoppedWithPendingFiles = 'Stopped with unaccepted files';
+    zh.unacceptedFiles = '有未接纳文件';
+    en.unacceptedFiles = 'Unaccepted files';
+    zh.unacceptedFilesPendingReason = '有未接纳文件，原因待核';
+    en.unacceptedFilesPendingReason = 'Unaccepted files; the reason is pending verification';
     Object.assign(zh, { generationStage: '视频生成' });
     Object.assign(en, { generationStage: 'Video generation' });
     // D1-VC (chat D): publication REMOVED label and delivery re-verification wording.
@@ -965,11 +1128,12 @@ const productionEvidence = value => value === null || (productionObject(value) &
       commitUnknownNote: '请联系维护人员核对原操作。',
       technicalQc: '技术质检', technicalQcNotRun: '未执行技术质检',
       technicalQcInvalid: '技术质检未核验', technicalQcClean: '未发现技术警示',
-      qcLoudness: '综合响度 {value} LUFS（目标 {target} ±1 LU）', qcTruePeak: '真峰值 {value} dBTP（上限 −1.5）',
+      qcSubtitleReview: '待听辨的识别文本', qcManualStatus: '本制作回执未记录人工听辨、画面文字核对和口型检查结果。',
+      qcLoudness: '综合响度 {value} LUFS（目标 {target} ±1 LU）', qcTruePeak: '真峰值 {value} dBTP（上限 {limit}）',
       qcLoudnessMissing: '综合响度未测量', qcTruePeakMissing: '真峰值未测量',
       qcBlackFirstFrame: '首帧黑场 {start}–{end}', qcBlackSpan: '黑场超过 0.5 秒 {start}–{end}（{duration} 秒）',
       qcSilenceSpan: '静音超过 2 秒 {start}–{end}（{duration} 秒）',
-      qcLoudnessMiss: '综合响度 {value} LUFS 偏离目标 {target} LUFS 超过 1 LU', qcTruePeakMiss: '真峰值 {value} dBTP 高于上限 −1.5 dBTP',
+      qcLoudnessMiss: '综合响度 {value} LUFS 偏离目标 {target} LUFS 超过 1 LU', qcTruePeakMiss: '真峰值 {value} dBTP 高于上限 {limit} dBTP',
       diagnosticKind_failed: '失败', diagnosticKind_submission_unknown: '提交结果未知', diagnosticKind_environment: '环境', diagnosticKind_diagnostic: '诊断' });
     Object.assign(en, {
       colorOriginalOnly: 'This release supports original colors only; color adjustment comes in a later release.',
@@ -981,11 +1145,12 @@ const productionEvidence = value => value === null || (productionObject(value) &
       commitUnknownNote: 'Contact support to check the original operation.',
       technicalQc: 'Technical QC', technicalQcNotRun: 'Technical QC not run',
       technicalQcInvalid: 'Technical QC unverified', technicalQcClean: 'No technical warnings',
-      qcLoudness: 'Integrated loudness {value} LUFS (target {target} ±1 LU)', qcTruePeak: 'True peak {value} dBTP (limit −1.5)',
+      qcSubtitleReview: 'Recognized text to review', qcManualStatus: 'This render receipt has no results for human listening, on-screen text checks, or lip-sync review.',
+      qcLoudness: 'Integrated loudness {value} LUFS (target {target} ±1 LU)', qcTruePeak: 'True peak {value} dBTP (limit {limit})',
       qcLoudnessMissing: 'Integrated loudness not measured', qcTruePeakMissing: 'True peak not measured',
       qcBlackFirstFrame: 'Black first frame {start}–{end}', qcBlackSpan: 'Black over 0.5 s {start}–{end} ({duration} s)',
       qcSilenceSpan: 'Silence over 2 s {start}–{end} ({duration} s)',
-      qcLoudnessMiss: 'Integrated loudness {value} LUFS is more than 1 LU from the {target} LUFS target', qcTruePeakMiss: 'True peak {value} dBTP is above the −1.5 dBTP limit',
+      qcLoudnessMiss: 'Integrated loudness {value} LUFS is more than 1 LU from the {target} LUFS target', qcTruePeakMiss: 'True peak {value} dBTP is above the {limit} dBTP limit',
       diagnosticKind_failed: 'Failed', diagnosticKind_submission_unknown: 'Submission unknown', diagnosticKind_environment: 'Environment', diagnosticKind_diagnostic: 'Diagnostic' });
     Object.assign(en, { readTimeout: 'Could not read: the Host did not answer in time', retryRead: 'Retry',
       assetsOnlyVersion: 'This version has only cover or preview assets and no playable video.',
@@ -1110,7 +1275,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       .bsdr-right-pane .bsdr-versions button{padding:3px 8px;font-size:12px}.bsdr-versions button[data-state=failed]{color:var(--dsw-alias-state-error-primary)}
       .bsdr-right-pane .bsdr-versions button[aria-pressed=true],.bsdr-right-pane .bsdr-primary-action{border-color:var(--bsdr-blue);background:var(--bsdr-blue);color:#fff}
       .bsdr-versions:focus-visible,.bsdr-work-preview:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:-2px}
-      .bsdr-work-detail>.bsdr-tabs{margin:6px 0;flex:none;flex-wrap:nowrap;overflow:auto}.bsdr-work-detail>.bsdr-tabs button{flex:1 0 auto;padding:6px 8px;white-space:nowrap;background:transparent;border:0;border-radius:0;border-bottom:2px solid transparent}.bsdr-work-detail>.bsdr-tabs button[aria-selected=true]{color:var(--dsw-alias-link);border-bottom-color:var(--dsw-alias-link)}.bsdr-work-detail>p{flex:none;margin:6px 0;max-height:80px;overflow:auto;font-size:12px}
+      .bsdr-work-detail>p{flex:none;margin:6px 0;max-height:80px;overflow:auto;font-size:12px}
       .bsdr-work-panel,.bsdr-overview,.bsdr-work-detail .bsdr-music{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
       .bsdr-work-detail .bsdr-music{margin:0;padding:0;border:0}.bsdr-work-detail .bsdr-music h4{margin-top:16px}
       .bsdr-overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
@@ -1155,10 +1320,32 @@ const productionEvidence = value => value === null || (productionObject(value) &
       .bsdr-diff ul{padding:0;list-style:none}.bsdr-diff small{display:block}.bsdr-proof-evidence{margin:12px 0 0}
       @container video-card (max-width:420px){.bsdr-proof-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:fit-content(45%) minmax(0,1fr)}.bsdr-segment-preview{grid-row:1}.bsdr-right-pane .bsdr-segment-preview video{height:clamp(100px,22vh,180px)}}
       .bsdr-file-actions{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.bsdr-rejected-files li{color:var(--dsw-alias-state-error-primary)}.bsdr-file-actions button{max-width:100%;white-space:normal}
+      .bsdr-proof-nav{display:flex;flex:none;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--bsdr-border)}
+      .bsdr-proof-nav button{background:transparent;font-size:12px;padding:3px 8px}.bsdr-proof-section{padding:16px 0;border-top:1px solid var(--bsdr-border)}
+      .bsdr-proof-scroll>.bsdr-proof{height:auto;display:block;padding-bottom:12px}.bsdr-proof-scroll .bsdr-proof-grid{display:grid;grid-template-rows:auto;align-items:stretch;min-height:210px}
+      .bsdr-proof-scroll .bsdr-segments{height:clamp(200px,37vh,420px);min-height:120px;flex:1 1 0}.bsdr-proof-scroll .bsdr-timeline{max-height:clamp(300px,55vh,530px)}
+      .bsdr-proof-section h4{margin:0 0 8px}.bsdr-proof-music{margin:0;padding:10px;border:1px solid var(--bsdr-border);border-radius:8px}
+      .bsdr-proof-track,.bsdr-proof-music .bsdr-music-volume{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bsdr-proof-track{margin-bottom:9px}
+      .bsdr-track-name{flex:1;min-width:5em;overflow-wrap:anywhere}.bsdr-proof-music input[type=range]{flex:1;min-width:40px}.bsdr-proof-titles{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;margin-bottom:14px}
+      .bsdr-proof-titles label{font-size:12px;color:var(--bsdr-muted)}.bsdr-proof-titles input{display:block;width:100%;box-sizing:border-box;color:var(--bsdr-text);background:var(--bsdr-surface);border:1px solid var(--bsdr-border);border-radius:6px;padding:7px;margin-top:4px}
+      .bsdr-proof-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.bsdr-proof-pair{min-width:0;padding:6px;border:1px solid var(--bsdr-border);border-radius:6px}
+      .bsdr-proof-pair>div{display:grid;grid-template-columns:1fr 1fr;gap:4px}.bsdr-proof-pair button{padding:2px;min-width:0;background:none;border:none;text-align:start}.bsdr-proof-pair img{width:100%;height:84px;object-fit:contain;display:block}.bsdr-proof-pair small{color:var(--bsdr-muted)}
+      .bsdr-work-detail .bsdr-publication-rows>li{display:grid;grid-template-columns:minmax(52px,.6fr) minmax(80px,1fr) auto;gap:4px 7px;align-items:baseline}.bsdr-publication-rows details[open]{grid-column:2/-1}.bsdr-publication-rows details[open]~button{grid-column:2/-1}
+      .bsdr-proof-footer{display:grid;grid-template-columns:.85fr 1.1fr 1.24fr;gap:6px}.bsdr-proof-footer button{font-size:13px;padding:7px 3px}.bsdr-proof-footer [data-proof-action=render]{background:var(--bsdr-blue);color:white}.bsdr-proof-footer [data-proof-action=publish]{border-color:var(--bsdr-blue);color:var(--dsw-alias-link)}
+      .bsdr-work-file-menu{z-index:100;position:fixed;min-width:152px}.bsdr-work-file-menu button{display:block;width:100%;text-align:left}.bsdr-proof-scroll .bsdr-publication-rows details summary{cursor:pointer}
+      .bsdr-workmark,.bsdr-audio-mark{display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--bsdr-blue) 14%,var(--bsdr-surface));color:var(--dsw-alias-link);width:32px;height:32px}.bsdr-workmark{font-size:21px}
+      .bsdr-proof-nav button{border:0;border-radius:5px}.bsdr-proof-nav [aria-current]{background:color-mix(in srgb,var(--bsdr-blue) 13%,transparent);color:var(--dsw-alias-link)}
+      .bsdr-proof-section-heading{margin:2px 0 8px}.bsdr-proof-hgroup{display:flex;align-items:baseline;justify-content:space-between}.bsdr-proof-hgroup small{color:var(--bsdr-muted)}
+      .bsdr-proof-scroll .bsdr-segments,.bsdr-proof-scroll .bsdr-publication-rows{border:1px solid var(--bsdr-border);border-radius:8px}.bsdr-proof-scroll .bsdr-publication-rows>li{padding:9px}
+      .bsdr-proof-scroll .bsdr-proof-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.bsdr-proof-pair img{background:color-mix(in srgb,var(--bsdr-text) 6%,var(--bsdr-surface));border-radius:4px}
+      @container video-card (max-width:420px){.bsdr-proof-scroll .bsdr-proof-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}.bsdr-proof-scroll .bsdr-segment-preview{grid-area:auto}}
+      @container video-card (max-width:420px){.bsdr-proof-pair>div{grid-template-columns:1fr}.bsdr-proof-titles{grid-template-columns:1fr}.bsdr-work-detail .bsdr-publication-rows>li{grid-template-columns:1fr 1.5fr}.bsdr-proof-footer button{font-size:12px}}
       @media(max-width:760px){.bsdr-main{padding:12px}.bsdr-work-detail{padding:8px}.bsdr-main .bsdr-filter{gap:6px}.bsdr-work-heading{gap:4px 8px}}
       @media(prefers-reduced-motion:reduce){.bsdr-file{transition:none}}
       @media(prefers-color-scheme:dark){.bsdr-card{--bsdr-text:var(--dsw-alias-label-primary,#f2f4f7);--bsdr-muted:var(--dsw-alias-label-tertiary,#9299a3);--bsdr-border:var(--dsw-alias-border-l2,#343942);--bsdr-surface:var(--dsw-alias-bg-module-platform,#1b1e23);box-shadow:0 1px 2px color-mix(in srgb,#000 24%,transparent)}}
     `;
+    Object.assign(zh,{proofSubtitleHeading:'字幕校对',proofTitlePending:'标题待制作',proofCoverCount:'{n} 张',coversShort:'封面',recordList:'发布记录',proofTitle:'封面主标题',proofSubtitle:'封面副标题',proofSubtitleLimit:'请将封面副标题控制在 {limit} 个字以内。',remakeLocalSubtitle:'重新制作本地版本',onlySaveCorrections:'只保存修正',saveAndProduce:'保存修正并制作',saveProducePublish:'保存修正并制作发布',correctionsSaved:'修正已保存',finalVideoFile:'成片文件',relocateFile:'重新定位文件',wrongFinalCopy:'所选文件与本版本成片不一致，请重新选择。',localFileRequired:'请选择本机文件。',openCoverFile:'打开文件',exportCoverFile:'导出文件',showCoverFinder:'在 Finder 中显示',noMusicChoice:'未选择音乐',draftUnavailable:'无法读取校对草稿'});
+    Object.assign(en,{proofSubtitleHeading:'Subtitle proofreading',proofTitlePending:'Title changes pending',proofCoverCount:'{n} covers',coversShort:'Covers',recordList:'Publication records',proofTitle:'Cover title',proofSubtitle:'Cover subtitle',proofSubtitleLimit:'Keep the cover subtitle within {limit} characters.',remakeLocalSubtitle:'Make a new local version',onlySaveCorrections:'Save corrections only',saveAndProduce:'Save and produce',saveProducePublish:'Save, produce and publish',correctionsSaved:'Corrections saved',finalVideoFile:'Final video file',relocateFile:'Locate file',wrongFinalCopy:'Choose a file matching this version of the video.',localFileRequired:'Choose a local file.',openCoverFile:'Open file',exportCoverFile:'Export file',showCoverFinder:'Show in Finder',noMusicChoice:'No music selected',draftUnavailable:'Unable to read corrections'});
     const styleId = "@baishang-ai/dsh-delivery-results/styles";
     if (typeof document !== "undefined" && document.querySelector(`style[data-plugin-css="${styleId}"]`) === null) {
       const tag = document.createElement("style");
@@ -1590,6 +1777,12 @@ const productionEvidence = value => value === null || (productionObject(value) &
         !state.src ? h('button', { type: 'button', onClick: () => setRetry(value => value + 1) }, t('retryRead')) : null);
     }
 
+    function reportObservations(record) {
+      if (!Array.isArray(record.publication_observations)) return null;
+      return record.publication_observations.filter(row =>
+        row && Object.hasOwn(PUBLISH_PLATFORM_NAMES,row.platform) && typeof row.text==='string' && row.text.length<=1200
+      ).map(row => h('p',{key:row.platform},PUBLISH_PLATFORM_NAMES[row.platform]+' · '+row.text));
+    }
     function DeliveryCard({ matched, t, useProjection, sessionId, registerCardGuard, resolvedRecord, legacyReadOnly = false }) {
       const projection = typeof useProjection === "function" ? useProjection(PROJECTION_KEY) : undefined;
       const record = resolvedRecord ?? reconcileDelivery(matched, projection);
@@ -1599,7 +1792,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       const menuRef = React.useRef(null);
       const operation = React.useRef(null);
       const [busy, setBusy] = React.useState(null);
-      const [tab, setTab] = React.useState("overview");
+      const tab = "proofreading";
       const [diagnosticTab, setDiagnosticTab] = React.useState("environment");
       React.useLayoutEffect(() => {
         if (!registerCardGuard) return;
@@ -1612,7 +1805,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       const tabId = React.useId();
       const identity = `${sessionId}:${matched.turn}:${record?.seq}:${record?.source_input_sha256}`;
       React.useEffect(() => {
-        setMenu(null); setFeedback(null); setBusy(null); setTab("overview"); setDiagnosticTab("environment");
+        setMenu(null); setFeedback(null); setBusy(null); setDiagnosticTab("environment");
         return () => {
           const pending = operation.current;
           operation.current = null;
@@ -1701,19 +1894,9 @@ const productionEvidence = value => value === null || (productionObject(value) &
         ),
         h("h3", { className: "bsdr-headline" }, headline),
         summary ? h("p", { className: "bsdr-summary" }, summary) : null,
+        reportObservations(record),
         h("div", { className: "bsdr-tabs", role: "tablist", "aria-label": t("videoCards") },
-          ["overview", "readiness", "progress", "proofreading", "publishing", "delivery", "diagnostics"].map(key =>
-            h("button", { key, type: "button", role: "tab", id: tabId + "-" + key,
-              "aria-selected": tab === key, "aria-controls": tabId + "-panel", tabIndex: tab === key ? 0 : -1,
-              onClick: () => setTab(key), onKeyDown: event => {
-                const keys = ["overview", "readiness", "progress", "proofreading", "publishing", "delivery", "diagnostics"];
-                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-                event.preventDefault();
-                const next = event.key === "Home" ? 0 : event.key === "End" ? keys.length - 1 :
-                  (keys.indexOf(key) + (event.key === "ArrowRight" ? 1 : -1) + keys.length) % keys.length;
-                setTab(keys[next]); document.getElementById(tabId + "-" + keys[next])?.focus();
-              }
-            }, t(key)))),
+          h("button", {type:"button",role:"tab",id:tabId+"-"+tab,"aria-selected":true,"aria-controls":tabId+"-panel"},t(tab))),
         h("div", { className: "bsdr-detail", role: "tabpanel", id: tabId + "-panel", "aria-labelledby": tabId + "-" + tab },
         tab === "readiness" ? h("p", null, t("noReadiness")) : null,
         tab === "progress" && !record.production ? h("p", null, t("noProgress")) : null,
@@ -1753,7 +1936,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
             )
           );
         })) : null,
-        ["overview", "delivery"].includes(tab) ? h(React.Fragment, null,
+        tab === "proofreading" ? h(React.Fragment, null,
         h("h4", { className: "bsdr-files-title" }, `${t("files")}：`),
         h("ul", { className: "bsdr-files" }, record.files.map((file) =>
           h("li", { key: file.token },
@@ -1859,7 +2042,86 @@ const productionEvidence = value => value === null || (productionObject(value) &
     }
     // D1-VC (chat D): publication states stay distinct. A missing or unrecognized
     // value is shown as unknown, never as a raw code or blank that could read as a pass.
+    // F11: two independently signed original operations of one platform and account stay separate rows.
+    const publicationRowKey = item => canonical([item.platform, item.account ?? null, item.rootIntentId ?? null]);
+    function currentPublicationRows(items) {
+      const rows = new Map();
+      for (const item of items) {
+        const key = publicationRowKey(item);
+        const previous = rows.get(key);
+        if (previous?.intentId && previous.intentId === item.intentId && previous.videoSha256 === item.videoSha256 &&
+            previous.managementVerification) {
+          if (!item.managementVerification || Date.parse(item.at) < Date.parse(previous.at)) continue;
+          // A matching row with no status label confirms presence but cannot change a specific observed status.
+          if (item.managementVerification === 'SUBMITTED_PRESENT' && previous.managementVerification !== 'SUBMITTED_PRESENT') continue;
+        }
+        rows.set(key, item);
+      }
+      return rows;
+    }
+    // A later management read that confirmed nothing is shown beside the verified row; the verified row stays.
+    function laterReadText(item, t) {
+      const later = item?.laterRead;
+      return later ? fill(t('laterReadUnconfirmed'), {time:readableTime(later.at, t), status:publicationStatusText(later.status, t)}) : null;
+    }
+    Object.assign(zh,{originalPublicationIntent:'原发布意图',submissionFact:'提交状态',currentPublic:'当前公开状态',publicPending:'当前公开状态待核实',lastPublic:'最近一次核实公开',latestObservation:'最近观察',observationBlocked:'本次核验受阻',readThisOriginalOperation:'只读核验此原操作',readRefusedThisTime:'本次只读核验被拒绝，未取得新的平台状态',shownInformationIsEarlier:'下方信息为此前记录'});
+    Object.assign(zh,{subtitleSource:'字幕来源',subtitleSourceAuthored:'作者定时文案（非语音识别）',subtitleSourceCounts:'作者定时 {authored} 段 → 最终字幕 {final} 条',subtitleAsr:'语音识别',asrNotRun:'未运行',asrRan:'已运行',asrAccuracy:'识别准确度',frameSamples:'原会话画面读取',frameSampleSource:'原片',frameSampleFinal:'成片',frameSampleTimeUnknown:'时间未知',frameSampleSeconds:'{seconds} 秒',frameSamplesNote:'仅在媒体、抽帧文件与时间三者可证时显示秒数；以上不作为本版本成片字幕贴音证据。'});
+    Object.assign(en,{subtitleSource:'Subtitle source',subtitleSourceAuthored:'Authored timed subtitles (not ASR)',subtitleSourceCounts:'Authored timed {authored} → final cues {final}',subtitleAsr:'Speech recognition',asrNotRun:'Not run',asrRan:'Ran',asrAccuracy:'Recognition accuracy',frameSamples:'Frame reads in the original session',frameSampleSource:'original source',frameSampleFinal:'final video',frameSampleTimeUnknown:'time unknown',frameSampleSeconds:'{seconds} s',frameSamplesNote:'Seconds are shown only when the media, the frame file and the time are provably linked; these are not subtitle-sync evidence for this version.'});
+    Object.assign(en,{originalPublicationIntent:'Original publishing intent',submissionFact:'Submission',currentPublic:'Current visibility',publicPending:'Current visibility unconfirmed',lastPublic:'Last verified public',latestObservation:'Last observation',observationBlocked:'Verification blocked',readThisOriginalOperation:'Read only this original operation',readRefusedThisTime:'This read-only check was refused; no new platform state was obtained',shownInformationIsEarlier:'The information below is from earlier records'});
+    Object.assign(zh,{archiveObserved:'历史查阅',archiveFollowup:'自动跟进开始',archivePublic:'原回执报告公开，账号身份未独立核实',archiveEmpty:'完整列表为空，未匹配到作品',archiveUnknown:'该次未核实'});
+    Object.assign(en,{archiveObserved:'Historical read',archiveFollowup:'Follow-up started',archivePublic:'Reported public, account identity not independently verified',archiveEmpty:'Complete list empty, no matching work',archiveUnknown:'Not verified at this read'});
+    Object.assign(zh,{archivePresent:'管理页当时查到该作品，公开状态未核实',archiveRows:'管理页可见行数 {count}',archiveAmbiguous:'管理页未能唯一匹配该作品'});
+    Object.assign(en,{archivePresent:'Work found on the management page, public visibility unconfirmed',archiveRows:'Visible management page rows {count}',archiveAmbiguous:'No unique match for this work on the management page'});
+    Object.assign(zh,{userScreenshotObservation:'用户截图观察',screenshotWorkTime:'作品显示时间（北京时间）',screenshotEvidence:'截图依据',screenshotMessageTime:'原消息时间（北京时间）',screenshotConfirmedTime:'表单确认时间（北京时间）',originalMessage:'原消息',confirmationForm:'确认表单',confirmationMessage:'确认回执'});
+    Object.assign(en,{userScreenshotObservation:'User screenshot observation',screenshotWorkTime:'Work time (Beijing time)',screenshotEvidence:'Screenshot evidence',screenshotMessageTime:'Original message time (Beijing time)',screenshotConfirmedTime:'Form confirmation time (Beijing time)',originalMessage:'Original message',confirmationForm:'Confirmation form',confirmationMessage:'Confirmation receipt'});
+    const screenshotClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    function userObservationFor(work,item) {
+      return work.user_observations?.find(observation=>observation.status==='USER_OBSERVED' && observation.public_verification==='UNKNOWN' &&
+        observation.work_id===work.workId && observation.version===work.selectedVersion &&
+        observation.platform===item.platform && item.intentId && observation.child_intent_id===item.intentId &&
+        observation.root_intent_id===item.rootIntentId && observation.evidence_message_id && observation.attachment_sha256 &&
+        validIsoTimestamp(observation.shown_at));
+    }
+    function PublicationObservation({item,t,observation}) {
+      const later=item.laterRead;
+      const last=item.lastPublicEvidence===undefined && item.managementVerification==='PUBLISHED_VERIFIED' && item.intentId && item.at && item.evidenceId
+        ? {at:item.at,evidenceId:item.evidenceId,intentId:item.intentId} : item.lastPublicEvidence;
+      const current=item.publicVerification??(later?'UNKNOWN':item.managementVerification??'UNKNOWN');
+      const observed=item.lastObservedAt??later?.at??item.at;
+      const blocked=Object.hasOwn(item,'verificationBlockedReason') ? item.verificationBlockedReason : later?.reason??(!item.managementVerification?item.reason:null);
+      const intent=item.intentId??item.rootIntentId;
+      const submit=item.submissionState??item.status;
+      return h('div',{className:'bsdr-publication-observation'},
+        h('span',null,t('submissionFact')+' · '+publicationStatusText(submit,t)),
+        h('p',null,current==='UNKNOWN'?t('publicPending'):t('currentPublic')+' · '+publicationStatusText(current,t)),
+        observation?h('div',{className:'bsdr-user-observation'},
+          h('p',null,t('userScreenshotObservation')+' · '+t('screenshotWorkTime')+' · ',
+            h('time',{dateTime:observation.shown_at},screenshotClock.format(new Date(observation.shown_at)))),
+          h('details',null,h('summary',null,t('screenshotEvidence')),
+            ...[['screenshotMessageTime',observation.evidence_at],['screenshotConfirmedTime',observation.confirmed_at]].filter(([,at])=>validIsoTimestamp(at))
+              .map(([label,at])=>h('p',{key:label},t(label)+' · ',h('time',{dateTime:at},screenshotClock.format(new Date(at))))),
+            h('p',null,'SHA-256 · ',h('code',null,observation.attachment_sha256)),
+            h('p',null,t('originalMessage')+' · ',h('code',null,observation.evidence_message_id)),
+            h('p',null,t('confirmationForm')+' · ',h('code',null,observation.confirmation_form_id)),
+            h('p',null,t('confirmationMessage')+' · ',h('code',null,observation.confirmation_message_id)))):null,
+        ...(item.archivedReports??[]).map(report=>h('p',{key:report.evidenceId},
+          t(report.kind==='FOLLOWUP_STARTED'?'archiveFollowup':'archiveObserved')+' · ',
+          h('time',{dateTime:report.at},readableTime(report.at,t)),' · ',
+          t(report.status==='PUBLISHED_VERIFIED'?'archivePublic':report.status==='SUBMITTED_PRESENT'?'archivePresent':report.status==='NO_MATCH'?'archiveEmpty'
+            :report.reason==='MATCH_REQUIRES_REVIEW'?'archiveAmbiguous':'archiveUnknown'),
+          Number.isSafeInteger(report.visibleRows)?' · '+fill(t('archiveRows'),{count:report.visibleRows}):null)),
+        last?.at?h('p',null,t('lastPublic')+' · ',h('time',{dateTime:last.at},readableTime(last.at,t))):null,
+        observed?h('p',null,t('latestObservation')+' · ',h('time',{dateTime:observed},readableTime(observed,t))):null,
+        blocked?h('p',null,t('observationBlocked')+' · ',h('code',null,blocked)):null,
+        intent||last?.evidenceId?h('details',null,h('summary',null,t('evidenceId')),
+          intent?h('p',null,t('publishIntent')+' · ',h('code',null,intent)):null,
+          item.rootIntentId && item.rootIntentId!==intent ? h('p',null,t('originalPublicationIntent')+' · ',h('code',null,item.rootIntentId)):null,
+          ...(item.archivedReports??[]).map(report=>h('p',{key:report.evidenceId},report.at+' · ',h('code',null,report.evidenceId))),
+          last?.evidenceId?h('p',null,t('lastPublic')+' · ',h('code',null,last.evidenceId)):null):null);
+    }
     function publicationStatusText(value, t) {
+      if (value === 'FAILED_NO_WRITE') return t('NOT_SUBMITTED');
+      if (value === 'UNKNOWN_AFTER_SUBMIT') return t('uncertainSubmission');
       if (value === 'NO_PUBLICATION_EVIDENCE') return t('noPublicationRecord');
       if (value === '等待人工审批') return t('manualApproval');
       value = ({ SUBMITTED_PRESENT: 'SUBMITTED', SUBMITTED_PROCESSING: 'SUBMITTED', SUBMITTED_UNDER_REVIEW: 'UNDER_REVIEW', PLATFORM_REJECTED: 'REJECTED' })[value] ?? value;
@@ -1980,12 +2242,13 @@ const productionEvidence = value => value === null || (productionObject(value) &
       }
       if (loud.integratedLufs !== null && Math.abs(loud.integratedLufs - loud.targetLufs) > QC_LIMITS.loudnessLu)
         warnings.push({ code: 'qcLoudnessMiss', value: loud.integratedLufs, target: loud.targetLufs });
-      if (loud.truePeakDbtp !== null && loud.truePeakDbtp > QC_LIMITS.truePeakDbtp) warnings.push({ code: 'qcTruePeakMiss', value: loud.truePeakDbtp });
+      const limit = Number.isFinite(loud.truePeakLimitDbtp) ? loud.truePeakLimitDbtp : QC_LIMITS.truePeakDbtp;
+      if (loud.truePeakDbtp !== null && loud.truePeakDbtp > limit) warnings.push({ code: 'qcTruePeakMiss', value: loud.truePeakDbtp, limit });
       return { state: 'MEASURED', warnings, loudness: loud };
     }
     function technicalQcWarningText(row, t) {
       return fill(t(row.code), { start: qcTime(row.startSeconds ?? 0), end: qcTime(row.endSeconds ?? 0), duration: (row.duration ?? 0).toFixed(2),
-        value: Number.isFinite(row.value) ? row.value.toFixed(1) : '', target: Number.isFinite(row.target) ? row.target.toFixed(1) : '' });
+        value: Number.isFinite(row.value) ? row.value.toFixed(2) : '', limit: row.limit, target: Number.isFinite(row.target) ? row.target.toFixed(1) : '' });
     }
     function TechnicalQc({ work, t }) {
       const video = (work.delivery?.artifacts ?? []).find(item => item?.role === 'video');
@@ -1995,8 +2258,13 @@ const productionEvidence = value => value === null || (productionObject(value) &
         findings.state === 'NOT_RUN' ? h('p', { role: 'status' }, t('technicalQcNotRun'))
         : findings.state !== 'MEASURED' ? h('p', { role: 'status' }, t('technicalQcInvalid'))
         : h(React.Fragment, null,
-          h('p', null, (loud.integratedLufs === null ? t('qcLoudnessMissing') : fill(t('qcLoudness'), { value: loud.integratedLufs.toFixed(1), target: loud.targetLufs.toFixed(1) }))
-            + ' · ' + (loud.truePeakDbtp === null ? t('qcTruePeakMissing') : fill(t('qcTruePeak'), { value: loud.truePeakDbtp.toFixed(1) }))),
+          h('p', null, (loud.integratedLufs === null ? t('qcLoudnessMissing') : fill(t('qcLoudness'), { value: loud.integratedLufs.toFixed(2), target: loud.targetLufs.toFixed(1) }))
+            + ' · ' + (loud.truePeakDbtp === null ? t('qcTruePeakMissing') : fill(t('qcTruePeak'), { value: loud.truePeakDbtp.toFixed(2), limit: loud.truePeakLimitDbtp ?? QC_LIMITS.truePeakDbtp }))),
+          h('p', null, t('qcManualStatus')),
+          work.outcome?.subtitleReview?.length ? h('details', null,
+            h('summary', null, t('qcSubtitleReview') + ' (' + work.outcome.subtitleReview.length + ')'),
+            h('ul', null, work.outcome.subtitleReview.map((row, index) => h('li', {key:index},
+              qcTime(row.startSeconds) + '–' + qcTime(row.endSeconds) + ' ' + row.text)))) : null,
           findings.warnings.length ? h('ul', { className: 'bsdr-qc-warnings' }, findings.warnings.map((row, index) =>
             h('li', { key: index, role: 'alert' }, technicalQcWarningText(row, t)))) : h('p', null, t('technicalQcClean'))));
     }
@@ -2020,6 +2288,8 @@ const productionEvidence = value => value === null || (productionObject(value) &
     // hang the view). No automatic retries. The exact task stop also uses this bounded
     // wait, but a lost acknowledgement allows only original-report readback, not resend.
     const DETAIL_READ_TIMEOUT_MS = 45000, FILES_READ_TIMEOUT_MS = 120000, PROOFREAD_READ_TIMEOUT_MS = 180000;
+    // T6-PRELOAD-01: the bounded warm-up of the verified media frame.
+    const MEDIA_WARM_TIMEOUT_MS = 3000;
     function boundedRead(signal, ms, code, onSlow) {
       const controller = new AbortController();
       const follow = () => controller.abort(signal.reason);
@@ -2042,12 +2312,133 @@ const productionEvidence = value => value === null || (productionObject(value) &
     // or provider/plan state and keep their independent deadlines and verification UI.
     const ordinaryMetadata = request => request.action === 'list' || request.action === 'detail' && request.projection === 'basic';
     const detailErrorText = (reason, t) => reason?.message === 'DETAIL_READ_TIMEOUT' ? t('readTimeout') + ' (DETAIL_READ_TIMEOUT)' : presentWorkError(reason);
-    async function verifyWorkFiles(readWorks, workId, version, signal, { now = () => new Date().toISOString(), declared = [], generation = false, ownerEpoch } = {}) {
-      const result = await readWorks({ action: 'files', workId, version }, signal, ownerEpoch, generation);
+    // T6-PRELOAD-01 (r5): the hidden warm-up of one media, and the media that a visible player has
+    // taken over. One media has one player: a hidden warm-up of a media that is already on the screen
+    // would ask for the same bytes a second time.
+    const warmFrames=new Map(),visibleMedias=new Map();
+    function releaseWarmFrame(url){
+      const release=warmFrames.get(url);
+      if(!release)return;
+      warmFrames.delete(url);
+      release();
+    }
+    function claimVisibleMedia(url){
+      if(typeof url!=='string'||!url)return;
+      visibleMedias.set(url,(visibleMedias.get(url)??0)+1);
+      // The visible player takes the media over: a hidden warm-up of the same bytes stops at once.
+      releaseWarmFrame(url);
+    }
+    function releaseVisibleMedia(url){
+      if(typeof url!=='string'||!url)return;
+      const count=(visibleMedias.get(url)??0)-1;
+      if(count>0)visibleMedias.set(url,count);else visibleMedias.delete(url);
+    }
+    // T6-PRELOAD-01 (r5): the cards that are open in the foreground, by member, authority generation,
+    // work and version. The card shows the media of its version in the foreground, so a preparation of
+    // that same version does not read the same bytes a second time.
+    const foregroundCards=new Map();
+    function foregroundCardKey(ownerKey,generation,workId,version){
+      return canonical([ownerKey??null,generation??null,workId??null,version??null]);
+    }
+    function claimForegroundCard(key){
+      foregroundCards.set(key,(foregroundCards.get(key)??0)+1);
+      return ()=>{const count=(foregroundCards.get(key)??0)-1;
+        if(count>0)foregroundCards.set(key,count);else foregroundCards.delete(key);};
+    }
+    function foregroundCardOpen(key){return (foregroundCards.get(key)??0)>0;}
+    // T6-PRELOAD-01: one bounded warm-up of the verified media frame. The element never plays, it is
+    // released only after the frame of the selected sentence was decoded, and its access path never
+    // reaches a persistent record.
+    function warmMediaFrame(file, seconds, foregroundKey) {
+      if(typeof document==='undefined'||typeof document.createElement!=='function')return null;
+      if(!file||typeof file.downloadUrl!=='string'||!Number.isFinite(seconds)||seconds<0)return null;
+      // T6-PRELOAD-01 (r5): a media that a visible player shows is not warmed by a hidden player, and
+      // one media never has two hidden players. Both would ask for the same bytes a second time.
+      if(visibleMedias.has(file.downloadUrl))return null;
+      // T6-PRELOAD-01 (r5): a card of this member, generation, work and version is open in the
+      // foreground. It shows the media itself, so the preparation of the same version does not read
+      // the same bytes a second time. A preparation that no card has taken over still warms.
+      if(foregroundKey&&foregroundCardOpen(foregroundKey))return null;
+      releaseWarmFrame(file.downloadUrl);
+      const element=document.createElement('video');
+      element.preload='auto';element.muted=true;element.playsInline=true;
+      element.setAttribute('playsinline','');
+      element.style.cssText='position:absolute;width:1px;height:1px;opacity:0;pointer-events:none';
+      let settled=false;
+      const release=()=>{if(settled)return;settled=true;clearTimeout(timer);
+        if(warmFrames.get(file.downloadUrl)===release)warmFrames.delete(file.downloadUrl);
+        // T6-PRELOAD-01 (r5): the hidden element closes its own request. Removing the element from the
+        // page does not close the connection of a media that is still loading, and the old bytes would
+        // keep their share of the connections of the app.
+        try{element.pause?.();}catch(error){}
+        try{element.removeAttribute('src');element.load?.();}catch(error){}
+        try{element.remove();}catch(error){}};
+      const timer=setTimeout(release,MEDIA_WARM_TIMEOUT_MS);
+      // T6-PRELOAD-01 (r5): the warm-up that is on its way for this media. A second one for the same
+      // bytes releases it instead of asking for them again.
+      warmFrames.set(file.downloadUrl,release);
+      // T6-PRELOAD-01: the frame counts as reached only after the media decoded the position of the
+      // selected sentence. A media that only became playable is not a warmed frame.
+      const decoded=()=>{
+        if(typeof element.requestVideoFrameCallback==='function')element.requestVideoFrameCallback(()=>release());
+        else release();
+      };
+      element.addEventListener('loadeddata',()=>{
+        try{element.currentTime=seconds;}catch(error){}
+        if(Math.abs((element.currentTime??0)-seconds)<=0.001)decoded();
+      },{once:true});
+      element.addEventListener('seeked',decoded,{once:true});
+      element.addEventListener('error',release,{once:true});
+      element.src=file.downloadUrl;
+      try{document.body?.appendChild(element);}catch(error){}
+      return release;
+    }
+    async function verifyWorkFiles(readWorks, workId, version, signal, { now = () => new Date().toISOString(), declared = [], generation = false, ownerEpoch, preview = false } = {}) {
+      // T6-PRELOAD-01 (r5): the first screen reads the preview scope: the parent final video and the
+      // full-length derivative that is bound to it. The complete scope is read when a member enters a
+      // region that needs the complete files.
+      const result = await readWorks(preview ? { action: 'files', workId, version, preview: true }
+        : { action: 'files', workId, version }, signal, ownerEpoch, generation);
       signal.throwIfAborted();
       if (!validWorkFiles(result)) throw new Error('FILES_UNAVAILABLE');
-      return { key: workId + ':' + version, state: 'verified', files: result.files,
-        rejected: deliveryFileResults(declared, result.files, result.rejected), checkedAt: now(), reason: null };
+      // T6-PRELOAD-01 (r5): the returned files are checked against the digests this version declared. A
+      // returned final video whose digest the declaration does not describe is not the delivered final
+      // video: the version is refused instead of verified.
+      if (contradictsDeclaredVideo(declared, result.files)) throw new Error('ARTIFACT_CHANGED');
+      // T6-PRELOAD-01 (r5): the Host answers a preview request with the preview scope. A declared file
+      // that this scope does not return is not a rejection: this scope does not cover it. Only what the
+      // Host itself refused is a rejection of the scope it answered.
+      const narrow = result.preview === true;
+      return { key: workId + ':' + version, state: 'verified', scope: narrow ? 'preview' : 'complete',
+        files: deliveryFilesByDeclaration(declared, result.files),
+        rejected: narrow ? narrowRejections(result.rejected)
+          : deliveryFileResults(declared, result.files, result.rejected),
+        checkedAt: now(), reason: null };
+    }
+    // T6-PRELOAD-01 (r5): only a file whose digest this version declared is a delivered file. A file the
+    // declaration does not describe never reaches the player, the file menu or the fallback of the player.
+    function deliveryFilesByDeclaration(declared, files) {
+      const recorded = (Array.isArray(declared) ? declared : []).filter(item => productionObject(item) && productionSha(item.sha256));
+      if (!recorded.length) return Array.isArray(files) ? files : [];
+      const digests = new Set(recorded.map(item => item.sha256));
+      return (Array.isArray(files) ? files : []).filter(file => digests.has(file?.sha256));
+    }
+    // T6-PRELOAD-01 (r5): a returned final video that the declaration does not describe contradicts the
+    // declared final digest of this version.
+    function contradictsDeclaredVideo(declared, files) {
+      const declaredVideos = (Array.isArray(declared) ? declared : []).filter(item => productionObject(item)
+        && (item.kind === 'video' || item.role === 'video') && productionSha(item.sha256));
+      if (!declaredVideos.length) return false;
+      const digests = new Set(declaredVideos.map(item => item.sha256));
+      return (Array.isArray(files) ? files : []).some(file =>
+        (file?.kind === 'video' || file?.role === 'video') && !digests.has(file?.sha256));
+    }
+    // T6-PRELOAD-01 (r5): the rejections of a narrow scope are the ones the Host itself reported. A
+    // declared file that this scope does not return is not one of them: this scope does not cover it.
+    function narrowRejections(hostRejected) {
+      return (Array.isArray(hostRejected) ? hostRejected : []).filter(row => productionObject(row)
+        && typeof row.relativePath === 'string' && row.relativePath.length <= 1024 && productionSha(row.sha256))
+        .map(row => ({ relativePath: row.relativePath, kind: String(row.kind ?? ''), sha256: row.sha256, code: rejectionCode(row.code) }));
     }
     // D1-VC (chat D, FIX-5): per-file results. Every recorded artifact of this version
     // (detail.delivery.artifacts) that is not in the Host's verified list is shown as
@@ -2108,9 +2499,9 @@ const productionEvidence = value => value === null || (productionObject(value) &
     function deliveryRejectedFileText(row, t) {
       return t('deliveryFileRejected') + ': ' + (row.code ? deliveryRejectionText({ message: row.code }, t) : t('deliveryCauseNotReturned'));
     }
-    function WorkVideoPreview({video,work,delivery,deliveryKey,reverifyFiles,playerRef,onLoadedMetadata,t}) {
+    function WorkVideoPreview({video,fallbackSrc,work,delivery,deliveryKey,reverifyFiles,playerRef,onLoadedMetadata,t}) {
       if(!delivery||delivery.key!==deliveryKey||delivery.state==='verifying')return h('p',{role:'status'},t('validating'));
-      if(video&&delivery.state==='verified'&&delivery.files.includes(video))return h(WorkVideo,{className:'bsdr-work-preview',controls:true,preload:'metadata',tabIndex:0,src:video.downloadUrl,playerRef,onLoadedMetadata});
+      if(video&&delivery.state==='verified'&&delivery.files.includes(video))return h(WorkVideo,{className:'bsdr-work-preview',controls:true,preload:'metadata',tabIndex:0,src:video.downloadUrl,fallbackSrc,playerRef,onLoadedMetadata});
       const rejected=delivery.state==='rejected'||delivery.rejected?.some(file=>['video','preview'].includes(file.kind));
       return h('div',null,rejected?h('p',{role:'status'},delivery.state==='rejected'?delivery.reason:
         delivery.rejected.filter(file=>['video','preview'].includes(file.kind)).map(row=>deliveryRejectedFileText(row,t)).join(' · ')):
@@ -2220,6 +2611,20 @@ const productionEvidence = value => value === null || (productionObject(value) &
         lastSuccessfulRead?h('small',null,t('lastReadSuccess')+' '+readableTime(lastSuccessfulRead,t)):null,
         ['PLAYING','OPENED_NOT_PLAYING','NOT_OPEN'].includes(state)?h('button',{type:'button',onClick:event=>start(event,false,true)},'重新播放此版本'):null);
     }
+    // F05: the subtitle source and frame checks this version's own sealed documents and original session prove.
+    function SubtitleSourceEvidence({ work, t }) {
+      const source=work.outcome?.subtitleSource, samples=work.outcome?.subtitleSamples;
+      if(!source && !samples?.length) return null;
+      const sourceLabel=source?(source.provenance==='AUTHORED_TIMED_SUBTITLES_NOT_ASR'?t('subtitleSourceAuthored'):source.provenance):null;
+      return h(React.Fragment,null,
+        source?h('p',null,t('subtitleSource')+' · '+sourceLabel+' · '+fill(t('subtitleSourceCounts'),{authored:source.authoredSegments,final:source.finalCues})):null,
+        source?h('p',null,t('subtitleAsr')+' · '+(source.asrRun===false?t('asrNotRun'):source.asrRun===true?t('asrRan'):t('unknown'))
+          +' · '+t('asrAccuracy')+' · '+(source.asrAccuracy==='UNVERIFIED'?t('notVerified'):source.asrAccuracy)):null,
+        samples?.length?h('p',null,t('frameSamples')+' · '+samples.length+' · '+samples.map(sample=>sample.file
+          +(Number.isFinite(sample.seconds)?'（'+fill(t('frameSampleSeconds'),{seconds:sample.seconds})+(sample.mediaKind==='final'?' · '+t('frameSampleFinal'):sample.mediaKind==='source'?' · '+t('frameSampleSource'):'')+(sample.sourceFile?' '+sample.sourceFile:'')+'）'
+            :'（'+t('frameSampleTimeUnknown')+'）')).join('、')):null,
+        samples?.length?h('p',null,t('frameSamplesNote')):null);
+    }
     function VersionEvidence({work, publicationItems, t}) {
       const checks=work.record?.production?.checks;
       const sync=checks?.find(check => check.name === '字幕同步')?.status ?? work.record?.content?.subtitle_sync_status;
@@ -2227,10 +2632,11 @@ const productionEvidence = value => value === null || (productionObject(value) &
       return h(React.Fragment,null,
         h('section', { 'aria-label': t('publishing') }, h('h4', null, t('publishing')),
           publicationItems.length ? h('dl', { className: 'bsdr-overview-facts' }, publicationItems.map(item =>
-            h('div', { key:canonical([item.platform,item.account]) }, h('dt', null, [PUBLISH_PLATFORM_NAMES[item.platform] ?? item.platform,item.account].filter(Boolean).join(' · ')),
-              h('dd', null, publicationStatusText(item.status, t))))) : h('p', null, publicationStatusText(work.publishing?.reason,t))),
+            h('div', { key:publicationRowKey(item) }, h('dt', null, [PUBLISH_PLATFORM_NAMES[item.platform] ?? item.platform,item.account].filter(Boolean).join(' · ')),
+              h('dd', null, h(PublicationObservation,{item,t,observation:userObservationFor(work,item)}))))) : h('p', null, publicationStatusText(work.publishing?.reason,t))),
         h('p', null, t('pictureQuality') + ' · ' + (picture && picture!=='NOT_VERIFIED' ? picture : t('notVerified'))),
-        h('p', null, t('subtitleSync') + ' · ' + (sync && sync!=='NOT_VERIFIED' ? sync : t('notVerified'))));
+        h('p', null, t('subtitleSync') + ' · ' + (sync && sync!=='NOT_VERIFIED' ? sync : t('notVerified'))),
+        h(SubtitleSourceEvidence, { work, t }));
     }
     function EvidenceReason({code, t, context, informational=false, label}) {
       if (!code) return null;
@@ -2269,27 +2675,41 @@ const productionEvidence = value => value === null || (productionObject(value) &
       const access = props.useMemberAccess(value => value);
       return access.allowed ? h(WorkCardSummary, { ...props, key: access.ownerKey + ':' + access.generation + ':' + props.workId + ':' + props.version }) : null;
     }
-    function WorkCardSummary({ workId, version, readWorks, openList, t }) {
+    function WorkCardSummary({ workId, version, readWorks, openList, t, prepareProofread }) {
       const [work, setWork] = React.useState(null);
       usePagePerformance('video-detail',work);
       const [error, setError] = React.useState(null), [slow, setSlow] = React.useState(null), [retry, setRetry] = React.useState(0);
       React.useEffect(() => {
         const controller = new AbortController(); setError(null); setSlow(null);
+        let preparation = null;
         setWork(current=>current?.workId===workId&&current.selectedVersion===version?current:null);
-        readWorks({ action: 'detail', projection:'basic', workId, version }, controller.signal, undefined, false, setSlow).then(result => {
+        readWorks({ action: 'detail', projection:'basic', workId, version }, controller.signal, undefined, false, setSlow).then(async result => {
           if (controller.signal.aborted) return;
           if (result.action !== 'detail' || result.work?.workId !== workId || result.work.selectedVersion !== version)
             throw new Error('WORK_IDENTITY_CHANGED');
           setWork(result.work);
+          // A visible entry holds the same deferred preparation used by the full card. Its sealed page is
+          // published before the complete derivation, and the summary releases only its own reference.
+          preparation = prepareProofread(workId, version);
+          preparation?.entry.promise?.catch(() => {});
+          const items=result.work.publishing?.items;
+          if (Array.isArray(items) && !items.length && result.work.sections?.publishing!=='ready') {
+            const section=await readWorks({action:'detail',projection:'publishing',workId,version},controller.signal);
+            if (controller.signal.aborted) return;
+            if (section.action!=='detail'||section.work?.workId!==workId||section.work.selectedVersion!==version) throw new Error('WORK_IDENTITY_CHANGED');
+            setWork({...result.work,publishing:section.work.publishing,user_observations:section.work.user_observations??result.work.user_observations});
+          }
         }).catch(reason => { if (!controller.signal.aborted) setError(presentWorkError(reason)); })
           .finally(()=>{if(!controller.signal.aborted)setSlow(null)});
-        return () => controller.abort();
-      }, [workId, version, readWorks, retry]);
+        return () => { controller.abort(); preparation?.release(); };
+      }, [workId, version, readWorks, retry, prepareProofread]);
       return h('article', { className: 'bsdr-card bsdr-compact' },
         work ? h(WorkThumbnail, { work: { ...work, availableVersion: version }, readWorks, t }) : null,
         h('div', { className: 'bsdr-compact-copy' }, h('h3', null, workTitle(work, t)),
           h('p', null, (work?.displayId || workId) + (validWorkVersion(version) ? ' · V' + version : ' · ' + t('versionMissing'))),
           work ? h('p', null, workState(work.versions.find(item => item.version === version)?.status, t)) : null,
+          ...Array.from(currentPublicationRows(work?.publishing?.items??[]),([key,item])=>
+            h('section',{key},h('strong',null,PUBLISH_PLATFORM_NAMES[item.platform]??item.platform),h(PublicationObservation,{item,t,observation:userObservationFor(work,item)}))),
           slow ? h('p',{role:'status'},t('metadataSlow')+' ('+slow+')') : null,
           error ? h('div', { role: 'alert' }, t('detailFailed') + ': ' + error, h('button',{type:'button',onClick:()=>setRetry(value=>value+1)},t('retryRead'))) : null),
         h('button', { type: 'button', className: 'bsdr-open-card',
@@ -2302,7 +2722,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
       return h('article', { className: 'bsdr-card bsdr-compact' },
         h('div', { className: 'bsdr-compact-copy' }, h('h3', null, record.headline || t('recordTitle')),
           h('p', null, record.video_identity?.id || record.task_id || t('recordTitle')),
-          h('p', null, record.status)),
+          h('p', null, record.status), reportObservations(record)),
         h('button', { type: 'button', onClick: () => openLegacy({ sessionId, turn: matched.turn,
           closingSeq: matched.closingSeq, recordSeq: record.seq, taskId: record.task_id ?? null }) }, t('openDetail')));
     }
@@ -2317,7 +2737,7 @@ const productionEvidence = value => value === null || (productionObject(value) &
           if (draft.selection?.kind === 'work' && draft.selection.workId === value.workId) draft.selection.version = value.version;
         },
         changed: (draft, value) => {
-          if (draft.selection?.kind === 'work' && draft.selection.workId === value.workId) draft.selection.version = value.version;
+          if (value && draft.selection?.kind === 'work' && draft.selection.workId === value.workId) draft.selection.version = value.version;
           draft.revision += 1;
         },
         list: (draft, patch) => { Object.assign(draft.list, patch); },
@@ -2722,6 +3142,306 @@ function createOriginalRecoveryPanel({ React, readError }) {
     const canonical = value => JSON.stringify(value, (_key, item) => productionObject(item)
       ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
 
+    // T6-PRELOAD-01 (r4): the rows of the first screen and the rows of any later read are one
+    // projection. A later read never shrinks the rows that are already on screen: the words and the
+    // cues are merged by their own index and the paging keeps the page that is further along.
+    // The kept projection owns the identity of the sealed subtitle; the incoming one only adds rows.
+    const mergeProofreadRows = (kept, incoming) => {
+      if (!incoming) return kept;
+      if (!kept) return incoming;
+      const words = [...new Map([...(kept.words ?? []), ...(incoming.words ?? [])]
+        .map(word => [word.wordIndex, word])).values()].sort((a, b) => a.wordIndex - b.wordIndex);
+      const cues = [...new Map([...(kept.cues ?? []), ...(incoming.cues ?? [])]
+        .map(cue => [cue.index, cue])).values()].sort((a, b) => a.index - b.index);
+      const total = Math.max(kept.paging?.total ?? 0, incoming.paging?.total ?? 0);
+      const further = (kept.paging?.offset ?? 0) >= (incoming.paging?.offset ?? 0) ? kept.paging : incoming.paging;
+      const paging = further ? { ...further, ...(total ? { total } : {}) } : (incoming.paging ?? kept.paging ?? null);
+      return { ...kept, words, cues, paging };
+    };
+    // T6-PRELOAD-01 (r4): a refusal of the authority withdraws the card at once. A timeout is not a
+    // refusal: the rows and the media stay, the user gets the explanation and the re-read.
+    const AUTHORITY_REFUSALS = Object.freeze(['WORK_NOT_GRANTED', 'MEMBER_REQUIRED', 'MEMBER_CHANGED',
+      'ACCESS_REVOKED', 'MEMBERSHIP_LOGIN_REQUIRED']);
+    const authorityRefusalCode = reason => {
+      const code = reason?.videoSettingsError?.code ?? reason?.code ?? reason?.message;
+      return typeof code === 'string' && AUTHORITY_REFUSALS.includes(code) ? code : null;
+    };
+    // T6-PRELOAD-01: the identity of a prepared page: the final video, the final subtitle artifact and the
+    // subtitle revision it was prepared from. All three must be present.
+    const preparedIdentity = proof => !!proof && productionSha(proof.playbackSha256) && productionSha(proof.subtitleSha256) &&
+      productionSha(proof.revisionSha256);
+    // T6-PRELOAD-01: the whole identity has to match. The final video, the sealed subtitle artifact, the
+    // request revision, the source media, the mapped transcripts, the basis and the split source decide it.
+    const sharedIdentity = (page, current) => {
+      if (!page || !current || !productionSha(page.playbackSha256) || !productionSha(current.playbackSha256)) return false;
+      if (page.playbackSha256 !== current.playbackSha256) return false;
+      if (page.sourceSha256 !== current.sourceSha256) return false;
+      if (canonical(page.transcriptSha256s) !== canonical(current.transcriptSha256s)) return false;
+      if ((page.basis ?? null) !== (current.basis ?? null)) return false;
+      if (page.subtitleSha256 !== current.subtitleSha256 || page.revisionSha256 !== current.revisionSha256) return false;
+      // T6-PRELOAD-01 (r5): the split source of a projection is the source its cut points were derived
+      // from. Two reads describe one split source only when they report the same state and the same
+      // witness: the witness is the digest of that source, so a single available flag never proves that
+      // two rounds read one source. An available source without a witness is not a source at all. The
+      // comparison is written out here and not in a shared helper, because the replay harnesses lift
+      // this function out of the file by name and run it on its own.
+      const one = productionObject(page.splitSource) ? page.splitSource : null;
+      const other = productionObject(current.splitSource) ? current.splitSource : null;
+      if (canonical(one) !== canonical(other)) return false;
+      if ((one?.state ?? null) === 'available' && !productionSha(one?.witness)) return false;
+      return true;
+    };
+    // T6-PRELOAD-01 (r5): a persisted projection is complete only when it carries every word of the sealed
+    // projection, every sentence of it and its last page. A record that stops earlier is never served as a
+    // page and never replaces the paging of the Host: the version is read from the Host as before.
+    function completePersistedProjection(saved) {
+      if (!saved || !Array.isArray(saved.words) || !Array.isArray(saved.cues) || !saved.paging) return false;
+      const total = saved.paging.total;
+      if (!Number.isSafeInteger(total) || total <= 0) return false;
+      // The record has to have reached the last page of the projection.
+      if (saved.paging.nextOffset !== null) return false;
+      // Every word of the projection is there once. The order of the rows is not part of the completeness.
+      const words = new Set();
+      for (const word of saved.words) {
+        const index = word?.wordIndex;
+        if (!Number.isSafeInteger(index) || index < 0 || index >= total || words.has(index)) return false;
+        words.add(index);
+      }
+      if (words.size !== total) return false;
+      // Every sentence is there once and the sentences cover the whole word range of the projection.
+      const sentences = new Set(), covered = new Set();
+      for (const cue of saved.cues) {
+        if (!Array.isArray(cue?.wordIndices) || !cue.wordIndices.length) return false;
+        const key = JSON.stringify(cue.index ?? null);
+        if (sentences.has(key)) return false;
+        sentences.add(key);
+        for (const index of cue.wordIndices) {
+          if (!Number.isSafeInteger(index) || index < 0 || index >= total) return false;
+          covered.add(index);
+        }
+      }
+      return covered.size === total;
+    }
+    // T6-PRELOAD-01 (r5): the complete projection a member persisted for one work and version is read from
+    // the local storage. The record holds the rows, the cues and the paging of the projection together with
+    // the sealed identity behind it. No media access path is ever part of it.
+    function readPersistedProjection(ownerKey, workId, version) {
+      if (!productionText(ownerKey) || !productionText(workId) || !validWorkVersion(version)) return null;
+      let saved = null;
+      try { saved = JSON.parse(window.localStorage.getItem('huizuo.proofread.prepared.v1.' + canonical([ownerKey, workId, version]))); }
+      catch (error) { return null; }
+      if (!preparedIdentity(saved)) return null;
+      if (!completePersistedProjection(saved)) return null;
+      return saved;
+    }
+    // T6-PRELOAD-01 (r5): a page of a persisted projection is cut by the same boundaries the Host paging
+    // announces. Only the rows, the cues and the paging are cut; the identity of the record stays whole.
+    function preparedProjectionPage(saved, offset, limit = 200) {
+      if (!saved || !Array.isArray(saved.words) || !Array.isArray(saved.cues) || !saved.paging) return null;
+      const total = saved.paging.total;
+      if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(offset) || offset < 0 || offset >= total) return null;
+      const end = offset + limit;
+      return { ...saved, words: saved.words.slice(offset, end),
+        cues: saved.cues.filter(cue => Array.isArray(cue.wordIndices) && cue.wordIndices.length &&
+          cue.wordIndices[0] < end && cue.wordIndices.at(-1) >= offset),
+        paging: { offset, total, nextOffset: end < total ? end : null } };
+    }
+    // T6-PRELOAD-01 (r5): every page of a persisted projection, in the order the Host paging announces.
+    function persistedProjectionPages(saved, limit = 200) {
+      const total = saved?.paging?.total;
+      if (!Number.isSafeInteger(total) || total <= 0) return [];
+      const pages = [];
+      for (let offset = 0; offset < total; offset += limit) {
+        const page = preparedProjectionPage(saved, offset, limit);
+        if (!page) break;
+        pages.push(page);
+      }
+      return pages;
+    }
+    // T6-PRELOAD-01 (r5): the declaration of this version that describes the media it plays. The
+    // visible preview and the hidden warm-up read this one declaration, so both of them choose the same
+    // media and never two different videos.
+    function playbackDeclaration(work) {
+      const declaredFinals=(work?.delivery?.artifacts??[]).filter(item=>item.kind==='video'&&productionSha(item.sha256));
+      const finalPin=declaredFinals.length===1?declaredFinals[0]:null;
+      const record=productionObject(work?.record)?work.record:null;
+      const previews=[
+        ...(record?.production?.render?.artifacts??[]),
+        ...[...(work?.delivery?.artifacts??[]),...(work?.outcome?.verification?.state==='verified_scoped'?work.outcome.artifacts??[]:[])]
+          .filter(item=>item.kind==='preview'&&item.artifactRole==='after-editing-video'&&productionSha(item.parentSha256))
+          .map(item=>({kind:item.kind,role:item.artifactRole,path:item.relativePath,sha256:item.sha256,
+            parentSha256:item.parentSha256,startSeconds:item.startSeconds,endSeconds:item.endSeconds}))];
+      return {finalPin,previews};
+    }
+    // T6-PRELOAD-01 (r5): the one rule that chooses the media of a version. A formal MP4 may contain HEVC
+    // too. Prefer its unique exact full-length browser derivative; a clip or an intermediate master is not
+    // the result. The preview and the warm-up ask this rule, so the same file is decoded.
+    function playableDeliveryFile(files, declaration, file, fallbackOnly=false) {
+      const finalPin=declaration?.finalPin??null, artifacts=declaration?.previews??[];
+      if(!file||!productionSha(file.sha256))return undefined;
+      const relocated=file.kind==='video'&&file.relativePath===file.absolutePath&&finalPin?.sha256===file.sha256&&finalPin.relativePath!==file.relativePath;
+      const previews=(files??[]).filter(candidate=>candidate?.kind==='preview'&&candidate?.mime==='video/mp4'&&
+        artifacts.some(item=>item.kind==='preview'&&item.sha256===candidate.sha256&&item.path===candidate.relativePath&&
+          item.parentSha256===file.sha256&&item.startSeconds===undefined&&item.endSeconds===undefined&&item.role==='after-editing-video'));
+      if(fallbackOnly)return relocated&&previews.length===1?previews[0]:undefined;
+      if(relocated)return file;
+      if(previews.length>1)return undefined;
+      return previews[0]??(file.mime==='video/mp4'?file:undefined);
+    }
+    // T6-PRELOAD-01 (r5): the media of the sealed playback this version declares. A warm-up only decodes
+    // the media whose digest the sealed projection names, so a projection of another version, another
+    // member or another revision never warms a media the card will not play.
+    function subtitleSelectionKey(ownerKey,epoch,workId,version,proof) {
+      if(!ownerKey||epoch==null||!productionSha(proof?.subtitleSha256)||!productionSha(proof.revisionSha256))return null;
+      return canonical([ownerKey,epoch,workId,version,proof.sourceSha256,proof.transcriptSha256s,
+        proof.basis??null,proof.playbackSha256??null,proof.subtitleSha256,proof.revisionSha256]);
+    }
+    function proofreadWarmFile(files, declaration, expectedSha) {
+      if(!declaration?.finalPin||declaration.finalPin.sha256!==expectedSha)return null;
+      const videos=(files??[]).filter(file=>file?.kind==='video');
+      if(videos.length!==1||videos[0].sha256!==expectedSha)return null;
+      return playableDeliveryFile(files,declaration,videos[0])??null;
+    }
+    // T6-PRELOAD-01 (r5): a cold open reuses the complete projection this member persisted for this exact
+    // work and version. The cheap identity read of this round confirms it: the record has to carry the same
+    // authority epoch and the same sealed digests as the identity of this round. A record that does not match
+    // is never used, and the pages are read from the Host as before.
+    async function reusePersistedProjection(readWorks, member, entry, signal) {
+      const persisted = readPersistedProjection(member?.ownerKey ?? null, entry.workId, entry.version);
+      if (!persisted) return false;
+      let identity = null;
+      try {
+        identity = await readWorks({ action: 'detail', projection: 'proofreadingIdentity',
+          workId: entry.workId, version: entry.version }, signal);
+      } catch (error) { return false; }
+      const confirmed = identity?.work?.proofread ?? null;
+      const epoch = identity?.localMediaOwnerEpoch ?? identity?.ownerEpoch ?? null;
+      if (identity?.action !== 'detail' || identity?.work?.workId !== entry.workId ||
+        !validWorkVersion(identity.work.selectedVersion) || identity.work.selectedVersion !== entry.version) return false;
+      // A persisted projection never grants availability on its own: this round's identity has to confirm it.
+      if (!confirmed || confirmed.state !== 'available' || !preparedIdentity(confirmed)) return false;
+      if (!sharedIdentity(persisted, confirmed)) return false;
+      if ((persisted.ownerEpoch ?? null) !== (epoch ?? null)) return false;
+      const pages = persistedProjectionPages(persisted);
+      if (!pages.length) return false;
+      entry.ownerEpoch = epoch;
+      entry.playbackDeclaration = playbackDeclaration(identity.work);
+      // T6-PRELOAD-01 (r5): a persisted projection never grants a split this round did not confirm. The
+      // split points belong to the split source of the round that produced them, so they are only served
+      // when this round confirms that same split source: the same state and the same witness. A split this
+      // round did not confirm is taken back, the sentences stay readable and none of them is splittable.
+      const splitKept=(persisted.splitSource?.state??null)==='available'&&
+        (confirmed.splitSource?.state??null)==='available';
+      entry.pages.push(...(splitKept?pages:pages.map(page=>({...page,
+        splitEvidence:{available:false,reason:'SPLIT_EVIDENCE_NOT_CONFIRMED'},
+        cues:(page?.cues??[]).map(cue=>cue?.split?.available===true?{...cue,split:{...cue.split,available:false}}:cue)}))));
+      // T6-PRELOAD-01 (r5): the complete source proof of this round may still be running. The sentences
+      // stay readable and the local draft stays usable, but no capability of this round is published as
+      // READY until that proof reports ready, and an unready open is counted on its own.
+      const sourceProof=productionObject(confirmed.sourceProof)?confirmed.sourceProof:{state:'ready',reason:null};
+      entry.sourceProof=sourceProof;
+      if(sourceProof.state!=='ready'){
+        // The capabilities of this round stay exactly as the Host offered them: every one of them still
+        // asserts the complete source proof on its own. Only the unready open is counted here.
+        console.info('[HUIZUO_VIDEO_UI]',JSON.stringify({schemaVersion:1,event:'card-open-unready',workId:entry.workId,version:entry.version,sourceProof}));
+      }
+      entry.identity=identity;
+      // T6-PRELOAD-01 (r5): the first page of this preparation is ready. The card that joins it waits
+      // for this and takes the page from here.
+      entry.settleFirst?.();
+      return true;
+    }
+    // T6-PRELOAD-01: the pages of the sealed projection are read from the Host, the first page and then the
+    // page its own paging announces. Every page is read once and in order, and the revision, the progress and
+    // the cancellation are checked on the way. A revision that changes while the pages are read ends the
+    // preparation instead of stitching two different revisions together.
+    function task10Trace(entry, event, reason) {
+      const at = performance.now();
+      entry.firstScreenStartedAt ??= at;
+      console.info('[HUIZUO_VIDEO_UI]', JSON.stringify({ schemaVersion: 1, event, workId: entry.workId,
+        version: entry.version, elapsedMs: Math.round((at - entry.firstScreenStartedAt) * 10) / 10,
+        ...(reason ? { reason } : {}) }));
+    }
+    function preparePreviewFiles(readWorks, entry, signal) {
+      entry.filesReady ??= (async () => {
+        const files = await readWorks({ action: 'files', workId: entry.workId, version: entry.version, preview: true }, signal);
+        entry.files = files?.files ?? [];
+        entry.rejected = files?.rejected ?? [];
+        entry.scope = files?.preview === true ? 'preview' : 'complete';
+        task10Trace(entry, 'card-open-preview-files-settled');
+        return files;
+      })();
+      return entry.filesReady;
+    }
+    async function readPreparedPages(readWorks, entry, signal, deferred = false) {
+      if (deferred) {
+        const identity = await readWorks({ action: 'detail', projection: 'proofreadingIdentity',
+          workId: entry.workId, version: entry.version }, signal);
+        if (identity?.work?.workId !== entry.workId || identity.work.selectedVersion !== entry.version)
+          throw Object.assign(Error('WORK_IDENTITY_CHANGED'), { code: 'WORK_IDENTITY_CHANGED' });
+        entry.identity = identity;
+        entry.ownerEpoch = identity.localMediaOwnerEpoch ?? identity.ownerEpoch ?? null;
+        entry.playbackDeclaration = playbackDeclaration(identity.work);
+        task10Trace(entry, 'card-open-identity-settled');
+        preparePreviewFiles(readWorks, entry, signal);
+      }
+      const first = !deferred && entry.sealedFirst?.splitEvidence?.available === true && entry.first
+        ? entry.first
+        : await readWorks({ action: 'detail', projection: 'proofreading', workId: entry.workId,
+          ...(deferred ? { derivationMode: 'deferred' } : {}),
+          version: entry.version, proofreadOffset: 0, proofreadLimit: 200 }, signal);
+      const proofread = first?.work?.proofread;
+      if (!proofread) throw Object.assign(Error('TIMELINE_NOT_VERIFIED'), { code: 'TIMELINE_NOT_VERIFIED' });
+      if (entry.sealedFirst && !deferred && !sharedIdentity(entry.sealedFirst, proofread))
+        throw Object.assign(Error('TRANSCRIPT_REVISION_MISMATCH'), { code: 'TRANSCRIPT_REVISION_MISMATCH' });
+      if (deferred) {
+        entry.sealedFirst = proofread;
+        entry.authoredDerivation = proofread.authoredDerivation ?? { state: 'ready', reason: null };
+      }
+      entry.ownerEpoch ??= first.localMediaOwnerEpoch ?? first.ownerEpoch ?? null;
+      entry.playbackDeclaration ??= playbackDeclaration(first.work);
+      entry.first ??= first;
+      const pages = [proofread];
+      let next = deferred && proofread.basis === 'AUTHORED_CUES' ? null : proofread.paging?.nextOffset ?? null;
+      while (Number.isSafeInteger(next) && next > 0) {
+        if (signal.aborted) throw Object.assign(Error('PREPARATION_ABORTED'), { code: 'PREPARATION_ABORTED' });
+        const page = await readWorks({ action: 'detail', projection: 'proofreading', workId: entry.workId,
+          version: entry.version, proofreadOffset: next, proofreadLimit: 200 }, signal);
+        const projection = page?.work?.proofread;
+        if (!projection || !sharedIdentity(projection, proofread))
+          throw Object.assign(Error('TRANSCRIPT_REVISION_MISMATCH'), { code: 'TRANSCRIPT_REVISION_MISMATCH' });
+        pages.push(projection);
+        const following = projection.paging?.nextOffset ?? null;
+        if (following === next) throw Object.assign(Error('TRANSCRIPT_REVISION_MISMATCH'), { code: 'TRANSCRIPT_REVISION_MISMATCH' });
+        next = following;
+      }
+      entry.pages.splice(0, entry.pages.length, ...pages);
+      if (!deferred) entry.authoredDerivation = proofread.basis === 'AUTHORED_CUES'
+        ? { state: proofread.splitEvidence?.available === true ? 'ready' : 'failed', reason: proofread.splitEvidence?.available === true ? null : proofread.splitEvidence?.reason ?? 'SUBTITLE_SPLIT_EVIDENCE_UNAVAILABLE' }
+        : { state: 'ready', reason: null };
+      entry.settleFirst?.();
+      if (!deferred) for (const notify of entry.fullListeners ?? []) notify(entry);
+      if (deferred) task10Trace(entry, 'card-open-sealed-settled');
+    }
+
+    async function completePreparedProofread(readWorks, entry, controller) {
+      entry.fullProofread = (async () => {
+        if (entry.sealedFirst?.basis !== 'AUTHORED_CUES') return;
+        try {
+          await readPreparedPages(readWorks, entry, controller.signal, false);
+          task10Trace(entry, 'card-open-authored-complete');
+        } catch (error) {
+          if (controller.signal.aborted || ['MEMBER_CHANGED','WORK_NOT_GRANTED','TASK_NOT_OWNED','SOURCE_CHANGED','ARTIFACT_CHANGED','SOURCE_SERVICE_CHANGED','WORK_IDENTITY_CHANGED','TRANSCRIPT_REVISION_MISMATCH'].includes(error?.code)) throw error;
+          const reason = error?.code ?? 'SUBTITLE_SPLIT_EVIDENCE_UNAVAILABLE';
+          if (entry.sealedFirst) entry.pages.splice(0, entry.pages.length, { ...entry.sealedFirst, splitEvidence: { available: false, reason } });
+          entry.authoredDerivation = { state: 'failed', reason };
+          for (const notify of entry.fullListeners ?? []) notify(entry);
+          task10Trace(entry, 'card-open-authored-failed', reason);
+        }
+      })();
+      return entry.fullProofread;
+    }
+
     // Bound observations before displaying them, without inventing or filtering warning codes.
     const observedJsonValue = (item, depth = 0, warning = false) => depth <= 8 && (item === null || typeof item === 'boolean'
       || (typeof item === 'number' && Number.isFinite(item)) || (typeof item === 'string' && item.length <= 4096)
@@ -2859,7 +3579,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
         && ['canRetry','hostAdopted','cancelled'].every(key => typeof value[key] === 'boolean')
         && (value.requestedOperationId===undefined||productionText(value.requestedOperationId))
         && (value.processSettled===undefined||typeof value.processSettled==='boolean')
-        && (value.speechEvidence===undefined||['NO_AUDIO_STREAM','EMPTY_TRANSCRIPTION_UNEXPLAINED','TRANSCRIBED','UNKNOWN'].includes(value.speechEvidence))
+        && (value.speechEvidence===undefined||['NO_AUDIO_STREAM','DIGITAL_SILENCE','EMPTY_TRANSCRIPTION_UNEXPLAINED','TRANSCRIBED','UNKNOWN'].includes(value.speechEvidence))
         && (value.attempts===undefined||Array.isArray(value.attempts)&&value.attempts.length<=10000&&value.attempts.every(a=>productionObject(a)
           && Object.keys(a).sort().join(',')==='attemptId,errorCode,operationId,processSettled,stage,status'
           && productionText(a.attemptId)&&productionText(a.operationId)&&typeof a.processSettled==='boolean'
@@ -3055,11 +3775,19 @@ function createOriginalRecoveryPanel({ React, readError }) {
         ...(artifacts?.some(a => a.kind === 'preview') ? ['PREVIEW_PARENTS_VERIFIED'] : []),'SNAPSHOT_FILE_VERIFIED'];
       const v = outcome?.verification;
       const partial = outcome?.partialMedia;
-      const validPartial = status === 'FAILED' && shape(partial, ['status','failedStage','completedTargets'])
+      const validPartial = status === 'FAILED' && shape(partial, ['status','failedStage','completedTargets'], ['files','failureCode','stopSource'])
         && partial.status === 'FAILED_NOT_ACCEPTED' && text(partial.failedStage,128)
         && Array.isArray(partial.completedTargets) && partial.completedTargets.length <= 128 && partial.completedTargets.every(partialTargetValid)
         && new Set(partial.completedTargets.map(targetText)).size === partial.completedTargets.length
+        && (partial.failureCode === undefined || /^[A-Z][A-Z0-9_]{1,63}$/.test(partial.failureCode))
+        && (partial.stopSource === undefined || ['HOST_STOP','UNVERIFIED'].includes(partial.stopSource))
         && v?.state === 'unknown' && v.stage === null;
+      const stoppedFiles = validPartial && Array.isArray(partial.files) && partial.files.length <= 48
+        && partial.files.every(file => shape(file, ['relativePath','sha256']) && text(file.relativePath) && /^[a-f0-9]{64}$/.test(file.sha256))
+        ? partial.files : [];
+      // Only a stop proven for this very operation reads as one; an unverified source stays pending.
+      const unacceptedLabel = partial?.stopSource === 'UNVERIFIED' ? 'unacceptedFilesPendingReason'
+        : partial?.stopSource === undefined && partial?.failureCode !== undefined ? 'unacceptedFiles' : 'stoppedWithPendingFiles';
       const verified = status === 'COMPLETED' && partial === undefined && artifacts !== null && artifacts.length > 0 && validMeasurements && validWarnings
         && shape(v, ['state','stage','checks','reason']) && v.state === 'verified_scoped' && v.stage === 'LOCAL_RENDER_COMPLETED' && v.reason === null
         && Array.isArray(v.checks) && v.checks.length === checks.length && v.checks.every((row,index) =>
@@ -3075,6 +3803,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
         && finite(d.requestedMinSeconds,.05,Number.MAX_SAFE_INTEGER) && finite(d.requestedMaxSeconds,d.requestedMinSeconds,Number.MAX_SAFE_INTEGER) && finite(d.frameDurationSeconds,1/480,4);
       return h(React.Fragment, null,
         validPartial ? h('p', {role:'alert'}, t('failedStage') + ': ' + partial.failedStage) : null,
+        validPartial && partial.failureCode ? h('p', {role:'status'}, t('failureReason') + ': ' + partial.failureCode) : null,
+        stoppedFiles.length ? h('p', {role:'status'}, t(unacceptedLabel)) : null,
         adviceValid ? h('p', {role:'alert'}, t('durationAdvice') + ' · ' + t('achievableDuration') + ': ' + d.achievableMinSeconds + '–' + d.achievableMaxSeconds + ' s') : null,
         h('details', { 'aria-label': t('actualOutcome') },
         h('summary', null, t('actualOutcome') + (showVersionStatus ? ' · ' + workState(status, t) : '')),
@@ -3083,7 +3813,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
         !verified && ['FACTS_NOT_RECORDED','FACTS_INVALID','RESULT_NOT_COMPLETED'].includes(v?.reason) ? h('p', null, t(v.reason)) : null,
         verified ? h('ul', null, checks.map(code => h('li', { key: code }, t(code)))) : null,
         validPartial ? h('section', { 'aria-label': t('partialMedia') }, h('p', null, t('partialMedia')),
-          h('p', null, t('completedTargets') + ': ' + (partial.completedTargets.map(targetText).join(' / ') || t('notRecorded')))) : null,
+          h('p', null, t('completedTargets') + ': ' + (partial.completedTargets.map(targetText).join(' / ') || t('notRecorded'))),
+          stoppedFiles.length ? h('ul', { 'aria-label': t(unacceptedLabel) }, stoppedFiles.map(file =>
+            h('li', { key: file.relativePath }, file.relativePath))) : null) : null,
         h('h5', null, t('actualArtifacts')),
         artifacts === null ? h('p', null, t('artifactsUnknown')) : artifacts.length ? h('ul', null, artifacts.map(a =>
           h('li', { key: a.relativePath }, t('outcome_' + a.role) + (a.platform ? ' · ' + a.platform : '') + (a.orientation ? ' · ' + t(a.orientation) : ''),
@@ -3323,8 +4055,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
         h('h4', { id: id + '-title' }, t('workMusic')),
         h('fieldset', { disabled: coverOpen || disabled || busy || uncertain || !available },
           h('div', { className: 'bsdr-music-row' },
-            h('label', { htmlFor: id + '-file' }, t('chooseWorkMusic')),
-            h('input', { id: id + '-file', ref: fileInput, type: 'file', accept: 'audio/*', onChange: event => {
+            h('button', { type: 'button', onClick: () => fileInput.current.click() }, t('chooseWorkMusic')),
+            h('input', { id: id + '-file', ref: fileInput, hidden: true, 'aria-label': t('chooseWorkMusic'), type: 'file', accept: 'audio/*', onChange: event => {
               const chosen = event.target.files?.[0];
               if (!chosen) return;
               if (chosen.size <= 0 || !chosen.name.trim() || (chosen.type && !chosen.type.startsWith('audio/'))) {
@@ -3333,7 +4065,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
               setFile(chosen); setMusic({ mode: 'selected' }); setMessage(null);
             } })),
           h('div', { className: 'bsdr-music-row' },
-            music.mode==='selected' && !file ? h('span', { className: 'bsdr-music-name' }, t('workMusicSet')) : null,
+            music.mode==='selected' ? h('span', { className: 'bsdr-music-name' }, file?.name ?? t('workMusicSet')) : null,
             h('button', { type: 'button', disabled: music.mode === 'none', onClick: () => {
               setFile(undefined); setMusic({ mode: 'none' }); setMessage(null);
               if (fileInput.current) fileInput.current.value = '';
@@ -3448,7 +4180,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       if(failure?.code!=='UNTRUSTED_MEDIA_DESTINATION')return '';
       const reason=['LITERAL_NON_PUBLIC','DNS_EMPTY','DNS_NON_PUBLIC','DNS_FAMILY_MISMATCH'].includes(failure.reason)?failure.reason:'UNKNOWN';
       const resource=['video','last_frame'].includes(failure.resourceId)?failure.resourceId:'UNKNOWN';
-      return ' · 目标检查：'+reason+' · 资源：'+resource;
+      return ' · 目标检查：'+reason+' · 资源：'+resource+(reason==='DNS_NON_PUBLIC'?'。若代理使用 fake-IP，请为该域名配置可返回公网地址的 DNS，再继续原任务下载。':'');
     }
     function GenerationWorkProgress({ initial, workId, version, ownerEpoch, readWorks, actions, onStateChange }) {
       const [generation, setGeneration] = React.useState(initial), [error, setError] = React.useState(null), [stopping, setStopping] = React.useState(false);
@@ -3610,7 +4342,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     const RUN_REPORT_KEY = 'baishang-run-report';
     const RUN_REPORT_ID = /^[A-Za-z0-9._:-]{1,200}$/;
     const RUN_REPORT_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-    const RUN_STATE_TEXT = Object.freeze({ RUNNING: '进行中', STOPPING: '正在停止', DONE: '已完成', PARTIAL: '部分完成', FAILED: '未完成', STOPPED: '已停止' });
+    const RUN_STATE_TEXT = Object.freeze({ RUNNING: '进行中', STOPPING: '已请求停止', DONE: '已完成', PARTIAL: '部分完成', FAILED: '未完成', STOPPED: '已停止' });
     const RUN_FINAL_STATES = Object.freeze(['DONE', 'PARTIAL', 'FAILED', 'STOPPED']);
     const RUN_STEP_KINDS = Object.freeze(['ingest', 'asr', 'edit', 'generate', 'postprocess', 'publish', 'other']);
     const RUN_STEP_TEXT = Object.freeze({ PENDING: '等待中', RUNNING: '进行中', DONE: '已完成', FAILED: '未完成', SKIPPED: '已跳过', STOPPED: '已停止', UNKNOWN: '结果待核对' });
@@ -3619,7 +4351,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     const RUN_PLATFORM_TEXT = Object.freeze({ douyin: '抖音', kuaishou: '快手', wechat_channels: '视频号' });
     const RUN_POST_TEXT = Object.freeze({ PUBLISHING: '发布中', PUBLISHED: '已发布', PUBLISHED_VERIFIED: '已发布', FAILED: '发布未完成', UNKNOWN: '结果待核对' });
     const RUN_NEXT_ACTION_KINDS = Object.freeze(['NONE', 'AUTO', 'CONTINUE', 'REGENERATE', 'OPEN_SETTINGS', 'RECHARGE', 'LOGIN', 'CONTACT_SUPPORT']);
-    const RUN_REQUEST_REF_REASONS = Object.freeze(['RESULT_UNCERTAIN', 'SERVICE_BUSY']);
+    const RUN_REQUEST_REF_REASONS = Object.freeze(['RESULT_UNCERTAIN', 'SERVICE_BUSY', 'MEMBER_IN_FLIGHT']);
     const RUN_ACCOUNT_TASK_TEXT = Object.freeze({ succeeded: '已完成', failed: '失败', running: '生成中', queued: '排队中', cancelled: '已取消', expired: '已过期' });
     const runExact = (value, required, optional = []) => value !== null && typeof value === 'object' && !Array.isArray(value)
       && Object.keys(value).every(key => required.includes(key) || optional.includes(key)) && required.every(key => Object.hasOwn(value, key));
@@ -3656,6 +4388,26 @@ function createOriginalRecoveryPanel({ React, readError }) {
         && typeof value.originalChecked === 'boolean' && runInt(value.resubmissions, 0, 2);
     }
     /** The closed shape of §2–§3 (rules 1, 2, 5–8). The Host also checks the derived fields; the card never derives facts. */
+    function validOperationActivity(x) {
+      return runExact(x, ['stage','callId','operationId','phase','waitCode','checkpoint'])
+        && [x.stage,x.callId,x.operationId].every(runId)
+        && (x.phase === null || ['VERIFYING_OUTPUT','RENDERING'].includes(x.phase))
+        && (x.waitCode === null || typeof x.waitCode === 'string' && /^[A-Z][A-Z0-9_]{0,95}$/.test(x.waitCode))
+        && (x.checkpoint === null || runExact(x.checkpoint, ['stage','callId','at'])
+          && runId(x.checkpoint.stage) && runId(x.checkpoint.callId) && runTimeValue(x.checkpoint.at));
+    }
+    function operationActivityView(x) {
+      if (!validOperationActivity(x)) return null;
+      const reason = x.waitCode ? VideoErrorPresentation.videoErrorMessage(x.waitCode)
+        : x.phase === 'VERIFYING_OUTPUT' ? '等待成品核验回执'
+        : x.phase === 'RENDERING' ? '等待渲染回执' : '未记录';
+      return h('div', { key: x.callId, 'aria-label': '原操作进度' },
+        h('p', null, '最近记录的操作：' + x.stage + ' · ' + x.callId),
+        h('p', null, '原操作号：' + x.operationId),
+        h('p', null, '等待原因：' + reason + (x.waitCode ? '（' + x.waitCode + '）' : '')),
+        h('p', null, '原操作最近保存的步骤：' + (x.checkpoint
+          ? x.checkpoint.stage + ' · ' + x.checkpoint.callId + ' · ' + x.checkpoint.at : '未记录')));
+    }
     function runReportShape(value) {
       if (!runExact(value, ['schema_version', 'runId', 'parentRunId', 'revision', 'state', 'startedAt', 'updatedAt', 'finishedAt',
         'request', 'steps', 'cost', 'filled', 'actions']) || value.schema_version !== RUN_REPORT_SCHEMA
@@ -3672,7 +4424,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const jobs = new Map(value.cost.jobs.map(job => [job.jobId, job]));
       if (jobs.size !== value.cost.jobs.length) return false;
       if (!Array.isArray(value.steps) || value.steps.length !== request.plan.length || !value.steps.every((step, index) =>
-        runExact(step, ['stepId', 'kind', 'title', 'state', 'startedAt', 'finishedAt', 'autoRetries', 'paidJobIds', 'results', 'reason'])
+        runExact(step, ['stepId', 'kind', 'title', 'state', 'startedAt', 'finishedAt', 'autoRetries', 'paidJobIds', 'results', 'reason'], ['activity'])
+        && (step.activity === undefined || validOperationActivity(step.activity))
         && step.stepId === request.plan[index].stepId && step.kind === request.plan[index].kind && step.title === request.plan[index].title
         && Object.hasOwn(RUN_STEP_TEXT, step.state) && runTimeValue(step.startedAt, true) && runTimeValue(step.finishedAt, true)
         && runInt(step.autoRetries, 0, 100)
@@ -3814,13 +4567,14 @@ function createOriginalRecoveryPanel({ React, readError }) {
           stopState?.state === 'failed' ? (stopState.reason ? h(RunReason, { reason: stopState.reason, role: 'alert' })
             : h('p', { role: 'alert' }, '停止请求的结果暂时无法确认，可以再点一次「停止」，不会重复操作。')) : null,
           ['STOPPING', 'STOPPED'].includes(report.state) && held
-            ? h('p', null, (report.state === 'STOPPED' ? '已停止' : '正在停止') + '；已提交的生成任务无法撤回，费用以火山引擎账单为准') : null),
+            ? h('p', null, RUN_STATE_TEXT[report.state] + '；已提交的生成任务无法撤回，费用以火山引擎账单为准') : null),
         h('section', { 'aria-label': '请求' }, h('h5', null, '请求'),
           h('p', { style: { whiteSpace: 'pre-wrap' } }, report.request.sentence),
           h('ol', null, report.request.plan.map(row => h('li', { key: row.stepId, 'data-plan-step': row.stepId }, row.title)))),
         h('section', { 'aria-label': '每一步' }, h('h5', null, '每一步'),
           h('ol', null, report.steps.map(step => h('li', { key: step.stepId, 'data-step': step.stepId },
             h('p', null, h('strong', null, step.title), ' · ' + RUN_STEP_TEXT[step.state]),
+            step.activity ? operationActivityView(step.activity) : null,
             step.autoRetries > 0 ? h('p', null, '已自动重试 ' + step.autoRetries + ' 次') : null,
             step.results.map((item, index) => {
               if (item.kind === 'post') return h('div', { key: 'post:' + index, className: 'bsdr-run-result' },
@@ -3863,6 +4617,167 @@ function createOriginalRecoveryPanel({ React, readError }) {
           : null);
     }
     // A native tool result may also contain images. Only its single explicit JSON reference is accepted.
+    // A rejected settings-only turn has no version-producing call. Join its native receipts to the
+    // original human request; a draft revision or a version mentioned by the assistant is not evidence.
+    function coverRefusalSource(entries, sessionId, turn, seq) {
+      if (turn.end?.data?.reason?.kind !== 'completed' || !Number.isSafeInteger(turn.start?.seq)) return null;
+      const events = entries.filter(({event}) => event.seq >= turn.start.seq && event.seq <= turn.end.seq).map(row => row.event);
+      if (!events.some(e => e.type === 'assistant/message' && e.seq === seq)) return null;
+      const users = events.filter(e => e.type === 'user/message');
+      const calls = events.filter(e => e.type === 'tool/call');
+      const results = events.filter(e => e.type === 'tool/result');
+      if (users.length !== 1 || users[0].data.source?.kind !== 'user' || !calls.length || calls.length !== results.length) return null;
+      const input = users[0].data.content.filter(b => b.type === 'text').map(b => b.text).join(' ');
+      const refs = [...input.matchAll(/(?:作品\s*)?(\d{12})\s*(?:的|[-／/])?\s*[vV]([1-9]\d*)\b/g)];
+      if (refs.length !== 1) return null;
+      let taskId, refused = false;
+      for (const call of calls) {
+        if (call.data.name !== 'video_settings' || call.data.turn !== turn.turn) return null;
+        const result = results.find(e => e.sourceEventSeqs?.length === 1 && e.sourceEventSeqs[0] === call.seq
+          && e.seq > call.seq && e.seq < seq && e.data.turn === turn.turn && e.data.message?.source?.callId === call.data.callId);
+        const message = result?.data.message, block = message?.content?.[0];
+        if (message?.source?.kind !== 'tool' || result.data.error !== undefined) return null;
+        const content = message.role === 'tool' && message.toolCallId === call.data.callId ? message.content
+          : block?.type === 'tool-result' && block.toolCallId === call.data.callId ? block.content : [];
+        let receipt, args;
+        try {
+          receipt = JSON.parse(content.find(b => b.type === 'text')?.text);
+          args = typeof call.data.arguments === 'string' ? JSON.parse(call.data.arguments) : call.data.arguments;
+        } catch { return null; }
+        if (receipt.action !== args?.request?.action) return null;
+        if (receipt.action === 'patchDraft' && receipt.ok === false && receipt.error?.code === 'COVER_SETTINGS_UI_REQUIRED') refused = true;
+        else if (receipt.action === 'read' && receipt.ok === true && receipt.currentTask?.sessionId === sessionId
+          && receipt.currentTask.taskId && (!taskId || taskId === receipt.currentTask.taskId)) taskId = receipt.currentTask.taskId;
+        else return null;
+      }
+      return refused && taskId ? {taskId, displayId: refs[0][1], sourceVersion: Number(refs[0][2])} : null;
+    }
+
+
+    // The Host history owns the outcome. The matching native event lets the live
+    // reply wait for its receipt instead of presenting model prose as that receipt.
+    function scheduledRefusal(entries, turn, occurrence) {
+      if (!turn.start) return;
+      const calls = new Map();
+      let refusal, startSeen = false;
+      for (let i = entries.length - 1; i >= 0 && entries[i].event.seq >= turn.start.seq; i--) {
+        const event = entries[i].event, data = event.data;
+        if (turn.end && event.seq > turn.end.seq) continue;
+        if (event.seq === turn.start.seq && event.type === 'turn/start' && data.turn === turn.turn) startSeen = true;
+        if (event.type === 'user/message' && (data.source.kind === 'schedule' || data.source.kind === 'user')
+          && data.id !== occurrence.messageId) return;
+        if (data.turn !== turn.turn) continue;
+        if (event.type === 'tool/call') calls.set(event.seq, event);
+        if (event.type === 'tool/result' && data.message?.isError === true && data.message.source?.kind === 'tool'
+          && data.message.source.callId === data.message.toolCallId
+          && ['SCHEDULE_TOOL_OUT_OF_SCOPE', 'SCHEDULE_PLATFORM_READ_UNAVAILABLE'].includes(data.error?.code)) refusal = event;
+      }
+      if (refusal) {
+        const call = refusal.sourceEventSeqs?.length === 1 && calls.get(refusal.sourceEventSeqs[0]);
+        if (call && call.seq < refusal.seq && call.data.step === refusal.data.step && call.data.callId === refusal.data.message.toolCallId) {
+          let tool = call.data.name;
+          if (tool === 'video_settings') {
+            try {
+              if (JSON.parse(call.data.arguments)?.request?.action === 'readIdentity') tool = 'video_settings/readIdentity';
+            } catch { /* The registered tool name still identifies this call. */ }
+          }
+          return { code: refusal.data.error.code, seq: refusal.seq, tool, onlyCall: startSeen && calls.size === 1 };
+        }
+      }
+      const reason = turn.end?.data.reason;
+      if (reason?.kind === 'blocked' && ['SCHEDULE_PLATFORM_ACCOUNT_UNBOUND','SCHEDULE_PLATFORM_READ_UNAVAILABLE'].includes(reason.code))
+        return { code: reason.code, seq: turn.end.seq, admission: true, onlyCall: startSeen && calls.size === 0 };
+    }
+
+    function watchScheduledReply(ctx, sessionId, turn, occurrence, update) {
+      const feed = ctx.sessions.binding(sessionId)?.eventSource;
+      const access = ctx.uiWorkspace.directoryAccess;
+      const member = access.getSnapshot();
+      if (!Number.isFinite(Date.parse(occurrence.scheduledAt))) return;
+      const {id, scheduledAt, messageId} = occurrence;
+      let active = true, generation = 0, lastKey, sawRefusal = false;
+      const current = n => {
+        const now = access.getSnapshot();
+        return active && generation === n && now.allowed && now.ownerKey === member.ownerKey && now.generation === member.generation;
+      };
+      const clock = time => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai',
+        month: '2-digit', day: '2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).format(new Date(time));
+      const label = clock(scheduledAt) + '（北京时间）的视频号查阅';
+      const unavailable = label + '的投递回执暂未核实。请从原任务卡查看该时点的记录。';
+      if (!feed || !member.allowed) {
+        if (scheduledRefusal(feed?.getSnapshot().entries ?? [], turn, occurrence)) update(unavailable);
+        return;
+      }
+      const read = async (evidence, n) => {
+        let before;
+        do {
+          const page = await ctx.remote.schedule.history({id, limit:100, includeOutcomes:true, ...(before ? {before} : {})});
+          if (!current(n)) return;
+          if (!page.ok || page.value.id !== id || !Array.isArray(page.value.records)) { update(unavailable); return; }
+          const row = page.value.records.find(rec => rec.messageId === messageId);
+          if (row) {
+            if (row.targetSessionId !== sessionId || row.scheduledAt !== scheduledAt || (row.batchSize ?? 1) !== 1
+              || row.outcome?.turn !== turn.turn) { update(unavailable); return; }
+            const admission = evidence.admission && row.outcome.status === 'not_started' && row.outcome.firstStage === 'admission'
+              && row.outcome.reason === evidence.code && row.outcome.evidenceSeq === evidence.seq;
+            if (evidence.admission ? !admission : row.readOnlyLookup !== true) { update(unavailable); return; }
+            if (row.outcome.reason !== evidence.code || row.outcome.evidenceSeq !== evidence.seq) {
+              update(row.outcome.status === 'read' ? label + '已有成功读取回执，请从原任务卡查看本次观察记录。'
+                : row.outcome.status === 'login_required' ? label + '的回执要求重新登录。请在原作品卡检查发布浏览器，扫码后核对账号。' : unavailable);
+              return;
+            }
+            const reason = evidence.code === 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND' ? '本次计划版本缺少可核实的目标账号绑定。'
+              : evidence.code === 'SCHEDULE_PLATFORM_READ_UNAVAILABLE' ? '缺少可用于本次计划的独立业务查阅入口。'
+              : '工具 ' + evidence.tool + ' 超出本次只读范围，已在执行前被拒绝。';
+            const observation = evidence.onlyCall ? '本次未读取管理页，未派发平台写操作。' : '未取得本次成功读取管理页的回执。';
+            const next = evidence.code === 'SCHEDULE_PLATFORM_ACCOUNT_UNBOUND'
+              ? '请在本计划的「规则」页选择「查阅账号」，点击「确认绑定」，供后续投递使用。'
+              : '如需人工核对，请在原作品卡检查发布浏览器。若提示登录，扫码后核对账号，再查看管理页记录。';
+            const text = label + '已投递。' + reason + '（' + evidence.code + '）\n\n' + observation
+              + '登录状态、作品行数和审核状态均未知。\n\n' + next;
+            update(text);
+            let view;
+            try { view = await ctx.remote.schedule.view({id}); } catch { return; /* Keep the verified receipt when the schedule is unavailable. */ }
+            if (!current(n) || !view.ok) return;
+            const plan = view.value;
+            if (plan.id === id && plan.status === 'active' && plan.target?.kind === 'session' && plan.target.sessionId === sessionId
+              && Date.parse(plan.scheduledAt) > Math.max(Date.now(), Date.parse(scheduledAt))) {
+              update(text + '\n\n下次计划时点为 ' + clock(plan.scheduledAt) + '（北京时间），待执行。');
+            }
+            return;
+          }
+          if (!page.value.nextBefore || before === page.value.nextBefore) break;
+          before = page.value.nextBefore;
+        } while (current(n));
+        if (current(n)) update(unavailable);
+      };
+      const refresh = (force = false) => {
+        if (!current(generation)) { generation++; if (sawRefusal) update(unavailable); return; }
+        const evidence = scheduledRefusal(feed.getSnapshot().entries, turn, occurrence);
+        if (!evidence) { if (lastKey) { generation++; lastKey = undefined; update(unavailable); } return; }
+        sawRefusal = true;
+        const key = evidence.seq + ':' + (turn.end?.seq ?? '');
+        if (!force && key === lastKey) return;
+        if (lastKey !== key) update(label + '已记录拒绝，正在核对本次投递回执。');
+        lastKey = key;
+        const n = ++generation;
+        void read(evidence, n).catch(() => { if (current(n)) update(unavailable); });
+      };
+      refresh();
+      const offFeed = feed.subscribe(() => refresh());
+      const offMember = access.subscribe(() => refresh());
+      const offChanged = ctx.remote.$on('schedule/changed', () => refresh(true));
+      return () => { active = false; offFeed(); offMember(); offChanged(); };
+    }
+
+    function coverReplyText(text, source, selected, latest) {
+      const facts = '制作源 V' + source.sourceVersion + ' · 当前选中' + (selected ? ' V' + selected : '：未查看该作品')
+        + ' · 台账最新' + (latest ? ' V' + latest : '：待核对') + ' · 本轮新增 0 个版本';
+      // Preserve the original account of the refusal and its artifact references.
+      const attributed = text.replace(/\b(V\d+)\s*(?:仍然?是|仍为|依然是|还是|为|是)\s*(?:作品)?最新版本\s*([：:])/gi, '$1 成片$2');
+      return facts + '\n\n' + attributed;
+    }
+
     function runReportRefFromEvent(event) {
       const data = event?.data, message = data?.message, block = message?.content?.[0];
       if (event?.type !== 'tool/result' || !runInt(event.seq, 0) || !runInt(data?.turn, 0)
@@ -3978,16 +4893,37 @@ function createOriginalRecoveryPanel({ React, readError }) {
         runReports: api, openWork: props.openList, onOpenRun: runId => { if (/^[a-f0-9]{64}$/.test(runId)) selectRun({ scope, runId }); } });
     }
 
-    function WorkVideo({playerRef,...props}){
+    function WorkVideo({playerRef,fallbackSrc,...props}){
       const trace=React.useMemo(()=>({id:crypto.randomUUID(),started:performance.now()}),[props.src]);
+      // T6-PRELOAD-01 (r5): a player that is left behind closes its own request. Removing the element
+      // from the page does not close the connection of a media that is still loading: the old bytes
+      // would keep their share of the connections of the app and the next open would wait for them.
+      const player=React.useRef(null);
+      const attach=React.useCallback(node=>{
+        if(node)player.current=node;
+        if(typeof playerRef==='function')playerRef(node);
+        else if(playerRef)playerRef.current=node;
+      },[playerRef]);
+      React.useLayoutEffect(()=>()=>{
+        const element=player.current;
+        if(!element)return;
+        try{element.pause?.();}catch(error){}
+        try{element.removeAttribute('src');}catch(error){}
+        try{element.load?.();}catch(error){}
+      },[]);
       const handlers={};
       for(const [name,event]of Object.entries({onLoadedMetadata:'metadata',onCanPlay:'canplay',onPlaying:'playing',onSeeking:'seeking',onSeeked:'seeked',onStalled:'stalled',onError:'error'}))
         handlers[name]=value=>{
           console.info('[HUIZUO_VIDEO_PLAYER]',JSON.stringify({schemaVersion:1,correlationId:trace.id,event,elapsedMs:performance.now()-trace.started,
             readyState:value.currentTarget.readyState,networkState:value.currentTarget.networkState}));
+          const player=value.currentTarget;
+          if(name==='onError'&&fallbackSrc&&player.getAttribute('src')!==fallbackSrc){
+            player.src=fallbackSrc;
+            return;
+          }
           props[name]?.(value);
         };
-      return h('video',{...props,...handlers,ref:playerRef,src:props.src+(props.src.includes('?')?'&':'?')+'trace='+trace.id});
+      return h('video',{...props,...handlers,ref:attach,src:props.src+(props.src.includes('?')?'&':'?')+'trace='+trace.id});
     }
     // D7-VC (chat D, FOLLOWUP-D-7 D7-1, SR-03 / D2): the post-process (subtitles + cover) is its own line under the
     // playable source video, from chat C's huizuo-postprocess-status.v1 (SNAPSHOT-CONTRACT §3). Its failure never
@@ -3996,7 +4932,10 @@ function createOriginalRecoveryPanel({ React, readError }) {
     function postprocessView(value, durableJobId) {
       if(productionObject(durableJobId)) {
         const work=durableJobId;
-        if(!productionObject(value)||Object.keys(value).sort().join(',')!=='code,durableJobId,operationId,resultVersion,retryAvailable,sourceVersion,state,workId'
+        if(!productionObject(value)||Object.keys(value).filter(key=>key!=='coverFrame').sort().join(',')!=='code,durableJobId,operationId,resultVersion,retryAvailable,sourceVersion,state,workId'
+          ||value.coverFrame!==undefined&&(!productionObject(value.coverFrame)||Object.keys(value.coverFrame).sort().join(',')!=='seconds,sha256'
+            ||!productionSha(value.coverFrame.sha256)||!Number.isFinite(value.coverFrame.seconds)||value.coverFrame.seconds<0
+            ||value.state!=='FAILED'||value.retryAvailable!==true)
           ||value.workId!==work.workId||!validWorkVersion(value.sourceVersion)||value.sourceVersion!==work.selectedVersion
           ||!productionText(value.operationId)||!(value.durableJobId===null||productionText(value.durableJobId))
           ||!['FAILED','WAITING_SELECTION','RUNNING','UNKNOWN','COMPLETED'].includes(value.state)
@@ -4332,6 +5271,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const category = (label, ...children) => h('section', { 'aria-label': label }, h('h5', null, label), ...children);
       return h('div', { className: 'bsdr-task-run' },
         h('p', null, '原运行：' + run.id),
+        run.plan.items.map(item => operationActivityView(run.activities?.[item.id])),
         category('原始句子', h('p', { style: { whiteSpace: 'pre-wrap' } }, run.sentence.text),
           h('p', null, '原消息：' + run.sentence.humanMessageId), h('p', null, '记录时间：' + run.sentence.capturedAt)),
         category('运行方案', h('p', null, '已保存的任务分支'),
@@ -4444,72 +5384,628 @@ function createOriginalRecoveryPanel({ React, readError }) {
     }
 
 
-    function WorkCard({ t, readWorks, readSourceConversation, returnSource, prepareWorkMusic, openWorkCover, generationActions, leaveMusic, subtitleDrafts, musicDrafts, workId, initialVersion, onChanged, onVersionChange }) {
+    function VerifiedCoverThumbnail({url, alt}) {
+      const [loadedUrl, setLoadedUrl] = React.useState(null);
+      // Native file actions renew the access token even when the displayed image bytes are unchanged.
+      return h('img', {src: loadedUrl ?? url, alt, loading: 'lazy',
+        onLoad: event => setLoadedUrl(event.currentTarget.getAttribute('src')), onError: () => setLoadedUrl(null)});
+    }
+
+    function ParentCoverPreview({readWorks,workId,version,videoPath,videoSha,platform,orientation,ownerEpoch,t}) {
+      const [file,setFile]=React.useState(null),[expanded,setExpanded]=React.useState(false),[message,setMessage]=React.useState(null);
+      const active=React.useRef(null);
+      const read=React.useCallback(async signal=>{
+        const result=await readWorks({action:'detail',projection:'basic',workId,version},signal,ownerEpoch);
+        const parent=result.work;
+        if(result.action!=='detail'||parent?.workId!==workId||parent.selectedVersion!==version||
+          !parent.versions?.some(v=>v.version===version&&v.status==='COMPLETED'))return null;
+        const declared=parent.delivery?.artifacts??[],cover=declared.filter(a=>a.role==='cover' && (a.declarationKind??'cover')==='cover'
+          && a.platform===platform && a.orientation===orientation);
+        const masters=declared.filter(a=>a.kind==='video');
+        if(masters.length!==1||masters[0].relativePath!==videoPath||masters[0].sha256!==videoSha||
+          cover.length!==1||!productionSha(cover[0].sha256))return null;
+        const batch=await verifyWorkFiles(readWorks,workId,version,signal,{declared,ownerEpoch,generation:result.ownerEpoch===result.ownerKey});
+        const video=batch.files.filter(f=>f.kind==='video'),found=batch.files.filter(f=>f.relativePath===cover[0].relativePath &&
+          f.sha256===cover[0].sha256&&['image/png','image/jpeg','image/webp'].includes(f.mime));
+        return video.length===1 && video[0].relativePath===videoPath && video[0].sha256===videoSha && found.length===1 &&
+          !batch.rejected?.some(r=>[videoPath,cover[0].relativePath].includes(r.relativePath)) ? found[0] : null;
+      },[readWorks,workId,version,videoPath,videoSha,platform,orientation,ownerEpoch]);
+      React.useEffect(()=>{
+        const controller=new AbortController();
+        read(controller.signal).then(f=>{if(!controller.signal.aborted)setFile(f);}).catch(()=>{if(!controller.signal.aborted)setFile(null);});
+        return ()=>{controller.abort();active.current?.abort();};
+      },[read]);
+      if(!file)return null;
+      const act=async action=>{
+        if(active.current)return;
+        const controller=new AbortController();active.current=controller;
+        try{
+          const checked=await read(controller.signal);
+          if(!checked||checked.relativePath!==file.relativePath||checked.sha256!==file.sha256)throw Error('FILE_IDENTITY_CHANGED');
+          if(action==='open')await requestAction({token:checked.token,action},controller.signal);
+          else {const result=await saveFile(checked,controller.signal);if(!controller.signal.aborted)setMessage(result.status==='handed-off'?t('downloadStarted'):result.message);}
+          if(!controller.signal.aborted)setFile(checked);
+        }catch(error){if(!controller.signal.aborted)setMessage(deliveryRejectionText(error,t));}
+        finally{if(active.current===controller)active.current=null;}
+      };
+      const title='V'+version+' · '+PUBLISH_PLATFORM_NAMES[platform]+' · '+t(orientation);
+      return h('div',null,h('button',{type:'button','aria-expanded':expanded,onClick:()=>setExpanded(!expanded)},t('parentCover').replace('{v}',String(version))),
+        expanded?h('figure',null,h('button',{type:'button',onClick:()=>void act('open')},
+          h(VerifiedCoverThumbnail,{url:file.downloadUrl,alt:title})),h('figcaption',null,title),
+          h('button',{type:'button',onClick:()=>void act('save')},t('exportParentCover').replace('{v}',String(version))),
+          message?h('span',{role:'status'},message):null):null);
+    }
+
+    Object.assign(zh, { sourceProofPending: '正在核验原始素材与发布事实…', sourceProofReady: '原始素材与发布事实已核验', sourceProofFailed: '来源证明暂不可用' });
+    Object.assign(en, { sourceProofPending: 'Verifying source media and publication facts…', sourceProofReady: 'Source media and publication facts verified', sourceProofFailed: 'Source proof is temporarily unavailable' });
+    function SourceProofStatus({proof,t}) {
+      if (!productionObject(proof)) return null;
+      const state = ['pending', 'ready', 'failed'].includes(proof.state) ? proof.state : 'failed';
+      const label = state === 'pending' ? 'sourceProofPending' : state === 'ready' ? 'sourceProofReady' : 'sourceProofFailed';
+      const reason = productionText(proof.reason) ? proof.reason : null;
+      return h('p', { role: 'status', 'aria-live': 'polite', 'data-source-proof-state': state },
+        t(label), reason ? h('code', { 'data-source-proof-reason': true }, reason) : null);
+    }
+    function WorkCard({ t, readWorks, readSourceConversation, returnSource, runProofread, prepareWorkMusic, openWorkCover, generationActions, observeVisibleWork, leaveMusic, subtitleDrafts, musicDrafts, preparedProofreads, preparedProofreadKey, subtitleSelections, rememberTarget, currentSessionId, workId, initialVersion, onChanged, onVersionChange }) {
       const localLeaveMusic = React.useRef(() => true);
       const musicGuard = leaveMusic ?? localLeaveMusic;
       const [version, setVersion] = React.useState(initialVersion);
-      const [work, setWork] = React.useState(null), [lastSuccessfulRead,setLastSuccessfulRead]=React.useState(null);
+      const [work, setWork] = React.useState(null);
       usePagePerformance('video-detail',work);
       const [ownerEpoch, setOwnerEpoch] = React.useState(null);
       const [files, setFiles] = React.useState([]);
       const [error, setError] = React.useState(null), [slow, setSlow] = React.useState(null);
-      const [tab, setTab] = React.useState("overview");
-      const [sectionError,setSectionError]=React.useState(null),[sectionRetry,setSectionRetry]=React.useState(0);
-      const section = tab === 'overview' ? 'readiness' : tab === 'diagnostics' ? 'progress' : tab;
-      const [diagnosticTab, setDiagnosticTab] = React.useState("environment");
+      const section = 'proofreading';
+      const [sectionError,setSectionError]=React.useState(null),[sectionRetry,setSectionRetry]=React.useState(0),[readRefusal,setReadRefusal]=React.useState(null);
       const [revision, setRevision] = React.useState(0);
-      const [planVisited, setPlanVisited] = React.useState(false);
-      // Post-process attempts this card already retried; the card survives its own detail re-reads.
-      const sentPostprocess = React.useRef(new Set());
-      const sentTaskStops = React.useRef(new Set());
-      React.useEffect(() => { if (tab === "plan") setPlanVisited(true); }, [tab]);
-      React.useEffect(() => { setPlanVisited(false); }, [workId]);
+      const [ownerKey,setOwnerKey] = React.useState(null);
+      // T6-PRELOAD-01 (r4): the first screen of this card is never withheld by the basic metadata read.
+      // This entry owns the one first-page read of the sealed projection: it starts in parallel with
+      // the basic read, the section read joins it, and the page is never requested a second time.
+      const firstScreen = React.useRef(null);
+      // T6-PRELOAD-01 (r4): the authority of this round. A refusal withdraws the rows and the media at
+      // once; a timeout keeps them and only explains itself next to them.
+      const authority = React.useRef({ state: 'unknown' });
+      // T6-PRELOAD-01 (r5): the identity of this round is read once for this open and shared by the first
+      // screen and the pages behind it, so the open waits for one identity read instead of two in a row.
+      // The card instance belongs to one member and one authority generation: the member change closes the
+      // card and the generation change remounts it. The shared read is bound to this work, this version,
+      // this authority epoch and this kind of read. A changed identity, a changed digest or a changed
+      // epoch drops it, and the identity is read again.
+      const currentIdentity = React.useRef(null);
+      const readCurrentIdentity = async (scope, request, signal, expectedEpoch, knownGeneration) => {
+        const shared = currentIdentity.current;
+        if (shared && shared.scope === scope) return shared.result;
+        const identity = await readWorks(request, signal, expectedEpoch, knownGeneration);
+        currentIdentity.current = identity?.work?.proofread ? { scope, result: identity } : null;
+        return identity;
+      };
+      // T6-PRELOAD-01 (r4): the projection of the first screen and the basic metadata of the same round
+      // have to describe the same work, the same version, the same authority epoch and the same
+      // recorded media. A disagreement drops the projection for good and the page is read again.
+      const firstScreenMatches = (landing, base, epoch) => {
+        if(!landing||!base)return false;
+        if(landing.workId!==base.workId)return false;
+        if(landing.selectedVersion!==base.selectedVersion)return false;
+        if((landing.epoch??null)!==(epoch??null))return false;
+        if(canonical(landing.work?.delivery?.artifacts??[])!==canonical(base.delivery?.artifacts??[]))return false;
+        const playback=landing.work?.proofread?.playbackSha256??null;
+        const video=(base.delivery?.artifacts??[]).find(item=>item?.kind==='video'||item?.role==='video'||item?.role==='master');
+        if(playback&&video&&playback!==video.sha256)return false;
+        // T6-PRELOAD-01 (r4): the sealed identity of the projection and the one of the basic read
+        // describe the same subtitle revision. A disagreement drops the projection for good.
+        const sealed=landing.work?.proofread??null, declared=base.proofread??null;
+        if(sealed?.sourceSha256&&declared?.sourceSha256&&sealed.sourceSha256!==declared.sourceSha256)return false;
+        if(sealed?.playbackSha256&&declared?.playbackSha256&&sealed.playbackSha256!==declared.playbackSha256)return false;
+        if(sealed?.revisionSha256&&declared?.revisionSha256&&sealed.revisionSha256!==declared.revisionSha256)return false;
+        return true;
+      };
+      const [,refreshDraft] = React.useReducer(n=>n+1,0);
+      React.useLayoutEffect(() => {
+        if (work?.workId === workId && (version === undefined || work.selectedVersion === version) && ownerKey)
+          return observeVisibleWork?.(work, ownerKey);
+      }, [observeVisibleWork, workId, version, work, ownerKey]);
+      const draftKey = work && ownerKey && ownerEpoch && (version===undefined || version===work.selectedVersion)
+        ? 'huizuo.proofread.v1.'+canonical([ownerKey,workId,work.selectedVersion]) : null;
+      const restored = React.useMemo(()=>{
+        if(!draftKey)return {};
+        try{return JSON.parse(window.localStorage.getItem(draftKey)) ?? {};}
+        catch(error){return {loadError:error.message};}
+      },[draftKey]);
+      const preparedKey = work && ownerKey && (version===undefined||version===work.selectedVersion)
+        ? 'huizuo.proofread.prepared.v1.'+canonical([ownerKey,workId,work.selectedVersion]) : null;
+      // T6-PRELOAD-01: a complete sealed projection is kept under this member and version so a cold reopen shows
+      // the same sentences at once. The Host read still runs and replaces it on any mismatch.
+      React.useEffect(()=>{
+        if(!preparedKey||ownerEpoch===null)return;
+        const proofread=work?.proofread;
+        if(work?.sections?.proofreading!=='ready'||proofread?.state!=='available'||proofread.paging?.nextOffset!=null)return;
+        // T6-PRELOAD-01: a prepared page is bound to the media it was read for and to the sealed subtitle
+        // revision behind it. No media access path or credential is ever persisted with it.
+        try{window.localStorage.setItem(preparedKey,JSON.stringify({ownerEpoch,sourceSha256:proofread.sourceSha256,
+          transcriptSha256s:proofread.transcriptSha256s,basis:proofread.basis??null,splitEvidence:proofread.splitEvidence??null,
+          splitSource:proofread.splitSource??null,
+          playbackSha256:proofread.playbackSha256??null,subtitleSha256:proofread.subtitleSha256??null,
+          revisionSha256:proofread.revisionSha256??null,
+          words:proofread.words,cues:proofread.cues??[],paging:proofread.paging}));}catch(error){}
+      },[preparedKey,ownerEpoch,work?.sections?.proofreading,work?.proofread?.state,
+        work?.proofread?.paging?.nextOffset,work?.proofread?.words?.length,
+        work?.proofread?.splitSource?.state,work?.proofread?.splitSource?.witness]);
+      // A persisted projection never grants availability. It may only continue the pages this round's Host read
+      // has already confirmed: same authority generation, same sealed digests, same basis, same total.
+      // The identity of a prepared page and the reader of a persisted projection are shared with the
+      // preparation of the original entry (T6-PRELOAD-01, r5).
+      const preparedPage = offset => {
+        if(!preparedKey||ownerEpoch===null||offset<=0)return null;
+        let saved=null;
+        try{saved=JSON.parse(window.localStorage.getItem(preparedKey));}catch(error){return null;}
+        const current=work?.proofread;
+        if(!saved||!Array.isArray(saved.words)||!Array.isArray(saved.cues)||!saved.paging||!current)return null;
+        // T6-PRELOAD-01: a prepared page is reusable only when it carries the whole identity of the media
+        // and of the sealed subtitle revision, and only when this round's Host read confirmed the same one.
+        // A missing identity sends the page back to the Host instead of reusing an older one.
+        if(!preparedIdentity(saved)||!preparedIdentity(current))return null;
+        if(saved.ownerEpoch!==ownerEpoch||saved.sourceSha256!==current.sourceSha256||
+          canonical(saved.transcriptSha256s)!==canonical(current.transcriptSha256s)||
+          (saved.basis??null)!==(current.basis??null)||
+          saved.playbackSha256!==current.playbackSha256||saved.subtitleSha256!==current.subtitleSha256||
+          saved.revisionSha256!==current.revisionSha256||
+          saved.paging?.total!==current.paging?.total)return null;
+        // T6-PRELOAD-01 (r5): the split source of the saved page and the split source of this round's read
+        // have to be one source: the same state and the same witness. A page whose source this round did
+        // not confirm is read from the Host again.
+        const savedSource=productionObject(saved.splitSource)?saved.splitSource:null;
+        const currentSource=productionObject(current.splitSource)?current.splitSource:null;
+        if(canonical(savedSource)!==canonical(currentSource))return null;
+        if((savedSource?.state??null)==='available'&&!productionSha(savedSource?.witness))return null;
+        // T6-PRELOAD-01 (r5): a record that does not carry the whole projection is never served as a page.
+        // The page is read from the Host instead, so a partial projection never becomes the visible one.
+        if(!completePersistedProjection(saved))return null;
+        // T6-PRELOAD-01 (r5): the page of a persisted projection is cut by the shared reader, so the
+        // card and the preparation of the original entry cut it exactly the same way.
+        return preparedProjectionPage(saved, offset, 200);
+      };
+      // T6-PRELOAD-01: a preparation this session already settled is handed to the card that opens from it.
+      // The entry is keyed by member, authority epoch, work and version. It never grants availability on its
+      // own: this round's Host read still confirms the first page and the identity behind it.
+      // T6-PRELOAD-01: the preparation this session started. A card that opens while it is still running
+      // joins that very job, so the same pages and the same delivery files are never requested twice.
+      const sharedPreparation = (id,target) => {
+        if(!preparedProofreads||!preparedProofreadKey||!id)return null;
+        return preparedProofreads.get(preparedProofreadKey(id,target))??null;
+      };
+      const settledPreparation = async (id,target) => {
+        const entry=sharedPreparation(id,target);
+        if(!entry)return null;
+        if(entry.state==='pending'){try{await entry.promise;}catch(error){return null;}}
+        return entry;
+      };
+      const handedPage = async offset => {
+        if(!work||ownerEpoch===null||!ownerKey||offset<=0)return null;
+        const entry=await settledPreparation(work.workId,work.selectedVersion);
+        if(!entry)return null;
+        const page=entry.pages.find(row=>row?.paging?.offset===offset);
+        if(!sharedIdentity(page,work?.proofread))return null;
+        return page;
+      };
+      // T6-PRELOAD-01: the delivery files this session already verified are handed over as they are. They
+      // stay in memory: no media access path is ever written to a persistent record.
+      const handedFiles = async (owner,epoch,id,target,declared) => {
+        if(!owner||epoch===null||epoch===undefined)return null;
+        const entry=await settledPreparation(id,target);
+        if(!entry||!Array.isArray(entry.files)||!entry.files.length)return null;
+        if(entry.ownerEpoch&&entry.ownerEpoch!==epoch)return null;
+        // T6-PRELOAD-01 (receipt 211044): a prepared video is handed over only when the current basic read
+        // still declares its digest. A replaced final video is not handed over, so the card reads the
+        // files from the Host again and the stale video leaves the view with its file actions.
+        const declaredVideos=(declared??[]).filter(item=>item.kind==='video');
+        const preparedVideos=entry.files.filter(file=>file.kind==='video');
+        if(preparedVideos.some(file=>!declaredVideos.some(item=>item.sha256===file.sha256)))return null;
+        // T6-PRELOAD-01 (r5): the preparation hands over the scope it read. A preparation of the
+        // preview scope hands over two files; the declared files it does not cover are not missing files.
+        const narrow=entry.scope==='preview';
+        return {key:id+':'+target,state:'verified',scope:narrow?'preview':'complete',
+          files:deliveryFilesByDeclaration(declared??[],entry.files),
+          rejected:narrow?narrowRejections(entry.rejected??[]):deliveryFileResults(declared??[],entry.files,entry.rejected??[]),
+          checkedAt:new Date().toISOString(),reason:null};
+      };
+      const draft = draftKey ? musicDrafts.get(draftKey) ?? restored : {};
+      const patchDraft = patch => {
+        if(!draftKey)return;
+        musicDrafts.set(draftKey,{...draft,...patch});refreshDraft();setActionMessage(null);
+      };
+      const [fileMenu,setFileMenu]=React.useState(null),[currentSection,setCurrentSection]=React.useState('subtitles');
+      const menuNode=React.useRef(null),musicInput=React.useRef(null);
+      React.useEffect(()=>{
+        if(!fileMenu)return;
+        menuNode.current?.querySelector('button')?.focus({preventScroll:true});
+        const close=event=>{if(!menuNode.current?.contains(event.target))setFileMenu(null);};
+        window.addEventListener('pointerdown',close);
+        return ()=>window.removeEventListener('pointerdown',close);
+      },[fileMenu]);
       const [subtitleDraft, setSubtitleDraft] = React.useState({});
       const subtitleDraftKey = work?.proofread.state === 'available' && ownerEpoch !== null
         ? canonical([ownerEpoch, workId, work.selectedVersion, work.proofread.sourceSha256, work.proofread.transcriptSha256s]) : null;
-      const wordEdits = subtitleDraftKey === null ? {} : (subtitleDrafts ? subtitleDrafts.get(subtitleDraftKey) ?? {} : subtitleDraft);
+      const transcript = work?.proofread.state==='available' ? canonical([work.proofread.sourceSha256,work.proofread.transcriptSha256s]) : null;
+      const words = Array.isArray(work?.proofread?.words) ? work.proofread.words : [];
+      const wordsByIndex = new Map(words.map(word => [word.wordIndex,word]));
+      const authoredCues = work?.proofread?.basis === 'AUTHORED_CUES';
+      const storedWordEdits = subtitleDraftKey === null ? {} : subtitleDrafts?.get(subtitleDraftKey) ??
+        (draft.transcript===transcript ? draft.words : null) ?? subtitleDraft;
+      // A stored authored row may address its line by the parent row index it was written
+      // against. Resolve it before anything can read that number as a display word index.
+      const authoredDraft = authoredCues && storedWordEdits && typeof storedWordEdits === 'object'
+        && Object.keys(storedWordEdits).length ? resolveAuthoredDraftRows(storedWordEdits, work.proofread.cues ?? [], wordsByIndex) : null;
+      const wordEdits = authoredDraft ? authoredDraft.edits : storedWordEdits;
+      // The draft exists but its rows cannot be verified: editing and saving are locked and the
+      // stored rows stay exactly as saved, so the word evidence can come back and resolve them.
+      const draftLocked = authoredCues && authoredDraftLocked(authoredDraft);
       const saveWordEdits = edits => {
+        const write = authoredDraftWrite(authoredDraft, storedWordEdits, edits);
+        if (!write.written) return;
         if (subtitleDraftKey !== null && subtitleDrafts) {
-          if (Object.keys(edits).length) subtitleDrafts.set(subtitleDraftKey, edits);
-          else subtitleDrafts.delete(subtitleDraftKey);
+          subtitleDrafts.set(subtitleDraftKey, write.edits);
         }
-        setSubtitleDraft(edits);
+        setSubtitleDraft(write.edits);setActionMessage(null);
       };
       const [editingSentence,setEditingSentence] = React.useState(null);
       const sentenceInput = React.useRef(null), sentenceUndo = React.useRef(null);
+      // The caret lives in state: the split button is disabled by the caret
+      // position, so a ref alone would never re-render it.
+      const [caret,setCaret] = React.useState(null);
+      const [splitNotice,setSplitNotice] = React.useState(null);
+      const recordCaret = (segmentId,element) => {
+        const index = element?.selectionStart;
+        if (typeof index !== 'number') return;
+        const range = element.selectionEnd !== index;
+        setCaret(current => current && current.id===segmentId && current.index===index && current.range===range ? current : {id:segmentId,index,range});
+        setSplitNotice(null);
+      };
       const [proofreadOffset,setProofreadOffset]=React.useState(0);
-      const pendingSubtitle = React.useRef(null);
-      const pendingRender = React.useRef(null);
-      const [subtitleUncertain, setSubtitleUncertain] = React.useState(false);
-      const [renderUncertain, setRenderUncertain] = React.useState(false);
-      const masterPlayer = React.useRef(null), segmentEnd = React.useRef(null);
-      const [selectedSegment, setSelectedSegment] = React.useState(null);
-      const [showOriginal, setShowOriginal] = React.useState(false);
-      const [playFailed, setPlayFailed] = React.useState(false);
-      const overviewPlayer = React.useRef(null), versionPicker = React.useRef(null);
-      const [previewSpecs, setPreviewSpecs] = React.useState(null);
-      React.useEffect(() => { setSubtitleDraft({});setProofreadOffset(0);setSelectedSegment(null);setEditingSentence(null);sentenceUndo.current=null;segmentEnd.current=null; }, [workId, version]);
-      const [actionBusy, setActionBusy] = React.useState(false);
-      const [coverOpen,setCoverOpen]=React.useState(false);
-      const [musicBusy, setMusicBusy] = React.useState(false);
-      const [musicPending, setMusicPending] = React.useState(false);
-      const [actionMessage, setActionMessage] = React.useState(null);
-      const actionOperation = React.useRef(null);
-      React.useEffect(() => () => actionOperation.current?.abort(), []);
-      // D1-VC (chat D): delivery re-verification and file actions. A late response is
-      // dropped by abort plus the exact work:version key; nothing here opens a card.
-      const [delivery, setDelivery] = React.useState(null);
-      const [fileBusy, setFileBusy] = React.useState(false);
-      const [fileMessage, setFileMessage] = React.useState(null);
-      const deliveryOperation = React.useRef(null), fileOperation = React.useRef(null), generationFiles = React.useRef(false);
-      React.useEffect(() => () => { deliveryOperation.current?.abort(); fileOperation.current?.abort(); }, []);
+      const masterPlayer=React.useRef(null),segmentEnd=React.useRef(null),versionPicker=React.useRef(null);
+      const [selectedSegment,setSelectedSegment]=React.useState(null),[showOriginal,setShowOriginal]=React.useState(false);
+      // T6-PRELOAD-01: the preview follows the latest selection only, and every playback attempt owns its
+      // own stop boundary. A late result of an older attempt never touches the newest selection.
+      const previewSelection=React.useRef(null),playAttempt=React.useRef(0);
+      // T6-PRELOAD-01: the pending seek belongs to one media and one selected cue. It is consumed once:
+      // after it is applied, or after a newer selection replaced it, it never runs again. A later ordinary
+      // canplay (a paused segment end, for example) therefore never rewinds the media.
+      const previewSeek=React.useRef({media:null,cue:null,applied:true});
+      // T6-PRELOAD-01: the selected cue belongs to this member, this work, this version and this validated
+      // revision. Closing the card and opening it again in the same session keeps the selection; a different
+      // member, work, version or an unconfirmed revision never brings one back.
+      const selectionState=React.useRef({key:null,segments:[],restored:false});
+      // T6-PRELOAD-01: a frame is warmed once per position. The hidden element never plays, it is released
+      // after the frame of the selected sentence was decoded, and its access path never reaches a record.
+      const warmedFrame=React.useRef(null);
+      // T6-PRELOAD-01 (r5): the media that a visible player has taken over, and the hidden warm-up
+      // that is still on its way for it. A second hidden player would ask for the same bytes again.
+      // T6-PRELOAD-01 (r5): the media that a visible player of this card owns. The card claims it
+      // when it renders the player, not when the player reports its metadata: a hidden read of the same
+      // bytes must never start next to a player that is on the screen.
+      const visibleMedia=React.useRef(null),warmRelease=React.useRef(null),warmMediaUrl=React.useRef(null);
+      const claimedMedias=React.useRef(new Set());
+      const claimMedia=url=>{
+        if(typeof url!=='string'||!url||claimedMedias.current.has(url))return;
+        claimedMedias.current.add(url);
+        claimVisibleMedia(url);
+      };
+      const releaseMedia=url=>{
+        if(typeof url!=='string'||!url||!claimedMedias.current.has(url))return;
+        claimedMedias.current.delete(url);
+        releaseVisibleMedia(url);
+      };
+      const takeOverVisibleMedia=url=>{
+        if(typeof url!=='string'||!url)return;
+        claimMedia(url);
+      };
+      // T6-PRELOAD-01 (r5): the media this card shows in the foreground. It is claimed when the card
+      // renders it, so the preparation of the same version and the selection of a sentence never read
+      // the same bytes in a hidden player a second time.
+      const foregroundMedia=(work&&files.length)
+        ?proofreadWarmFile(files,playbackDeclaration(work),work.proofread?.playbackSha256)?.downloadUrl??null:null;
+      React.useLayoutEffect(()=>{
+        if(!foregroundMedia)return;
+        claimMedia(foregroundMedia);
+        return ()=>releaseMedia(foregroundMedia);
+      },[foregroundMedia]);
+      const warmSelectedFrame=segment=>{
+        if(!segment||!Number.isFinite(segment.start)||!files.length)return;
+        // T6-PRELOAD-01 (r5): the warm-up decodes the media this card plays, chosen by the same rule as
+        // the visible preview. The hidden element never decodes a second, different video.
+        const media=work?proofreadWarmFile(files,playbackDeclaration(work),work.proofread?.playbackSha256):null;
+        if(!media)return;
+        const key=(media.downloadUrl??'')+'#'+segment.start;
+        if(warmedFrame.current===key)return;
+        // T6-PRELOAD-01 (r5): a visible player already plays this media. A second hidden player would
+        // ask for the same bytes again, so the visible one warms the frame itself.
+        if(visibleMedias.has(media.downloadUrl)){warmedFrame.current=key;return;}
+        warmedFrame.current=key;
+        warmRelease.current?.();warmRelease.current=null;warmMediaUrl.current=null;
+        warmRelease.current=warmMediaFrame(media,segment.start);
+        warmMediaUrl.current=media.downloadUrl;
+      };
+      // T6-PRELOAD-01 (r5): this card is open in the foreground for this member, authority
+      // generation, work and version. The preparation of that version shows the media in this card, so
+      // it does not read the same bytes in a hidden player a second time. A preparation that no card
+      // has taken over still warms the frame before the click.
+      const foregroundKeyOf=React.useRef(preparedProofreadKey);
+      foregroundKeyOf.current=preparedProofreadKey;
+      React.useLayoutEffect(()=>{
+        const key=foregroundKeyOf.current(workId,work?.selectedVersion??version);
+        return claimForegroundCard(key);
+      },[workId,work?.selectedVersion,version]);
+      React.useLayoutEffect(()=>{
+        const state=selectionState.current;
+        if(state.restored||!state.key||!subtitleSelections)return;
+        const saved=subtitleSelections.get(state.key);
+        if(!saved)return;
+        // T6-PRELOAD-01: the restore stays pending until the target row really exists in the data this
+        // round authorized. A late last page must never drop the selection back to the first row.
+        if(!state.segments.some(segment=>segment.id===saved.segmentId))return;
+        state.restored=true;
+        setSelectedSegment(saved.segmentId);
+        warmSelectedFrame(state.segments.find(segment=>segment.id===saved.segmentId));
+      });
+      const [playFailed,setPlayFailed]=React.useState(false),[actionBusy,setActionBusy]=React.useState(false);
+      // T6-PRELOAD-01 (r5): a media error is the player's own verdict on the file it was given. It is
+      // shown with the copy this preview already uses for a failed playback, and a play attempt on a
+      // media that already failed is refused: the entry stops being an action. A slow detail whose
+      // media is healthy never reaches this state, so it stays playable.
+      const [mediaFailed,setMediaFailed]=React.useState(false),[mediaWithdrawn,setMediaWithdrawn]=React.useState(false);
+      const [actionMessage,setActionMessage]=React.useState(null);
+      const actionOperation=React.useRef(null), handingOff=React.useRef(false);
+      const [delivery,setDelivery]=React.useState(null),[fileBusy,setFileBusy]=React.useState(false),[fileMessage,setFileMessage]=React.useState(null);
+      // T6-PRELOAD-01 (r5): the read of the complete file set and the version it was requested for. The
+      // requests of one scope are merged into one read, and it never runs twice for one version.
+      const [completeBusy,setCompleteBusy]=React.useState(false);
+      const deliveryOperation=React.useRef(null),fileOperation=React.useRef(null),generationFiles=React.useRef(false),deliveryPromise=React.useRef(null);
+      const completeOperation=React.useRef(null),completeRequested=React.useRef(null);
+      // T6-PRELOAD-01 (r5): the target this member was reminded of in this open. It is written once.
+      const remembered=React.useRef(null);
+      // T6-PRELOAD-01 (r4): the declaration the delivered files belong to, and the verified files of
+      // that declaration. The same declaration is never verified twice.
+      const deliverySignature=React.useRef(null),deliveryVerified=React.useRef(null);
+      const playbackReturn=React.useRef(null),finalPicker=React.useRef(null),sourceFramePlayer=React.useRef(null);
+      React.useEffect(()=>{
+        const onFocus=()=>{
+          const refresh=playbackReturn.current;
+          playbackReturn.current=null;
+          refresh?.();
+        };
+        window.addEventListener('focus',onFocus);
+        return ()=>{playbackReturn.current=null;window.removeEventListener('focus',onFocus);};
+      },[workId,version,ownerEpoch,revision]);
+      React.useEffect(()=>()=>{
+        deliveryOperation.current?.abort();fileOperation.current?.abort();actionOperation.current?.abort();
+        warmRelease.current?.();
+      },[]);
+      // T6-PRELOAD-01 (r5): the complete files belong to one version of this open. A version that is
+      // left cancels the read of its complete files, and the late answer of that read can no longer
+      // replace the media and the file access of the version that is shown now.
+      React.useLayoutEffect(()=>{
+        completeRequested.current=null;setCompleteBusy(false);
+        return ()=>{
+          completeOperation.current?.controller.abort();
+          completeOperation.current=null;
+        };
+      },[workId,version,ownerEpoch,revision]);
+      React.useEffect(()=>{
+        setSubtitleDraft({});setProofreadOffset(0);setSelectedSegment(null);setEditingSentence(null);
+        setSectionError(null);
+        setFileMenu(null);setCurrentSection('subtitles');setActionMessage(null);sentenceUndo.current=null;segmentEnd.current=null;
+      },[workId,version]);
+      React.useLayoutEffect(()=>{
+        const guard=()=>!actionOperation.current;
+        musicGuard.current=guard;
+        return ()=>{if(musicGuard.current===guard)musicGuard.current=()=>true;};
+      },[musicGuard]);
       const id = React.useId();
+      // T6-PRELOAD-01 (r4): the delivery files of this version are prepared once. The first screen and
+      // the basic metadata read race for it; the one that starts it owns it and the other one waits for
+      // its result. The files of a preparation this session already made are handed over as they are.
+      const prepareDelivery = (source, epoch, generation) => {
+        // T6-PRELOAD-01 (r4): the delivered files always belong to one declaration of this version. The
+        // same declaration is never verified twice. A declaration that changed withdraws the delivered
+        // files, cancels the running verification and verifies the media of the new declaration.
+        const signature = canonical([source.delivery?.artifacts ?? [], epoch ?? null, generation === true]);
+        if(deliverySignature.current === signature){
+          if(deliveryPromise.current)return deliveryPromise.current;
+          return deliveryVerified.current;
+        }
+        deliveryOperation.current?.abort(); deliveryOperation.current = null;
+        deliveryPromise.current = null; deliveryVerified.current = null;
+        deliverySignature.current = signature;
+        setFiles([]); setDelivery(null);
+        const key = source.workId + ':' + source.selectedVersion;
+        const verification = new AbortController(); deliveryOperation.current = verification;
+        setDelivery({ key, state: 'verifying' });
+        const promise = (async () => {
+          try {
+            // D3-VC: bounded files read; T5's generation/ownerEpoch arguments unchanged.
+            const filesRead = boundedRead(verification.signal, FILES_READ_TIMEOUT_MS, 'FILES_READ_TIMEOUT');
+            // T6-PRELOAD-01: the delivery files this session already verified are reused as they are.
+            // They stay in memory: no media access path is written to a persistent record.
+            // T6-PRELOAD-01 (r5): the delivery files of the preparation of this version are handed over as
+            // they are. The preparation is bound to this member and to this authority generation, and the
+            // epoch of this open has to be the epoch that preparation captured; a handover crosses no
+            // generation and grants nothing on its own.
+            const handed = await handedFiles(source.ownerKey, epoch, source.workId,
+              source.selectedVersion, source.delivery?.artifacts);
+            // T6-PRELOAD-01 (r5): the first screen reads the preview scope. The complete scope is
+            // read when a member enters a region that needs the complete files.
+            const verified = handed ?? await filesRead.run(verifyWorkFiles(readWorks, source.workId,
+              source.selectedVersion, filesRead.signal, { declared: source.delivery?.artifacts,
+                generation, ownerEpoch: epoch, preview: true }));
+            if(verification.signal.aborted || deliveryOperation.current !== verification) return null;
+            setFiles(verified.files); setDelivery(verified);
+            deliveryVerified.current = verified;
+            return verified;
+          } catch (reason) {
+            if(!verification.signal.aborted && deliveryOperation.current === verification)
+              setDelivery({ key, state: 'rejected', files: [], checkedAt: new Date().toISOString(), reason: deliveryRejectionText(reason, t) });
+            return null;
+          }
+        })().finally(() => { if(deliveryOperation.current === verification) deliveryOperation.current = null;
+          if(deliveryPromise.current === promise) deliveryPromise.current = null; });
+        deliveryPromise.current = promise;
+        return promise;
+      };
+      // T6-PRELOAD-01 (r4): the first page of the sealed projection is resolved in parallel with the basic
+      // metadata read, so the rows of the first screen never wait for the basic metadata. The cheap identity
+      // read carries the metadata of the work and confirms the member, the version and the sealed subtitle
+      // identity of this round. The rows come from the preparation this session already made; only when
+      // there is none they are read from the Host.
+      React.useEffect(() => {
+        const controller = new AbortController();
+        const attempt = { promise: null, landing: null, media: null, cancelled: false, fromPreparation: false, subtitleState: null };
+        firstScreen.current = attempt;
+        const target = version === undefined ? null : version;
+        // T6-PRELOAD-01 (r5): this open holds the preparation it uses while it is mounted. The
+        // preparation lives as long as one of its users is mounted, so an entry that closes does not
+        // take the preparation away from an open that still needs it.
+        const held = target === null ? null : sharedPreparation(workId, target);
+        // T6-PRELOAD-01 (r5): a prepared projection is a page of an earlier round. It never confirms the
+        // identity of this round on its own: the cheap identity read of this round does that, and only the
+        // confirmation it returns owns a media.
+        attempt.fromPreparation=Boolean(held);
+        if(held)held.users=(held.users??0)+1;
+        const pageRequest = { action:'detail', projection:'proofreading', workId,
+          ...(target === null ? {} : { version: target }), proofreadOffset:0, proofreadLimit:200 };
+        const readOnce = promise => boundedRead(controller.signal, PROOFREAD_READ_TIMEOUT_MS, 'DETAIL_READ_TIMEOUT').run(promise);
+        const landingOf = result => {
+          if(!result || result.action !== 'detail' || result.work?.workId !== workId ||
+            !validWorkVersion(result.work.selectedVersion) ||
+            (target !== null && result.work.selectedVersion !== target)) return null;
+          return { workId, selectedVersion: result.work.selectedVersion,
+            epoch: result.localMediaOwnerEpoch ?? result.ownerEpoch ?? null,
+            hostEpoch: result.ownerEpoch ?? null, ownerKey: result.ownerKey ?? null, work: result.work };
+        };
+        attempt.promise = (async () => {
+          let entry = target === null ? null : sharedPreparation(workId, target);
+          // T6-PRELOAD-01 (r5): a preparation that is still running is joined, not repeated. Its first
+          // screen is published by the preparation itself and is ready before the media of the version is
+          // read. The card waits for that publication here and takes the page from it, so a click never
+          // starts a second read of the same projection. A preparation that published its first screen
+          // before this open is not joined: its identity returned earlier and is confirmed again below.
+          let joined = false;
+          if(entry?.state==='pending' && !entry.pages.length && entry.subtitlesReady) {
+            try { await readOnce(entry.subtitlesReady); joined = true; } catch { entry=null; }
+            if(controller.signal.aborted || attempt.cancelled || authority.current.state==='refused') return null;
+            if(sharedPreparation(workId,target)!==entry) entry=null;
+          }
+          const page = entry ? (entry.pages.find(row => row?.paging?.offset === 0) ?? null) : null;
+          let landing = null;
+          if(page) {
+            // T6-PRELOAD-01 (r4): a prepared page never grants availability on its own. The cheap identity
+            // read of this round confirms it and carries the metadata of the work.
+            // T6-PRELOAD-01 (r5): this read is the one current identity of the open. The pages behind
+            // the first screen share it, so the open does not wait for a second identity read.
+            const scope = canonical([workId, target ?? null, entry.ownerEpoch ?? null, false]);
+            // T6-PRELOAD-01 (r5): the identity of this open is confirmed once for this open. The identity
+            // read of a preparation that was still waiting when this open began is shared with it. An
+            // identity that returned before this open is read again here, so a member that was revoked or
+            // a source that was replaced in the meantime is never shown from an older confirmation.
+            const shared = joined ? (entry.identity ?? entry.first ?? null) : null;
+            const identity = shared ?? await readOnce(readCurrentIdentity(
+              scope,
+              { action:'detail', projection:'proofreadingIdentity', workId, ...(target === null ? {} : { version: target }) },
+              controller.signal, entry.ownerEpoch ?? undefined, false));
+            if(identity?.work?.proofread) currentIdentity.current = { scope, result: identity };
+            const confirmed = identity?.work?.proofread ?? null;
+            // T6-PRELOAD-01 (r4): the preparation record is never trusted on its own. The work and the
+            // version that this round's Host read returned are checked against the request.
+            const identified = identity?.action === 'detail' && identity?.work?.workId === workId &&
+              validWorkVersion(identity.work.selectedVersion) &&
+              (target === null || identity.work.selectedVersion === target);
+            if(identified && confirmed && confirmed.state === 'available' && preparedIdentity(page) &&
+              preparedIdentity(confirmed) && sharedIdentity(page, confirmed)) {
+              landing = { workId, selectedVersion: identity.work.selectedVersion,
+                epoch: identity.localMediaOwnerEpoch ?? identity.ownerEpoch ?? null,
+                hostEpoch: identity.ownerEpoch ?? null, ownerKey: identity.ownerKey ?? null,
+                work: { ...identity.work, proofread: { ...confirmed, words: page.words, cues: page.cues ?? [],
+                  paging: page.paging, splitEvidence: page.splitEvidence ?? null,
+                  authoredDerivation: page.authoredDerivation ?? null } } };
+            } else {
+              // T6-PRELOAD-01 (r5): the projection of the first screen and the identity of this round do
+              // not describe the same thing. The shared identity is dropped and the identity is read again.
+              currentIdentity.current = null;
+            }
+          }
+          if(!landing) {
+            // T6-PRELOAD-01 (r4): no prepared page exists. The page is read from the Host now, in parallel
+            // with the basic metadata read, and it is never read a second time.
+            landing = landingOf(await readOnce(readWorks(pageRequest, controller.signal, undefined, false)));
+          }
+          if(!landing || controller.signal.aborted || attempt.cancelled) return null;
+          // T6-PRELOAD-01 (r4): a refusal of the authority that arrived in the meantime withdraws the
+          // projection. The page that was read is not shown any more.
+          const granted=authority.current;
+          if(granted.state==='refused')return null;
+          // T6-PRELOAD-01 (r5): the basic read of this round and the first screen of this round describe
+          // one work. A media, a member or a version that the basic read does not confirm drops the
+          // projection for good; the section behind it is read from the Host again.
+          if(granted.state==='granted' && (!firstScreenMatches(landing,granted.work,granted.epoch) ||
+            (landing.ownerKey??null)!==granted.ownerKey)) {
+            currentIdentity.current=null;
+            return null;
+          }
+          attempt.landing = landing;
+          if (entry) {
+            const completed = current => {
+              if (attempt.cancelled || controller.signal.aborted || current !== entry || !current.pages.length) return;
+              const [first, ...rest] = current.pages;
+              const proofread = { ...first,
+                words: [first, ...rest].flatMap(page => page.words ?? []),
+                cues: [first, ...rest].flatMap(page => page.cues ?? []),
+                paging: { ...first.paging, nextOffset: null },
+                authoredDerivation: current.authoredDerivation ?? null };
+              if (!sharedIdentity(proofread, landing.work.proofread)) return;
+              attempt.landing = { ...landing, work: { ...landing.work, proofread } };
+              setWork(currentWork => {
+                if (attempt.cancelled || currentWork?.workId !== landing.workId || currentWork.selectedVersion !== landing.selectedVersion) return currentWork;
+                return { ...currentWork, proofread: mergeProofreadRows(proofread, currentWork.proofread),
+                  sections: { ...currentWork.sections, proofreading: 'ready' } };
+              });
+            };
+            entry.fullListeners ??= new Set();
+            entry.fullListeners.add(completed);
+            attempt.fullListener = { entry, completed };
+            if (entry.authoredDerivation && entry.authoredDerivation.state !== 'pending') completed(entry);
+          }
+          setOwnerKey(current => current ?? landing.ownerKey);
+          setOwnerEpoch(current => current ?? landing.epoch);
+          // T6-PRELOAD-01 (r4): the rows are rendered as soon as this round's Host read confirmed them. The
+          // basic read only adds the metadata it owns; it never withdraws these rows.
+          setWork(current => {
+            if(attempt.cancelled || authority.current.state === 'refused') return current;
+            const base = current && current.workId === landing.workId ? current : landing.work;
+            // T6-PRELOAD-01 (r4): the rows that are already on screen are never shrunk by a later read.
+            return { ...base, proofread: mergeProofreadRows(landing.work.proofread, base.proofread),
+              sections: { ...base.sections, proofreading: 'ready' } };
+          });
+          return landing;
+        })().catch(() => null);
+        // T6-PRELOAD-01 (r4): the media of this version is prepared in parallel with the basic metadata read.
+        attempt.media = attempt.promise.then(async landing => {
+          if(!landing || attempt.cancelled) return null;
+          return prepareDelivery({ workId: landing.workId, selectedVersion: landing.selectedVersion,
+            delivery: landing.work.delivery, ownerKey: landing.ownerKey }, landing.epoch,
+            landing.hostEpoch !== null && landing.hostEpoch === landing.ownerKey);
+        });
+        return () => {
+          if (attempt.fullListener) attempt.fullListener.entry.fullListeners.delete(attempt.fullListener.completed);
+          if(held){ if(held.users>0)held.users--; }
+          controller.abort();
+        };
+      }, [workId, version, readWorks]);
       React.useEffect(() => {
         const controller = new AbortController();
         deliveryOperation.current?.abort(); deliveryOperation.current = null;
         fileOperation.current?.abort(); fileOperation.current = null;
+        deliveryPromise.current = null; deliveryVerified.current = null; deliverySignature.current = null;
         setWork(current=>current?.workId===workId&&(version===undefined||current.selectedVersion===version)?current:null);
-        setOwnerEpoch(null); setMusicBusy(false); setMusicPending(false); setFiles([]); setError(null); setSlow(null); setLastSuccessfulRead(null);
+        setOwnerEpoch(null); setOwnerKey(null); setFiles([]); setError(null); setSlow(null);
         generationFiles.current = false;
         setDelivery(null); setFileBusy(false); setFileMessage(null);
         readWorks({ action: "detail", projection:'basic', workId, ...(version === undefined ? {} : { version }) }, controller.signal, undefined, false, setSlow)
@@ -4518,71 +6014,334 @@ function createOriginalRecoveryPanel({ React, readError }) {
             setSlow(null);
             if (result.action !== "detail" || result.work?.workId !== workId ||
               (version !== undefined && result.work.selectedVersion !== version)) throw new Error("WORK_IDENTITY_CHANGED");
-            setWork(result.work); setOwnerEpoch(result.localMediaOwnerEpoch ?? result.ownerEpoch); setLastSuccessfulRead(new Date().toISOString());
+            // T6-PRELOAD-01 (r4): the first screen and the basic metadata of this round have to describe
+            // the same work, the same version, the same authority epoch and the same recorded media. A
+            // disagreement drops the projection for good and the section is read from the Host again.
+            const epoch = result.localMediaOwnerEpoch ?? result.ownerEpoch ?? null;
+            const attempt = firstScreen.current;
+            const landing = attempt?.landing ?? null;
+            const compatible = landing !== null && firstScreenMatches(landing, result.work, epoch) &&
+              (landing.ownerKey ?? null) === (result.ownerKey ?? null);
+            authority.current = { state: 'granted', epoch, ownerKey: result.ownerKey ?? null, work: result.work };
+            if (landing && !compatible) {
+              // T6-PRELOAD-01 (r4): the projection of the first screen describes another work. It is
+              // dropped for good, the media it prepared is cancelled and the page is read again.
+              attempt.landing = null; attempt.cancelled = true;
+              deliveryOperation.current?.abort(); deliveryOperation.current = null;
+              deliveryPromise.current = null; deliveryVerified.current = null; deliverySignature.current = null;
+              setFiles([]); setDelivery(null);
+              setSectionRetry(value => value + 1);
+            }
+            setWork(current => {
+              if (!compatible) return result.work;
+              const same = current?.workId === result.work.workId && current.selectedVersion === result.work.selectedVersion;
+              // T6-PRELOAD-01 (r4): the rows that are on screen are never shrunk by a late basic read.
+              // The basic read contributes the metadata it owns; the projection keeps its confirmed rows.
+              const kept = same ? current.proofread : null;
+              const merged = mergeProofreadRows(kept ?? landing.work.proofread, landing.work.proofread);
+              return { ...result.work, proofread: merged, sections: { ...result.work.sections, proofreading:'ready' } };
+            });
+            setOwnerKey(result.ownerKey); setOwnerEpoch(epoch);
             generationFiles.current = result.ownerEpoch === result.ownerKey;
             if (!validWorkVersion(result.work.selectedVersion)) return;
-            const key = workId + ':' + result.work.selectedVersion;
-            const verification = new AbortController(); deliveryOperation.current = verification;
-            setDelivery({ key, state: 'verifying' });
-            try {
-              // D3-VC: bounded files read; T5's generation/ownerEpoch arguments unchanged.
-              const filesRead = boundedRead(verification.signal, FILES_READ_TIMEOUT_MS, 'FILES_READ_TIMEOUT');
-              const verified = await filesRead.run(verifyWorkFiles(readWorks, workId, result.work.selectedVersion, filesRead.signal, {
-                declared: result.work.delivery?.artifacts, generation: generationFiles.current,
-                ownerEpoch: result.localMediaOwnerEpoch ?? result.ownerEpoch }));
-              if (controller.signal.aborted || verification.signal.aborted || deliveryOperation.current !== verification) return;
-              setFiles(verified.files); setDelivery(verified);
-            } catch (reason) {
-              if (!controller.signal.aborted && !verification.signal.aborted && deliveryOperation.current === verification)
-                setDelivery({ key, state: 'rejected', files: [], checkedAt: new Date().toISOString(), reason: deliveryRejectionText(reason, t) });
-            } finally { if (deliveryOperation.current === verification) deliveryOperation.current = null; }
-          }).catch(reason => { if (!controller.signal.aborted) {setSlow(null);setError(detailErrorText(reason, t));} });
+            // T6-PRELOAD-01 (r4): the media of the card always belongs to the declaration of this basic
+            // read. The same declaration is never verified twice; a declaration that changed withdraws
+            // the delivered files and verifies the media of the new declaration.
+            await prepareDelivery({ workId: result.work.workId, selectedVersion: result.work.selectedVersion,
+              delivery: result.work.delivery, ownerKey: result.ownerKey }, epoch, generationFiles.current);
+          }).catch(reason => {
+            if (controller.signal.aborted) return;
+            setSlow(null);
+            const refusal = authorityRefusalCode(reason);
+            if (refusal) {
+              // T6-PRELOAD-01 (r4): a refusal of the authority withdraws the rows and the media at once.
+              // A timeout is not a refusal: it keeps them and offers the re-read next to them.
+              authority.current = { state: 'refused', code: refusal };
+              const attempt = firstScreen.current;
+              if (attempt) { attempt.cancelled = true; attempt.landing = null; }
+              deliveryOperation.current?.abort(); deliveryOperation.current = null;
+              fileOperation.current?.abort(); fileOperation.current = null;
+              deliveryPromise.current = null; deliveryVerified.current = null; deliverySignature.current = null;
+              setWork(null); setFiles([]); setDelivery(null);
+              setOwnerEpoch(null); setOwnerKey(null);
+            }
+            setError(detailErrorText(reason, t));
+          });
         return () => controller.abort();
       }, [workId, version, readWorks, revision]);
       React.useEffect(()=>{
-        if(!work||ownerEpoch===null||!['readiness','progress','proofreading','publishing'].includes(section)||work.sections?.[section]==='ready'
-          &&(section!=='proofreading'||work.proofread.paging?.offset===proofreadOffset))return;
+        if(!work || ownerEpoch===null || (work.sections?.proofreading==='ready' && (work.proofread.paging?.offset??0)===proofreadOffset))return;
         const controller=new AbortController(),targetVersion=work.selectedVersion;
-        setSectionError(null);
+        setSectionError(previous=>previous?.reloadTimeline ? previous : null);
         setWork(current=>current?.workId===workId&&current.selectedVersion===targetVersion?
           {...current,sections:{...current.sections,[section]:'loading'}}:current);
-        const read=boundedRead(controller.signal,section==='proofreading'?PROOFREAD_READ_TIMEOUT_MS:DETAIL_READ_TIMEOUT_MS,'DETAIL_READ_TIMEOUT');
-        read.run(readWorks({action:'detail',projection:section,workId,version:targetVersion,
-          ...(section==='proofreading'?{proofreadOffset,proofreadLimit:200}:{})},read.signal,ownerEpoch,generationFiles.current)).then(result=>{
+        const read=boundedRead(controller.signal,PROOFREAD_READ_TIMEOUT_MS,'DETAIL_READ_TIMEOUT');
+        // T6-PRELOAD-01: a page this session already prepared is joined, never read a second time. The
+        // pending job of the same member, work and version is awaited first.
+        const prepared=section==='proofreading'
+          ? (async()=>{
+              // T6-PRELOAD-01 (r5): the subtitles and the attachments become ready on their own. A page
+              // this session already read is used while the delivery files are still being read: the page
+              // is confirmed by the identity of this round exactly as before, and the files keep their own
+              // verification. The pending job of the same member, work and version is never read twice.
+              const shared=sharedPreparation(work.workId,work.selectedVersion);
+              const page=shared?.state==='pending'&&shared.ownerEpoch===ownerEpoch
+                ? shared.pages.find(row=>row?.paging?.offset===proofreadOffset)??null : null;
+              if(page)return {entry:shared,page};
+              // T6-PRELOAD-01 (r5): the page behind the first screen is waited for in the preparation that
+              // is still running it. The subtitles of a preparation are ready before its media, so the
+              // remaining sentences never wait for the files of the version and are never read from the
+              // Host a second time.
+              if(shared?.state==='pending' && shared.pagesReady) {
+                try { await read.run(shared.pagesReady); } catch { return {entry:null,page:null}; }
+                if(read.signal.aborted || sharedPreparation(work.workId,work.selectedVersion)!==shared ||
+                  shared.ownerEpoch!==ownerEpoch)return {entry:null,page:null};
+                return {entry:shared,page:shared.pages.find(row=>row?.paging?.offset===proofreadOffset)??null};
+              }
+              const entry=await settledPreparation(work.workId,work.selectedVersion);
+              return {entry,page:entry?entry.pages.find(row=>row?.paging?.offset===proofreadOffset)??null:null};
+            })()
+          : Promise.resolve({entry:null,page:null});
+        // T6-PRELOAD-01: a prepared page is never shown before the current Host identity confirms it. The
+        // confirmation is the cheap identity read: it proves the permission, the authority epoch, the media
+        // identity, the sealed subtitle identity and the subtitle revision of this round, and it never
+        // derives the projection. Any mismatch drops the prepared result for good, and the current page is
+        // then read from the Host again, so a stale word or a stale last sentence can never reach the user.
+        let identityRead=null;
+        const confirmPrepared=async candidate=>{
+          if(!candidate)return null;
+          let current=null;
+          try{
+            identityRead??=boundedRead(controller.signal,PROOFREAD_READ_TIMEOUT_MS,'DETAIL_READ_TIMEOUT');
+            // T6-PRELOAD-01 (r5): the identity of this round is the one the first screen already read.
+            // T6-PRELOAD-01 (r5): the confirmation of the first screen of this open is the confirmation of
+            // the pages behind it. The open waits for that confirmation before it asks the Host for a
+            // second identity of the same work and the same version.
+            const screen=firstScreen.current;
+            if(screen?.promise)await screen.promise;
+            // T6-PRELOAD-01 (r5): the identity of this open is read once. The read behind the pages is the
+            // read of the first screen, so it carries the scope of that read and the answer of the first
+            // screen is shared instead of being asked again.
+            const identity=await identityRead.run(readCurrentIdentity(
+              canonical([workId,targetVersion,ownerEpoch??null,false]),
+              {action:'detail',projection:'proofreadingIdentity',workId,version:targetVersion},
+              identityRead.signal,ownerEpoch,false));
+            current=identity?.work?.proofread??null;
+          }catch(error){return null;}
+          if(!current||current.state!=='available')return null;
+          // T6-PRELOAD-01: the whole identity has to match. The final video, the sealed subtitle artifact,
+          // the request revision, the source media, the mapped transcripts and the basis decide it.
+          // T6-PRELOAD-01 (r5): a digest that does not match is a real change. The shared identity is
+          // dropped, so the next confirmation reads the current one again.
+          if(!preparedIdentity(current)||!preparedIdentity(candidate)){currentIdentity.current=null;return null;}
+          if(candidate.playbackSha256!==current.playbackSha256||candidate.subtitleSha256!==current.subtitleSha256||
+            candidate.revisionSha256!==current.revisionSha256||candidate.sourceSha256!==current.sourceSha256||
+            canonical(candidate.transcriptSha256s)!==canonical(current.transcriptSha256s)||
+            (candidate.basis??null)!==(current.basis??null)){currentIdentity.current=null;return null;}
+          return current;
+        };
+        // T6-PRELOAD-01: only the rows and the paging of the prepared page are stitched back. The state, the
+        // reason and the identity always come from the confirmation of this round.
+        const stitchPrepared=(candidate,confirmed)=>({action:'detail',ownerEpoch,localMediaOwnerEpoch:ownerEpoch,
+          work:{workId,selectedVersion:targetVersion,proofread:{...confirmed,
+            words:candidate.words,cues:candidate.cues??[],paging:candidate.paging,
+            splitEvidence:candidate.splitEvidence??null,authoredDerivation:candidate.authoredDerivation??null}}});
+        const pageRead=(async()=>{
+          // T6-PRELOAD-01 (r4): the first page was already requested in parallel with the basic metadata
+          // read. That one read is the page; it is never requested a second time.
+          if(section==='proofreading'&&proofreadOffset===0){
+            const attempt=firstScreen.current;
+            const landing=attempt?await attempt.promise:null;
+            // T6-PRELOAD-01 (r4): the page of the first screen is the page of this section read. It is
+            // joined, never requested a second time. A re-read that the user asked for (a retry after a
+            // failed page) reads the page from the Host again, so a changed total is picked up.
+            if(sectionRetry===0&&landing&&firstScreenMatches(landing,work,ownerEpoch)&&
+              (landing.ownerKey??null)===(ownerKey??null))
+              return {action:'detail',ownerEpoch,localMediaOwnerEpoch:ownerEpoch,
+                work:{workId,selectedVersion:targetVersion,proofread:landing.work.proofread}};
+          }
+          const {entry,page}=await prepared;
+          if(page){
+            const confirmed=await confirmPrepared(page);
+            if(confirmed)return stitchPrepared(page,confirmed);
+            // T6-PRELOAD-01: the prepared page does not belong to the current revision. It is dropped for
+            // good and it never comes back.
+            if(entry){entry.state='stale';
+              if(preparedProofreads&&preparedProofreadKey)preparedProofreads.delete(preparedProofreadKey(entry.workId,entry.version));}
+          }
+          if(section==='proofreading'){
+            const stored=preparedPage(proofreadOffset);
+            if(stored){
+              const confirmed=await confirmPrepared(stored);
+              if(confirmed)return stitchPrepared(stored,confirmed);
+              try{if(preparedKey)window.localStorage.removeItem(preparedKey);}catch(error){}
+            }
+          }
+          return read.run(readWorks({action:'detail',projection:section,workId,version:targetVersion,
+            proofreadOffset,proofreadLimit:200},read.signal,ownerEpoch,generationFiles.current));
+        })();
+        pageRead.then(result=>{
           if(controller.signal.aborted)return;
           if(result.action!=='detail'||result.work?.workId!==workId||result.work.selectedVersion!==targetVersion||
             (result.localMediaOwnerEpoch??result.ownerEpoch)!==ownerEpoch)throw Error('WORK_IDENTITY_CHANGED');
-          if(section==='proofreading'&&proofreadOffset>0&&(result.work.proofread?.sourceSha256!==work.proofread.sourceSha256||
-            canonical(result.work.proofread.transcriptSha256s)!==canonical(work.proofread.transcriptSha256s)))throw Error('TRANSCRIPT_REVISION_MISMATCH');
-          const fields=section==='proofreading'?['proofread']:section==='progress'?['progress','generation','taskReport','diagnostics']:
-            section==='readiness'?['readiness','generation']:['publishing'];
-          const publicationReadAt = section === 'publishing' && result.work.publishing ? new Date().toISOString() : null;
+          const page=result.work.proofread;
+          if(proofreadOffset>0&&(page?.sourceSha256!==work.proofread.sourceSha256||
+            canonical(page.transcriptSha256s)!==canonical(work.proofread.transcriptSha256s)||
+            page.basis!==work.proofread.basis||page.splitEvidence?.available!==work.proofread.splitEvidence?.available||
+            page.paging?.total!==work.proofread.paging?.total||page.paging?.offset!==proofreadOffset||
+            work.proofread.paging?.nextOffset!==proofreadOffset||work.proofread.words.length!==proofreadOffset))
+            throw Error('TRANSCRIPT_REVISION_MISMATCH');
+          // T6-PRELOAD-01 (r5): this read confirmed the subtitle identity of this open. The embedded
+          // preview of the subtitle area shows the media of that identity and of no other.
+          if(firstScreen.current) firstScreen.current.subtitleState = page?.state ?? null;
+          setSectionError(null);
           setWork(current=>{
             if(current?.workId!==workId||current.selectedVersion!==targetVersion)return current;
             const next={...current,sections:{...current.sections,[section]:'ready'}};
-            if (publicationReadAt) next.publicationReadAt = publicationReadAt;
-            for(const key of fields)if(Object.hasOwn(result.work,key))next[key]=key==='proofread'&&proofreadOffset>0?
-              {...result.work.proofread,cues:[...new Map([...(current.proofread.cues ?? []),...(result.work.proofread.cues ?? [])].map(cue=>[cue.index,cue])).values()],words:[...new Map([...current.proofread.words,...result.work.proofread.words].map(word=>[word.wordIndex,word])).values()].sort((a,b)=>a.wordIndex-b.wordIndex)}:result.work[key];
+            const proofread=result.work.proofread;
+            // T6-PRELOAD-01: a continued or prepared page only contributes its rows and its paging. The
+            // authorization metadata of this round's Host read (state, playbackSha256, reason,
+            // timelineVersion, maxCharsPerLine, master, sourceSha256, transcriptSha256s, basis,
+            // splitEvidence) is kept exactly as it was read: a prepared page never replaces it.
+            // T6-PRELOAD-01 (r4): the rows of this round are merged into the rows on screen. A
+            // later page never shrinks them, and the identity of the sealed subtitle is the one that
+            // this round's Host read confirmed.
+            next.proofread=proofreadOffset>0
+              ? mergeProofreadRows(current.proofread, proofread)
+              : mergeProofreadRows(proofread, current.proofread);
             const trace=responseTraces.get(result.work);if(trace)responseTraces.set(next,trace);
             return next;
           });
         }).catch(error=>{
-          if(!controller.signal.aborted){setSectionError({section,message:detailErrorText(error,t)});
+          // A Host refusal ends this preparation: the stored projection must never come back after it.
+          if(!controller.signal.aborted&&preparedKey){try{window.localStorage.removeItem(preparedKey);}catch(removeError){}}
+          if(!controller.signal.aborted){setSectionError(previous=>({section,message:detailErrorText(error,t),reloadTimeline:proofreadOffset>0||previous?.reloadTimeline===true}));
             setWork(current=>current?.workId===workId&&current.selectedVersion===targetVersion?
               {...current,sections:{...current.sections,[section]:'error'}}:current);}
         });
         return()=>controller.abort();
       },[work?.workId,work?.selectedVersion,section,ownerEpoch,revision,sectionRetry,proofreadOffset,readWorks]);
+      // T6-PRELOAD-01: the remaining pages belong to the same preparation, so the card never waits for a second
+      // click. The manual control stays as the fallback for a reload or a rejected page.
+      React.useEffect(()=>{
+        const paging=work?.proofread?.paging;
+        if(!work||ownerEpoch===null||work.sections?.proofreading!=='ready'||sectionError?.reloadTimeline)return;
+        if(!paging||paging.nextOffset==null||paging.offset!==proofreadOffset)return;
+        setProofreadOffset(paging.nextOffset);
+      },[work?.workId,work?.selectedVersion,ownerEpoch,work?.sections?.proofreading,work?.proofread?.paging?.offset,
+        work?.proofread?.paging?.nextOffset,proofreadOffset,sectionError?.reloadTimeline]);
+      const [publicationError,setPublicationError]=React.useState(null);
+      React.useEffect(()=>{
+        if(!work||ownerEpoch===null)return;
+        const controller=new AbortController(),targetVersion=work.selectedVersion;
+        setPublicationError(null);
+        let timer;
+        const refresh=async ()=>{
+          try {
+            const read=boundedRead(controller.signal,DETAIL_READ_TIMEOUT_MS,'DETAIL_READ_TIMEOUT');
+            const result=await read.run(readWorks({action:'detail',projection:'publishing',workId,version:targetVersion},
+              read.signal,ownerEpoch,generationFiles.current));
+            if(controller.signal.aborted)return;
+            if(result.action!=='detail'||result.work?.workId!==workId||result.work.selectedVersion!==targetVersion||
+              (result.localMediaOwnerEpoch??result.ownerEpoch)!==ownerEpoch)throw Error('WORK_IDENTITY_CHANGED');
+            setPublicationError(null);
+            setWork(current=>{
+              if(current?.workId!==workId||current.selectedVersion!==targetVersion)return current;
+              const publishing=result.work.publishing;
+              return {...current,publishing,user_observations:result.work.user_observations??current.user_observations,publicationReadAt:new Date().toISOString(),sections:{...current.sections,publishing:'ready'}};
+            });
+          }catch(reason){
+            if(!controller.signal.aborted)setPublicationError({
+              message:detailErrorText(reason,t),
+              previewUnavailable:['INVALID_RENDER_FACTS','FILE_MISSING','ENOENT'].includes(reason?.code??reason?.message),
+            });
+          }
+          if(!controller.signal.aborted)timer=setTimeout(refresh,3000);
+        };
+        void refresh();
+        return()=>{controller.abort();clearTimeout(timer);};
+      },[work?.workId,work?.selectedVersion,ownerEpoch,sectionRetry,revision,readWorks]);
       // D3-VC: every detail failure, including a timeout, offers a manual re-read (a read, never a mutation).
-      if (!work) return error ? h("div", { role: "alert", className: "bsdr-detail-error" }, h("p", null, t("detailFailed") + ": " + error),
-          h("button", { type: "button", onClick: () => setRevision(value => value + 1) }, t("retryRead")))
-        : h("p", { role: "status" }, slow?t("metadataSlow")+" ("+slow+")":t("loadingWorks"));
+      // T6-PRELOAD-01 (r4): a failure of the basic metadata read never withdraws the rows the first
+      // screen already rendered. The explanation and the retry stay, beside the rows.
+      // T6-PRELOAD-01 (r5): the complete file set of this version. The first screen reads the preview
+      // scope only. This read happens when the member enters a region that needs the complete files:
+      // the file menu of the final video and the platform covers. The requests of one scope are merged
+      // into one read, and the preview stays visible while it runs.
+      const completeFiles = () => {
+        if (!work || !validWorkVersion(work.selectedVersion)) return null;
+        if (delivery?.scope === 'complete' && delivery.key === work.workId + ':' + work.selectedVersion) return null;
+        if (completeOperation.current) return completeOperation.current.promise;
+        const controller = new AbortController();
+        const filesRead = boundedRead(controller.signal, FILES_READ_TIMEOUT_MS, 'FILES_READ_TIMEOUT');
+        const promise = filesRead.run(verifyWorkFiles(readWorks, work.workId, work.selectedVersion, filesRead.signal, {
+          declared: work.delivery?.artifacts, generation: generationFiles.current, ownerEpoch })).then(verified => {
+          if (controller.signal.aborted) return null;
+          setFiles(verified.files); setDelivery(verified);
+          return verified;
+        }).catch(reason => {
+          // The preview scope stays visible: a complete read that failed does not withdraw it.
+          if (!controller.signal.aborted) setFileMessage({ error: true, text: deliveryRejectionText(reason, t) });
+          return null;
+        }).finally(() => {
+          if (completeOperation.current?.controller === controller) {
+            completeOperation.current = null; setCompleteBusy(false);
+          }
+        });
+        completeOperation.current = { controller, promise };
+        setCompleteBusy(true);
+        return promise;
+      };
+      // T6-PRELOAD-01 (r5): the platform covers are read when the member enters that region. The entry is
+      // offered before the read and never waits for it.
+      React.useEffect(() => {
+        if (currentSection !== 'covers' || !work) return;
+        if (completeRequested.current === work.selectedVersion) return;
+        completeRequested.current = work.selectedVersion;
+        void completeFiles();
+      }, [currentSection, work?.workId, work?.selectedVersion, completeFiles]);
+      // T6-PRELOAD-01 (r5): this member is reminded of the target of the card this member really opened
+      // in the foreground. The note carries the work, the version and the session of the original task.
+      // A background event, a history-only read, another session and another member never write it: the
+      // write happens from this open only, once, and the Host checks the grant of that session again.
+      React.useEffect(() => {
+        // T6-PRELOAD-01 (r5): the note belongs to one identity: the authority generation, the session
+        // of the original task, this work and this version. A later read of the same work updates the
+        // card and does not cancel it; another member, another work, another version or another
+        // generation does.
+        const identity = work && ownerEpoch !== null
+          ? canonical([ownerEpoch, work.workId, work.selectedVersion, work.sourceSessionId]) : null;
+        if (remembered.current && remembered.current.key !== identity) {
+          remembered.current.controller.abort();
+          remembered.current = null;
+        }
+        if (!rememberTarget || !work || ownerEpoch === null) return;
+        if (version !== undefined && work.selectedVersion !== version) return;
+        if (work.sourceSessionAvailable !== true || !productionText(work.sourceSessionId)) return;
+        if (!Array.isArray(work.versions) || !work.versions.some(item =>
+          item?.version === work.selectedVersion && item.status === 'COMPLETED')) return;
+        const visible = currentSessionId?.();
+        if (productionText(visible) && visible !== work.sourceSessionId) return;
+        if (remembered.current?.key === identity) return;
+        const controller = new AbortController();
+        remembered.current = { key: identity, controller };
+        rememberTarget({ action: 'rememberTarget', ownerEpoch, workId: work.workId,
+          version: work.selectedVersion, sessionId: work.sourceSessionId }, controller.signal).catch(() => {});
+      }, [rememberTarget, currentSessionId, ownerEpoch, work, workId, version]);
+      // T6-PRELOAD-01 (r5): a note that is still on its way belongs to an open that ends here. Another
+      // member that takes the place of this one cancels it; the Host refuses it in any case.
+      React.useEffect(()=>()=>{ remembered.current?.controller.abort(); },[]);
+      const detailError = error ? h("div", { role: "alert", className: "bsdr-detail-error" }, h("p", null, t("detailFailed") + ": " + error),
+        h("button", { type: "button", onClick: () => setRevision(value => value + 1) }, t("retryRead"))) : null;
+      if (!work) return detailError ?? h("p", { role: "status" }, slow?t("metadataSlow")+" ("+slow+")":t("loadingWorks"));
       const deliveryKey = work.workId + ':' + work.selectedVersion;
-      const reverifyFiles = () => {
+      const reverifyFiles = ({keepVisible = false} = {}) => {
         if (!validWorkVersion(work.selectedVersion) || fileOperation.current || deliveryOperation.current) return;
         const controller = new AbortController(); deliveryOperation.current = controller;
         const key = deliveryKey;
-        setFiles([]); setDelivery({ key, state: 'verifying' });
+        if (!keepVisible) {
+          setFiles([]); setDelivery({ key, state: 'verifying' });
+        }
         const filesRead = boundedRead(controller.signal, FILES_READ_TIMEOUT_MS, 'FILES_READ_TIMEOUT');
         filesRead.run(verifyWorkFiles(readWorks, work.workId, work.selectedVersion, filesRead.signal, {
           declared: work.delivery?.artifacts, generation: generationFiles.current, ownerEpoch })).then(verified => {
@@ -4595,13 +6354,15 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       const fileAction = async (file, action) => {
         if (fileOperation.current || !deliveryFileActions(file, delivery, deliveryKey).includes(action)) return;
+        deliveryOperation.current?.abort(); deliveryOperation.current = null;
         const controller = new AbortController(); fileOperation.current = controller;
         setFileBusy(true); setFileMessage({ error: false, text: t(action === 'save' ? 'savePending' : 'working') });
+        let verified;
         try {
           // Rebind the selected file before handing it to the OS. Native open can
           // update macOS last-used metadata after returning its launch receipt.
           const read = boundedRead(controller.signal, FILES_READ_TIMEOUT_MS, 'FILES_READ_TIMEOUT');
-          const verified = await read.run(verifyWorkFiles(readWorks, work.workId, work.selectedVersion, read.signal, {
+          verified = await read.run(verifyWorkFiles(readWorks, work.workId, work.selectedVersion, read.signal, {
             declared: work.delivery?.artifacts, generation: generationFiles.current, ownerEpoch }));
           controller.signal.throwIfAborted();
           setFiles(verified.files); setDelivery(verified);
@@ -4611,122 +6372,76 @@ function createOriginalRecoveryPanel({ React, readError }) {
             const result = await saveFile(current, controller.signal);
             if (!controller.signal.aborted) setFileMessage({ error: result.status === 'failed', text: result.status === 'handed-off' ? t('downloadStarted') : result.message });
           } else {
-            await requestAction({ token: current.token, action }, controller.signal);
+            const opened=requestAction({ token: current.token, action }, controller.signal);
+            const imageOpened = action === 'open' && current.mime?.startsWith('image/');
+            if(imageOpened || (file.kind==='video' && (action==='open' || action==='quicktime'))){
+              // Launch Services may update the file's metadata after handing it to the player.
+              // Reuse the full version-bound verification when this card gets focus again.
+              playbackReturn.current=()=>opened.then(()=>{if(!controller.signal.aborted)reverifyFiles({keepVisible:imageOpened});},()=>{});
+            }
+            await opened;
             if (!controller.signal.aborted) setFileMessage({ error: false, text: t(action === 'finder' ? 'revealed' : 'opened') });
           }
         } catch (reason) {
-          if (!controller.signal.aborted) setFileMessage({ error: true, text: t('actionFailed') + '：' + (reason instanceof Error ? reason.message : String(reason)) });
+          if (controller.signal.aborted) return;
+          if (!verified) {
+            setFiles([]);
+            setDelivery({ key: deliveryKey, state: 'rejected', files: [], checkedAt: new Date().toISOString(), reason: deliveryRejectionText(reason, t) });
+            setFileMessage(null);
+          } else setFileMessage({ error: true, text: t('actionFailed') + '：' + (reason instanceof Error ? reason.message : String(reason)) });
         } finally {
           if (fileOperation.current === controller) fileOperation.current = null;
           if (!controller.signal.aborted) setFileBusy(false);
         }
       };
-      const selectTab = key => {
-        setTab(key);
-        if (key === 'delivery' && key !== tab) { setFileMessage(null); reverifyFiles(); }
-      };
-      const versionStatus = work.versions.find(item => item.version === work.selectedVersion)?.status;
-      const versionCommitUnknown = commitUnknownVersion(work, versionStatus);
-      const invoke = async (action, fields = {}, recorded) => {
-        if (actionOperation.current || musicBusy || musicPending || !work || !validWorkVersion(work.selectedVersion)) return;
-        // D4-VC: no mutation, replay or re-send of any kind on a commit-unknown version.
-        if (versionCommitUnknown && (CARD_MUTATIONS.includes(action) || recorded)) return;
-        const submittingSubtitle = action === 'reviseSubtitle' && !recorded;
-        if (subtitleUncertain && !submittingSubtitle) return;
-        if (renderUncertain && action !== 'repair') return;
-        if (submittingSubtitle && !productionText(ownerEpoch)) return;
-        if (submittingSubtitle && !validSubtitleReplacements(pendingSubtitle.current?.request.replacements ?? fields.replacements)) return;
-        if (recorded && !canCheckRecorded(recorded)) return;
-        if (work.progress.actions.find(item => item.action === action)?.enabled !== true) return;
-        if (!musicGuard.current(submittingSubtitle, action === 'repair' && renderUncertain)) return;
-        const controller = new AbortController(); actionOperation.current = controller;
-        setActionBusy(true); setActionMessage(null);
-        let payload = recorded ? { ...recorded.request } : { action, workId, version: work.selectedVersion, ...fields };
-        if (action === 'repair') {
-          if (!renderUncertain) pendingRender.current = { request: JSON.parse(JSON.stringify(payload)), ownerEpoch, recorded };
-          if (!pendingRender.current) { actionOperation.current = null; setActionBusy(false); return; }
-          payload = pendingRender.current.request;
-          recorded = pendingRender.current.recorded;
+      // T6-PRELOAD-01 (r5): the declaration of this version describes the media it plays. The preview
+      // and the hidden warm-up read this one declaration, so they choose the same media.
+      const declaration=playbackDeclaration(work),{finalPin}=declaration;
+      const relocateFinal=async event=>{
+        const file=event.target.files?.[0];event.target.value='';
+        if(!file||!finalPin||fileOperation.current)return;
+        const controller=new AbortController();fileOperation.current=controller;setFileBusy(true);setFileMessage(null);
+        try{
+          const path=window.__DSH_HOST_PATHS__?.pathFor(file);
+          if(!path)throw Error(t('localFileRequired'));
+          const {result}=await requestAction({action:'relocate',workId:work.workId,version:work.selectedVersion,
+            ownerEpoch,sha256:finalPin.sha256,path},controller.signal);
+          controller.signal.throwIfAborted();
+          if(result?.workId!==work.workId||result.version!==work.selectedVersion||result.sha256!==finalPin.sha256)throw Error('FILE_VERSION_BINDING_MISMATCH');
+        }catch(error){
+          if(!controller.signal.aborted)setFileMessage({error:true,text:error.code==='ARTIFACT_CHANGED'?t('wrongFinalCopy'):error.message});
+          return;
+        }finally{
+          if(fileOperation.current===controller)fileOperation.current=null;
+          if(!controller.signal.aborted)setFileBusy(false);
         }
-        if (submittingSubtitle) {
-          if (!pendingSubtitle.current) pendingSubtitle.current = { request: JSON.parse(JSON.stringify(payload)), ownerEpoch };
-          payload = pendingSubtitle.current.request;
-        }
-        try {
-          const response = await readWorks(payload, controller.signal, submittingSubtitle ? pendingSubtitle.current.ownerEpoch
-            : action === 'repair' ? pendingRender.current.ownerEpoch : recorded ? ownerEpoch : undefined);
-          if (controller.signal.aborted) return;
-          if (response.action !== action) throw new Error("ACTION_RESPONSE_MISMATCH");
-          if (recorded && (response.result?.work_id !== workId || response.result?.version !== recorded.resultVersion))
-            throw new Error("RECORDED_RESULT_MISMATCH");
-          if (submittingSubtitle && (response.result?.work_id !== payload.workId || !Number.isSafeInteger(response.result?.version)
-              || response.result.version <= payload.version)) throw new Error('SUBTITLE_RESULT_UNCONFIRMED');
-          const nextVersion = Number.isSafeInteger(response.result?.version) && response.result.version > 0
-            ? response.result.version : work.selectedVersion;
-          if (submittingSubtitle) { sentenceUndo.current=null;setEditingSentence(null);saveWordEdits({}); pendingSubtitle.current = null; setSubtitleUncertain(false); }
-          if (action === 'repair') { pendingRender.current = null; setRenderUncertain(false); }
-          setVersion(nextVersion); setRevision(value => value + 1);
-          onChanged?.(workId, nextVersion);
-          setActionMessage({ error: false, text: t("actionRecorded") });
-        } catch (reason) {
-          if (!controller.signal.aborted && action === 'resumeGeneration') { setWork(null); setRevision(value => value + 1); }
-          const code = reason.videoSettingsError?.code ?? reason.message;
-          const subtitleRefusal = submittingSubtitle && (code==='SUBTITLE_SENTENCE_REVISION_REQUIRED' ? 'wholeSentenceRequired' : code==='SUBTITLE_CUE_TEXT_TOO_LONG' ? 'sentenceRejected' : null);
-          if (!controller.signal.aborted && submittingSubtitle) {
-            if(subtitleRefusal)pendingSubtitle.current=null;
-            setSubtitleUncertain(!subtitleRefusal);
-          }
-          if (!controller.signal.aborted && action === 'repair' && reason.message === 'RENDER_COMMIT_UNKNOWN') setRenderUncertain(true);
-          if (!controller.signal.aborted) setActionMessage({ error: true, text: subtitleRefusal ? t(subtitleRefusal) : recorded
-            ? (reason.message === 'EXECUTION_ALREADY_RESERVED' ? t('recordedNoReceipt') : t('recordedUncertain') + ': ' + presentWorkError(reason))
-            : action === 'resumeGeneration' ? t('postprocessActionFailed') + ': ' + actionErrorText(reason, t)
-            : reason.message === 'RENDER_COMMIT_UNKNOWN' ? t('renderCommitUnknown') : t("actionUncertain") + ": " + actionErrorText(reason, t) });
-        } finally {
-          if (!controller.signal.aborted && actionOperation.current === controller) { actionOperation.current = null; setActionBusy(false); }
-        }
+        reverifyFiles();
       };
-      const actionButton = (action, fields, invalid = false) => {
-        const permission = work.progress.actions.find(item => item.action === action);
-        return h("button", { type: "button", disabled: !validWorkVersion(work.selectedVersion) || actionBusy || musicBusy || musicPending || invalid || permission?.enabled !== true
-          || (versionCommitUnknown && CARD_MUTATIONS.includes(action))
-          || (subtitleUncertain && action !== 'reviseSubtitle') || (renderUncertain && action !== 'repair') || (action === 'reviseSubtitle' && !productionText(ownerEpoch)),
-          title: permission?.reason ? (t(permission.reason)!==permission.reason ? t(permission.reason) : t('actionNotAvailable')) : undefined, onClick: event => {
-            if(action==='resumeGeneration'&&event?.nativeEvent?.isTrusted!==true)return;
-            void invoke(action, fields);
-          } }, t(action === 'resumeGeneration' && work.postprocess ? 'retryPostprocess' : action === 'repair' && renderUncertain ? 'continueRender' : action === 'reviseSubtitle' && subtitleUncertain ? 'continueSubtitle' : action));
-      };
-      // D7-VC: generation works get the 生成方案 tab (D1: the plan is edited only here).
-      const tabs = ["overview", ...(work.planAvailable === true ? ["plan"] : []), "readiness", "progress", "proofreading", "publishing", "delivery", "diagnostics"];
-      const record = productionObject(work.record) ? work.record : null;
-      const postprocess = postprocessView(work.postprocess, work);
-      const artifacts = [
-        ...(record?.production?.render?.artifacts ?? []),
-        ...[...(work.delivery?.artifacts ?? []), ...(work.outcome?.verification?.state === 'verified_scoped' ? work.outcome.artifacts ?? [] : [])]
-          .filter(item => item.kind === 'preview' && item.artifactRole === 'after-editing-video' && productionSha(item.parentSha256))
-          .map(item => ({ kind: item.kind, role: item.artifactRole, path: item.relativePath, sha256: item.sha256,
-            parentSha256: item.parentSha256, startSeconds: item.startSeconds, endSeconds: item.endSeconds })),
-      ];
-      // A formal MP4 may contain HEVC too. Prefer its unique exact full-length
-      // browser derivative; a clip or an intermediate master is not the result.
-      const playable = file => {
-        if (!file || !productionSha(file.sha256)) return undefined;
-        const previews = files.filter(candidate => candidate.kind === "preview" && candidate.mime === "video/mp4" &&
-          artifacts.some(item => item.kind === "preview" && item.sha256 === candidate.sha256 &&
-            item.path === candidate.relativePath && item.parentSha256 === file.sha256 &&
-            item.startSeconds === undefined && item.endSeconds === undefined && item.role === "after-editing-video"));
-        if (previews.length > 1) return undefined;
-        return previews[0] ?? (file.mime === "video/mp4" ? file : undefined);
-      };
+      const versionStatus = work.versions.find(item=>item.version===work.selectedVersion)?.status;
+      const versionCommitUnknown = commitUnknownVersion(work,versionStatus);
+      // T6-PRELOAD-01 (r5): the preview and the warm-up choose the media by one rule. A formal MP4 may
+      // contain HEVC too. Prefer its unique exact full-length browser derivative; a clip or an intermediate
+      // master is not the result.
+      const playable = (file, fallbackOnly=false) => playableDeliveryFile(files, declaration, file, fallbackOnly);
       const videos = files.filter(file => file.kind === "video");
-      const video = videos.length === 1 ? playable(videos[0]) : undefined;
-      const canViewVideo = video && delivery?.key === deliveryKey && delivery.state === 'verified' && delivery.files.includes(video);
+      const finalFile = videos.length === 1 && deliveryFileActions(videos[0], delivery, deliveryKey).length
+        ? videos[0] : undefined;
+      const video = finalFile ? playable(finalFile) : undefined;
       const masters = files.filter(file => ["master", "video"].includes(file.kind) &&
         file.sha256 === work.proofread.master?.sha256 &&
         (!work.proofread.sourceSha256 || file.sha256 === work.proofread.sourceSha256));
       const masterFile = work.proofread.playbackSha256 && videos[0]?.sha256 === work.proofread.playbackSha256 && videos.length === 1
         ? video : masters.length === 1 ? playable(masters[0]) : undefined;
-      const words = Array.isArray(work.proofread.words) ? work.proofread.words : [];
-      const wordsByIndex = new Map(words.map(word => [word.wordIndex,word]));
+      // An authored work edits the parent subtitle line (cue.index). The dense word
+      // index only locates that line inside this projection, so both maps stay separate.
+      const cueByFirstWord = new Map();
+      const cueByWord = new Map();
+      for (const cue of work.proofread.cues ?? []) {
+        if (!Array.isArray(cue.wordIndices) || !cue.wordIndices.length) continue;
+        const first = cue.wordIndices[0];
+        cueByFirstWord.set(first, cueByFirstWord.has(first) ? null : cue);
+        for (const index of cue.wordIndices) if (!cueByWord.has(index)) cueByWord.set(index, cue);
+      }
       const baseSegments = [], cueWords = new Set();
       for (const cue of work.proofread.cues ?? []) {
         const loaded = cue.wordIndices.map(index => wordsByIndex.get(index)).filter(Boolean);
@@ -4746,6 +6461,23 @@ function createOriginalRecoveryPanel({ React, readError }) {
         for (let i=edit.wordIndex; i<=edit.endWordIndex; i++) replacedWords.add(i);
         const span = words.slice(edit.wordIndex,edit.endWordIndex+1);
         if (!span.length || span[0].wordIndex!==edit.wordIndex || edit.deleted) continue;
+        // An authored split keeps one parent line and shows its two halves.
+        if (authoredCues && edit.split && Number.isSafeInteger(edit.split.cutWordIndex)) {
+          const cut = span.findIndex(word=>word.wordIndex===edit.split.cutWordIndex);
+          if (cut > 0 && cut < span.length) {
+            const leftWords = span.slice(0,cut), rightWords = span.slice(cut);
+            const textSeparator = ['', ' '].find(sep=>span.map(word=>word.text).join(sep)===(edit.text??'')) ?? '';
+            segments.push({id:'cue-'+edit.wordIndex, first:edit.wordIndex, last:leftWords.at(-1).wordIndex,
+              text:edit.replacement??'', original:leftWords.map(word=>word.text).join(textSeparator),
+              start:leftWords[0].startSeconds, end:leftWords.at(-1).endSeconds,
+              words:leftWords, complete:true, changed:true});
+            segments.push({id:'cue-'+edit.split.cutWordIndex, first:edit.split.cutWordIndex, last:rightWords.at(-1).wordIndex,
+              text:edit.split.rightText??'', original:rightWords.map(word=>word.text).join(textSeparator),
+              start:rightWords[0].startSeconds, end:rightWords.at(-1).endSeconds,
+              words:rightWords, complete:true, changed:true});
+            continue;
+          }
+        }
         segments.push({id:'cue-'+edit.wordIndex, first:edit.wordIndex, last:edit.endWordIndex, text:edit.replacement, original:edit.text,
           start:edit.startSeconds,end:edit.endSeconds,words:span,complete:span.at(-1).wordIndex===edit.endWordIndex, changed:true});
       }
@@ -4753,51 +6485,158 @@ function createOriginalRecoveryPanel({ React, readError }) {
         if (segment.text && !replacedWords.has(segment.first)) segments.push(segment);
       segments.sort((a,b)=>a.first-b.first);
       const activeSegment = segments.find(segment=>segment.id===selectedSegment) ?? segments[0];
+      // T6-PRELOAD-01: the media is told where to seek only once it is ready, and only for the latest
+      // selection. A media that mounts late or becomes ready late therefore shows the current sentence and
+      // never an older one, and the first frame is never left at zero. Nothing is ever played here.
+      previewSelection.current=activeSegment?{id:activeSegment.id,start:activeSegment.start}:null;
+      // T6-PRELOAD-01: an explicit selection always seeks. The pending seek it owns is consumed at once.
+      const seekPreviewTo=target=>{
+        const player=masterPlayer.current;
+        if(!player||!target||!Number.isFinite(target.start))return;
+        previewSeek.current={media:player,cue:target.id,applied:true};
+        if(Math.abs(player.currentTime-target.start)>0.001)player.currentTime=target.start;
+      };
+      // T6-PRELOAD-01: a media that becomes ready applies the pending seek of the current cue once. A
+      // later ordinary canplay (a paused segment end, for example) never rewinds the media again.
+      const seekPreviewToSelection=()=>{
+        const player=masterPlayer.current,target=previewSelection.current;
+        if(!player||!target||!Number.isFinite(target.start))return;
+        const pending=previewSeek.current;
+        if(pending.media===player&&pending.cue===target.id){
+          if(pending.applied)return;
+        }else{
+          // A new media, or a newer selection, replaces the pending seek.
+          previewSeek.current={media:player,cue:target.id,applied:false};
+        }
+        previewSeek.current.applied=true;
+        if(Math.abs(player.currentTime-target.start)>0.001)player.currentTime=target.start;
+      };
+      // T6-PRELOAD-01: the selected cue belongs to this member, this work, this version and this validated
+      // revision. Closing the card and opening it again in the same session keeps the selection; a different
+      // member, work, version or an unconfirmed revision never brings one back.
+      const selectionKey = work?.proofread?.state==='available'
+        ? subtitleSelectionKey(ownerKey,ownerEpoch,workId,work.selectedVersion,work.proofread) : null;
+      const rememberSelection = segmentId => {
+        if(!selectionKey||!subtitleSelections)return;
+        const segment=segments.find(row=>row.id===segmentId);
+        if(!segment)return;
+        subtitleSelections.set(selectionKey,{segmentId:segment.id,start:segment.start});
+      };
+      selectionState.current.key=selectionKey;
+      selectionState.current.segments=segments;
+      const activeCue = activeSegment ? cueByWord.get(activeSegment.first) ?? null : null;
       const editingLocked = work.proofread.revisionTarget!==undefined || !validWorkVersion(work.selectedVersion) ||
-        actionBusy || musicBusy || musicPending || subtitleUncertain || renderUncertain || versionCommitUnknown;
+        sectionError?.reloadTimeline || actionBusy || versionCommitUnknown || draftLocked;
       const sentenceMode = Boolean(work.proofread.cues?.length);
       const lineLimit = work.proofread.maxCharsPerLine ?? SUBTITLE_LINE_LIMIT;
       const legacyDraft = editedWords.length>0 && !editedRanges.length;
       const editing = sentenceMode && !legacyDraft && activeSegment?.complete && activeSegment.id===editingSentence;
       const nextSegment = activeSegment && segments[segments.indexOf(activeSegment)+1];
-      const canMerge = editing && nextSegment?.complete && nextSegment.first===activeSegment.last+1;
+      // An authored line maps to exactly one parent line index, so it can never merge.
+      const canMerge = editing && !authoredCues && nextSegment?.complete && nextSegment.first===activeSegment.last+1;
+      // The caret decides whether this split is legal; the line only says whether
+      // some split exists at all. A cut across an edit boundary is never legal.
+      const caretIndex = caret && activeSegment && caret.id===activeSegment.id ? caret.index : null;
+      const caretSplit = caretIndex === null || !activeSegment ? null : (() => {
+        const left = activeSegment.text.slice(0,caretIndex), right = activeSegment.text.slice(caretIndex);
+        if (!left.trim() || !right.trim()) return {left,right,cutWord:null,edge:true};
+        const index = splitSubtitleAtCaret(activeSegment.words,left,right);
+        return {left,right,cutWord:index === null ? null : activeSegment.words[index] ?? null,edge:false};
+      })();
+      const caretCut = caretSplit?.cutWord ? {left:caretSplit.left,right:caretSplit.right,cutWord:caretSplit.cutWord} : null;
+      const cutIllegal = Boolean(caretCut) && caretCut.cutWord.cutBefore === false;
+      const selectedRange = caretIndex !== null && caret.range;
+      const caretAtEdge = !caretCut || selectedRange;
+      // A caret inside a word has no verified boundary: the row stays exactly as typed.
+      const caretInsideWord = Boolean(caretSplit) && !caretSplit.edge && !caretSplit.cutWord;
+      const authoredDerivation = work.proofread.authoredDerivation ?? null;
+      const splitUnavailable = authoredCues && (['pending','failed'].includes(authoredDerivation?.state) || activeCue?.split?.available === false);
+      const alreadySplit = authoredCues && activeCue && Boolean(wordEdits[activeCue.wordIndices[0]]?.split);
+      const evidenceReason = authoredDerivation?.state === 'pending' ? 'SPLIT_DERIVATION_PENDING' :
+        authoredDerivation?.state === 'failed' ? authoredDerivation.reason :
+        splitUnavailable && typeof activeCue.split.reason === 'string' && activeCue.split.reason.trim()
+          ? activeCue.split.reason : null;
+      const splitBlockReason = alreadySplit ? 'ALREADY_SPLIT' : evidenceReason ?? (selectedRange ? 'SELECTION' :
+        cutIllegal ? 'SUBTITLE_SPLIT_CROSSES_CUT' : splitNotice ?? (caretInsideWord ? 'SUBTITLE_SPLIT_BOUNDARY_UNVERIFIED' :
+        caretAtEdge ? 'PLACE_CARET' : null));
+      const splitReasonKey = authoredDerivation?.state === 'pending' ? 'splitDerivationPending' :
+        authoredDerivation?.state === 'failed' ? 'splitDerivationFailed' :
+        { ALREADY_SPLIT:'splitExisting', SELECTION:'splitSelection', PLACE_CARET:'splitPlaceCaret',
+          SUBTITLE_SPLIT_BOUNDARY_UNVERIFIED:'splitInsideWord', SUBTITLE_SPLIT_CROSSES_CUT:'splitNoContinuousTime',
+          CROSSES_CUT:'splitCrossesCut', AMBIGUOUS:'splitAmbiguous', MAPPING_UNAVAILABLE:'splitMapping', MAPPING_MISMATCH:'splitMapping' }[splitBlockReason] ?? 'splitNoTiming';
+      const suggestedCaret = editing && !alreadySplit && !splitUnavailable && !selectedRange && !editingLocked &&
+        activeSegment.words.length > 1 && (caretAtEdge || cutIllegal) ? nearestSubtitleCaret(activeSegment.words,activeSegment.text,caretIndex ?? 0) : null;
       const selectSegment = segment => {
         if(sentenceUndo.current)sentenceUndo.current.typing=null;
         setSelectedSegment(segment.id); setEditingSentence(sentenceMode && !legacyDraft && !editingLocked ? segment.id : null);
+        rememberSelection(segment.id);
+        // T6-PRELOAD-01: the frame of the sentence that is now selected is warmed before it is shown.
+        warmSelectedFrame(segment);
         if(sentenceMode && !segment.complete && work.proofread.paging?.nextOffset!=null)
           setProofreadOffset(work.proofread.paging.nextOffset);
         setShowOriginal(false);setPlayFailed(false);segmentEnd.current=null;
-        if(masterPlayer.current){masterPlayer.current.pause();masterPlayer.current.currentTime=segment.start;}
+        // T6-PRELOAD-01: the selection owns a pending seek of its own. It is consumed once, here.
+        previewSeek.current={media:masterPlayer.current,cue:segment.id,applied:false};
+        // T6-PRELOAD-01: choosing another cue ends the pending playback of the previous one, even when no
+        // new playback is started. The late rejection of that attempt can no longer report a failure and
+        // can no longer touch the stop boundary of the new selection.
+        playAttempt.current++;
+        if(masterPlayer.current){masterPlayer.current.pause();seekPreviewTo(segment);}
       };
       const updateSentences = (first,last,rows,focus) => {
         if (editingLocked || !activeSegment?.complete) return;
-        const typing=rows.length===1 && !rows[0].deleted && first===activeSegment.first && last===activeSegment.last ? activeSegment.id : null;
+        const typing=rows.length===1 && !rows[0].deleted && !rows[0].split && first===activeSegment.first && last===activeSegment.last ? activeSegment.id : null;
         if(sentenceUndo.current?.key!==subtitleDraftKey) sentenceUndo.current={key:subtitleDraftKey,steps:[],typing:null};
         const history=sentenceUndo.current;
         if(!typing || history.typing!==typing) history.steps.push({edits:wordEdits,focus:activeSegment.id});
         history.typing=typing;
-        const next={...wordEdits};
-        for(const change of editedRanges)
-          if(change.wordIndex<=last && change.endWordIndex>=first) delete next[change.wordIndex];
-        for(const row of rows) {
-          const original=baseSegments.find(seg=>seg.first===row.first && seg.last===row.last);
-          if(original?.text===row.text && !row.deleted) continue;
-          const originalText=original?.text ?? words.slice(row.first,row.last+1).map(word=>word.text).join('');
-          next[row.first]={wordIndex:row.first,endWordIndex:row.last,text:originalText,replacement:row.text,deleted:row.deleted===true,
-            startSeconds:wordsByIndex.get(row.first).startSeconds,endSeconds:wordsByIndex.get(row.last).endSeconds};
+        let next;
+        if(authoredCues){
+          // One edit row per parent line. A split only adds the right half.
+          next=applyAuthoredSentenceRows(wordEdits,rows,work.proofread.cues??[],wordsByIndex,first,last);
+        }else{
+          next={...wordEdits};
+          for(const change of editedRanges)
+            if(change.wordIndex<=last && change.endWordIndex>=first) delete next[change.wordIndex];
+          for(const row of rows) {
+            const original=baseSegments.find(seg=>seg.first===row.first && seg.last===row.last);
+            if(original?.text===row.text && !row.deleted) continue;
+            const originalText=original?.text ?? words.slice(row.first,row.last+1).map(word=>word.text).join('');
+            next[row.first]={wordIndex:row.first,endWordIndex:row.last,text:originalText,replacement:row.text,deleted:row.deleted===true,
+              startSeconds:wordsByIndex.get(row.first).startSeconds,endSeconds:wordsByIndex.get(row.last).endSeconds};
+          }
         }
         saveWordEdits(next);setShowOriginal(false);setSelectedSegment(focus);setEditingSentence(focus);
+        rememberSelection(focus);
         if(focus && focus!==activeSegment.id && masterPlayer.current){
           segmentEnd.current=null;masterPlayer.current.pause();
           masterPlayer.current.currentTime=wordsByIndex.get(rows.at(-1).first).startSeconds;
+          previewSeek.current={media:masterPlayer.current,cue:focus,applied:true};
+          playAttempt.current++;
         }
       };
       const splitSentence = () => {
         const input=sentenceInput.current;
-        if(!editing || !input || activeSegment.words.length<2 || input.selectionStart!==input.selectionEnd) return;
+        if(!editing || !input || alreadySplit || splitUnavailable || activeSegment.words.length<2 || input.selectionStart!==input.selectionEnd) return;
         const left=input.value.slice(0,input.selectionStart), right=input.value.slice(input.selectionStart);
         if(!left.trim()||!right.trim())return;
-        const cut=activeSegment.words[splitSubtitleAtCaret(activeSegment.words,left,right)].wordIndex;
+        const cutIndex=splitSubtitleAtCaret(activeSegment.words,left,right);
+        const cutWord=cutIndex===null?null:activeSegment.words[cutIndex];
+        // No verified boundary at this caret: keep the text and the caret, and say why.
+        if(!cutWord){ setSplitNotice('SUBTITLE_SPLIT_BOUNDARY_UNVERIFIED'); return; }
+        // A cut that crosses an edit boundary is never legal, whatever the line allows.
+        if(cutWord.cutBefore===false){ setSplitNotice('SUBTITLE_SPLIT_CROSSES_CUT'); return; }
+        setSplitNotice(null);
+        if(authoredCues){
+          const cue=activeCue;
+          if(!cue || cue.split?.available===false) return;
+          const sourceWordIndex=cutWord.sourceWordIndex;
+          if(!Number.isSafeInteger(sourceWordIndex) || sourceWordIndex<0) return;
+          updateSentences(activeSegment.first,activeSegment.last,[{first:cutWord.wordIndex,last:activeSegment.last,text:left,
+            split:{rightText:right,sourceWordIndex,cutWordIndex:cutWord.wordIndex}}],'cue-'+cutWord.wordIndex);
+          return;
+        }
+        const cut=cutWord.wordIndex;
         updateSentences(activeSegment.first,activeSegment.last,[{first:activeSegment.first,last:cut-1,text:left},
           {first:cut,last:activeSegment.last,text:right}],'cue-'+cut);
       };
@@ -4805,22 +6644,27 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const separator = ['', ' '].find(sep => activeSegment?.words.map(word => word.text).join(sep) === activeSegment?.text);
       const draftText = activeSegment && separator !== undefined
         ? activeSegment.words.map(word => wordEdits[word.wordIndex]?.replacement ?? word.text).join(separator) : null;
-      const replacements = editedWords.map(word => ({wordIndex:word.wordIndex,text:word.replacement,
+      // An authored replacement addresses the parent line (cue.index): never the dense
+      // word index and never the display row number. The cue is found by its first word.
+      const authoredSubmission = authoredCues ? authoredReplacementRows(wordEdits, work.proofread.cues ?? []) : null;
+      const authoredReplacements = authoredSubmission ? authoredSubmission.rows : [];
+      // An unresolved stored row blocks the save instead of being dropped from the request.
+      const authoredMappingOk = (authoredSubmission ? authoredSubmission.ok : true) && !(authoredDraft && !authoredDraft.ok);
+      const replacements = authoredCues ? authoredReplacements : editedWords.map(word => ({wordIndex:word.wordIndex,text:word.replacement,
         ...(word.endWordIndex===undefined?{}:{endWordIndex:word.endWordIndex})}));
-      const subtitleInputValid = validSubtitleReplacements(replacements,lineLimit) && editedRanges.every(row=>row.deleted || !!row.replacement.trim());
-      const completed = work.versions.find(item => item.version === work.selectedVersion)?.completedAt;
-      const status = value => ["complete", "incomplete", "ready", "blocked", "passed", "failed", "unknown", "unavailable", "unverified"].includes(value)
-        ? t(value) : value === "verified" ? t("verified") : value;
-      const asset = item => h("li", { key: item.relativePath }, item.relativePath,
-        h("p", { className: "bsdr-hash" }, item.sha256),
-        item.bytes === null ? null : h("small", null, formatBytes(item.bytes)));
-      // Categories are explicit Host evidence; historic unclassified rows stay unknown.
-      const diagnosticItems = (work.diagnostics?.items ?? []).filter(item =>
-        (["environment", "regression", "execution"].includes(item.category) ? item.category : "unknown") === diagnosticTab);
-      const selectedStatus = work.versions.find(item => item.version === work.selectedVersion)?.status;
+      const splitTextChanged = authoredCues && editedRanges.some(row=>{
+        if (!row.split) return false;
+        if (typeof row.replacement!=='string' || typeof row.split.rightText!=='string') return true;
+        const span=words.slice(row.wordIndex,row.endWordIndex+1);
+        const cut=splitSubtitleAtCaret(span,row.replacement,row.split.rightText);
+        return cut===null || span[cut].wordIndex!==row.split.cutWordIndex;
+      });
+      const subtitleInputValid = (!authoredCues || authoredMappingOk) && !splitTextChanged && validSubtitleReplacements(replacements,lineLimit) &&
+        editedRanges.every(row=>row.deleted || !!row.replacement.trim());
+      // An unmapped line must block the save instead of disappearing from the request.
+      const subtitleBlocked = replacements.length>0 || !authoredMappingOk;
       const recordedPublications = work.publishing?.items ?? [];
-      const publicationRows = new Map();
-      for (const item of recordedPublications) publicationRows.set(canonical([item.platform, item.account]), item);
+      const publicationRows = currentPublicationRows(recordedPublications);
       // Older delivery cards can hold a version-bound platform report without a native intent row.
       for(const row of work.record?.platforms??[]){
         const platform=row.platform??Object.keys(PUBLISH_PLATFORM_NAMES).find(key=>PUBLISH_PLATFORM_NAMES[key]===row.name);
@@ -4831,22 +6675,34 @@ function createOriginalRecoveryPanel({ React, readError }) {
         const item={platform,account:row.account_id??row.account,status,at:validIsoTimestamp(row.observed_at)?row.observed_at:null,
           videoSha256:row.submitted_video_sha256??row.video_sha256,managementVerification:status==='PUBLISHED_VERIFIED'?status:null,
           evidenceId:row.evidence?.call_id??row.evidence?.sha256};
-        publicationRows.set(canonical([platform,item.account]),item);
+        publicationRows.set(publicationRowKey(item),item);
       }
-      const localPlatforms = new Set([...Object.keys(work.publishing?.plannedCopy ?? {}),
+      const localPlatforms = new Set([...Object.keys(PUBLISH_PLATFORM_NAMES),...Object.keys(work.publishing?.plannedCopy ?? {}),
         ...(work.delivery?.artifacts ?? []).flatMap(item => item.platform && Object.hasOwn(PUBLISH_PLATFORM_NAMES, item.platform) ? [item.platform] : [])]);
       for (const platform of localPlatforms) {
         if (![...publicationRows.values()].some(item => item.platform === platform))
-          publicationRows.set(canonical([platform, null]), { platform, status: 'NO_PUBLICATION_EVIDENCE' });
+          publicationRows.set(publicationRowKey({ platform, account: null }), { platform, status: 'NO_PUBLICATION_EVIDENCE' });
       }
       const publicationItems = [...publicationRows.values()];
-      const verifiedCovers = tab==='delivery' && delivery?.state==='verified' && delivery.key===deliveryKey ?
+      const verifiedCovers = delivery?.state==='verified' && delivery.key===deliveryKey ?
         (work.delivery?.artifacts ?? []).filter(asset=>asset.role==='cover' && (asset.declarationKind??'cover')==='cover' && Object.hasOwn(PUBLISH_PLATFORM_NAMES,asset.platform) &&
           ['vertical','horizontal'].includes(asset.orientation)).flatMap(asset=>{
           const file=delivery.files.find(row=>row.relativePath===asset.relativePath && row.sha256===asset.sha256 &&
             ['image/png','image/jpeg','image/webp'].includes(row.mime));
           return file && !delivery.rejected?.some(row=>row.relativePath===asset.relativePath&&row.sha256===asset.sha256) ? [{asset,file}]:[];
         }) : [];
+      // Every file the read rejected, named with the declared artifact that carries its platform and direction: a
+      // missing or changed cover must not leave the card with one cover fewer and no reason.
+      const rejectedRows = (Array.isArray(delivery?.rejected) ? delivery.rejected : []).map(entry => {
+        const asset = (work.delivery?.artifacts ?? []).find(item => item?.relativePath === entry?.relativePath && item?.sha256 === entry?.sha256) ?? null;
+        return { relativePath: typeof entry?.relativePath === 'string' ? entry.relativePath : '', sha256: typeof entry?.sha256 === 'string' ? entry.sha256 : '',
+          code: typeof entry?.code === 'string' ? entry.code : '', platform: asset?.platform ?? null, orientation: asset?.orientation ?? null };
+      });
+      const rejectedFileText = row => {
+        const known = rejectionCode(row.code);
+        const group = known && Object.keys(DELIVERY_REJECTIONS).find(key => DELIVERY_REJECTIONS[key].includes(known));
+        return group ? t(group) + ' (' + known + ')' : (known ?? row.code);
+      };
       const publicationFacts = entries => h('dl', {className:'bsdr-overview-facts'},
         entries.filter(([, value]) => value).map(([label, value]) =>
           h('div', {key:label}, h('dt', null, t(label)), h('dd', null, value))));
@@ -4862,152 +6718,202 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       const editPublication = item => h(SourceConversationLink, { workId: work.workId, version: work.selectedVersion,
         readSourceConversation, returnSource, t, prompt: publicationDraft(item) });
-      const operationHistory = Array.isArray(work.identities?.workOperations) ? work.identities.workOperations : [];
-      const operations = operationHistory.filter(item =>
-        productionObject(item) && ['repair', 'reviseSubtitle'].includes(item.request?.action) && item.request?.workId === work.workId
-        && item.request?.operationId === item.operationId && item.request?.version === item.baseVersion
-        && productionText(item.operationId) && productionSha(item.requestDigest) && Number.isSafeInteger(item.baseVersion)
-        && Number.isSafeInteger(item.resultVersion) && item.resultVersion > item.baseVersion
-        && work.versions.some(v => v.version === item.baseVersion) && work.versions.some(v => v.version === item.resultVersion && v.status === item.status));
-      const canCheckRecorded = item => operations.includes(item) && productionText(ownerEpoch) && work.sourceSessionAvailable
-        && (item.request.action !== 'reviseSubtitle' || validSubtitleReplacements(item.request.replacements))
-        && !subtitleUncertain && !renderUncertain && !Object.keys(wordEdits).length && ['RESERVED', 'PROCESSING', 'COMPLETED', 'FAILED'].includes(item.status)
-        && operationHistory.filter(entry => entry?.operationId === item.operationId).length === 1
-        && work.progress.actions.find(entry => entry.action === item.request.action)?.enabled === true;
+      const baselineTitles=work.coverTitles ?? {title:work.snapshot?.content?.title ?? work.title ?? '',subtitle:work.snapshot?.content?.subtitle ?? ''};
+      const titles={title:draft.title ?? baselineTitles.title ?? '',subtitle:draft.subtitle ?? baselineTitles.subtitle ?? ''};
+      const coverTitles=Object.fromEntries(Object.entries(titles).filter(([key,value])=>value!==(baselineTitles[key]??'')));
+      const coverSubtitleLimit=10;
+      const coverSubtitleCount=[...titles.subtitle].length;
+      const coverSubtitleTooLong=coverSubtitleCount>coverSubtitleLimit;
+      const changedCoverTitles=Object.keys(coverTitles).length>0;
+      const editStyle=work.inheritedMusicEditing ?? work.snapshot?.styles?.editing;
+      const baseMusic=editStyle?.audio?.music ?? {mode:'none'};
+      const music=draft.music ?? baseMusic;
+      const volume=music.mode==='selected'?music.volume??1:1;
+      const musicChange=draft.file || canonical(music)!==canonical(baseMusic);
+      const cannotSave=!draftKey || actionBusy || sectionError?.reloadTimeline || (subtitleBlocked&&!subtitleInputValid) ||
+        Object.values(coverTitles).some(v=>!v.trim()) || (coverSubtitleTooLong && Object.hasOwn(coverTitles,'subtitle')) || draft.loadError ||
+        (draft.words && Object.keys(draft.words).length>0 && draft.transcript!==transcript);
+      const proofreadAction=subtitleBlocked || (musicChange && Object.keys(coverTitles).length) ? 'reviseSubtitle' : 'repair';
+      const cannotMake=cannotSave || (coverSubtitleTooLong && changedCoverTitles) || versionCommitUnknown || !work.sourceSessionAvailable || !runProofread ||
+        !work.progress?.actions?.some(a=>a.action===proofreadAction && a.enabled);
+      const subtitleFields = {action:'reviseSubtitle',workId,version:work.selectedVersion,replacements};
+      const failedDraft = proofreadAction==='reviseSubtitle' && !musicChange && !Object.keys(coverTitles).length
+        && draft.fingerprint===canonical(subtitleFields) && work.identities?.workOperations?.find(op =>
+          op.operationId===draft.operationId && op.status==='FAILED' && op.failureCode==='RENDER_FAILED'
+          && op.baseVersion===work.selectedVersion && validWorkVersion(op.resultVersion) && op.resultVersion>op.baseVersion
+          && productionSha(op.requestDigest) && canonical(op.request)===canonical({...subtitleFields,operationId:op.operationId})
+          && work.versions.some(v=>v.version===op.resultVersion && v.status==='FAILED'));
+      const saveCorrections=async mode=>{
+        if(actionOperation.current || handingOff.current || cannotSave || (mode!=='save'&&cannotMake))return;
+        const controller=new AbortController();actionOperation.current=controller;setActionBusy(true);setActionMessage(null);
+        try{
+          let draftRefs=draft.draftRefs, boundMusic=music;
+          if(musicChange && (!draftRefs || draft.file)){
+            const selection={workId,version:work.selectedVersion,sourceSessionId:work.sourceSessionId,ownerEpoch};
+            const prepared=await prepareWorkMusic(selection,music,controller.signal,draft.file);
+            controller.signal.throwIfAborted();draftRefs=prepared.request.draftRefs;boundMusic=prepared.music;
+          }
+          const edits={...titles,words:wordEdits,transcript,...(musicChange?{music:boundMusic,draftRefs,musicName:draft.musicName}:{})};
+          const fields={action:proofreadAction,workId,version:work.selectedVersion};
+          if(proofreadAction==='reviseSubtitle'){
+            fields.replacements=replacements;
+            if(Object.keys(coverTitles).length)fields.coverTitles=coverTitles;
+          }else if(Object.keys(coverTitles).length)fields.coverRevision=coverTitles;
+          else if(musicChange)fields.musicOnly=true;
+          if(musicChange)fields.draftRefs=draftRefs;
+          const fingerprint=canonical(fields);
+          const originalId=draft.fingerprint===fingerprint && draft.operationId ? draft.operationId : crypto.randomUUID();
+          const operationId=mode==='render' && failedDraft && canonical(subtitleFields)===fingerprint
+            ? 'subtitle-retry-'+failedDraft.requestDigest+'-'+failedDraft.resultVersion : originalId;
+          const saved={...edits,fingerprint,operationId};
+          window.localStorage.setItem(draftKey,JSON.stringify(saved));
+          musicDrafts.set(draftKey,saved);refreshDraft();
+          if(mode==='save'){setActionMessage({text:t('correctionsSaved')});return;}
+          // The original chat owns the command after navigation, independent of this card's lifetime.
+          handingOff.current=true;actionOperation.current=null;
+          await runProofread({request:{...fields,ownerEpoch,operationId},publish:mode==='publish',displayId:work.displayId},controller.signal);
+        }catch(reason){
+          if(!controller.signal.aborted)setActionMessage({error:true,text:t('actionFailed')+' · '+actionErrorText(reason,t)});
+        }finally{
+          handingOff.current=false;
+          if(actionOperation.current===controller)actionOperation.current=null;
+          if(!controller.signal.aborted)setActionBusy(false);
+        }
+      };
+      const canFinishSource=work.postprocess?.retryAvailable===true && work.postprocess.sourceVersion===work.selectedVersion &&
+        work.progress?.actions?.some(item=>item.action==='resumeGeneration' && item.enabled) && finalFile && video;
+      // T6-PRELOAD-01 (r5): the missing platform covers are only known when the complete file set was
+      // read. While only the preview scope is read, a declared cover that this scope does not return is
+      // not a missing cover: this scope does not cover it. The repair that needs the complete files waits
+      // for that read, so a narrow scope never produces a missing-file judgment.
+      const completeScope=delivery?.scope!=='preview';
+      const missingCovers=completeScope?Object.keys(PUBLISH_PLATFORM_NAMES).flatMap(platform=>
+        ['vertical','horizontal'].filter(orientation=>!verifiedCovers.some(({asset})=>asset.platform===platform && asset.orientation===orientation))
+          .map(orientation=>({kind:'cover',platform,orientation}))):[];
+      // T6-PRELOAD-01 (r5): the frame picker of the post-processing recovery is offered by the original
+      // operation of this work only: the current authorized version, the verified final file, the
+      // recovery action the Host still offers, a failed operation of this work without a saved frame
+      // and a cover that is still missing.
+      const needsSourceFrame=canFinishSource && work.postprocess.workId===work.workId &&
+        work.postprocess.state==='FAILED' && !work.postprocess.coverFrame && (completeScope?missingCovers.length>0:true);
+      const pendingVersions=work.versions.filter(row=>row.version>work.selectedVersion && !['COMPLETED','FAILED'].includes(row.status));
+      const pendingRepairs=(work.identities?.workOperations??[]).filter(row=>row.baseVersion===work.selectedVersion
+        && ['PROCESSING','RESERVED'].includes(row.status));
+      const selectedStatus=work.versions.find(row=>row.version===work.selectedVersion)?.status;
+      const laterStopped=(work.identities?.workOperations??[]).findLast(row=>row.baseVersion===work.selectedVersion&&
+        row.status==='FAILED'&&row.failureCode==='RENDER_CANCELLED'&&row.outcome?.partialMedia?.files?.length&&
+        work.versions.some(item=>item.version===row.resultVersion&&item.status==='FAILED'));
+      const pending=pendingRepairs.length===1 && pendingVersions.length===1 ? pendingRepairs[0] : null;
+      const original=pending?.request;
+      const canReconcileCovers=original?.action==='repair' && original.workId===workId && original.version===work.selectedVersion &&
+        productionText(pending.operationId) && original.operationId===pending.operationId && productionSha(pending.requestDigest) &&
+        pending.resultVersion===pendingVersions[0].version && pending.status===pendingVersions[0].status &&
+        Object.keys(original).every(k=>['action','workId','version','operationId','coverRevision','targets','outputDirectory','draftRefs'].includes(k)) &&
+        (!Object.hasOwn(original,'draftRefs') || Array.isArray(original.draftRefs) && !original.draftRefs.length) &&
+        productionObject(original.coverRevision) && Object.keys(original.coverRevision).every(k=>['title','subtitle','frameSeconds'].includes(k)) &&
+        Array.isArray(original.targets) && original.targets.length===missingCovers.length &&
+        missingCovers.every(target=>original.targets.some(item=>canonical(item)===canonical(target)));
+      // Historical cover-only revisions keep their own file list. Offer the one omitted parent slot as a separate original.
+      const coverEdits=verifiedCovers.length===5 && missingCovers.length===1 && finalFile && !delivery.rejected?.length ?
+        (work.identities?.workOperations??[]).filter(op=>op.resultVersion===work.selectedVersion && op.status==='COMPLETED' &&
+          op.request?.action==='repair' && op.request.workId===workId && productionSha(op.requestDigest) && op.operationId===op.request.operationId &&
+          !op.request.draftRefs?.length && Object.keys(op.request).every(k=>['action','workId','version','operationId','targets','coverRevision','draftRefs','outputDirectory'].includes(k)) &&
+          validWorkVersion(op.baseVersion) && op.baseVersion<op.resultVersion && op.request.version===op.baseVersion &&
+          work.versions.some(v=>v.version===op.baseVersion && v.status==='COMPLETED') && productionObject(op.request.coverRevision) &&
+          Array.isArray(op.request.targets) && op.request.targets.length===verifiedCovers.length && verifiedCovers.every(({asset})=>
+            op.request.targets.some(t=>t.kind==='cover' && t.platform===asset.platform && t.orientation===asset.orientation))) : [];
+      const canCompleteCovers=missingCovers.length>0 && finalFile && delivery?.state==='verified' && delivery.key===deliveryKey &&
+        !delivery.rejected?.length && work.progress?.actions?.some(item=>item.action==='repair' && item.enabled) &&
+        (canReconcileCovers || !pendingVersions.length && !pendingRepairs.length);
+      const runLocalAction=async fields=>{
+        if(actionOperation.current)return;
+        const controller=new AbortController();actionOperation.current=controller;setActionBusy(true);setActionMessage(null);
+        try{
+          const reply=await readWorks({...fields,workId,version:work.selectedVersion},controller.signal,ownerEpoch);
+          controller.signal.throwIfAborted();
+          const next=reply.result?.version;
+          if(reply.action!==fields.action || reply.result?.work_id!==workId || !validWorkVersion(next) || next<=work.selectedVersion)
+            throw Error('WORK_RESULT_UNCONFIRMED');
+          setVersion(next);onChanged?.(workId,next);
+        }catch(reason){
+          if(!controller.signal.aborted){setActionMessage({error:true,text:actionErrorText(reason,t)});setRevision(value=>value+1);}
+        }finally{
+          if(actionOperation.current===controller)actionOperation.current=null;
+          if(!controller.signal.aborted)setActionBusy(false);
+        }
+      };
+      const finishSource=async ()=>{
+        if(!canFinishSource || actionOperation.current)return;
+        const player=sourceFramePlayer.current, saved=work.postprocess.coverFrame;
+        const seconds=saved?saved.seconds:player?.currentTime;
+        if(!Number.isFinite(seconds)||seconds<0||(saved?saved.sha256!==finalFile.sha256:
+          !Number.isFinite(player?.duration)||seconds>=player.duration||player.seeking)){
+          setActionMessage({error:true,text:t('chooseCoverFrame')});return;
+        }
+        await runLocalAction({action:'resumeGeneration',coverFrame:{sha256:finalFile.sha256,seconds}});
+      };
+      const openFileMenu=(event,file)=>{
+        event.preventDefault();
+        // T6-PRELOAD-01 (r5): the file menu of the final video and of a platform cover is an explicit
+        // entry into the region that needs the complete files. The menu is presented right away; the
+        // complete files are read behind it.
+        void completeFiles();
+        const trigger=event.currentTarget,rect=trigger.getBoundingClientRect();
+        setFileMenu({file,trigger,x:Math.max(4,Math.min(event.clientX||rect.left,window.innerWidth-(file.kind==='video'?225:174))),
+          y:Math.max(4,Math.min(event.clientY||rect.bottom,window.innerHeight-(file.kind==='video'?182:130)))});
+      };
       return h("article", { className: "bsdr-card bsdr-work-detail" },
         h("header", { className: "bsdr-work-heading" },
+          h('span',{'aria-hidden':true,className:'bsdr-workmark'},'▸'),
           h('div', { className: 'bsdr-work-identity' },
             h("h3", null, workTitle(work, t)),
             h("p", { className: "bsdr-work-meta" }, (work.displayId || work.workId) +
               (validWorkVersion(work.selectedVersion) ? "-V" + work.selectedVersion : ' · ' + t('versionMissing')),
               ' · ', t("createdAt") + ": " + readableTime(work.createdAt, t))),
           h(SourceConversationLink, { workId: work.workId, version: work.selectedVersion, readSourceConversation, returnSource, t })),
+        detailError,
         h("div", { className: "bsdr-versions", role: "group", "aria-label": t("version"), tabIndex: -1, ref: versionPicker }, work.versions.map((item, index) =>
           h("button", { key: item.version ?? 'unknown-' + index, type: "button", "aria-pressed": item.version === work.selectedVersion,
             'aria-label': 'V' + item.version + ' · ' + (item.version === work.selectedVersion ? t('currentVersionLabel') + ' · ' : '')
               + (item.version === work.selectedVersion && versionCommitUnknown ? t('commitUnknownState') : workState(item.status,t)),
-            title: workState(item.status,t),
+            title: item.status === 'FAILED' ? undefined : workState(item.status,t),
             "data-state": item.status === "FAILED" ? "failed" : undefined,
-            disabled: !validWorkVersion(item.version) || actionBusy || musicBusy || musicPending || subtitleUncertain || renderUncertain, onClick: () => {
+            disabled: !validWorkVersion(item.version) || actionBusy, onClick: () => {
               if (item.version !== work.selectedVersion && musicGuard.current()) {
                 setVersion(item.version); onVersionChange?.(workId, item.version);
               }
             } }, [validWorkVersion(item.version) ? 'V' + item.version : t('versionMissing'),
               item.version === work.selectedVersion && t('viewedShort'),
               item.version === work.selectedVersion && versionCommitUnknown ? t('commitUnknownState') :
-                item.status !== 'COMPLETED' && workState(item.status,t)].filter(Boolean).join(' · ')))),
-        h("div", { className: "bsdr-tabs", role: "tablist", "aria-label": t("videoCards") }, tabs.map(key =>
-          h("button", { key, type: "button", role: "tab", id: id + "-" + key, "aria-selected": key === tab,
-            "aria-controls": id + "-panel", tabIndex: key === tab ? 0 : -1, onClick: () => selectTab(key),
-            onKeyDown: event => {
-              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-              event.preventDefault();
-              const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
-                (tabs.indexOf(key) + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-              selectTab(tabs[next]); document.getElementById(id + "-" + tabs[next])?.focus();
-            } }, t(key)))),
-        h("div", { className: "bsdr-work-panel", role: "tabpanel", id: id + "-panel", "aria-labelledby": id + "-" + tab },
-          work.sections?.[section]==='loading'?h('p',{role:'status'},t('validating')+' · '+t(tab)):null,
-          slow?h('p',{role:'status'},t('metadataSlow')+' ('+slow+')'):null,
-          error?h('div',{role:'alert'},t('detailFailed')+': '+error,h('button',{type:'button',onClick:()=>setRevision(value=>value+1)},t('retryRead'))):null,
-          sectionError?.section===section&&work.sections?.[section]==='error'?h('div',{role:'alert'},sectionError.message,
-            h('button',{type:'button',onClick:()=>setSectionRetry(value=>value+1)},t('retryRead'))):null,
-          h('div', { className: 'bsdr-overview', hidden: tab !== 'overview' }, h(WorkMusic, {
-            key: work.workId + ':' + work.selectedVersion + ':' + ownerEpoch, t, work, ownerEpoch, prepareWorkMusic, musicDrafts, coverOpen,
-            disabled: actionBusy || subtitleUncertain || renderUncertain || versionCommitUnknown, subtitleDirty: Object.keys(wordEdits).length > 0, subtitleUncertain, renderUncertain,
-            operation: actionOperation, leaveMusic: musicGuard, onBusy: setMusicBusy, onPending: setMusicPending,
-            actions: tab === 'overview' ? [
-              h('button', { key: 'video', type: 'button', disabled: !canViewVideo, onClick: () => overviewPlayer.current?.focus() }, t('viewFinalVideo')),
-              h('button', { key: 'versions', type: 'button', onClick: () => versionPicker.current?.focus() }, t('versionHistory')),
-              h('button', { key: 'publication', type: 'button', className: 'bsdr-primary-action', onClick: event => {
-                selectTab('publishing'); event.currentTarget.ownerDocument.getElementById(id + '-publishing')?.focus();
-              } }, t('viewPublishingResults')),
-            ] : null,
-            onChanged: nextVersion => { setVersion(nextVersion); setRevision(value => value + 1); onChanged?.(workId, nextVersion); }
-          }, tab === "overview" ? h(React.Fragment, null,
-            h('div', { className: 'bsdr-overview-grid' },
-              h('div', { className: 'bsdr-overview-media' }, h(WorkVideoPreview, { video, work, delivery, deliveryKey, reverifyFiles, playerRef: overviewPlayer, t,
-                onLoadedMetadata: event => { const { videoWidth, videoHeight, duration } = event.currentTarget;
-                  if (videoWidth > 0 && videoHeight > 0)
-                    setPreviewSpecs({ key: deliveryKey, sha256: video.sha256, width: videoWidth, height: videoHeight,
-                      duration: Number.isFinite(duration) ? Math.round(duration * 10) / 10 : null }); } })),
-              h(WorkSummary, { work, publicationItems, verification:delivery?.key===deliveryKey?delivery:null, t, previewSpecs: previewSpecs?.key === deliveryKey && previewSpecs.sha256 === video?.sha256 ? previewSpecs : null })),
-            publicationItems.some(item => ['UNKNOWN', 'VERIFICATION_BLOCKED'].includes(item.status)) ?
-              h('p', { className: 'bsdr-publication-warning', role: 'status' }, t('publicationNeedsReview')) : null,
-            h('p', { className: 'bsdr-work-meta' }, t('completedAt') + ': ' + (completed ? readableTime(completed, t) : t('notCompleted')),
-              lastSuccessfulRead ? ' · ' + t('lastReadSuccess') + ' ' + readableTime(lastSuccessfulRead, t) : null),
-            h(WorkCoverEditor,{key:work.workId+':'+work.selectedVersion+':'+ownerEpoch,work,ownerEpoch,openWorkCover,
-              disabled:actionBusy||musicBusy||musicPending||subtitleUncertain||renderUncertain||versionCommitUnknown,
-              operation:actionOperation,onBusy:setMusicBusy,onPending:setMusicPending,onOpen:setCoverOpen,
-              onChanged:next=>{setCoverOpen(false);setVersion(next);setRevision(v=>v+1);onChanged?.(workId,next);}}),
-            h(OriginalRecoveryPanel,{key:work.workId+':'+ownerEpoch,sessionId:work.sourceSessionId,disabled:versionCommitUnknown||actionBusy||musicBusy||musicPending||subtitleUncertain||renderUncertain,readWorks,openList:(id,number)=>{if(musicGuard.current()){setVersion(number);setRevision(v=>v+1);onVersionChange?.(id,number);}}}),
-            // D7-VC (D7-1): the post-process is its own line under the playable source (SNAPSHOT-CONTRACT §3).
-            h(PostprocessLine, { key: work.workId + ':' + work.selectedVersion, value: postprocess, workId: work.workId, ownerEpoch, readWorks,
-              disabled: versionCommitUnknown || actionBusy || musicBusy || musicPending || subtitleUncertain || renderUncertain,
-              legacyRecovery: productionObject(work.postprocess), sentAttempts: sentPostprocess.current,
-              // Never while a later version of this work is unsettled (in flight or commit unknown).
-              laterUnsettled: Boolean(postprocess) && work.versions.some(item => validWorkVersion(item.version) && item.version > postprocess.sourceNumber
-                && !['COMPLETED', 'FAILED'].includes(item.status)),
-              onShowVersion: number => { if (validWorkVersion(number) && number !== work.selectedVersion && musicGuard.current()) { setVersion(number); onVersionChange?.(workId, number); } },
-              onChanged: () => { setRevision(value => value + 1); onChanged?.(workId, work.selectedVersion); } }),
-            // D4-VC: an unknown commit is shown as unknown, never as processing or done; a failure shows its safe code.
-            versionCommitUnknown ? h('section', { className: 'bsdr-commit-unknown', role: 'status' },
-              h('p', null, t('commitUnknownState') + ' · ' + t('commitUnknownNote'))) : null,
-            ['FAILED','POSTPROCESS_FAILED'].includes(selectedStatus) && failureCodeOf(work) ? h('p', { role: 'alert' }, t('failureReason') + ': '
-              + editingFailureText(failureCodeOf(work), { stage: work.outcome?.partialMedia?.failedStage ?? work.progress?.stage }, t)) : null,
-            h(WorkOutcome, { value: work.outcome, status: selectedStatus, version: work.selectedVersion, t, showVersionStatus: !versionCommitUnknown }),
-            selectedStatus === 'COMPLETED' ? h(TechnicalQc, { work, t }) : null,
-            record && work.outcome === undefined ? h("p", null, (deliveredSourceRecord(record) ? recordText(record)[1] : null) ?? SELECTED_PLATFORM_TEXT[record.status]?.[1] ?? record.summary) : null) : null)),
-          h('div', { className: 'bsdr-work-scroll', hidden: tab === 'overview' },
-          tab === "diagnostics" ? h("div", { className: "bsdr-tabs" }, ["environment", "regression", "execution", "unknown"].map(key =>
-            h("button", { key, type: "button", "aria-pressed": diagnosticTab === key, onClick: () => setDiagnosticTab(key) }, t(key === "unknown" ? "uncategorized" : key)))) : null,
-          // Kept mounted once opened, so a tab switch never drops unsaved plan edits.
-          work.planAvailable === true && (tab === "plan" || planVisited) ? h('div', { hidden: tab !== "plan" },
-            h(WorkPlanEditor, { key: work.workId + ':' + ownerEpoch, t, workId: work.workId, ownerEpoch, readWorks })) : null,
-          tab === "readiness" ? work.generation ? h(GenerationReadiness, { value: work.readiness, t })
-            : work.readiness?.state === "known" && work.readiness.checks ? h("dl", {className:'bsdr-readiness-checks'},
-            ["filled", "local", "verified"].map(key => {
-              const check = work.readiness.checks[key];
-              return h("div", { key }, h("dt", null, t(key)), h("dd", null, status(check.state),
-                check.reasons.map((value, index) => h(EvidenceReason, { key: index, code:value,t })),
-                key === "verified" && check.state === "verified" ? h("p", null,
-                  t("checkedAt") + ": " + (check.checkedAt ?? t("unknown")), " · ",
-                  t("evidenceScope") + ": " + (check.scope ?? t("unknown")), " · ",
-                  t("evidenceId") + ": " + (check.evidenceId ?? t("unknown"))) : null));
-            })) : h(EvidenceReason,{code:work.readiness?.reason??'NO_VERIFIED_READINESS',t}) : null,
-          tab === 'progress' && work.sections?.progress==='ready' ? h('details',null,h('summary',null,t('sourceTask')),
-            !work.taskReport && work.sourceTaskId ? h('p',null,work.sourceTaskId) : null,
-            h(WorkTaskReport, { report: work.taskReport, sourceSessionId: work.sourceSessionId,
-            workId: work.workId, version: work.selectedVersion, ownerEpoch, readWorks, stopAttempts: sentTaskStops.current,
-            stopReady: work.sections?.progress === 'ready',
-            onReport: (report, binding) => setWork(current => current?.workId === work.workId && current.selectedVersion === work.selectedVersion
-              && current.taskReport?.task?.sessionId === report.task.sessionId && current.taskReport.task.taskId === report.task.taskId
-              && current.taskReport.stopBinding === binding && taskRunContinues(current.taskReport, report)
-              ? { ...current, taskReport: report } : current),
-            onRefresh: () => { setWork(current => current && ({ ...current,
-              ...(current.taskReport ? { taskReport: { ...current.taskReport, stopBinding: null } } : {}),
-              sections: { ...current.sections, progress: 'unknown' } })); setSectionRetry(value => value + 1); } })) : null,
-          tab==='progress' ? h('section',{'aria-label':t('effects')},h('h4',null,t('effects')),
-            h('dl',{className:'bsdr-overview-facts'},[['model','effectModel'],['encoding','effectEncode'],['upload','effectUpload'],['submit','effectSubmit']].map(([key,label])=>{
-              const state=work.progress.effects?.[key];
-              return h('div',{key},h('dt',null,t(label)),h('dd',null,t(state===true?'effectRecorded':state===false?'effectNone':'unknown')));
-            }))) : null,
-          tab === "progress" ? work.generation
-            ? h(GenerationWorkProgress, { key: work.workId + ':' + work.selectedVersion + ':' + ownerEpoch,
-              initial: work.generation, workId: work.workId, version: work.selectedVersion, ownerEpoch, readWorks, actions: generationActions,
-              onStateChange: () => {setRevision(value=>value+1);onChanged?.(workId,work.selectedVersion);} })
-            : h("div", null, work.progress.state==='COMPLETED' && work.progress.stage==='LOCAL_RENDER_COMPLETED' ? null : h("p", null, workState(work.progress.state,t)),
-            h(StageEvidence,{value:work.progress.stage,t}),
-            failureCodeOf(work) ? h(EvidenceReason,{code:failureCodeOf(work),context:{stage:work.progress.stage},t}) : null,
-            !work.generation && work.progress.providerTaskId ? h("p", null, t("providerTask") + ": " + work.progress.providerTaskId) : null,
-            work.sections?.progress==='ready' ? h('p',null,t(work.progress.actions.some(item=>item.action==='resumeGeneration'&&item.enabled)?'resumeAvailable':'resumeUnavailable')):null,
-            h('details',null,h('summary',null,t('operationAvailability')),work.progress.actions.filter(action => !action.enabled && action.reason).map(action =>
-              h('div',{key:action.action},h('strong',null,t(action.action)),h(EvidenceReason,{code:action.reason,t}))))) : null,
-          tab === "proofreading" ? h("section", {className:'bsdr-proof'},
+                item.status !== 'COMPLETED' && item.status !== 'FAILED' && workState(item.status,t)].filter(Boolean).join(' · ')))),
+        selectedStatus==='FAILED'&&work.outcome?.partialMedia?.files?.length
+          ? h(WorkOutcome,{value:work.outcome,status:selectedStatus,version:work.selectedVersion,t}) : null,
+        laterStopped ? h('button',{type:'button',disabled:actionBusy,onClick:()=>{
+          if(musicGuard.current()){setVersion(laterStopped.resultVersion);onVersionChange?.(workId,laterStopped.resultVersion);}
+        }},'V'+laterStopped.resultVersion+' · '+t('stoppedWithPendingFiles')) : null,
+        h("div",{className:"bsdr-work-panel"},
+          h('nav',{className:'bsdr-proof-nav','aria-label':t('proofreading')},
+            [['subtitles','subtitle'],['music','workMusic'],['covers','coversShort'],['records','recordList']].map(([key,label])=>
+              h('button',{type:'button',key,'aria-current':currentSection===key?'location':undefined,onClick:e=>{setCurrentSection(key);e.currentTarget.ownerDocument.getElementById(id+'-'+key)?.scrollIntoView({block:'start'});}},t(label)))),
+          h('div',{className:'bsdr-work-scroll bsdr-proof-scroll',onScroll:e=>{if(fileMenu)setFileMenu(null);const root=e.currentTarget,top=root.getBoundingClientRect().top;const section=[...root.children].filter(el=>el.dataset.section && el.getBoundingClientRect().top<=top+20).at(-1);if(section)setCurrentSection(section.dataset.section);}},
+          sectionError?h('p',{role:'alert'},sectionError.reloadTimeline ? t('reloadSubtitlePages') : sectionError.message,' ',
+            h('button',{type:'button',onClick:()=>{
+              if(sectionError.reloadTimeline)setProofreadOffset(0);
+              setSectionRetry(v=>v+1);
+            }},t('retryRead'))):null,
+          h("section",{className:'bsdr-proof',id:id+'-subtitles','data-section':'subtitles'},
+            h('div',{className:'bsdr-proof-hgroup'},
+              h('h4',{className:'bsdr-proof-section-heading'},t('proofSubtitleHeading')),
+              finalPin ? h('input',{type:'file',hidden:true,ref:finalPicker,'aria-label':t('relocateFile'),onChange:relocateFinal}) : null,
+              finalPin && !finalFile && delivery?.key===deliveryKey && ['verified','rejected'].includes(delivery.state)
+                ? h('button',{type:'button',disabled:fileBusy,onClick:()=>finalPicker.current?.click()},t('relocateFile')) : null,
+              finalFile ? h('button',{type:'button','aria-haspopup':'menu','aria-expanded':fileMenu?.file===finalFile,
+                disabled:fileBusy,onClick:event=>openFileMenu(event,finalFile)},t('finalVideoFile')) : null),
             activeSegment ? h('div',{className:'bsdr-proof-grid'},
               h('section',{className:'bsdr-timeline'},
                 h('header',null,h('h4',null,t('subtitleTimeline')),work.proofread.paging ?
-                  h('small',null,t('loadedDialogue')+' '+words.length+'/'+work.proofread.paging.total):null),
+                  h('small',null,t('loadedDialogue')+' '+words.length+'/'+work.proofread.paging.total+
+                    (sentenceMode ? ' · '+t('loadedSubtitleLines').replace('{count}',String(baseSegments.filter(row=>row.complete).length)) : '')):null),
                 h('div',{className:'bsdr-segments',role:'group','aria-label':t('subtitleTimeline')},
                   segments.map((segment,index)=>editing && segment===activeSegment
                     ? h('div',{className:'bsdr-sentence-editor',key:segment.id},
@@ -5015,9 +6921,15 @@ function createOriginalRecoveryPanel({ React, readError }) {
                       h('input',{type:'text',ref:sentenceInput,autoFocus:true,'aria-label':t('editSentence')+' '+(index+1),
                         value:segment.text,disabled:editingLocked,
                         'aria-invalid':!segment.text.trim() || [...segment.text].length>lineLimit,
-                        onChange:event=>updateSentences(segment.first,segment.last,[{...segment,text:event.target.value}],segment.id),
+                        onChange:event=>{recordCaret(segment.id,event.currentTarget);
+                          updateSentences(segment.first,segment.last,[{...segment,text:event.target.value}],segment.id);},
+                        onSelect:event=>recordCaret(segment.id,event.currentTarget),
+                        onKeyUp:event=>recordCaret(segment.id,event.currentTarget),
+                        onClick:event=>recordCaret(segment.id,event.currentTarget),
+                        onFocus:event=>recordCaret(segment.id,event.currentTarget),
                         onKeyDown:event=>{
                           if(event.nativeEvent?.isComposing || event.nativeEvent?.keyCode===229)return;
+                          recordCaret(segment.id,event.currentTarget);
                           if(event.key==='Enter'){event.preventDefault();splitSentence();}
                           if(event.key==='Escape'){event.preventDefault();setEditingSentence(null);}
                         }}))
@@ -5027,40 +6939,58 @@ function createOriginalRecoveryPanel({ React, readError }) {
                       h('span',null,segment.text),segment.changed || segment.words.some(word=>Object.hasOwn(wordEdits,word.wordIndex)) ? h('b',null,'✎'):null))),
                 editing ? h('div',{className:'bsdr-sentence-tools'},
                   h('small',null,[...activeSegment.text].length+' / '+lineLimit),
-                  h('button',{type:'button',disabled:editingLocked||!canMerge,onClick:()=>updateSentences(activeSegment.first,nextSegment.last,
+                  alreadySplit ? h('button',{type:'button',disabled:editingLocked,onClick:()=>{
+                    const first=activeCue.wordIndices[0],last=activeCue.wordIndices.at(-1),edit=wordEdits[first];
+                    updateSentences(first,last,[{first,last,text:edit.replacement+edit.split.rightText,joinSplit:true}],'cue-'+first);
+                  }},t('joinSubtitleHalves')) : h('button',{type:'button',disabled:editingLocked||!canMerge,onClick:()=>updateSentences(activeSegment.first,nextSegment.last,
                     [{first:activeSegment.first,last:nextSegment.last,text:activeSegment.text+nextSegment.text}],activeSegment.id)},t('mergeNext')),
-                  h('button',{type:'button',disabled:editingLocked||activeSegment.words.length<2,
+                  h('button',{type:'button',disabled:editingLocked||activeSegment.words.length<2||splitUnavailable||cutIllegal||caretAtEdge||alreadySplit,
                     onMouseDown:e=>e.preventDefault(),onClick:splitSentence},t('splitSentence')),
-                  h('button',{type:'button',disabled:editingLocked,onClick:()=>updateSentences(activeSegment.first,activeSegment.last,
+                  splitBlockReason ? h('small',{role:'status'},t(splitReasonKey),
+                    authoredDerivation?.state === 'failed' && /^[A-Z0-9_:-]{1,100}$/.test(authoredDerivation.reason ?? '')
+                      ? ` (${authoredDerivation.reason})` : null) : null,
+                  suggestedCaret !== null ? h('button',{type:'button',onClick:()=>{
+                    const input=sentenceInput.current;
+                    if(input){input.focus();input.setSelectionRange(suggestedCaret,suggestedCaret);recordCaret(activeSegment.id,input);}
+                  }},t('moveToSplit')+' '+activeSegment.text.slice(0,suggestedCaret)+'｜'+activeSegment.text.slice(suggestedCaret)) : null,
+                  h('button',{type:'button',disabled:editingLocked||alreadySplit,onClick:()=>updateSentences(activeSegment.first,activeSegment.last,
                     [{...activeSegment,text:'',deleted:true}],null)},t('deleteSentence'))) : null,
-                work.proofread.paging?.nextOffset != null ? h('button',{type:'button',disabled:work.sections?.proofreading==='loading',
+                work.proofread.paging?.nextOffset != null ? h('button',{type:'button',disabled:work.sections?.proofreading==='loading'||sectionError?.reloadTimeline,
                   onClick:()=>setProofreadOffset(work.proofread.paging.nextOffset)},t('loadMoreDialogue')):null,
-                !editedRanges.length ? h(sentenceMode?'details':'fieldset',{className:'bsdr-words'},
-                  h(sentenceMode?'summary':'legend',null,t(sentenceMode?'wordDetails':'selectedWords')),
-                  activeSegment.words.map(word=>h('label',{key:word.wordIndex,title:qcTime(word.startSeconds)+'–'+qcTime(word.endSeconds)},
-                    h("input", { type: "text", "aria-label": t("word") + " " + (word.wordIndex + 1), maxLength: 240, readOnly: work.proofread.revisionTarget !== undefined,
-                  disabled: !validWorkVersion(work.selectedVersion) || actionBusy || musicBusy || musicPending || subtitleUncertain || renderUncertain,
-                  'aria-invalid': Object.hasOwn(wordEdits, word.wordIndex) && !validSubtitleText(wordEdits[word.wordIndex].replacement),
-                  'aria-describedby': replacements.length && !subtitleInputValid ? id + '-subtitle-error' : undefined,
-                  value: wordEdits[word.wordIndex]?.replacement ?? word.text, onChange: event => {
-                    const value = event.target.value, next = { ...wordEdits };
-                    if (value === word.text) delete next[word.wordIndex];
-                    else next[word.wordIndex] = { ...word, replacement: value };
-                    saveWordEdits(next);
-                  } })))) : null),
+                sentenceUndo.current?.steps.length && !editingLocked ? h('button',{type:'button',onClick:()=>{
+                  const history=sentenceUndo.current,previous=history.steps.pop();history.typing=null;saveWordEdits(previous.edits);
+                  setSelectedSegment(previous.focus);setEditingSentence(previous.focus);
+                }},t('undoSentence')):null),
               h('section',{className:'bsdr-segment-preview','aria-label':t('segmentPreview')},
                 h('h4',null,t('segmentPreview')),
                 masterFile ? h(WorkVideo,{playerRef:masterPlayer,controls:true,preload:'metadata',className:'bsdr-work-preview',
-                  'aria-label':t('sourceAudio'),src:masterFile.downloadUrl,
+                  'aria-label':t('sourceAudio'),src:masterFile.downloadUrl,fallbackSrc:playable(masterFile,true)?.downloadUrl,
+                  onLoadedMetadata:()=>{takeOverVisibleMedia(masterFile.downloadUrl);seekPreviewToSelection();},
+                  onCanPlay:()=>{takeOverVisibleMedia(masterFile.downloadUrl);setMediaFailed(false);setMediaWithdrawn(false);seekPreviewToSelection();},
+                  onError:()=>{setMediaFailed(true);},
                   onTimeUpdate:event=>{if(segmentEnd.current!==null && event.currentTarget.currentTime>=segmentEnd.current){
-                    const end=segmentEnd.current;segmentEnd.current=null;event.currentTarget.pause();event.currentTarget.currentTime=end;}}}):h('p',null,t('previewUnavailable')),
+                    const end=segmentEnd.current;segmentEnd.current=null;event.currentTarget.pause();event.currentTarget.currentTime=end;}}}):h(WorkVideoPreview,{work,delivery,deliveryKey,reverifyFiles,t}),
                 h('div',{className:'bsdr-preview-controls'},h('time',null,qcTime(activeSegment.start)+'–'+qcTime(activeSegment.end)),
-                  h('button',{type:'button',disabled:!masterFile,onClick:()=>{
+                  h('button',{type:'button',disabled:!masterFile||mediaWithdrawn,onClick:()=>{
                     const player=masterPlayer.current;
-                    if(player){setPlayFailed(false);player.currentTime=activeSegment.start;segmentEnd.current=activeSegment.end;
-                      player.play().catch(()=>{segmentEnd.current=null;setPlayFailed(true);});}
+                    if(player){
+                      // T6-PRELOAD-01 (r5): a media that already failed is not played again. The failure
+                      // is presented instead of a second attempt that could only fail the same way,
+                      // and the entry stops being an action for this card.
+                      if(player.error||mediaFailed){setMediaFailed(true);setMediaWithdrawn(true);return;}
+                      setPlayFailed(false);
+                      // T6-PRELOAD-01: the stop boundary belongs to this attempt alone. A late rejection of
+                      // an older attempt never clears the newest selection's boundary and reports no failure.
+                      const attempt=++playAttempt.current;
+                      player.currentTime=activeSegment.start;segmentEnd.current=activeSegment.end;
+                      player.play().catch(()=>{
+                        if(playAttempt.current!==attempt)return;
+                        segmentEnd.current=null;setPlayFailed(true);
+                        // T6-PRELOAD-01 (r5): the media itself failed, not the gesture. The entry stops
+                        // being an action; a refusal that is not a media failure stays retryable.
+                        if(player.error){setMediaFailed(true);setMediaWithdrawn(true);}});}
                   }},t('playSegment'))),
-                playFailed ? h('p',{role:'status'},t('previewUnavailable')) : null,
+                playFailed||mediaFailed ? h('p',{role:'status'},t('previewUnavailable')) : null,
                 selectedChanges.length ? h('div',{className:'bsdr-preview-controls'},
                   h('button',{type:'button','aria-pressed':showOriginal,onClick:()=>setShowOriginal(true)},t('beforeText')),
                   h('button',{type:'button','aria-pressed':!showOriginal,onClick:()=>setShowOriginal(false)},t('afterText'))) : null,
@@ -5073,35 +7003,148 @@ function createOriginalRecoveryPanel({ React, readError }) {
                   h('h4',null,t('subtitleDiff')+' · '+replacements.length),
                   h('ul',null,editedWords.map(word=>h('li',{key:word.wordIndex},
                     h('small',null,qcTime(word.startSeconds)+'–'+qcTime(word.endSeconds)),
-                    h('del',{'aria-label':t('beforeText')},word.text),h('ins',{'aria-label':t('afterText')},word.deleted?t('deletedSentence'):word.replacement))))):null)) : editedRanges.length ? h('p',{role:'status'},t('emptyTrack')) : null,
-            replacements.length && !subtitleInputValid
-              ? h('p', { id: id + '-subtitle-error', role: 'alert' }, sentenceMode ? t(editedRanges.some(row=>!row.deleted && !row.replacement.trim())?'emptySentence':'sentenceLength').replace('{limit}',String(lineLimit)) : t('subtitleInputInvalid')) : null,
+                    h('del',{'aria-label':t('beforeText')},word.text),h('ins',{'aria-label':t('afterText')},word.deleted?t('deletedSentence'):word.replacement))))):null)) : h(React.Fragment,null,
+                editedRanges.length ? h('p',{role:'status'},t('emptyTrack')) : null,
+                // T6-PRELOAD-01 (r5): the embedded final-video preview of the subtitle area shows the media
+                // of the subtitle identity that this open confirmed. A prepared open is confirmed by the cheap
+                // identity read of this round that built its landing; a cold open is confirmed by the read that
+                // answered, and a read that only answered afterwards confirms it in the same way. An identity
+                // that is still being read, that was refused or that the Host reported as unverifiable owns no
+                // media: no stale src and no frame of one is shown in the subtitle area. The verified file entry
+                // of the final video is a separate action and stays available.
+                // T6-PRELOAD-01 (r5): the guard above belongs to the subtitle preview. The frame picker
+                // of the post-processing recovery is a separate action of the original operation: it shows
+                // the verified final file of the current authorized version and only while that operation
+                // may pick a frame for it. It owns its own player, so the subtitle guard does not cover it
+                // and no frame of an unconfirmed subtitle identity is shown for it either.
+                finalFile || work.delivery?.artifacts?.some(item=>item.kind==='video') || delivery?.state==='rejected'
+                  ? h('section',{className:'bsdr-segment-preview','aria-label':t('finalVideoFile')},
+                    (firstScreen.current?.fromPreparation
+                      ? firstScreen.current?.landing?.work?.proofread?.state
+                      : (firstScreen.current?.landing?.work?.proofread?.state ?? firstScreen.current?.subtitleState)) === 'available'
+                      ? h(WorkVideoPreview,{video,fallbackSrc:playable(video,true)?.downloadUrl,work,delivery,deliveryKey,reverifyFiles,playerRef:sourceFramePlayer,t})
+                      : needsSourceFrame
+                      ? h(WorkVideoPreview,{video,fallbackSrc:playable(video,true)?.downloadUrl,work,delivery,deliveryKey,reverifyFiles,playerRef:sourceFramePlayer,t})
+                      : null,
+                    canFinishSource ? h('button',{type:'button',disabled:actionBusy,onClick:finishSource},
+                      t(work.postprocess.coverFrame?'continueSavedFrame':'resumeCoverFrame')) : null) : null),
+            subtitleBlocked && !subtitleInputValid
+              ? h('p', { id: id + '-subtitle-error', role: 'alert' }, draftLocked ? t(work.proofread.paging?.nextOffset!=null?'splitDraftPage':'splitDraftUnknown')
+                : splitTextChanged ? t('splitDraftText') : sentenceMode ? t(editedRanges.some(row=>!row.deleted && !row.replacement.trim())?'emptySentence':'sentenceLength').replace('{limit}',String(lineLimit)) : t('subtitleInputInvalid')) : null,
+            h(SourceProofStatus, { proof: work.proofread.sourceProof, t }),
             work.proofread.state !== 'available' && work.sections?.proofreading === 'ready'
               ? h('p', { role: 'status' }, t('timelineUnavailable'), ' ', h('code', null, work.proofread.reason)) : null,
-            h('details',{className:'bsdr-proof-evidence'},h('summary',null,t('proofEvidence')),
-            work.proofread.master ? h(React.Fragment, null, h("h4", null, t("originalMaster")), h("ul", null, asset(work.proofread.master))) : null,
-            work.proofread.transcripts.length ? h(React.Fragment, null, h("h4", null, t("transcripts")),
-              h("ul", null, work.proofread.transcripts.map(asset))) : null,
-            h("ul", null, work.proofread.checks.map(check => h("li", { key: check.code },
-              check.code + ": " + status(check.state), check.reason ? h("p", null, check.reason) : null))))) : null,
-          tab === 'publishing' && work.sections?.publishing === 'ready' ? h(React.Fragment, null,
-            h('p', {className:'bsdr-work-meta'}, 'V' + work.selectedVersion,
-              work.publicationReadAt ? h(React.Fragment, null, ' · ', t('publicationRecordsReadAt'), ' ',
-                h('time', {dateTime:work.publicationReadAt,'aria-label':t('publicationRecordsReadAt')}, readableTime(work.publicationReadAt,t))) : null),
+            editedWords.length && !editingLocked ? h('button',{type:'button',onClick:()=>{sentenceUndo.current=null;saveWordEdits({});}},t('discardSubtitleEdits')) : null,
+            work.proofread.revisionTarget!==undefined ? h('button',{type:'button',onClick:()=>{
+              const n=work.proofread.revisionTarget;setVersion(n);onVersionChange?.(workId,n);
+            }},t('timelineVersion')+' V'+work.proofread.revisionTarget):null),
+          h('section',{id:id+'-music','data-section':'music',className:'bsdr-proof-section'},h('h4',null,t('workMusic')),
+            h('fieldset',{disabled:actionBusy||!ownerEpoch||!editStyle?.audio||!work.sourceSessionAvailable,className:'bsdr-proof-music'},
+              h('div',{className:'bsdr-proof-track'},h('span',{className:'bsdr-audio-mark','aria-hidden':true},'♫'),h('span',{className:'bsdr-track-name'},draft.musicName||(music.mode==='selected'?t('workMusicSet'):t('noMusicChoice'))),
+                h('button',{type:'button',onClick:()=>musicInput.current?.click()},t('chooseWorkMusic')),
+                h('input',{ref:musicInput,hidden:true,type:'file',accept:'audio/*','aria-label':t('chooseWorkMusic'),onChange:e=>{
+                  const file=e.target.files?.[0];e.target.value='';if(!file)return;
+                  if(file.size<=0||!file.name.trim()||(file.type&&!file.type.startsWith('audio/'))){setActionMessage({error:true,text:t('workMusicInvalidFile')});return;}
+                  patchDraft({music:{mode:'selected',volume},file,musicName:file.name,draftRefs:undefined});
+                }}),
+                h('button',{type:'button',disabled:music.mode!=='selected',onClick:()=>patchDraft({music:{mode:'none'},file:undefined,musicName:'',draftRefs:undefined})},t('removeWorkMusic'))),
+              h('label',{className:'bsdr-music-volume'},t('workMusicVolume'),
+                h('input',{type:'range',min:0,max:2,step:.01,value:volume,disabled:music.mode!=='selected',
+                  'aria-label':t('workMusicVolume'),onChange:e=>patchDraft({music:{...music,volume:Number(e.target.value)},draftRefs:undefined})}),
+                h('output',null,Math.round(volume*100)+'%')),
+              musicChange ? h('button',{type:'button',onClick:()=>patchDraft({music:baseMusic,file:undefined,musicName:'',draftRefs:undefined})},t('workMusicDiscard')) : null)),
+          h('section',{id:id+'-covers','data-section':'covers',className:'bsdr-proof-section'},h('div',{className:'bsdr-proof-hgroup'},h('h4',null,t('coversShort')),Object.keys(coverTitles).length?h('small',null,t('proofTitlePending')):null),
+            h('div',{className:'bsdr-proof-titles'},['title','subtitle'].map(key=>h('label',{key},t(key==='title'?'proofTitle':'proofSubtitle'),
+              h('input',{type:'text',value:titles[key],disabled:actionBusy||!draftKey,onChange:e=>patchDraft({[key]:e.target.value}),
+                ...(key==='subtitle'?{'aria-label':t('proofSubtitle'),'aria-describedby':id+'-cover-subtitle-count','aria-invalid':coverSubtitleTooLong && changedCoverTitles}: {})}),
+              key==='subtitle'?h('small',{id:id+'-cover-subtitle-count'},
+                coverSubtitleCount+' / '+coverSubtitleLimit,
+                coverSubtitleTooLong && changedCoverTitles?' · '+t('proofSubtitleLimit').replace('{limit}',String(coverSubtitleLimit)):''):null))),
+            h('section',{'aria-label':t('verifiedCovers')},h('div',{className:'bsdr-proof-hgroup'},h('h4',null,t('verifiedCovers')),verifiedCovers.length?h('small',null,t('proofCoverCount').replace('{n}',String(verifiedCovers.length))):null),
+              canCompleteCovers ? h('button',{type:'button',disabled:actionBusy,onClick:()=>void runLocalAction(canReconcileCovers ? original :
+                {action:'repair',targets:missingCovers,coverRevision:{}})},t(canReconcileCovers?'reconcilePlatformCovers':'completePlatformCovers')) : null,
+              verifiedCovers.length ? h('div',{className:'bsdr-proof-gallery'},Object.entries(PUBLISH_PLATFORM_NAMES).map(([platform,name])=>{
+                const group=verifiedCovers.filter(({asset})=>asset.platform===platform);
+                return group.length?h('div',{key:platform,className:'bsdr-proof-pair'},h('strong',null,name),
+                  h('div',null,['vertical','horizontal'].map(direction=>{
+                    const item=group.find(({asset})=>asset.orientation===direction);
+                    if(!item)return null;
+                    const {file}=item;
+                    return h('button',{type:'button',key:direction,'aria-haspopup':'menu',disabled:fileBusy,
+                      onClick:()=>void fileAction(file,'open'),onContextMenu:e=>openFileMenu(e,file),
+                      onKeyDown:e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))openFileMenu(e,file);}},
+                      h(VerifiedCoverThumbnail,{key:canonical([ownerEpoch,work.workId,work.selectedVersion,file.relativePath,file.sha256]),
+                        url:file.downloadUrl,alt:name+' · '+t(direction)}),h('small',null,t(direction)));
+                  }))):null;
+              })):h('p',{role:'status'},delivery?.state==='verifying'||completeBusy||!completeScope?t('validating'):t('filesUnavailable'))),
+            coverEdits.length===1?h(ParentCoverPreview,{key:canonical([ownerEpoch,workId,work.selectedVersion,coverEdits[0].operationId,finalFile.relativePath,finalFile.sha256]),
+              readWorks,workId,version:coverEdits[0].baseVersion,videoPath:finalFile.relativePath,videoSha:finalFile.sha256,
+              platform:missingCovers[0].platform,orientation:missingCovers[0].orientation,ownerEpoch,t}):null,
+            rejectedRows.length ? h('ul', {className:'bsdr-rejected-files','aria-label':t('deliveryFileRejected')},
+              rejectedRows.map(row => h('li', {key:canonical([row.relativePath,row.sha256,row.code])},
+                h('strong', null, row.platform && Object.hasOwn(PUBLISH_PLATFORM_NAMES,row.platform) && ['vertical','horizontal'].includes(row.orientation)
+                  ? PUBLISH_PLATFORM_NAMES[row.platform] + ' · ' + t(row.orientation) : t('actualArtifacts')),
+                h('p', {className:'bsdr-hash'}, row.relativePath),
+                h('p', {role:'alert'}, rejectedFileText(row))))) : null,
+            delivery?.state==='rejected'||delivery?.rejected?.length || (fileMessage?.error && !verifiedCovers.length) ? h('button',{type:'button',onClick:reverifyFiles},t('reverifyFiles')):null),
+          (work.inheritedTechnicalQc || work.outcome?.measurements?.renderer?.technicalQc) ? h(TechnicalQc,{work,t}) : null,
+          h('section',{id:id+'-records','data-section':'records',className:'bsdr-proof-section'},h('h4',null,t('recordList')),
+          // F05: the same Host subtitle-source facts the summary shows, in this card's own visible area and DTO.
+          work.outcome?.subtitleSource||work.outcome?.subtitleSamples?.length
+            ? h('div',{className:'bsdr-subtitle-source'},h(SubtitleSourceEvidence,{work,t})) : null,
+          publicationError?h(React.Fragment,null,
+            h('p',{role:'alert'},publicationError.message,h('button',{type:'button',onClick:()=>setSectionRetry(v=>v+1)},t('retryRead'))),
+            publicationError.previewUnavailable?h('ul',{className:'bsdr-publication-rows'},
+              publicationItems.filter(item=>item.archivedReports?.length || userObservationFor(work,item)).map(item=>h('li',{key:publicationRowKey(item)},
+                h('h4',null,PUBLISH_PLATFORM_NAMES[item.platform]??item.platform),
+                h(PublicationObservation,{item,t,observation:userObservationFor(work,item)})))):null):
+          work.sections?.publishing === 'ready' ? h(React.Fragment, null,
             publicationItems.length ? h('ul', { className: 'bsdr-publication-rows' }, publicationItems.map(item => {
               const copy = item.preview?.copy ?? work.publishing?.plannedCopy?.[item.platform];
               const publishedVideo = item.videoSha256 ?? item.preview?.video?.sha256;
-              return h('li', { key: canonical([item.platform, item.account]) },
+              const numberedAttempt = item.platform === 'kuaishou' && item.status === 'NOT_SUBMITTED' && item.priorNoWriteAttempts?.length
+                && Number.isSafeInteger(item.attempt) && item.attempt > 1;
+              const submission = ['SUBMITTED','UNDER_REVIEW','SUBMITTED_PRESENT','SUBMITTED_PROCESSING','SUBMITTED_UNDER_REVIEW'].includes(item.status)
+                ? t('submittedSummary') : publicationStatusText(item.status,t);
+              return h('li', { key: publicationRowKey(item) },
                 h('h4', null, PUBLISH_PLATFORM_NAMES[item.platform] ?? item.platform ?? t('unknown')),
-                h('p', null, publicationStatusText(item.status, t)),
-                publicationFacts([['account', item.account], ['publishVisibility', item.preview?.visibility ?? item.visibility],
+                h(PublicationObservation,{item,t,observation:userObservationFor(work,item)}),
+                // F11: one original operation is read only when the user picks it; nothing is read before that.
+                item.intentId && item.account && typeof readWorks === 'function' ? h('button', { type: 'button', className: 'bsdr-read-original-operation',
+                  onClick: () => { void (async () => {
+                    let refusal = null;
+                    try {
+                      const response = await readWorks({ action: 'readPublication', workId: work.workId, version: work.selectedVersion,
+                        platform: item.platform, account: item.account, intentId: item.intentId }, undefined, ownerEpoch);
+                      if (!response || response.ok !== true) refusal = response?.error?.code ?? 'READ_REFUSED';
+                    } catch (error) { refusal = error?.code ?? error?.message ?? 'READ_REFUSED'; }
+                    setReadRefusal(refusal === null ? null : { intentId: item.intentId, code: String(refusal) });
+                    setSectionRetry(count => count + 1);
+                  })(); } }, t('readThisOriginalOperation')) : null,
+                readRefusal && readRefusal.intentId === item.intentId ? h('p', { role: 'alert', className: 'bsdr-read-refusal' },
+                  t('readRefusedThisTime') + ' · ', h('code', null, readRefusal.code), ' · ' + t('shownInformationIsEarlier')) : null,
+                h('details',null,h('summary',null,numberedAttempt ? fill(t('attemptNotSubmitted'),{attempt:item.attempt}) :
+                  item.status === 'NO_PUBLICATION_EVIDENCE' ? t('publicationDetails') : submission),
+                ['UNDER_REVIEW','SUBMITTED_UNDER_REVIEW','SUBMITTED_PROCESSING'].includes(item.status) ? publicationFacts([['publishing',publicationStatusText(item.status,t)]]) : null,
+                item.priorNoWriteAttempts?.length ? h('dl',{className:'bsdr-overview-facts'},
+                  h('dt',null,t('previousPublishAttempts')),item.priorNoWriteAttempts.map(prior=>h('dd',{key:prior.intentId},
+                    fill(t('previousNoWrite'),{attempt:prior.attempt}),' · ',h('code',null,prior.intentId)))) : null,
+                work.publicationReadAt ? h('time',{'aria-label':t('publicationRecordsReadAt'),dateTime:work.publicationReadAt},readableTime(work.publicationReadAt,t)) : null,
+                item.platform === 'wechat_channels' ? h(PublishBrowserAction, {
+                  key: canonical([ownerEpoch,work.workId,work.selectedVersion,item.intentId ?? null]),
+                  target: { sessionId:work.sourceSessionId, ownerEpoch, workId:work.workId, version:work.selectedVersion,
+                    ...(item.intentId ? {intentId:item.intentId} : {}) }, t,
+                  onManagementRead: () => setSectionRetry(count => count + 1),
+                }) : null,
+                publicationFacts([['account', item.account], [item.visibility ? 'publishVisibility' : 'plannedPublishVisibility', item.visibility ?? item.preview?.visibility],
                   [item.platform === 'wechat_channels' ? 'shortTitle' : 'publishTitle', copy?.shortTitle ?? copy?.title],
                   ['publishDescription', copy?.description ?? copy?.text], ['publishTopics', copy?.topics?.join(' ')]]),
                 item.reason && item.reason!==item.status ? h(EvidenceReason,{code:item.reason,t}) : null,
-                h('details', null, h('summary',null,t('publicationDetails')),
                   publicationFacts([['managementVerification', item.managementVerification ? publicationStatusText(item.managementVerification,t) : t('notVerified')],
                     ['publishIntent',item.intentId], ['observedAt',item.at ? readableTime(item.at,t) : null], ['evidenceId', item.evidenceId],
+                    ['laterRead', laterReadText(item, t)],
                     [publishedVideo ? 'publicationVideo' : 'localFinal', publishedVideo || video?.sha256]]),
+                item.laterRead?.reason && item.laterRead.reason!==item.laterRead.status ? h(EvidenceReason,{code:item.laterRead.reason,t,informational:true}) : null,
                 item.preview?.state === 'available' || item.preview?.state === 'partial'
                   ? h(PublicationPreview, { work, item, t })
                   : h('div', { className: 'bsdr-publication-covers' }, (work.delivery?.artifacts ?? []).filter(asset =>
@@ -5113,96 +7156,26 @@ function createOriginalRecoveryPanel({ React, readError }) {
                     }))),
                 copyChangeAllowed(item, recordedPublications) ? editPublication(item) :
                   h('p', { className: 'bsdr-publish-copy-hint' }, t(publishCopyHintKey(item.status))));
-            })) : h(React.Fragment, null, h('p', null, publicationStatusText(work.publishing?.reason,t)), editPublication(null))) : null,
-          tab === "diagnostics" && work.sections?.progress==='ready' ? h("div", null,
-            !diagnosticItems.length ? h('p', null, t(work.diagnostics?.items?.length ? 'noDiagnosticsInCategory' : 'noRecordedDiagnostics')) : null,
-            diagnosticTab === "regression" ? h(React.Fragment, null,
-              h(StageEvidence,{value:work.progress.stage,t}),
-              work.availableVersion!==work.selectedVersion && validWorkVersion(work.availableVersion)
-                ? h('p', null, t('preservedVersion') + ': V' + work.availableVersion) : null,
-              operations.length ? h('section', null, h('h4',null,t('repairHistory')),operations.map((item, index) => h('details', { key: item.operationId + ':' + index },
-                h('summary', null,'V' + item.baseVersion + ' → V' + item.resultVersion + ' · ' + (versionCommitUnknown && item.resultVersion === work.selectedVersion ? t('commitUnknownState') : workState(item.status, t))),
-                h(RequestScope, { item, t }), h(WorkOutcome, { value: item.outcome, status: item.status, version: item.resultVersion, t }),
-                h('button', { type: 'button', disabled: actionBusy || musicBusy || musicPending || versionCommitUnknown || !canCheckRecorded(item),
-                  title: t(canCheckRecorded(item) ? 'checkRecordedHint' : 'recordedUnavailable'),
-                  onClick: () => { void invoke(item.request.action, {}, item); } }, t('checkRecordedOperation'))))) : null,
-              h('details', null, h('summary', null, t('currentChecks')),
-              work.proofread.checks.length ? h('ul', null, work.proofread.checks.map(check => h('li', { key: check.code },
-                rejectionCode(check.code) && t(check.code)===check.code ? h(EvidenceReason,{code:check.code,t,label:t('recordedCheck')+': '+status(check.state)})
-                  : t(check.code) + ': ' + status(check.state),
-                check.reason ? h(EvidenceReason,{code:check.reason,t,informational:true}) : null))) : h('p', null, t('unknownSection')),
-              h(WorkOutcome, { value: work.outcome, status: selectedStatus, version: work.selectedVersion, t, unknownKey: 'verificationUnknown' })),
-              work.progress.actions.some(item=>item.reason) ? h('details',null,h('summary',null,t('suggestedAction')),
-                work.progress.actions.filter(item => item.reason).map(item => h('div', { key: item.action }, t(item.action), h(EvidenceReason,{code:item.reason,t})))) : null) : null,
-            diagnosticItems.length ? h("ul", {className:'bsdr-diagnostic-list'}, diagnosticItems.map((item, index) => h("li", { key: item.eventId ?? index },
-              // D4-VC: failures read as Chinese text with the safe code, never the raw code alone.
-              h('strong',null,t('diagnosticKind_' + item.kind) === 'diagnosticKind_' + item.kind ? item.kind : t('diagnosticKind_' + item.kind)),
-              h(EvidenceReason,{code:item.code,context:item.details,informational:!['failed','submission_unknown'].includes(item.kind),t}),
-              h("p", null, readableTime(item.at, t)),
-              work.sourceTaskId ? h('p', null, t('sourceTask') + ' ' + work.sourceTaskId) : null,
-              h(StageEvidence,{value:item.details?.stage,t}),
-              item.eventId ? h('small', null, t('evidenceId') + ' ' + item.eventId) : null,
-              item.message ? h('p', null, item.message) : null,
-              h('p',null,t('diagnosticRedacted')),
-              work.sourceSessionAvailable ? h(SourceConversationLink,{workId:work.workId,version:work.selectedVersion,readSourceConversation,returnSource,t}):
-                h('p',null,t('SOURCE_SESSION_UNAVAILABLE'))))) : null) : null,
-          tab === "delivery" ? h(React.Fragment, null,
-            h("p", { role: delivery?.state === 'rejected' || delivery?.rejected?.length ? "alert" : "status" }, deliveryStatusText(delivery, deliveryKey, t)),
-            verifiedCovers.length ? h('section',{'aria-label':t('verifiedCovers')},h('h4',null,t('verifiedCovers')),
-              h('div',{className:'bsdr-cover-gallery'},verifiedCovers.map(({asset,file})=>{
-                const label=PUBLISH_PLATFORM_NAMES[asset.platform]+' · '+t(asset.orientation);
-                return h('figure',{key:file.token},h('img',{src:file.downloadUrl,alt:label,loading:'lazy',decoding:'async'}),h('figcaption',null,label));
-              }))) : null,
-            h('div',{className:'bsdr-delivery-facts'},h(TechnicalQc,{work,t}),h(VersionEvidence,{work,publicationItems,t})),
-            delivery?.state === 'verified' && delivery.key === deliveryKey && delivery.files.length ? h("ul", null, delivery.files.map(file => {
-              const declared = work.delivery?.artifacts?.find(item => item.sha256 === file.sha256 && item.relativePath === file.relativePath);
-              return h('li', { key: file.token },
-              h('strong', null, file.name),
-              h('p', null, [t(declared?.declarationKind ?? declared?.kind ?? file.kind), declared?.platform && (PUBLISH_PLATFORM_NAMES[declared.platform] ?? declared.platform),
-                declared?.orientation && t(declared.orientation), Number.isSafeInteger(file.bytes) ? formatBytes(file.bytes) : null,
-                t('verifiedFile')].filter(Boolean).join(' · ')),
-              h(FileDetails, {path:file.relativePath, sha256:file.sha256, t}),
-              h("div", { className: "bsdr-file-actions" }, deliveryFileActions(file, delivery, deliveryKey).map(action =>
-                h("button", { key: action, type: "button", disabled: fileBusy, onClick: () => { void fileAction(file, action); } },
-                  t({ open: 'open', quicktime: 'quicktime', save: 'download', finder: 'finder' }[action])))));
-            })) : delivery?.state === 'verified' ? h("p", null, t("filesUnavailable")) : null,
-            delivery?.state === 'verified' && delivery.key === deliveryKey && delivery.rejected?.length ? h("ul", { className: "bsdr-rejected-files", "aria-label": t('deliveryFileRejected') },
-              delivery.rejected.map(row => h("li", { key: row.relativePath + ':' + row.sha256 },
-                h("strong", null, row.relativePath.split('/').at(-1) || row.relativePath),
-                h(FileDetails, {path:row.relativePath, sha256:row.sha256, t}),
-                h("p", { role: "note" }, deliveryRejectedFileText(row, t))))) : null,
-            fileMessage ? h("p", { role: fileMessage.error ? "alert" : "status" }, fileMessage.text) : null) : null,
-          null),
-          tab === "progress" || tab === "proofreading" || tab === "delivery" || (tab === "diagnostics" && diagnosticTab === "regression")
-            || (tab === "publishing" && publicationItems.some(item => item.platform && item.account))
-            ? h('footer', { className: 'bsdr-actions' },
-              tab === "delivery" ? h("button", { type: "button", disabled: fileBusy || delivery?.state === 'verifying' || !validWorkVersion(work.selectedVersion),
-                onClick: reverifyFiles }, t('reverifyFiles')) : null,
-              tab === "progress" && (work.postprocess||!work.generation||['COLLECTION_STOPPED','COLLECTION_DEADLINE_REACHED'].includes(work.generation.status?.phase)) ? actionButton("resumeGeneration") : null,
-              tab === "proofreading" ? h(React.Fragment, null,
-                sentenceUndo.current?.steps.length>0 && sentenceUndo.current.key===subtitleDraftKey && !editingLocked ? h('button',{type:'button',onClick:()=>{
-                  const history=sentenceUndo.current, previous=history.steps.pop();history.typing=null;saveWordEdits(previous.edits);
-                  setSelectedSegment(previous.focus);setEditingSentence(previous.focus);
-                }},t('undoSentence')):null,
-                replacements.length && !subtitleUncertain ? h('button', { type: 'button', disabled: actionBusy, onClick: () => {sentenceUndo.current=null;saveWordEdits({});} }, t('discardSubtitleEdits')) : null,
-                work.proofread.revisionTarget !== undefined ? h('button', { type: 'button', disabled: actionBusy || subtitleUncertain,
-                  onClick: () => {
-                    if (musicGuard.current()) {
-                      setVersion(work.proofread.revisionTarget); onVersionChange?.(workId, work.proofread.revisionTarget);
-                    }
-                  } }, t('timelineVersion') + ' V' + work.proofread.revisionTarget)
-                  : actionButton("reviseSubtitle", { replacements }, !subtitleInputValid)) : null,
-              tab === "diagnostics" ? actionButton("repair") : null,
-              tab === "publishing" ? publicationItems.filter(item => item.platform && item.account).map((item, index) =>
-                h('div', { key: index, className: 'bsdr-publication-action' }, h('small', null, item.platform + " · " + item.account),
-                  actionButton("readPublication", { platform: item.platform, account: item.account }))) : null) : null),
-        error ? h("p", { role: "alert" }, t("detailFailed") + ": " + error) : null,
-        tab !== "delivery" && (delivery?.state === 'rejected' || delivery?.rejected?.length) && delivery.key === deliveryKey ? h("p", { role: "alert" }, deliveryStatusText(delivery, deliveryKey, t)) : null,
-        actionBusy ? h("p", { role: "status" }, t("actionRunning")) : null,
-        actionMessage ? h("p", { role: actionMessage.error ? "alert" : "status" }, actionMessage.text) : null);
+            })) : h(React.Fragment, null, h('p', null, publicationStatusText(work.publishing?.reason,t)), editPublication(null))) : null),
+          fileMessage?h('p',{role:fileMessage.error?'alert':'status'},fileMessage.text):null),
+          h('footer',{className:'bsdr-actions bsdr-proof-footer'},
+            [['save','onlySaveCorrections'],['render','saveAndProduce'],['publish','saveProducePublish']].map(([mode,label])=>
+              h('button',{key:mode,type:'button','data-proof-action':mode,disabled:mode==='save'?cannotSave:cannotMake,
+                onClick:()=>void saveCorrections(mode)},t(mode==='render' && failedDraft ? 'remakeLocalSubtitle' : label))))),
+        fileMenu ? h('div',{ref:menuNode,role:'menu',className:'bsdr-menu bsdr-work-file-menu',
+          style:{left:fileMenu.x,top:fileMenu.y},onKeyDown:e=>{
+            const items=Array.from(menuNode.current.querySelectorAll('button'));
+            if(e.key==='Escape'||e.key==='Tab'){setFileMenu(null);fileMenu.trigger.focus();}
+            if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(items.indexOf(e.target)+(e.key==='ArrowDown'?1:items.length-1))%items.length]?.focus();}
+          }},deliveryFileActions(fileMenu.file,delivery,deliveryKey).map(a=>
+            h('button',{type:'button',role:'menuitem',key:a,onClick:()=>{setFileMenu(null);void fileAction(fileMenu.file,a);}},
+              t({open:'openCoverFile',quicktime:'quicktime',save:'exportCoverFile',finder:'showCoverFinder'}[a]))),
+            finalPin && fileMenu.file===finalFile ? h('button',{type:'button',role:'menuitem',onClick:()=>{setFileMenu(null);finalPicker.current?.click();}},t('relocateFile')):null):null,
+        draft.loadError?h('p',{role:'alert'},t('draftUnavailable')):null,
+        actionMessage?h('p',{role:actionMessage.error?'alert':'status'},actionMessage.text):null);
     }
 
-    const inject = ["slots", "locale", "uiConversation", "remote", "remote.videoSettings", "remote.commands", "uiWorkspace", "fileUpload", "layout", "sidebarRight", "sidebarRightTabs", "sessions"];
+    const inject = ["slots", "locale", "uiConversation", "remote", "remote.schedule", "remote.videoSettings", "remote.commands", "uiWorkspace", "fileUpload", "layout", "sidebarRight", "sidebarRightTabs", "sessions"];
     // BEGIN PB-01 PUBLISH CONFIRM CARD
     // Publishing previews are read-only. Native human dialogue is the only
     // confirmation path; this renderer never creates or revokes authorization.
@@ -5222,7 +7195,41 @@ function createOriginalRecoveryPanel({ React, readError }) {
       publishCardConversationNote: '当前会员记住的授权在新对话和重启后仍有效。回复“撤销发布授权”可恢复逐次确认。',
       publishCardHistorical: '这是历史发布卡，不能用于确认。请让员工在对话中重新核对当前作品和授权状态。',
       publishCardPrior: '这条作品已有发布记录，再次发布可能重复。要接着原任务，请让员工续接原任务。',
+      browserCheck: '检查发布浏览器',
+      browserOpen: '打开发布浏览器',
+      browserReconnect: '重新连接',
+      browserLogin: '扫码登录视频号',
+      browserPlatformLogin: '打开平台登录页',
+      browserPlatform: '选择登录平台',
+      browserPlatformReady: '平台账号已登录',
+      browserPlatformLoginRequired: '平台账号需要登录',
+      browserPlatformLoginOpened: '已打开平台登录页',
+      browserReady: '已登录视频号',
+      browserNeedsLogin: '视频号登录已失效',
+      browserClosed: '发布浏览器未打开',
+      browserDebugAddressInvalid: '发布浏览器返回的本机调试地址无效',
+      browserReconnectOriginal: '请打开原发布浏览器，再重新连接',
+      browserUnresponsive: '发布浏览器无响应',
+      browserCannotPublish: '当前账号无发布权限',
+      browserUnknown: '暂未读到登录状态',
+      browserMatch: '账号匹配',
+      browserMismatch: '与原账号不同',
+      browserUnverified: '原账号待核对',
+      browserUnbound: '原任务未绑定平台账号',
+      browserQrOpened: '已打开视频号助手',
+      browserLocalDraft: '本地草稿',
+      browserLocalDraftUnavailable: '本地草稿暂无法读取',
+      browserDraftBound: '已记录原发布页',
+      browserOpenDraft: '查看原平台草稿',
+      browserManagementDraft: '已在视频号管理页定位原草稿',
+      browserDraftOpened: '已打开原草稿',
+      browserPageLost: '原页已关闭，本地草稿仍在',
+      browserManagement: '仅查原发布记录',
+      browserReadManagement: '查看管理页记录',
+      browserDraftUnverified: '原页草稿待核对',
       publishLoginTitle: '发布前需要登录', publishLoginChromeTitle: '发布浏览器未打开',
+      publishExtensionTitle: '发布浏览器扩展未连接', publishExtensionStatus: '浏览器连接未确认',
+      publishExtensionNext: '请检查扩展与当前受控浏览器的连接，恢复后再继续原任务。',
       publishLoginNothingYet: '在所有选中的平台都登录之前，不会上传到任何平台；登录后会自动继续，不需要再说一遍。',
       publishLoginNotAutomatic: '在所有选中的平台都登录之前，不会上传到任何平台。登录后，计划下次运行时会继续；也可以登录后告诉员工继续。' });
     Object.assign(en, { publishAuthorization: 'Publishing consent', publishCardTitle: 'Publishing details (read-only)', publishCardPlan: 'Scheduled publishing details',
@@ -5232,7 +7239,41 @@ function createOriginalRecoveryPanel({ React, readError }) {
       publishCardConversationNote: 'Saved consent applies to this member across conversations and restarts. Reply “撤销发布授权” to confirm each publication again.',
       publishCardHistorical: 'This is a historical card and cannot confirm a publish. Ask the employee to check the current work and authorization in the chat.',
       publishCardPrior: 'This work has previous publishing records. Publishing again may create a duplicate. Ask the employee to resume the original task when appropriate.',
+      browserCheck: 'Check publishing browser',
+      browserOpen: 'Open publishing browser',
+      browserReconnect: 'Reconnect',
+      browserLogin: 'Scan to sign in',
+      browserPlatformLogin: 'Open platform sign-in page',
+      browserPlatform: 'Choose sign-in platform',
+      browserPlatformReady: 'Signed in',
+      browserPlatformLoginRequired: 'Sign-in required',
+      browserPlatformLoginOpened: 'Platform sign-in page opened',
+      browserReady: 'Signed in to Channels',
+      browserNeedsLogin: 'Channels sign-in expired',
+      browserClosed: 'Publishing browser is closed',
+      browserDebugAddressInvalid: 'The publishing browser returned an invalid local debugging address',
+      browserReconnectOriginal: 'Open the original publishing browser and reconnect',
+      browserUnresponsive: 'The publishing browser is unresponsive',
+      browserCannotPublish: 'Publishing unavailable for this account',
+      browserUnknown: 'Sign-in status unavailable',
+      browserMatch: 'Original account matched',
+      browserMismatch: 'Different from original account',
+      browserUnverified: 'Original account unverified',
+      browserUnbound: 'No platform account bound to this task',
+      browserQrOpened: 'Channels sign-in page opened',
+      browserLocalDraft: 'Local draft',
+      browserLocalDraftUnavailable: 'Local draft unavailable',
+      browserDraftBound: 'Original editor recorded',
+      browserOpenDraft: 'View original platform draft',
+      browserManagementDraft: 'Original draft located in Channels dashboard',
+      browserDraftOpened: 'Original draft opened',
+      browserPageLost: 'Original page unavailable. Local draft retained.',
+      browserManagement: 'Check original post record',
+      browserReadManagement: 'Check creator dashboard',
+      browserDraftUnverified: 'Draft identity unverified',
       publishLoginTitle: 'Log in before publishing', publishLoginChromeTitle: 'The publishing browser is not open',
+      publishExtensionTitle: 'The publishing browser extension is disconnected', publishExtensionStatus: 'Browser connection unconfirmed',
+      publishExtensionNext: 'Reconnect the extension to the controlled browser, then continue the original task.',
       publishLoginNothingYet: 'Nothing is uploaded to any platform until every selected platform is logged in; publishing continues by itself after you log in.',
       publishLoginNotAutomatic: 'Nothing is uploaded to any platform until every selected platform is logged in. After you log in, the next scheduled run continues, or tell the employee to continue.' });
 
@@ -5262,14 +7303,16 @@ function createOriginalRecoveryPanel({ React, readError }) {
       }
       const card = value?.card;
       // PB-08 login card: information only (it grants nothing), so its text may come from the tool result.
-      if ((value?.status === "LOGIN_REQUIRED" || value?.status === "CHROME_REQUIRED") && value.schema_version === PUBLISH_LOGIN_SCHEMA) {
+      if (["LOGIN_REQUIRED", "CHROME_REQUIRED", "EXTENSION_REQUIRED"].includes(value?.status) && value.schema_version === PUBLISH_LOGIN_SCHEMA) {
         const platforms = object(value.preflight?.platforms) ? Object.entries(value.preflight.platforms)
           .filter(([platform, row]) => Object.hasOwn(PUBLISH_PLATFORM_NAMES, platform) && object(row))
           .map(([platform, row]) => ({ platform, status: String(row.status ?? "UNKNOWN").slice(0, 40),
             account_name: typeof row.account_name === "string" ? row.account_name.slice(0, 120) : null,
+            extension_disconnected: row.error_code === 'PUBLISH_EXTENSION_DISCONNECTED',
             login_page_opened: value.login?.opened_login_pages?.[platform] === true })) : [];
         return { login_id: typeof value.login?.login_id === "string" ? value.login.login_id.slice(0, 64) : `seq-${event.seq}`,
           kind: "login", status: value.status, message: typeof value.message === "string" ? value.message.slice(0, 400) : "", platforms, seq: event.seq,
+          ...(value.status === 'CHROME_REQUIRED' && value.code === 'CDP_RESPONSE_INVALID' ? { debug_address_invalid: true } : {}),
           resumes_automatically: value.login?.resumes_automatically === true };
       }
       if (value?.status !== "CONFIRMATION_REQUIRED" || !object(card) || card.schema_version !== PUBLISH_CARD_SCHEMA ||
@@ -5294,8 +7337,8 @@ function createOriginalRecoveryPanel({ React, readError }) {
         .filter(row => HEX64.test(row.task_id ?? ""));
     }
 
-    async function postPublishSupport(body) {
-      const response = await fetch(PUBLISH_SUPPORT_ROUTE, { method: "POST", credentials: "same-origin",
+    async function postPublishSupport(body, signal) {
+      const response = await fetch(PUBLISH_SUPPORT_ROUTE, { method: "POST", credentials: "same-origin", signal,
         headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) throw Object.assign(new Error(payload?.error?.message || `HTTP ${response.status}`), { code: payload?.error?.code });
@@ -5436,7 +7479,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
           const support = (card.stops ?? []).map(stop => h(PublishSupportCard,
             { key: `${card.card_id ?? card.stop_id}-${stop.platform}`, stop, sessionId: props.sessionId }));
           if (card.kind === "support") return support;
-          return [card.kind === "login" ? h(PublishLoginCard, { key: `login-${card.login_id}`, card, t: props.t })
+          return [card.kind === "login" ? h(PublishLoginCard, { key: `login-${card.login_id}`, card, sessionId:props.sessionId, t: props.t })
             : h(PublishConfirmCard, { key: card.card_id, preview: card.kind === "dialogue" ? card.preview : null,
               message: card.kind === "dialogue" ? card.message : "", t: props.t }), ...support];
         }));
@@ -5446,14 +7489,68 @@ function createOriginalRecoveryPanel({ React, readError }) {
     // uploaded until every selected platform passes; the Host continues by itself.
     const PUBLISH_LOGIN_STATUS_TEXT = { READY: "已登录", LOGIN_REQUIRED: "需要扫码登录", CANNOT_PUBLISH: "账号没有发布权限",
       UNKNOWN: "登录状态没能读到", CHROME_UNREACHABLE: "发布浏览器未打开", NOT_SUPPORTED: "暂不支持检查" };
-    function PublishLoginCard({ card, t }) {
-      return h("section", { className: "bsdr-card bsdr-publish-login", "aria-label": t("publishLoginTitle") },
-        h("h3", null, card.status === "CHROME_REQUIRED" ? t("publishLoginChromeTitle") : t("publishLoginTitle")),
+    function PublishBrowserAction({ target, platform = 'wechat_channels', onManagementRead, t }) {
+      const [result,setResult] = React.useState(null), [busy,setBusy] = React.useState(false), [error,setError] = React.useState(null);
+      const inFlight = React.useRef(false);
+      const click = async action => {
+        if (inFlight.current) return;
+        inFlight.current = true; setBusy(true); setResult(null); setError(null);
+        try {
+          const next = await postPublishSupport({ ...target, action });
+          setResult(next);
+          if (action === 'checkManagement' && next.publicationStatus) onManagementRead?.();
+        }
+        catch (failure) { setError(failure.message); }
+        finally { inFlight.current = false; setBusy(false); }
+      };
+      const button = (action,label) => h('button', {type:'button',className:'bsdr-safe-action',disabled:busy,onClick:()=>click(action)},t(label));
+      const match = result?.accountMatch, state = result?.status;
+      const channels = platform === 'wechat_channels';
+      const browserIssue = result?.error_code === 'CDP_RESPONSE_INVALID' ? 'browserDebugAddressInvalid'
+        : result?.error_code === 'PUBLISH_EXTENSION_DISCONNECTED' ? 'publishExtensionTitle' : null;
+      const statusKey = browserIssue ?? {READY:channels?'browserReady':'browserPlatformReady',LOGIN_REQUIRED:channels?'browserNeedsLogin':'browserPlatformLoginRequired',CHROME_UNREACHABLE:result?.reconnect?'browserReconnectOriginal':'browserClosed',
+        BROWSER_UNRESPONSIVE:'browserUnresponsive',CANNOT_PUBLISH:'browserCannotPublish'}[state] ?? 'browserUnknown';
+      const draftKey = {LOCAL:'browserLocalDraft',BOUND:'browserDraftBound',OPENED:'browserDraftOpened',PAGE_LOST:'browserPageLost',
+        MANAGEMENT:'browserManagement',MANAGEMENT_DRAFT:'browserManagementDraft',UNVERIFIED:'browserDraftUnverified'}[result?.draft];
+      return h('div',{className:'bsdr-publish-browser'},
+        button('checkBrowser',result?.reconnect?'browserReconnect':'browserCheck'),
+        state==='CHROME_UNREACHABLE' && !result.reconnect ? button('openBrowser','browserOpen') : null,
+        state==='LOGIN_REQUIRED' ? button('loginBrowser',channels?'browserLogin':'browserPlatformLogin') : null,
+        result?.draft==='BOUND' ? button('openDraft','browserOpenDraft') : null,
+        result?.draft==='MANAGEMENT' ? button('checkManagement','browserReadManagement') : null,
+        result ? h('p',{role:'status'},t(statusKey),
+          state==='READY' && (result.accountName || result.accountId) ? ' · '+[result.accountName,result.accountId].filter(Boolean).join(' / ') : '',
+          state==='READY' ? ' · '+t(({MATCH:'browserMatch',MISMATCH:'browserMismatch',UNKNOWN:'browserUnverified',UNBOUND:'browserUnbound'})[match] ?? 'browserUnverified') : '',
+          result.expectedAccount && match==='MISMATCH' ? ' ('+result.expectedAccount+')' : '',
+          result.loginOpened ? ' · '+t(channels?'browserQrOpened':'browserPlatformLoginOpened') : '', draftKey ? ' · '+t(draftKey) : '',
+          result.publicationStatus ? ' · '+publicationStatusText(result.publicationStatus,t) : '') : null,
+        result?.localDraft ? h('details',null,h('summary',null,t('browserLocalDraft')+' · V'+target.version+' · '+result.localDraft.title),
+          h('p',{className:'bsdr-text-preview'},result.localDraft.description)) : null,
+        result?.draftUnavailable ? h('p',{role:'status'},t('browserLocalDraftUnavailable')) : null,
+        error ? h('p',{role:'alert'},error) : null);
+    }
+
+    function PublishLoginCard({ card, sessionId, t }) {
+      const [selection, setSelection] = React.useState(null);
+      const extension = card.status === "EXTENSION_REQUIRED";
+      const actionable = extension ? card.platforms.filter(row => row.status === 'LOGIN_REQUIRED') : card.platforms;
+      const browserPlatform = actionable.find(row => row.platform === selection)
+        ?? actionable.find(row => row.platform === 'wechat_channels') ?? actionable[0];
+      const chromeTitle = card.debug_address_invalid ? "browserDebugAddressInvalid" : "publishLoginChromeTitle";
+      const title = t(extension ? "publishExtensionTitle" : card.status === "CHROME_REQUIRED" ? chromeTitle : "publishLoginTitle");
+      const platformStatusText = card.debug_address_invalid ? { ...PUBLISH_LOGIN_STATUS_TEXT, CHROME_UNREACHABLE: t("browserUnknown") } : PUBLISH_LOGIN_STATUS_TEXT;
+      return h("section", { className: "bsdr-card bsdr-publish-login", "aria-label": title },
+        h("h3", null, title),
         h("p", { role: "status", className: "bsdr-warn" }, card.message),
         card.platforms.length ? h("ul", null, card.platforms.map(row => h("li", { key: row.platform },
-          `${PUBLISH_PLATFORM_NAMES[row.platform]}：${PUBLISH_LOGIN_STATUS_TEXT[row.status] ?? row.status}` +
+          `${PUBLISH_PLATFORM_NAMES[row.platform]}：${row.extension_disconnected ? t("publishExtensionStatus") : platformStatusText[row.status] ?? row.status}` +
           `${row.status === "LOGIN_REQUIRED" && row.login_page_opened ? "（已在发布浏览器中打开登录页）" : ""}${row.account_name ? `（${row.account_name}）` : ""}`))) : null,
-        h("p", { className: "bsdr-meta" }, t(card.resumes_automatically ? "publishLoginNothingYet" : "publishLoginNotAutomatic")));
+        sessionId && actionable.length > 1 ? h('select', {'aria-label':t('browserPlatform'),value:browserPlatform.platform,
+          onChange:event=>setSelection(event.target.value)}, actionable.map(row=>h('option',
+          {key:row.platform,value:row.platform},PUBLISH_PLATFORM_NAMES[row.platform]))) : null,
+        sessionId && browserPlatform ? h(PublishBrowserAction,
+          {key:sessionId+'-'+card.seq+'-'+browserPlatform.platform,target:{sessionId,eventSeq:card.seq,platform:browserPlatform.platform},platform:browserPlatform.platform,t}) : null,
+        h("p", { className: "bsdr-meta" }, t(extension ? "publishExtensionNext" : card.resumes_automatically ? "publishLoginNothingYet" : "publishLoginNotAutomatic")));
     }
     // END PB-01 PUBLISH CONFIRM CARD
 
@@ -5487,11 +7584,16 @@ function createOriginalRecoveryPanel({ React, readError }) {
       return h('section', { className: 'bsdr-card', role: 'alert', 'aria-label': '就绪检查未通过' },
         h('h3', null, edit ? '剪辑就绪检查未通过' : '生成就绪检查未通过'),
         h('p', null, '就绪检查有未通过或未核验的项目。请先核对原任务的执行状态和费用；已有请求或结果未知时，只查询原操作，按原入口的当前状态继续。'),
-        h('ul', null, readiness.items.filter(item => item.state !== 'ready').map((item, index) => h('li', { key: item.id + ':' + index, 'data-state': item.state },
+        h('ul', null, readiness.items.filter(item => item.state !== 'ready').map((item, index) => {
+          const videoModels = item.page === 'models' && (['provider', 'credential', 'ark_credential'].includes(item.id)
+            || item.id === 'role_avatar_voice' && item.code === 'PROVIDER_BINDING_UNAVAILABLE');
+          return h('li', { key: item.id + ':' + index, 'data-state': item.state },
           h('strong', null, (READINESS_ITEMS[item.id] ?? '其他检查项') + (item.subject ? ' · ' + item.subject : '')),
           '：' + (item.state === 'blocked' ? '未通过' : '未核验') + (item.detail ? ' · ' + item.detail : '') + '（CODE：' + item.code + '）',
           item.state === 'blocked' && typeof openPage === 'function'
-            ? h('button', { type: 'button', onClick: () => openPage(item.page) }, '去修复：' + READINESS_PAGES[item.page]) : null))));
+            ? h('button', { type: 'button', onClick: () => videoModels ? openPage('characters', { tab: 'videoModels' }) : openPage(item.page) },
+              '去修复：' + (videoModels ? '视频模型' : READINESS_PAGES[item.page])) : null);
+        })));
     }
     Object.assign(zh,{technicalEditFailed:"剪辑未完成",technicalGenerationFailed:"生成未完成",
       technicalProviderRejected:"供应商拒绝了本次请求，具体原因尚未确认。",
@@ -5588,6 +7690,36 @@ function createOriginalRecoveryPanel({ React, readError }) {
         h("button", { type: "button", disabled: state.kind === "busy", onClick: run }, state.kind === "busy" ? "正在导出诊断信息…" : "导出诊断信息"),
         state.text ? h("p", { role: state.kind === "error" ? "alert" : "status" }, state.text) : null);
     }
+    function MaintenanceHandoffCard({block, phase, sessionId, exportDiagnostics}) {
+      const [copied, setCopied] = React.useState(false);
+      const [copyError, setCopyError] = React.useState(false);
+      let value;
+      if (phase === 'result' && block?.content?.length === 1 && block.content[0]?.type === 'text') {
+        try { value = JSON.parse(block.content[0].text); } catch { /* An incomplete tool result has no established receipt. */ }
+      }
+      if (!value || value.schema_version !== 'baishang-maintenance-handoff.v2' || value.status !== 'GENERATED' ||
+          value.source?.session_id !== sessionId || !/^[a-f0-9]{64}$/u.test(value.handoff_id))
+        return h('span', null, phase === 'result' ? '本地诊断未生成' : '正在生成本地诊断');
+      const d=value.diagnostic, safeId=x=>typeof x==='string' && /^[a-z0-9][a-z0-9_:-]{0,159}$/iu.test(x)
+        && !/^(?:sk-|ark-|Bearer|1[3-9]\d{9}$)/iu.test(x)?x:null;
+      const data={ handoffId:value.handoff_id, sessionId:safeId(sessionId), turn:Number.isSafeInteger(d?.turn)?d.turn:null,
+        taskId:safeId(d?.task_id), operationId:safeId(d?.operation_id), buildId:safeId(d?.build_id), sourceRevision:safeId(d?.source_revision),
+        errorCodes:(Array.isArray(d?.error_codes)?d.error_codes:[]).filter(x=>typeof x==='string' && /^[A-Z][A-Z0-9_]{2,95}$/u.test(x)),
+        evidence:(Array.isArray(d?.evidence)?d.evidence:[]).filter(x=>Number.isSafeInteger(x?.seq) && /^[a-f0-9]{64}$/u.test(x?.sha256 ?? ''))
+          .map(x=>({seq:x.seq,sha256:x.sha256})), delivery:value.external_delivery==='NOT_SENT'?'NOT_SENT':'UNKNOWN',
+        receipt:value.acknowledgement==='NOT_ACKNOWLEDGED'?'NOT_ACKNOWLEDGED':'UNKNOWN', deployment:value.deployment==='NOT_APPLIED'?'NOT_APPLIED':'UNKNOWN' };
+      return h('section', {className:'bsdr-card'}, h('strong',null,'本地诊断已生成'),
+        h('p',null,data.delivery==='NOT_SENT'?'尚未发送给技术人员':'发送状态待核对'),
+        h('p',null,data.receipt==='NOT_ACKNOWLEDGED'?'技术人员尚未确认接收':'技术接收状态待核对'),
+        h('p',null,data.deployment==='NOT_APPLIED'?'修复尚未部署':'部署状态待核对'),
+        data.buildId && h('code',null,data.buildId), data.sourceRevision && h('code',null,data.sourceRevision),
+        h('button',{type:'button',onClick:async()=>{
+          try {await navigator.clipboard.writeText(JSON.stringify(data,null,2));setCopied(true);setCopyError(false);}
+          catch {setCopyError(true);}
+        }},'复制脱敏诊断'),
+        copied && h('span',{role:'status'},'已复制脱敏诊断'), copyError && h('span',{role:'alert'},'复制失败，请使用导出。'),
+        h(DiagnosticsExportButton,{sessionId,exportDiagnostics}));
+    }
     function TechnicalFailureSlot(props) {
       const t=props.t??(key=>zh[key]);
       const failures=props.turn?.data?.get?.(TECHNICAL_FAILURE_KEY);
@@ -5609,6 +7741,10 @@ function createOriginalRecoveryPanel({ React, readError }) {
         h(DiagnosticsExportButton,{sessionId:props.sessionId,exportDiagnostics:props.exportDiagnostics}))));
     }
     function apply(ctx) {
+      Object.assign(zh,{proofreadMaking:'正在按修正制作…',proofreadMade:'本地制作完成',proofreadPublishQueued:'发布请求已进入原对话',
+        proofreadPublishTargets:'发布平台',proofreadSendPublish:'继续发布',proofreadNext:'新版本',proofreadThenPublish:'制作后发布'});
+      Object.assign(en,{proofreadMaking:'Rendering saved corrections…',proofreadMade:'Local render complete',proofreadPublishQueued:'Publication requested in this chat',
+        proofreadPublishTargets:'Publish to',proofreadSendPublish:'Continue publishing',proofreadNext:'New version',proofreadThenPublish:'Publish after rendering'});
       ctx.uiConversation.events.register(runReportDefinition);
       ctx.uiConversation.events.register(deliveryDefinition);
       ctx.uiConversation.events.register(publishConfirmDefinition);
@@ -5619,9 +7755,22 @@ function createOriginalRecoveryPanel({ React, readError }) {
       const runReportScopes = new Map(), runReportScopeListeners = new Set(), runReportRequests = new Map();
       const subscribeRunReportScope = listener => { runReportScopeListeners.add(listener); return () => runReportScopeListeners.delete(listener); };
       let serviceEpoch = 0, disposed = false, worksLifetime = new AbortController(), generationLifetime = new AbortController();
+      // T6-PRELOAD-01 (r4): the identity of the member session. The reads of the first screen run in
+      // parallel and would each ask the Host for the same session binding. A running identity is shared
+      // by every read that waits for it and a settled identity of the same owner and session is reused.
+      // The live grant version is not affected by that: the Host checks the owner epoch of every request
+      // and the revision of the grant of the session on every request.
+      const identitySession = { key: null, value: null, job: null, jobKey: null, controller: null };
+      const identityKey = request => {
+        if (request.action !== 'readIdentity') return null;
+        const access = ctx.uiWorkspace.directoryAccess.getSnapshot();
+        return canonical([access.ownerKey ?? null, access.generation ?? null, serviceEpoch]);
+      };
       const invalidateWorks = reason => { serviceEpoch++; worksLifetime.abort(new Error(reason)); worksLifetime = new AbortController();
         runReportScopes.clear(); for (const listener of runReportScopeListeners) listener();
-        for(const [key,job] of sharedReads)if(!job.generation){job.controller.abort(new Error(reason));sharedReads.delete(key);} };
+        for(const [key,job] of sharedReads)if(!job.generation){job.controller.abort(new Error(reason));sharedReads.delete(key);}
+        identitySession.key = null; identitySession.value = null; identitySession.jobKey = null;
+        identitySession.job = null; identitySession.controller?.abort(); identitySession.controller = null; };
       const invalidateGeneration = reason => { generationLifetime.abort(new Error(reason)); generationLifetime = new AbortController();
         for(const [key,job] of sharedReads)if(job.generation){job.controller.abort(new Error(reason));sharedReads.delete(key);} };
       const serviceIdentity = value => value?.[Symbol.for('cordis.original')] ?? value;
@@ -5632,13 +7781,37 @@ function createOriginalRecoveryPanel({ React, readError }) {
       }, 'video cards lifetime');
       const readHostIdentity = async (request, signal, current, expectedEpoch) => {
         current();
-        const identity = await ctx.remote.videoSettings.call(request, signal);
-        current();
-        if (!identity.ok || !identity.value?.ok) throw workError(identity.value?.error ?? identity.error, 'IDENTITY_READ_FAILED');
-        if (identity.value.action !== request.action || !['read','readIdentity'].includes(request.action)) throw new Error('IDENTITY_READ_FAILED');
-        if (!productionText(identity.value.ownerKey) || !productionText(identity.value.ownerEpoch)
-            || (expectedEpoch !== undefined && identity.value.ownerEpoch !== expectedEpoch)) throw new Error('MEMBER_CHANGED');
-        return identity;
+        const settle = identity => {
+          current();
+          if (!identity.ok || !identity.value?.ok) throw workError(identity.value?.error ?? identity.error, 'IDENTITY_READ_FAILED');
+          if (identity.value.action !== request.action || !['read','readIdentity'].includes(request.action)) throw new Error('IDENTITY_READ_FAILED');
+          if (!productionText(identity.value.ownerKey) || !productionText(identity.value.ownerEpoch)
+              || (expectedEpoch !== undefined && identity.value.ownerEpoch !== expectedEpoch)) throw new Error('MEMBER_CHANGED');
+          return identity;
+        };
+        const key = identityKey(request);
+        if (key === null) return settle(await ctx.remote.videoSettings.call(request, signal));
+        // T6-PRELOAD-01 (r4): a running identity is shared by every read of the same owner and session.
+        if (identitySession.jobKey === key && identitySession.job) {
+          const job = identitySession.job;
+          const identity = await job;
+          const settled = settle(identity);
+          if (identitySession.job === job) { identitySession.key = key; identitySession.value = settled; identitySession.job = null; identitySession.jobKey = null; }
+          return settled;
+        }
+        // T6-PRELOAD-01 (r4): a settled identity of the same owner and session is reused. The owner epoch
+        // of the request and the revision of the grant are checked by the Host on every request, so the
+        // live grant version and the file identity are never taken from a cache.
+        if (identitySession.key === key && identitySession.value) return settle(identitySession.value);
+        const controller = new AbortController();
+        const job = ctx.remote.videoSettings.call(request, controller.signal);
+        identitySession.controller = controller; identitySession.job = job; identitySession.jobKey = key;
+        let identity;
+        try { identity = await job; }
+        finally { if (identitySession.job === job) { identitySession.job = null; identitySession.jobKey = null; identitySession.controller = null; } }
+        const settled = settle(identity);
+        identitySession.key = key; identitySession.value = settled;
+        return settled;
       };
       const performWorks = async (request, signal, expectedEpoch, knownGeneration = false,traceId,onStage) => {
         request = { ...request };
@@ -5987,7 +8160,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
           throw new Error('MUSIC_DRAFT_MISMATCH');
         const request = { action: 'repair', workId: selected.workId, version: selected.version, musicOnly:true,
           draftRefs: [{ draftId: patched.draftId, version: patched.version }] };
-        return { request: JSON.parse(JSON.stringify(request)), submit: () => {
+        return { request: JSON.parse(JSON.stringify(request)), music: structuredClone(style.audio.music), submit: () => {
           current();
           return readWorks(request, signal, selected.ownerEpoch);
         } };
@@ -6107,8 +8280,261 @@ function createOriginalRecoveryPanel({ React, readError }) {
         // ask a second leave question after the fresh source observation.
         ctx.uiWorkspace.openSession(latest.sourceConversation.sessionId, navigation, target.prompt === undefined
           ? undefined : { prompt: target.prompt, whenDraftExists: 'append' });
-        return latest;
+        return { ...latest, navigated:true };
       };
+      const pendingPublications=new Map();
+      const publishProofread = async (result,platforms) => {
+        if(!['READY','SELECT_PLATFORMS'].includes(result.publication)||!platforms.length
+            ||platforms.some(id=>!Object.hasOwn(PUBLISH_PLATFORM_NAMES,id))
+            ||(result.publication==='READY'&&canonical(result.platforms)!==canonical(platforms)))
+          throw new Error('PUBLICATION_BINDING_UNAVAILABLE');
+        const signal=worksLifetime.signal;
+        const source=await readSourceConversation(result,signal);
+        if(source.ownerKey!==result.ownerKey||source.sourceConversation.sessionId!==result.sessionId)
+          throw new Error('SOURCE_BINDING_INVALID');
+        const detail=await readWorks({action:'detail',projection:'basic',workId:result.workId,version:result.version},signal,source.ownerEpoch);
+        if(detail.work?.displayId!==result.displayId||!detail.work.identities.workOperations.some(op=>
+          op.operationId===result.operationId&&op.resultVersion===result.version&&op.baseVersion===result.baseVersion&&op.status==='COMPLETED'))
+          throw new Error('RECEIPT_MISMATCH');
+        const text='请只把作品 '+result.displayId+' 的 V'+result.version+' 发布到'+platforms.map(id=>PUBLISH_PLATFORM_NAMES[id]).join('、')+'。';
+        const key=canonical([source.ownerKey,result.sessionId,result.operationId]);
+        let submission=pendingPublications.get(key);
+        if(!submission){
+          submission=ctx.sessions.using(result.sessionId,{source:'videoCard',signal},ref=>
+            ref.binding.session.prompt([{type:'text',text}], 'queue',signal,'proofread-publish-'+result.operationId));
+          pendingPublications.set(key,submission);
+        }
+        try{
+          const reply=await submission;
+          if(!reply.ok||reply.value?.accepted!==true)throw new Error(reply.error?.message??'PUBLISH_REQUEST_UNCONFIRMED');
+        }finally{if(pendingPublications.get(key)===submission)pendingPublications.delete(key);}
+      };
+      let proofreadFocus=null;
+      const runProofread=async({request,publish,displayId},signal)=>{
+        const lifetime=worksLifetime.signal;
+        const source=await returnSource(request,signal);
+        if(!source.navigated||source.ownerEpoch!==request.ownerEpoch)throw new Error('SOURCE_BINDING_INVALID');
+        lifetime.throwIfAborted();
+        const {sessionId}=source.sourceConversation;
+        const card=ctx.sidebarRight.active();
+        if(card?.kind===panelKey)ctx.sidebarRight.hide(card.id);
+        const focusId=crypto.randomUUID();
+        proofreadFocus={focusId,sessionId,lifetime};
+        const output=await ctx.sessions.using(sessionId,{source:'videoCard',signal:lifetime},()=>
+          ctx.remote.commands.execute(sessionId,'/proofread-video '+JSON.stringify({request,publish,focusId,displayId}),[],lifetime));
+        const command=output?.value?.result;
+        if(!output?.ok||command?.kind!=='success')throw new Error(command?.text??output?.error?.message??'WORK_RESULT_UNCONFIRMED');
+        const result=JSON.parse(command.text);
+        if(result.ownerKey!==source.ownerKey||result.sessionId!==sessionId||result.workId!==request.workId
+          ||result.baseVersion!==request.version||result.operationId!==request.operationId||result.status!=='COMPLETED'
+          ||!validWorkVersion(result.version)||result.version<=request.version)throw new Error('RECEIPT_MISMATCH');
+        lifetime.throwIfAborted();
+        view.actions.changed();
+        if(publish&&result.publication==='READY'){
+          await publishProofread(result,result.platforms);return {...result,publication:'QUEUED'};
+        }
+        return result;
+      };
+      function ProofreadResult({node,sessionId,t}){
+        const [chosen,choose]=React.useState([]),[sending,send]=React.useState(false),[sent,accepted]=React.useState(false);
+        const [error,failed]=React.useState(null);
+        let result;
+        if(node.outcome?.kind==='success'){
+          try{result=JSON.parse(node.outcome.text);}catch{/* A historical result may have no readable receipt. */}
+        }
+        const feed=ctx.sessions.binding(sessionId)?.eventSource;
+        const row=React.useRef(null);
+        // T6-PRELOAD-01 (r5): the account state can change while the result is on screen. The card of the
+        // work is closed then and its content is withdrawn, so this entry tells the user what happened.
+        const [memberChanged,setMemberChanged]=React.useState(false);
+        React.useEffect(()=>{
+          const access=ctx.uiWorkspace.directoryAccess;
+          if(typeof access?.getSnapshot!=='function'||typeof access?.subscribe!=='function')return;
+          const before=access.getSnapshot();
+          const listener=()=>{const next=access.getSnapshot();
+            if(next.ownerKey!==before.ownerKey||next.allowed!==before.allowed)setMemberChanged(true);};
+          const off=access.subscribe(listener);
+          return()=>off();
+        },[]);
+        const sourceEvent=React.useSyncExternalStore(
+          React.useCallback(listener=>feed?.subscribe(listener)??(()=>{}),[feed]),
+          React.useCallback(()=>feed?.getSnapshot().entries.findLast(({event})=>event.data?.commandId===node.commandId
+            &&(event.type==='plugin:delivery-results/proofread-source' || (event.type==='command/run'
+              &&event.data.name==='proofread-video' &&event.data.source?.kind==='user' &&typeof event.data.args==='string')))?.event,[feed,node.commandId]));
+        const source=React.useMemo(()=>{
+          if(sourceEvent?.type==='plugin:delivery-results/proofread-source')return sourceEvent.data;
+          if(!sourceEvent)return;
+          try{
+            const anchor=JSON.parse(sourceEvent.data.args);
+            if(typeof anchor?.focusId==='string' && /^[a-f\d-]{36}$/i.test(anchor.focusId)
+              && Number.isSafeInteger(anchor.version) && typeof anchor.publish==='boolean'
+              && (anchor.displayId===undefined || typeof anchor.displayId==='string' && /^\d{12}$/.test(anchor.displayId))
+              && Object.keys(anchor).every(key=>['focusId','version','publish','displayId'].includes(key)))return anchor;
+          }catch{/* Historical commands can have no readable display arguments. */}
+        },[sourceEvent]);
+        React.useEffect(()=>{
+          const focus=proofreadFocus,element=row.current;
+          if(!element||!focus||focus.sessionId!==sessionId||focus.focusId!==source?.focusId||focus.lifetime.aborted)return;
+          const win=element.ownerDocument.defaultView;
+          // Let the enclosing chat restore its saved reading position before revealing this one row.
+          const frame=win.requestAnimationFrame(()=>{
+            if(proofreadFocus!==focus||focus.lifetime.aborted||!element.isConnected)return;
+            proofreadFocus=null;
+            element.scrollIntoView({block:'nearest',behavior:'instant'});
+          });
+          return ()=>win.cancelAnimationFrame(frame);
+        },[sessionId,source?.focusId]);
+        // T6-PRELOAD-01: a completed result prepares its own version's sealed proofread projection as soon as it is
+        // registered, so the card opened from it continues the same preparation instead of starting cold.
+        React.useEffect(()=>{
+          if(result?.status!=='COMPLETED'||result.sessionId!==sessionId||!productionText(result.workId)||!validWorkVersion(result.version))return;
+          const controller=new AbortController();
+          // Both pages and the media of this exact version are prepared before any click: the first page, then
+          // the page its own paging announces, then the verified delivery files that carry the first frame.
+          // T6-PRELOAD-01 (r5): the preparation of this version is shared by every mounted entry of it. It
+          // lives as long as one of its users is mounted: unmounting one of them does not take it away
+          // from the others that still need it. The last user that leaves withdraws it, and a change of
+          // the member or of the authority generation withdraws it as well.
+          let release=()=>{};
+          // T6-PRELOAD-01: the preparation is registered before it starts, so a card that opens while it is
+          // still running joins this very job. The two pages and the delivery files are then requested once.
+          const prepare=()=>{
+            const member=ctx.uiWorkspace.directoryAccess.getSnapshot();
+            if(!member?.allowed)return Promise.resolve(null);
+            const key=preparedProofreadKey(result.workId,result.version);
+            const existing=preparedProofreads.get(key);
+            if(existing){
+              // This entry is another user of the preparation that is already running. It holds the
+              // preparation while it is mounted and lets it go when it is unmounted.
+              existing.users=(existing.users??0)+1;
+              release=()=>{ if(existing.users>0)existing.users--; if(existing.users===0)existing.release?.(); };
+              return existing.promise;
+            }
+            const entry={ownerKey:member.ownerKey??null,generation:member.generation??null,workId:result.workId,
+              version:result.version,ownerEpoch:null,state:'pending',pages:[],files:[],rejected:[],promise:null,
+              subtitlesReady:null,pagesReady:null,settleFirst:null,users:1,release:null,scope:'complete'};
+            preparedProofreads.set(key,entry);
+            release=()=>{ if(entry.users>0)entry.users--; if(entry.users===0)entry.release?.(); };
+            entry.release=()=>controller.abort();
+            // T6-PRELOAD-01 (r5): the sentence this session restores is the sentence the warm-up prepares.
+            // The selection of this session is the only state that knows it, and it is bound to this
+            // member, this work, this version and this sealed identity: a selection of another member,
+            // work, version or revision never warms a media.
+            const restoredWarmSeconds=page=>{
+              const selections=typeof subtitleSelections==='undefined'?null:subtitleSelections;
+              if(!selections||!member?.ownerKey||entry.ownerEpoch===null||!page)return null;
+              const key=subtitleSelectionKey(member.ownerKey,entry.ownerEpoch,entry.workId,entry.version,page);
+              const saved=key&&selections.get(key);
+              if(!saved)return null;
+              for(const current of entry.pages){
+                const cue=current.cues?.find(row=>'cue-'+row.wordIndices?.[0]===saved.segmentId);
+                if(cue&&Number.isFinite(cue.start)&&cue.start>=0)return cue.start;
+                const word=current.words?.find(row=>'word-'+row.wordIndex===saved.segmentId);
+                if(word&&Number.isFinite(word.startSeconds)&&word.startSeconds>=0)return word.startSeconds;
+              }
+              return null;
+            };
+            // T6-PRELOAD-01 (r5): the subtitles of this preparation and the media of it are prepared apart.
+            // The identity of this round and the first page behind it are published as soon as they are
+            // there; the remaining pages follow them. The media of the version is read after the subtitles
+            // and never holds them back, so a card that opens while this preparation is still running
+            // joins this very confirmation and this very page instead of reading the projection from the
+            // Host a second time.
+            let publishFirst=null;
+            const firstPublished=new Promise(resolve=>{publishFirst=resolve;});
+            entry.settleFirst=()=>publishFirst(entry.pages[0]??null);
+            entry.subtitlesReady=firstPublished;
+            const subtitles=(async()=>{
+              // T6-PRELOAD-01 (r5): a cold open reuses the complete projection this member persisted for this
+              // exact work and version. The cheap identity read of this round confirms it; a record that does
+              // not match the current identity and the current digests is never used, and the pages are read
+              // from the Host as before.
+              try{
+                const reused=await reusePersistedProjection(readWorks,member,entry,controller.signal);
+                if(!reused){
+                await readPreparedPages(readWorks,entry,controller.signal,true);
+                await completePreparedProofread(readWorks,entry,controller);
+              }
+              }catch(error){ publishFirst(null); throw error; }
+              // A producer that publishes the first page settles it there; one that only returns settles
+              // it here. The first screen of the preparation is the one that is published first.
+              entry.settleFirst();
+            })();
+            entry.pagesReady=subtitles;
+            subtitles.then(async()=>{
+              await entry.filesReady;
+              if(preparedProofreads.get(key)===entry)entry.state='settled';
+            }).catch(error=>{
+              entry.state='failed';
+              if(preparedProofreads.get(key)===entry)preparedProofreads.delete(key);
+            });
+            entry.promise=(async()=>{
+              const first=await firstPublished;
+              if(!first)await subtitles;
+              controller.signal.throwIfAborted();
+              if(preparedProofreads.get(key)!==entry)return null;
+              // T6-PRELOAD-01 (r5): the preparation reads the preview scope: the parent final video
+              // and the full-length derivative bound to it. The complete scope is read when a member
+              // enters a region that needs the complete files.
+              const files=await preparePreviewFiles(readWorks,entry,controller.signal);
+              entry.files=files?.files??[];entry.rejected=files?.rejected??[];
+              entry.scope=files?.preview===true?'preview':'complete';
+              // T6-PRELOAD-01 (r5): the verified frame of the current selection is warmed before the click. The
+              // warm-up is bounded, it never plays and it never reaches a persistent record. It decodes the
+              // media this version plays, chosen by the same rule as the visible preview, so the background
+              // and the foreground never decode two different videos.
+              if(controller.signal.aborted||preparedProofreads.get(key)!==entry)return null;
+              const page=entry.pages[0];
+              // T6-PRELOAD-01 (r5): the media of this version is warmed only while no card of it is
+              // open in the foreground. A card that is open shows the media itself, and a second hidden
+              // read of the same bytes would ask for them again. A preparation that no card has taken
+              // over still warms the frame before the click.
+              warmMediaFrame(proofreadWarmFile(entry.files,entry.playbackDeclaration,page?.playbackSha256),
+                restoredWarmSeconds(page)??page?.cues?.[0]?.start,
+                foregroundCardKey(entry.ownerKey,entry.generation,entry.workId,entry.version));
+              return entry;
+            })().catch(error=>{
+              // A failed job is dropped. It never comes back and it is never reused.
+              entry.state='failed';
+              if(preparedProofreads.get(key)===entry)preparedProofreads.delete(key);
+              throw error;
+            });
+            return entry.promise;
+          };
+          prepare().catch(()=>{});
+          return ()=>{ release(); };
+        },[result?.workId,result?.version,result?.status,sessionId]);
+        const queued=React.useSyncExternalStore(
+          React.useCallback(listener=>feed?.subscribe(listener)??(()=>{}),[feed]),
+          React.useCallback(()=>sent||Boolean(result&&feed?.getSnapshot().entries.some(({event})=>
+            event.type==='user/message'&&event.data.source?.rpcId==='proofread-publish-'+result.operationId)),[feed,result?.operationId,sent]));
+        const scope=source?[source.displayId,'V'+source.version+' → '+t('proofreadNext'),source.publish?t('proofreadThenPublish'):null].filter(Boolean).join(' · ')+' · ':'';
+        if(!node.outcome)return h('section',{ref:row,className:'bsdr-card',role:'status'},scope+t('proofreadMaking'));
+        if(node.outcome.kind==='error')return h('section',{ref:row,className:'bsdr-card',role:'alert'},scope+
+          (rejectionCode(node.outcome.text)?actionErrorText(new Error(node.outcome.text),t):node.outcome.text));
+        if(result?.status!=='COMPLETED'||result.sessionId!==sessionId)return null;
+        const submit=async()=>{
+          if(sending||queued)return;
+          send(true);failed(null);
+          try{await publishProofread(result,result.publication==='READY'?result.platforms:chosen);accepted(true);}
+          catch(reason){failed(reason.message);}finally{send(false);}
+        };
+        return h('section',{ref:row,className:'bsdr-card'},
+          h('strong',null,result.displayId+' · V'+result.version+' · '+t('proofreadMade')),
+          ' ',h('button',{type:'button',onClick:()=>openList(result.workId,result.version)},t('openDetail')),
+          // T6-PRELOAD-01 (r5): the card of the work is closed and its content is withdrawn when the account
+          // state changes. The user is told about it here, in the entry the card was opened from.
+          memberChanged?h('p',{role:'alert',className:'bsdr-detail-error'},
+            t('detailFailed')+': '+presentWorkError({message:'MEMBER_CHANGED'})):null,
+          result.publication==='NONE'?null:queued?h('p',{role:'status'},t('proofreadPublishQueued')):
+            h('fieldset',{disabled:sending},h('legend',null,t('proofreadPublishTargets')),
+              ...Object.keys(PUBLISH_PLATFORM_NAMES).filter(id=>result.publication!=='READY'||result.platforms.includes(id)).map(id=>
+                h('label',{key:id},h('input',{type:'checkbox',disabled:result.publication==='READY',
+                  checked:result.publication==='READY'||chosen.includes(id),
+                  onChange:e=>choose(e.target.checked?[...chosen,id]:chosen.filter(item=>item!==id))}),PUBLISH_PLATFORM_NAMES[id])),
+              h('button',{type:'button',disabled:sending||(result.publication!=='READY'&&!chosen.length),onClick:submit},t('proofreadSendPublish'))),
+          error?h('p',{role:'alert'},error):null);
+      }
       // Service lifetime survives list pagination/filtering and row remounts.
       // Pending IDs remain scoped to the exact account, Host owner epoch and target.
       const playbackOperations=new Map();
@@ -6169,7 +8595,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
         };
         const api = { scopeKey, read: (request, signal) => perform('readRunReport', request, signal),
           subscribe: listener => ctx.remote.$on('runReport/updated', event => {
-            if (!lifetime.aborted) listener(event);
+            const now = ctx.uiWorkspace.directoryAccess.getSnapshot();
+            if (!disposed && !lifetime.aborted && epoch === serviceEpoch && event?.sessionId === sessionId
+              && now.allowed && now.ownerKey === access.ownerKey && now.generation === access.generation) listener(event);
           }),
           requestId: action => {
             const key = JSON.stringify([access.ownerKey, sessionId, action]);
@@ -6184,7 +8612,226 @@ function createOriginalRecoveryPanel({ React, readError }) {
       };
       const subtitleDrafts = new Map();
       const musicDrafts = new Map();
-      const injected = () => ({ subtitleDrafts, musicDrafts, getRunReports, subscribeRunReportScope, readWorks, playWork, readSourceConversation, returnSource, prepareWorkMusic, openWorkCover, generationActions, readPreparations, callPreparation, openList, openLegacy, registerLeaveGuard, beginNavigation,
+      // T6-PRELOAD-01: the selected cue and the settled preparation of one work version live in the plugin,
+      // not in the card. Closing the card and opening it again in the same session keeps both; a different
+      // member, work or version never inherits them.
+      const subtitleSelections = new Map();
+      // T6-PRELOAD-01: one settled preparation per member, authority generation, work and version. The
+      // entry is registered when the preparation starts, so a card that opens while it is still running
+      // joins that very job instead of reading the same pages and files again.
+      const preparedProofreads = new Map();
+      const preparedProofreadKey = (workId, version) => {
+        const member=ctx.uiWorkspace.directoryAccess.getSnapshot();
+        return canonical([member?.ownerKey??null,member?.generation??null,workId??null,version??null]);
+      };
+      // T6-PRELOAD-01 (r5): the preparation of one work version is shared by every user of it. The
+      // restored conversation that names the version and the card that is mounted for it are two users
+      // of one preparation: the pages and the delivery files of that version are requested once. A user
+      // that leaves gives its share back, the last one that leaves withdraws the preparation, and a
+      // change of the member or of the authority generation withdraws it as well.
+      const prepareProofread = (workId,version) => {
+        const member=ctx.uiWorkspace.directoryAccess.getSnapshot();
+        if(!member?.allowed)return null;
+        const key=preparedProofreadKey(workId,version);
+        const existing=preparedProofreads.get(key);
+        if(existing){
+          // This entry is another user of the preparation that is already running. It holds the
+          // preparation while it is mounted and lets it go when it is unmounted.
+          existing.users=(existing.users??0)+1;
+          existing.promise?.catch(()=>{});
+          return {entry:existing,release:()=>{ if(existing.users>0)existing.users--; if(existing.users===0)existing.release?.(); }};
+        }
+        // Both pages and the media of this exact version are prepared before any click: the first page, then
+        // the page its own paging announces, then the verified delivery files that carry the first frame.
+        // T6-PRELOAD-01: the preparation is registered before it starts, so a card that opens while it is
+        // still running joins this very job. The two pages and the delivery files are then requested once.
+        const controller=new AbortController();
+        const entry={ownerKey:member.ownerKey??null,generation:member.generation??null,workId:workId,
+          version:version,ownerEpoch:null,state:'pending',pages:[],files:[],rejected:[],promise:null,
+          subtitlesReady:null,pagesReady:null,settleFirst:null,users:1,release:null,scope:'complete'};
+        preparedProofreads.set(key,entry);
+        const release=()=>{ if(entry.users>0)entry.users--; if(entry.users===0)entry.release?.(); };
+        entry.release=()=>controller.abort();
+        // T6-PRELOAD-01 (r5): the sentence this session restores is the sentence the warm-up prepares.
+        // The selection of this session is the only state that knows it, and it is bound to this
+        // member, this work, this version and this sealed identity: a selection of another member,
+        // work, version or revision never warms a media.
+        const restoredWarmSeconds=page=>{
+          const selections=typeof subtitleSelections==='undefined'?null:subtitleSelections;
+          if(!selections||!member?.ownerKey||entry.ownerEpoch===null||!page)return null;
+          const key=subtitleSelectionKey(member.ownerKey,entry.ownerEpoch,entry.workId,entry.version,page);
+          const saved=key&&selections.get(key);
+          if(!saved)return null;
+          for(const current of entry.pages){
+            const cue=current.cues?.find(row=>'cue-'+row.wordIndices?.[0]===saved.segmentId);
+            if(cue&&Number.isFinite(cue.start)&&cue.start>=0)return cue.start;
+            const word=current.words?.find(row=>'word-'+row.wordIndex===saved.segmentId);
+            if(word&&Number.isFinite(word.startSeconds)&&word.startSeconds>=0)return word.startSeconds;
+          }
+          return null;
+        };
+        // T6-PRELOAD-01 (r5): the subtitles of this preparation and the media of it are prepared apart.
+        // The identity of this round and the first page behind it are published as soon as they are
+        // there; the remaining pages follow them. The media of the version is read after the subtitles
+        // and never holds them back, so a card that opens while this preparation is still running
+        // joins this very confirmation and this very page instead of reading the projection from the
+        // Host a second time.
+        let publishFirst=null;
+        const firstPublished=new Promise(resolve=>{publishFirst=resolve;});
+        entry.settleFirst=()=>publishFirst(entry.pages[0]??null);
+        entry.subtitlesReady=firstPublished;
+        const subtitles=(async()=>{
+          // T6-PRELOAD-01 (r5): a cold open reuses the complete projection this member persisted for this
+          // exact work and version. The cheap identity read of this round confirms it; a record that does
+          // not match the current identity and the current digests is never used, and the pages are read
+          // from the Host as before.
+          try{
+            const reused=await reusePersistedProjection(readWorks,member,entry,controller.signal);
+            if(!reused){
+                await readPreparedPages(readWorks,entry,controller.signal,true);
+                await completePreparedProofread(readWorks,entry,controller);
+              }
+          }catch(error){ publishFirst(null); throw error; }
+          // A producer that publishes the first page settles it there; one that only returns settles
+          // it here. The first screen of the preparation is the one that is published first.
+          entry.settleFirst();
+        })();
+        entry.pagesReady=subtitles;
+        subtitles.then(async()=>{
+          await entry.filesReady;
+          if(preparedProofreads.get(key)===entry)entry.state='settled';
+        }).catch(error=>{
+          entry.state='failed';
+          if(preparedProofreads.get(key)===entry)preparedProofreads.delete(key);
+        });
+        entry.promise=(async()=>{
+          const first=await firstPublished;
+          if(!first)await subtitles;
+          controller.signal.throwIfAborted();
+          if(preparedProofreads.get(key)!==entry)return null;
+          // T6-PRELOAD-01 (r5): the preparation reads the preview scope: the parent final video and
+          // the full-length derivative bound to it. The complete scope is read when a member enters a
+          // region that needs the complete files.
+          const files=await preparePreviewFiles(readWorks,entry,controller.signal);
+          entry.files=files?.files??[];entry.rejected=files?.rejected??[];
+          entry.scope=files?.preview===true?'preview':'complete';
+          // T6-PRELOAD-01 (r5): the verified frame of the current selection is warmed before the click. The
+          // warm-up is bounded, it never plays and it never reaches a persistent record. It decodes the
+          // media this version plays, chosen by the same rule as the visible preview, so the background
+          // and the foreground never decode two different videos.
+          if(controller.signal.aborted||preparedProofreads.get(key)!==entry)return null;
+          const page=entry.pages[0];
+          // T6-PRELOAD-01 (r5): the media of this version is warmed only while no card of it is open
+          // in the foreground. A card that is open shows the media itself, and a second hidden read of
+          // the same bytes would ask for them again. A preparation that no card has taken over still
+          // warms the frame before the click.
+          warmMediaFrame(proofreadWarmFile(entry.files,entry.playbackDeclaration,page?.playbackSha256),
+            restoredWarmSeconds(page)??page?.cues?.[0]?.start,
+            foregroundCardKey(entry.ownerKey,entry.generation,entry.workId,entry.version));
+          return entry;
+        })().catch(error=>{
+          // A failed job is dropped. It never comes back and it is never reused.
+          entry.state='failed';
+          if(preparedProofreads.get(key)===entry)preparedProofreads.delete(key);
+          throw error;
+        });
+        entry.promise.catch(()=>{});
+        return {entry,release};
+      };
+      // T6-PRELOAD-01 (r5): the preparation of the restored conversation. It is given back when the
+      // conversation, the member or the authority generation changes.
+      let restoredProofreadControl=null;
+      let visibleWork;
+      const replyListeners = new Set();
+      const observeVisibleWork = (work, ownerKey) => {
+        const shown = {work, ownerKey, member: ctx.uiWorkspace.directoryAccess.getSnapshot()};
+        visibleWork = shown;
+        for (const notify of replyListeners) notify();
+        return () => {
+          if (visibleWork !== shown) return;
+          visibleWork = undefined;
+          for (const notify of replyListeners) notify();
+        };
+      };
+      ctx.provide?.('conversationWorkReference', {
+        read(sessionId, text) {
+          if (!/^(?:(?:请|麻烦你?|帮我|好的?[，, ]*|那就?|先|please)\s*)*(?:继续|接着|接下去|恢复|续做|go on|continue|resume)/iu.test(text.trim())) return;
+          const member = ctx.uiWorkspace.directoryAccess.getSnapshot();
+          const shown = visibleWork;
+          if (member.allowed && shown?.member.allowed && member.ownerKey === shown.member.ownerKey
+            && member.ownerKey === shown.ownerKey && member.generation === shown.member.generation
+            && shown.work.sourceSessionId === sessionId && /^[\w-]{1,128}$/u.test(shown.work.workId)
+            && Number.isSafeInteger(shown.work.selectedVersion) && shown.work.selectedVersion > 0)
+            return '当前作品：' + shown.work.workId + ' V' + shown.work.selectedVersion;
+        },
+      });
+      const scheduledReplies = new Map();
+      ctx.provide?.('chatReplyProjection', {
+        watchScheduled(sessionId, turn, occurrence, update) {
+          const member = ctx.uiWorkspace.directoryAccess.getSnapshot();
+          const key = JSON.stringify([sessionId, turn.turn, turn.start?.seq, turn.end?.seq, occurrence.id,
+            occurrence.scheduledAt, occurrence.messageId, member.allowed, member.ownerKey, member.generation]);
+          let shared = scheduledReplies.get(key);
+          if (!shared) {
+            shared = { listeners: new Set([update]), text: undefined };
+            scheduledReplies.set(key, shared);
+            shared.stop = watchScheduledReply(ctx, sessionId, turn, occurrence, text => {
+              shared.text = text;
+              for (const listener of shared.listeners) listener(text);
+            });
+          } else {
+            shared.listeners.add(update);
+            update(shared.text);
+          }
+          return () => {
+            shared.listeners.delete(update);
+            if (shared.listeners.size === 0) {
+              shared.stop?.();
+              scheduledReplies.delete(key);
+            }
+          };
+        },
+        watch(sessionId, turn, seq, update) {
+        const feed = ctx.sessions.binding(sessionId)?.eventSource;
+        const source = coverRefusalSource(feed?.getSnapshot().entries ?? [], sessionId, turn, seq);
+        if (!source) return;
+        const access = ctx.uiWorkspace.directoryAccess;
+        const controller = new AbortController();
+        let registered, ownerKey, readGeneration;
+        const refresh = () => {
+          const member = access.getSnapshot();
+          if (!member.allowed) { registered = undefined; readGeneration = undefined; update(); return; }
+          if (ownerKey !== member.ownerKey) { registered = undefined; readGeneration = undefined; ownerKey = member.ownerKey; }
+          const card = visibleWork && visibleWork.member.ownerKey === member.ownerKey && visibleWork.member.generation === member.generation ? visibleWork.work : undefined;
+          const sameCard = card?.sourceSessionId === sessionId && card.displayId === source.displayId
+            && (!registered || card.workId === registered.workId);
+          const selected = sameCard ? card.selectedVersion : null;
+          const latest = sameCard ? card.currentVersion : registered?.latest;
+          update(text => coverReplyText(text, source, selected, latest));
+          if (sameCard || readGeneration === member.generation) return;
+          readGeneration = member.generation;
+          void readWorks({action:'listOriginalRecovery', sessionId}, controller.signal).then(result => {
+            const now = access.getSnapshot();
+            if (controller.signal.aborted || now.ownerKey !== member.ownerKey || now.generation !== member.generation
+              || result.sessionId !== sessionId) return;
+            const rows = result.works.filter(w => w.task?.sessionId === sessionId && w.task.taskId === source.taskId && w.displayId === source.displayId);
+            if (rows.length === 1 && rows[0].versions.some(v => v.version === source.sourceVersion)) {
+              registered = {workId: rows[0].workId, latest: rows[0].versions.at(-1)?.version};
+              refresh();
+            }
+          }).catch(() => { /* Unavailable ledger stays explicitly unverified. */ });
+        };
+        replyListeners.add(refresh);
+        const off = access.subscribe(refresh);
+        refresh();
+        return () => { controller.abort(); off(); replyListeners.delete(refresh); };
+      }});
+      const injected = () => ({ subtitleDrafts, musicDrafts, preparedProofreads, preparedProofreadKey, subtitleSelections, observeVisibleWork, getRunReports, subscribeRunReportScope, readWorks, playWork, readSourceConversation, returnSource, runProofread, prepareProofread, prepareWorkMusic, openWorkCover, generationActions, readPreparations, callPreparation, openList, openLegacy, registerLeaveGuard, beginNavigation,
+        // T6-PRELOAD-01 (r5): the note that reminds this member of the target of the card this member
+        // really opened in the foreground. It carries a location only: no permission, no token and no
+        // access link leaves this request.
+        rememberTarget: (request, signal) => ctx.remote.videoSettings.works(request, signal),
+        currentSessionId: () => currentAsrSession(),
         retainLegacy: (sessionId, signal) => ctx.sessions.retain(sessionId, { source: 'videoCard', signal }),
         returnWorkspace: () => ctx.layout.selectPanel(null),
         selectWorkVersion: view.actions.version, markWorkChanged: view.actions.changed,
@@ -6201,11 +8848,193 @@ function createOriginalRecoveryPanel({ React, readError }) {
           const changed = next.ownerKey !== access.ownerKey || next.allowed !== access.allowed;
           const mediaChanged = changed || next.generation !== access.generation;
           access = next;
-          if (mediaChanged) { invalidateWorks('MEMBER_CHANGED'); pendingOperations.clear(); asrRetryObservations.clear(); }
-          if (changed) { runReportRequests.clear(); invalidateGeneration('MEMBER_CHANGED'); closeVideoCardTabs(); subtitleDrafts.clear(); musicDrafts.clear(); view.actions.clear(); }
+          if (mediaChanged) { restoredProofreadControl?.give(); invalidateWorks('MEMBER_CHANGED'); pendingOperations.clear(); asrRetryObservations.clear();
+            try { for (const key of Object.keys(window.localStorage)) if (key.startsWith('huizuo.proofread.prepared.v1.')) window.localStorage.removeItem(key); } catch (error) {}
+            preparedProofreads.clear(); }
+          if (changed) { runReportRequests.clear(); invalidateGeneration('MEMBER_CHANGED'); closeVideoCardTabs(); subtitleDrafts.clear(); musicDrafts.clear(); subtitleSelections.clear(); preparedProofreads.clear(); view.actions.clear(); }
         });
-        return () => { off(); leaving = true; closeVideoCardTabs(); subtitleDrafts.clear(); musicDrafts.clear(); view.actions.clear(); pendingOperations.clear(); asrRetryObservations.clear(); };
+        return () => { off(); leaving = true; closeVideoCardTabs(); subtitleDrafts.clear(); musicDrafts.clear(); subtitleSelections.clear(); preparedProofreads.clear(); view.actions.clear(); pendingOperations.clear(); asrRetryObservations.clear(); };
       }, "video cards member selection");
+      // T6-PRELOAD-01 (r5): the receipt of the proofread command of every conversation the sidebar
+      // knows is read from the events these sessions already hold, before any card of it is mounted. The
+      // preparation it names is started while that card is not mounted yet, so the card which opens later
+      // joins this very preparation instead of reading the projection from the Host again. A registration
+      // is noticed in the conversation that owns it: a member that registers a new cut in a conversation
+      // the main view has left, or in a conversation that no view holds at all, still gets its pages ready.
+      // A change of the conversation of the main view gives nothing back: a preparation that is on its way
+      // stays on its way.
+      ctx.effect(() => {
+        // T6-PRELOAD-01 (r5): one watch per conversation the sidebar knows and one preparation per
+        // target. A watch belongs to a conversation that is in the catalog and still holds a binding: a
+        // conversation that leaves the catalog, or that loses its last view, is not watched any more and
+        // gives its target back.
+        const watches=new Map();
+        const preparations=new Map();
+        const refused=new Set();
+        // T6-PRELOAD-01 (r5): every preparation this sidebar holds is given back when the member changes.
+        // The answer that is still on its way is withdrawn with it: an answer of a target that is not the
+        // one of this conversation never starts a read of that target.
+        const give=()=>{
+          for(const record of preparations.values()){ record.attempt?.controller.abort(); record.held?.release?.(); }
+          preparations.clear();
+          refused.clear();
+          // T6-PRELOAD-01 (r5): the receipt of every conversation is read again after the member changed:
+          // the target of the next member is a target of its own.
+          for(const seen of watches.values()){ seen.target=null; seen.snapshot=null; seen.mark=null; }
+        };
+        const stop=()=>{ give(); for(const seen of watches.values())seen.off(); watches.clear(); };
+        // T6-PRELOAD-01 (r5): the receipt of a command belongs to this conversation when the command/run
+        // that carries its name and the command/done that carries its body share one command id, and when
+        // the receipt names this very session. Nothing is asked of the Host to learn this.
+        const receiptOf=(entries,sessionId)=>{
+          const runs=new Set();
+          for(const item of entries??[]){
+            const event=item?.event;
+            if(event?.type!=='command/run'||event.data?.name!=='proofread-video')continue;
+            if(event.data?.source?.kind!==undefined&&event.data.source.kind!=='user')continue;
+            if(typeof event.data?.commandId!=='string'||!event.data.commandId)continue;
+            runs.add(event.data.commandId);
+          }
+          let receipt=null;
+          for(const item of entries??[]){
+            const event=item?.event;
+            if(event?.type!=='command/done'||event.data?.kind!=='success')continue;
+            const commandId=event.data?.commandId;
+            if(typeof commandId!=='string'||!runs.has(commandId))continue;
+            let parsed=null;
+            try{ parsed=JSON.parse(event.data.text); }catch{ continue; }
+            if(!parsed||typeof parsed!=='object')continue;
+            // T6-PRELOAD-01 (r5): a receipt of another session, another status or another version never
+            // prepares anything here.
+            if(parsed.sessionId!==sessionId||parsed.status!=='COMPLETED')continue;
+            if(!productionText(parsed.workId)||!validWorkVersion(parsed.version))continue;
+            if(!productionText(parsed.ownerKey))continue;
+            receipt=parsed;
+          }
+          return receipt;
+        };
+        // T6-PRELOAD-01 (r5): the owner of this round is the owner the Host confirmed. The member id of
+        // the interface lives in another space and is never compared with the owner of a receipt.
+        const ownerOfThisRound=async signal=>{
+          const access=ctx.uiWorkspace.directoryAccess.getSnapshot();
+          if(!access?.allowed)return null;
+          const epoch=serviceEpoch, service=serviceIdentity(ctx.remote.videoSettings);
+          const current=()=>{
+            signal.throwIfAborted();
+            if(disposed||epoch!==serviceEpoch||serviceIdentity(ctx.remote.videoSettings)!==service)throw new Error('GENERATION_SERVICE_CHANGED');
+            const next=ctx.uiWorkspace.directoryAccess.getSnapshot();
+            if(!next.allowed||next.ownerKey!==access.ownerKey||next.generation!==access.generation)throw new Error('MEMBER_CHANGED');
+          };
+          const identity=await readHostIdentity({action:'readIdentity',traceId:crypto.randomUUID()},signal,current,undefined);
+          return identity?.value?.ownerKey??null;
+        };
+        // T6-PRELOAD-01 (r5): a target that no conversation names any more is given back. The answer
+        // that was still on its way for that target is withdrawn with it, and the preparation of that
+        // target is released. The record of that target is gone with it, so that a conversation which
+        // names the same target once more may prepare it again.
+        const release=target=>{
+          const record=preparations.get(target);
+          if(record){ record.attempt?.controller.abort(); record.held?.release?.(); preparations.delete(target); }
+          refused.delete(target);
+        };
+        // T6-PRELOAD-01 (r5): the conversations that name a target right now. The name of a conversation
+        // is the target it read last: the events of a conversation that did not change are not read again.
+        const namedBy=target=>{ for(const seen of watches.values()) if(seen.target===target) return true; return false; };
+        // T6-PRELOAD-01 (r5): one attempt and one preparation per target. A target that is prepared
+        // already, or whose answer is still on its way, is never prepared twice.
+        const prepareTarget=(target,receipt)=>{
+          if(preparations.has(target)||refused.has(target))return;
+          refused.add(target);
+          const record={attempt:null,held:null};
+          preparations.set(target,record);
+          const own=new AbortController();
+          const signal=own.signal;
+          const running={controller:own};
+          record.attempt=running;
+          (async()=>{
+            try{
+              const owner=await ownerOfThisRound(signal);
+              if(signal.aborted||owner!==receipt.ownerKey)return;
+              const prepared=prepareProofread(receipt.workId,receipt.version);
+              if(!prepared)return;
+              record.held={release:prepared.release};
+            }catch(error){ /* The Host refused this round or the member changed: nothing is prepared. */}
+            finally{
+              // T6-PRELOAD-01 (r5): the answer that is over ends the attempt of that target. The
+              // conversation that named it is read again when its own events change.
+              if(record.attempt===running)record.attempt=null;
+            }
+          })();
+        };
+        // T6-PRELOAD-01 (r5): the target of one conversation is read from the events of that conversation
+        // alone. A conversation whose events did not change is not read again, and the target it names is
+        // reused as it is. The identity of that read is the snapshot itself with the number of its
+        // entries and the seq of its last one: a publication that carries nothing new changes nothing.
+        const evaluate=sessionId=>{
+          const seen=watches.get(sessionId);
+          if(!seen)return;
+          const snapshot=seen.events.getSnapshot();
+          const entries=snapshot?.entries??[];
+          const last=entries.length===0?null:(entries[entries.length-1]?.event?.seq??null);
+          const mark=entries.length+':'+last;
+          if(seen.snapshot===snapshot&&seen.mark===mark)return;
+          seen.snapshot=snapshot;seen.mark=mark;
+          const receipt=receiptOf(entries,sessionId);
+          const target=receipt?canonical([receipt.workId,receipt.version,receipt.ownerKey]):null;
+          if(target===seen.target)return;
+          const previous=seen.target;
+          seen.target=target;
+          // T6-PRELOAD-01 (r5): the target this conversation named before is given back when it names
+          // another one: the answer that is on its way is withdrawn with it and the preparation of that
+          // target is released. A target that another conversation still names stays.
+          if(previous&&!namedBy(previous))release(previous);
+          if(target)prepareTarget(target,receipt);
+        };
+        // T6-PRELOAD-01 (r5): the watch of a conversation. A watch follows the conversation: it is kept
+        // while the conversation is in the catalog and holds a binding, and it is given back with its
+        // target when either of the two is gone.
+        const watch=(sessionId,events)=>{
+          if(!sessionId||!events)return;
+          const current=watches.get(sessionId);
+          if(current){ if(current.events===events)return; current.off(); }
+          const seen={events,off:null,target:current?current.target:null,snapshot:null,mark:null};
+          seen.off=events.subscribe(()=>{ evaluate(sessionId); });
+          watches.set(sessionId,seen);
+          evaluate(sessionId);
+        };
+        // T6-PRELOAD-01 (r5): a conversation that leaves the catalog, or that loses its last view, is not
+        // watched any more. The answer that is on its way for its target is withdrawn with it and the
+        // preparation of that target is released: a late answer starts no read and no new read follows.
+        const drop=sessionId=>{
+          const seen=watches.get(sessionId);
+          if(!seen)return;
+          seen.off();
+          watches.delete(sessionId);
+          const previous=seen.target;
+          seen.target=null;
+          if(previous&&!namedBy(previous))release(previous);
+        };
+        // T6-PRELOAD-01 (r5): every conversation the sidebar knows is watched for the receipt of its
+        // registration, not only the one the main view holds. The conversation of the main view is one of
+        // them: a change of the main view is not a change of the target and withdraws nothing. A
+        // conversation that is watched already is not read again: only the conversation that changed is.
+        const sync=()=>{
+          const ids=new Set(ctx.sessions.list?.getSnapshot().ids??[]);
+          for(const sessionId of [...watches.keys()]){ if(ids.has(sessionId))continue; drop(sessionId); }
+          for(const sessionId of ids){
+            const events=ctx.sessions.binding(sessionId)?.eventSource??null;
+            if(!events){ drop(sessionId); continue; }
+            watch(sessionId,events);
+          }
+        };
+        // T6-PRELOAD-01 (r5): the target of every watched conversation is read again. One target keeps one
+        // preparation only, and a target that no conversation names any more is given back.
+        const scan=()=>{ for(const sessionId of [...watches.keys()])evaluate(sessionId); };
+        restoredProofreadControl={give,scan};
+        const offList=ctx.sessions.list?.subscribe(()=>{ sync(); });
+        sync();
+        return ()=>{ offList?.(); restoredProofreadControl=null; stop(); };
+      }, "video cards restored proofread");
       ctx.slots.inject("main", () => ctx.slots.register({
         name: "main", key: libraryPanel, locale: NS,
         store: viewStore, inject: injected,
@@ -6220,6 +9049,9 @@ function createOriginalRecoveryPanel({ React, readError }) {
       ctx.slots.inject('video.card.legacy', () => ctx.slots.register({
         name: 'video.card.legacy', locale: NS,
       }, LegacySessionCard));
+      ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
+        name:'conversation.chat.commandview',key:'proofread-video',locale:NS,
+      },ProofreadResult));
       ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
         name: 'conversation.chat.node', key: 'run-report-live', locale: NS, inject: injected,
       }, RunReportSlot));
@@ -6239,24 +9071,31 @@ function createOriginalRecoveryPanel({ React, readError }) {
         order: -110,
         locale: NS,
       }, PublishConfirmCardSlot));
+      const exportDiagnostics = async sessionId => {
+        const response = await ctx.remote.commands.execute(sessionId, '/diagnostics', []);
+        const result = response?.ok ? response.value?.result : null;
+        if (result?.kind !== 'success' || typeof result.text !== 'string') throw new Error('DIAGNOSTICS_FAILED');
+        return result.text;
+      };
+      ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+        name:'tool.call.toolview', key:'baishang_maintenance_handoff', locale:NS,
+        inject:sessionId=>({sessionId,exportDiagnostics}),
+      }, MaintenanceHandoffCard));
       ctx.slots.inject("conversation.chat.turnTail",()=>ctx.slots.register({
         name:"conversation.chat.turnTail",id:"@baishang-ai/dsh-delivery-results/technical-failure",order:-105,locale:NS,
         // D7-VC (D7-4): a refusal item opens the page that fixes it (navigation only).
-        inject:()=>({openPage:page=>{if(Object.hasOwn(READINESS_PAGES,page))ctx.emit?.('settings/open-section',page);},
-          exportDiagnostics:async sessionId=>{
-            const result=await ctx.remote.commands.execute(sessionId,'/diagnostics',[]);
-            const output=result?.ok?result.value?.result:null;
-            if(!output||output.kind!=='success'||typeof output.text!=='string')throw new Error(output?.text??'DIAGNOSTICS_FAILED');
-            return output.text;
-          }}),
+        inject:()=>({openPage:(page,target)=>{if(Object.hasOwn(READINESS_PAGES,page))ctx.emit?.('settings/open-section',page,target);},
+          exportDiagnostics}),
       },TechnicalFailureSlot));
     }
 
     exports.apply = apply;
-    exports.technicalFailureUi = Object.freeze({Slot:TechnicalFailureSlot,technicalFailureFromEvent,readinessRefusal,ReadinessRefusal});
+    exports.technicalFailureUi = Object.freeze({Slot:TechnicalFailureSlot,MaintenanceHandoffCard,technicalFailureFromEvent,readinessRefusal,ReadinessRefusal});
     exports.generationUiContracts = Object.freeze({ generationQuoteView, generationCostJob,
       acceptGenerationStatus, generationUsageView, GenerationCostCard, GenerationReadiness, GenerationWorkProgress });
     exports.runReportUi = Object.freeze({ RunReportCard, runReportView, RunReportSlot, runReportRefFromEvent, runReportDefinition });
+    exports.coverRefusalSource = coverRefusalSource;
+    exports.coverReplyText = coverReplyText;
     exports.publishConfirmationFromEvent = publishConfirmationFromEvent;
     exports.publishCardRows = publishCardRows;
     exports.publishScheduleText = publishScheduleText;
@@ -6280,7 +9119,7 @@ function createOriginalRecoveryPanel({ React, readError }) {
     exports.reconcileDelivery = reconcileDelivery;
     exports.selectDelivery = selectDelivery;
     // D1-VC (chat D): read-only view contracts for unit tests; no new behaviour.
-    exports.workCardContracts = Object.freeze({ WorkVideoPreview, OriginalRecoveryPanel, PostprocessLine, postprocessView, postprocessText, deliveredSourceRecord, recordText, workPlanView, versionTagText, publicationStatusText, deliveryStateText, verifyWorkFiles,
+    exports.workCardContracts = Object.freeze({ WorkOutcome, WorkVideoPreview, OriginalRecoveryPanel, PostprocessLine, postprocessView, postprocessText, deliveredSourceRecord, recordText, workPlanView, versionTagText, publicationStatusText, laterReadText, currentPublicationRows, deliveryStateText, verifyWorkFiles,
       deliveryFileActions, deliveryStatusText, deliveryRejectionText, deliveryFileResults, deliveryRejectedFileText, publishCopyHintKey, boundedRead, assetsOnlyVersion, editingFailureText, actionErrorText, technicalQcFindings, technicalQcWarningText, commitUnknownVersion, EDIT_COLOR_REFUSAL_CODES, EDIT_AUDIO_MISSING_CODES, WorkVersionTags, WorkSummary, WorkThumbnail, CoverPlayback, WorkCard, WorkCardSummary, VideoCardsLibrary, dictionaries: Object.freeze({ zh, en }) });
     return module.exports;
   }

@@ -1,5 +1,5 @@
 /** The one Remote failure class shared by owners, the Gateway, and consumers. */
-import type { RemoteErrorCode, RemoteErrorDetailsMap, RemoteFailure } from './types.ts';
+import type { RemoteErrorCode, RemoteErrorDetailsMap, RemoteFailure } from './types.ts'
 /**
  * One Remote call failure: a real Error carrying its stable code and typed
  * details. Owners throw it at the failure point; the Host Gateway encodes it
@@ -8,17 +8,19 @@ import type { RemoteErrorCode, RemoteErrorDetailsMap, RemoteFailure } from './ty
  * Discrimination is always by `code`, never by instanceof.
  */
 export declare class RemoteError<Code extends RemoteErrorCode = RemoteErrorCode> extends Error {
-    readonly code: Code;
-    readonly details: RemoteErrorDetailsMap[Code];
-    /** Structural marker: cross-realm/bundle identification never uses instanceof. */
-    readonly isDSHRemoteError: true;
-    /**
+  /** Stable failure code carried on the wire. */
+  readonly code: Code
+  /** Structured payload for this failure code. */
+  readonly details: RemoteErrorDetailsMap[Code]
+  /** Structural marker: cross-realm/bundle identification never uses instanceof. */
+  readonly isDSHRemoteError: true
+  /**
      * @param code - stable failure code declared in {@link RemoteErrorDetailsMap}.
      * @param message - human diagnostic carried across the wire.
      * @param details - structured payload typed by the code.
      * @param options - standard Error options (`cause` survives in-process only).
      */
-    constructor(code: Code, message: string, details: RemoteErrorDetailsMap[Code], options?: ErrorOptions);
+  constructor(code: Code, message: string, details: RemoteErrorDetailsMap[Code], options?: ErrorOptions)
 }
 /**
  * Structurally identify a RemoteError thrown across module or realm copies of
@@ -27,5 +29,5 @@ export declare class RemoteError<Code extends RemoteErrorCode = RemoteErrorCode>
  * @param value - a caught value.
  * @returns the failure when the marker matches, otherwise undefined.
  */
-export declare function remoteErrorOf(value: unknown): RemoteFailure | undefined;
+export declare function remoteErrorOf(value: unknown): RemoteFailure | undefined
 //# sourceMappingURL=remote-error.d.ts.map

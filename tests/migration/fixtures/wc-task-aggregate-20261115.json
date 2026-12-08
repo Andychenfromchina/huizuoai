@@ -1,0 +1,146 @@
+{
+  "schema": "native-wc-task-aggregate-fixture.v1",
+  "source": {
+    "turn": 66,
+    "callSeq": 2336,
+    "resultSeq": 2337,
+    "taskResultSha256": "dd1632e377a4c62a30aed04f84c08e831ade1cb764ade0631f656a0f793133d6"
+  },
+  "value": {
+    "results": {
+      "wechat_channels": {
+        "status": "FAILED",
+        "code": "DIRECT_PUBLISH_TASK_RECORD_INVALID",
+        "external_effect": "NOT_CONFIRMED",
+        "intent_id": "3fdbfd3aa0691c9fa69c27f73d4ac98ac4d1884357580395e3d783cd0048a35f",
+        "submit_attempted": false,
+        "additional_human_confirmation_required": false
+      },
+      "douyin": {
+        "phase": "UPLOAD",
+        "status": "UNCERTAIN",
+        "code": "DOUYIN_UPLOAD_VIDEO_FILE_INPUT_UNCERTAIN",
+        "external_effect": "UNKNOWN",
+        "upload_attempted": true,
+        "submit_attempted": false,
+        "automatic_external_retry_performed": false,
+        "intent_id": "0fca8458ec0615c0c2bb17ac14df44b36f0d89331eeab92d7a8aa243eba288b6",
+        "effective_manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7"
+      },
+      "kuaishou": {
+        "phase": "UPLOAD",
+        "status": "FAILED",
+        "code": "KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN",
+        "external_effect": "NOT_APPLIED",
+        "file_selection_attempted": false,
+        "upload_started": false,
+        "upload_attempted": true,
+        "submit_attempted": false,
+        "automatic_external_retry_performed": false,
+        "intent_id": "96fed65af18adb79eb9b2edf18aa0c9331e1e0769f4c953286a33bed07886210",
+        "effective_manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7"
+      }
+    },
+    "execution_trace": [
+      {
+        "action": "RECOVERY_REQUIRED",
+        "platform": "wechat_channels",
+        "code": "DIRECT_PUBLISH_TASK_RECORD_INVALID"
+      }
+    ],
+    "status": "TASK_REQUIRES_REPAIR",
+    "manifest_sha256": "307f69c7af7f4e934646b959399dfdb1b496c9999dbf9803b6721d45b5ce9913",
+    "final_publication_verified": false,
+    "child_intents": {
+      "wechat_channels": {
+        "intent_id": "b89df9e5f21ae43b937aafdb2641f26ca7dc5e21a739dac1cc419ddcdc4cb593",
+        "attempt": 2
+      },
+      "douyin": {
+        "intent_id": "0fca8458ec0615c0c2bb17ac14df44b36f0d89331eeab92d7a8aa243eba288b6",
+        "attempt": 1
+      },
+      "kuaishou": {
+        "intent_id": "96fed65af18adb79eb9b2edf18aa0c9331e1e0769f4c953286a33bed07886210",
+        "attempt": 2
+      }
+    },
+    "intent_id": "578e6a31c346ea353b359d84b9081454ce0af928e97e95b114800601039d8338",
+    "requested_platforms": [
+      "douyin",
+      "wechat_channels",
+      "kuaishou"
+    ],
+    "schema_version": "baishang-publish-task-result.v1"
+  },
+  "hostPrior": {
+    "wechat_channels": {
+      "state": "FILE_SELECTED",
+      "intentId": "b89df9e5f21ae43b937aafdb2641f26ca7dc5e21a739dac1cc419ddcdc4cb593",
+      "support": false,
+      "stuck": false
+    },
+    "douyin": {
+      "state": "SUBMITTED",
+      "intentId": "0fca8458ec0615c0c2bb17ac14df44b36f0d89331eeab92d7a8aa243eba288b6"
+    },
+    "kuaishou": {
+      "state": null,
+      "intentId": "d83a84d1cde382e627c7751583fd832dec8d86ec4da13cea8db81a0ed9f5b41e"
+    }
+  },
+  "pb09": {
+    "state": "FILE_SELECTED",
+    "intent_id": "3fdbfd3aa0691c9fa69c27f73d4ac98ac4d1884357580395e3d783cd0048a35f",
+    "submit_not_applied": false
+  },
+  "producerSuccess": {
+    "schema_version": "baishang-publish-task-result.v1",
+    "intent_id": "0608ebe748fdba12afd046e273cff5b6697989ed7dfd11e9646d321c79a21b62",
+    "manifest_sha256": "7c4bb49a1d56af0b326cc537ad44c638f661f4620f62f2677d7918dd0f8e69e1",
+    "current_invocation_effects": {
+      "scope": "CURRENT_INVOCATION",
+      "complete": true,
+      "upload_attempted": false,
+      "submit_attempted": true
+    },
+    "child_intents": {
+      "wechat_channels": {
+        "intent_id": "ed1a696e20a38522ef92939439826103702b3273a4f668e1a5e225189aa847ea",
+        "attempt": 3,
+        "input_digest": "1b1a0ff0b93f6751d5d10666a5feb9608429d3544b0a5fe7ff8fc78d39d3bf72",
+        "executor_revision": "a3fe58516239c5b8059bb663eeef928166616f2139278ccdac2881d028275f67"
+      }
+    },
+    "results": {
+      "wechat_channels": {
+        "status": "SUBMITTED",
+        "intent_id": "2d6524bd82aa05698900ee33cd956de43a676f7cc4b3f2140fb6712b1f660bdf",
+        "external_effect": "PLATFORM_ACCEPTED",
+        "upload_attempted": false,
+        "submit_attempted": true,
+        "final_publication_verified": true,
+        "effective_manifest_sha256": "7c4bb49a1d56af0b326cc537ad44c638f661f4620f62f2677d7918dd0f8e69e1",
+        "requested_manifest_sha256": "7c4bb49a1d56af0b326cc537ad44c638f661f4620f62f2677d7918dd0f8e69e1"
+      }
+    },
+    "execution_trace": [
+      {
+        "action": "RESUME_ORIGINAL_PAGE",
+        "platform": "wechat_channels",
+        "intent_id": "ed1a696e20a38522ef92939439826103702b3273a4f668e1a5e225189aa847ea",
+        "original_page_intent_id": "2d6524bd82aa05698900ee33cd956de43a676f7cc4b3f2140fb6712b1f660bdf",
+        "stage_effects": {
+          "upload_attempted": false,
+          "submit_attempted": true
+        }
+      }
+    ],
+    "projectedState": "VERIFIED"
+  },
+  "producerSuccessSource": {
+    "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/wechat-confirm-record-r36/GREEN-CHAIN-r2.json",
+    "sha256": "d22019fc5b611cebafe574a7a64f113d4d17b48b68e0bce0cf5b3d5812bc4871",
+    "boundary": "Registered Host/native publisher/WC driver with controlled browser; successful current WC native fields combined with the exact turn66 retained historical rows for Host consumer regression."
+  }
+}

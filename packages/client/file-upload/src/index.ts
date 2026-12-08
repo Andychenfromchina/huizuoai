@@ -37,6 +37,7 @@ export interface MediaUploadLease {
   check(): Promise<void>
   release(): void
 }
+/** Obtains a media upload lease for the given agent and source size before transfer. */
 export type MediaUploadPreflight = (request: {
   readonly agent: Agent
   readonly sourceBytes: number
@@ -114,7 +115,7 @@ export class FileUploads extends TypertRemoteService {
     }
   }
 
-    /**
+  /**
   * Register the installed Host's real-volume media admission policy.
 Register the Host media admission policy.
   * @param preflight - media admission preflight callback
@@ -194,16 +195,19 @@ Register the Host media admission policy.
     checkLive()
     let lease: MediaUploadLease | undefined
     try {
-      lease = await preflight({ agent, sourceBytes, ...(signal === undefined ? {} : { signal }) })
-      const check = async () => { checkLive(); await lease!.check(); checkLive() }
+      const currentLease = await preflight({ agent, sourceBytes, ...(signal === undefined ? {} : { signal }) })
+      lease = currentLease
+      const check = async () => { checkLive(); await currentLease.check(); checkLive() }
       await check()
       const result = await save(check)
       await check()
       return result
     } catch (error) {
       if (error instanceof RemoteError) throw error
-      const failure = error as { code?: unknown; details?: { requiredBytes?: unknown; availableBytes?: unknown } }
-      if (typeof failure?.code === 'string') throw mediaFailure(failure.code, failure.details)
+      if (error !== null && (typeof error === 'object' || typeof error === 'function')
+        && 'code' in error && typeof error.code === 'string') {
+        throw mediaFailure(error.code, 'details' in error ? error.details : undefined)
+      }
       throw error
     } finally {
       lease?.release()
@@ -406,16 +410,22 @@ function mediaUpload(request: { readonly name?: string; readonly purpose?: 'medi
   return request.purpose === 'media' || /\.(?:mp4|mov|m4v|mkv|webm|avi|mpg|mpeg|m2ts|mts|3gp|mp3|wav|m4a|aac|flac|ogg|aiff|aif|jpg|jpeg|png|gif|webp|heic|avif)$/i.test(request.name ?? '')
 }
 
-function mediaFailure(reason: string, space?: { requiredBytes?: unknown; availableBytes?: unknown }): RemoteError {
+function mediaFailure(reason: string, space?: unknown): RemoteError {
   const details: Record<string, string | number> = { reason }
-  for (const key of ['requiredBytes', 'availableBytes'] as const) {
-    const value = space?.[key]
-    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) details[key] = value
+  if (space !== null && (typeof space === 'object' || typeof space === 'function')) {
+    for (const key of ['requiredBytes', 'availableBytes'] as const) {
+      const value: unknown = Reflect.get(space, key)
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) details[key] = value
+    }
   }
   return new RemoteError('session/attachment-invalid' as never, 'Media upload admission failed.', details as never)
 }
 
-async function* countedMediaChunks(data: AsyncIterable<Uint8Array>, expected: number, check: () => Promise<void>): AsyncIterable<Uint8Array> {
+async function* countedMediaChunks(
+  data: AsyncIterable<Uint8Array>,
+  expected: number,
+  check: () => Promise<void>,
+): AsyncIterable<Uint8Array> {
   let bytes = 0
   for await (const chunk of data) {
     await check()

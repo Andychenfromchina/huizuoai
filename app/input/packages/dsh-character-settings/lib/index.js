@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
-import { CharacterStoreError, MAX_REFERENCE_IMAGE_BYTES, characterOwner, sameCharacterOwner, copyCharacterMutation, createCharacterStore, preparationAssetsReady } from "./role-store.js";
+import { CharacterStoreError, MAX_REFERENCE_IMAGE_BYTES, characterOwner, sameCharacterOwner, copyCharacterMutation, createCharacterStore } from "./role-store.js";
 import { listBuiltinAssets, readBuiltinPreview, validateBuiltinSelection } from './builtin-assets.js';
 import { createCharacterResources, RESOURCE_VIEWS } from './character-resources.js';
 import { SEEDANCE_20_MODEL, governedModelProfile, validateArkProviderBinding } from '../../dsh-ark-generation/lib/executor.js';
@@ -411,6 +411,20 @@ export function apply(ctx, config = {}) {
     return profile;
   };
   const validateCharacter = async (character, previous, input, captured) => {
+    const exclusion = input.character.arkConfigExclusion;
+    if (exclusion) {
+      const current = captureService(ctx, "arkProviderConfigs"), member = authority(captured);
+      const owner = { accountOwner: member.accountOwner, assertCurrent() { member.assertCurrent(); current.assertCurrent(); } };
+      if (typeof current.value?.readCurrent !== "function")
+        throw new CharacterStoreError("PROVIDER_SERVICE_UNAVAILABLE", "视频配置服务暂不可用", 503);
+      const catalog = await current.value.readCurrent(owner);
+      owner.assertCurrent();
+      const profile = catalog.providers.find(item => item.id === exclusion.configId);
+      if (profile?.ownership !== "owned") throw new CharacterStoreError("CONFIG_OWNERSHIP_UNCONFIRMED", "所选视频配置归属未确认", 409);
+      if (profile.revision !== exclusion.revision || profile.credentialRef !== exclusion.credentialRef)
+        throw new CharacterStoreError("PROVIDER_BINDING_CHANGED", "方舟配置已变化，请重新确认绑定", 409);
+      return { assertCurrent: owner.assertCurrent };
+    }
     if (character.builtinAssets) {
       const selected = character.builtinAssets, owner = authority(captured), prior = previous?.builtinAssets;
       // Preserve an already saved selection across a later bundle update; changed IDs still require today's catalogue.
@@ -498,8 +512,11 @@ export function apply(ctx, config = {}) {
       if (!scoped && (latest.revision !== catalog.revision || latest.defaultConfigId !== catalog.defaultConfigId)) {
         throw new CharacterStoreError("PROVIDER_BINDING_CHANGED", "默认视频配置已变化", 409);
       }
-      if (latest.providers.some(item => item.verification?.some(entry => entry.status === "failed" && entry.configId === binding.configId
-        && entry.revision === binding.revision && entry.credentialRef === binding.credentialRef && entry.modelId === binding.model))) {
+      const active = latest.providers.find(item => item.id === binding.configId);
+      if (!active) throw new CharacterStoreError("PROVIDER_BINDING_CHANGED", "所选视频配置已变化", 409);
+      if (active.verification?.some(entry => entry.status === "failed" && entry.configId === binding.configId
+        && (entry.revision === binding.revision || entry.connectionMatched === true && entry.endpointId === binding.endpointId)
+        && entry.credentialRef === binding.credentialRef && entry.modelId === binding.model)) {
         throw new CharacterStoreError("PROVIDER_VERIFICATION_FAILED", "所选视频配置存在已知验证失败", 409);
       }
     } catch (error) {
@@ -549,25 +566,25 @@ export function apply(ctx, config = {}) {
     current?.assertCurrent();
     return enriched;
   };
-  async function resolveBinding(preparation, roleName, revision, configId, ref, captured) {
+  async function resolveBinding(preparation, roleName, revision, configId = "legacy-ark", ref = "ARK_API_KEY", captured) {
       const capturedOwner = authority(captured);
+      const providerBinding = { configId, credentialRef: ref };
       if (preparation) {
         const resolved = await store.readPreparationBinding(roleName, revision, configId, ref, capturedOwner);
         capturedOwner.assertCurrent();
         const selected = { ...resolved, roleRevision: resolved.catalogRevision };
-        const selectedRoleFingerprint = store.fingerprintPreparation(capturedOwner, { selected });
+        const selectedRoleFingerprint = store.fingerprintPreparation(capturedOwner, { selected, providerBinding });
         const current = await store.readPreparationBinding(roleName, { ...selected, selectedRoleFingerprint }, configId, ref, capturedOwner);
         capturedOwner.assertCurrent();
         return current;
       }
-      const fingerprintOf = preparation ? store.fingerprintPreparation : store.fingerprint;
       const selected = revision !== null && typeof revision === "object" ? copyCharacterMutation(revision) : undefined;
-      const selectedFingerprint = selected ? fingerprintOf(capturedOwner, { selected }) : undefined;
+      const selectedFingerprint = selected ? store.fingerprint(capturedOwner, { selected, providerBinding }) : undefined;
       const owner = selected ? { accountOwner: capturedOwner.accountOwner, assertCurrent() {
         capturedOwner.assertCurrent();
-        if (fingerprintOf(capturedOwner, { selected }) !== selectedFingerprint) throw new CharacterStoreError("REVISION_CONFLICT", "原角色绑定已变化", 409);
+        if (store.fingerprint(capturedOwner, { selected, providerBinding }) !== selectedFingerprint) throw new CharacterStoreError("REVISION_CONFLICT", "原角色绑定已变化", 409);
       } } : capturedOwner;
-      const resolved = await (preparation ? store.readPreparationBinding : store.resolveVideoBinding)(roleName, selected ?? revision, configId, ref, owner);
+      const resolved = await store.resolveVideoBinding(roleName, selected ?? revision, configId, ref, owner);
       const fingerprint = selectedFingerprint ?? store.fingerprint(owner);
       const catalog = await store.read(owner);
       if (!selected && catalog.revision !== resolved.catalogRevision) throw new CharacterStoreError("REVISION_CONFLICT", "角色配置已被其他窗口更新", 409);
@@ -581,7 +598,7 @@ export function apply(ctx, config = {}) {
       if (role?.providerSelection) {
         const current = await enrich(catalog, owner);
         const currentRole = current.config.characters.find(entry => entry.id === role.id);
-        if (preparation ? !preparationAssetsReady(currentRole) : currentRole?.readiness?.local?.state !== "ready") {
+        if (currentRole?.readiness?.local?.state !== "ready") {
           throw new CharacterStoreError("PUBLIC_SELECTION_UNVERIFIED", "所选公共素材尚未通过当前绑定校验", 409);
         }
       }
@@ -618,6 +635,25 @@ export function apply(ctx, config = {}) {
     readPreparationBinding: (...args) => resolveBinding(true, ...args)
   });
   ctx.provide("characterSettings", service);
+  ctx.on?.('schedule/generation-settings', async owner => {
+    const captured = captureOwner();
+    if (!sameCharacterOwner(owner,captured.accountOwner)) throw new CharacterStoreError("MEMBER_CHANGED","计划归属已变化",409);
+    const providers = captureService(ctx,"arkProviderConfigs");
+    const empty = { defaultId:null, profiles:[], roles:[] };
+    if (!providers.value) return empty;
+    try {
+      const catalog = await providers.value.read(captured);
+      const directory = await service.readDirectory(captured);
+      captured.assertCurrent(); providers.assertCurrent();
+      const profiles = catalog.providers.map(p => ({id:p.id, name:p.name, revision:p.revision, model:p.model, endpoint:p.endpointId ?? null}));
+      return {defaultId:catalog.defaultConfigId, profiles, roles:directory.config.characters
+        .filter(r=>typeof r.updatedAt === "string").map(r=>({id:r.id,updatedAt:r.updatedAt}))};
+    } catch (error) {
+      captured.assertCurrent(); providers.assertCurrent();
+      // The plan remains editable; paid generation from an unresolved new binding cannot select a different profile.
+      return empty;
+    }
+  });
   ctx.provide('characterResources', {
     read: (view, input, captured) => resources.read(view, input, authority(captured)),
     mutate: (action, input, captured) => resources.mutate(action, input, authority(captured))

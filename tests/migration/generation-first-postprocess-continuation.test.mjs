@@ -13,10 +13,12 @@ const source=readFileSync(new URL('../../app/input/packages/dsh-delivery-results
 const begin=source.indexOf('  async function continueGenerationPostprocess('),end=source.indexOf('  async function registerGenerationCompletion(',begin);
 assert.ok(begin>=0&&end>begin);
 const names=['capture','captureDurableDelivery','durableAuthorities','generationSourcePin','digest','fail','postprocessFailed','readGenerationSelection',
- 'authorize','now','HASH','visualFullSourceProjection','validateSelectionPlan','presentRegisteredGeneration','getBoundExecution'];
+ 'recoverableSourceFrame','authorize','now','HASH','visualFullSourceProjection','validateSelectionPlan','presentRegisteredGeneration','getBoundExecution'];
 const factory=new Function(...names,source.slice(begin,end)+'\nreturn continueGenerationPostprocess;');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const fail=code=>{throw Object.assign(new Error(code),{code});};
+const frameHelperSource=source.slice(source.indexOf('  function recoverableSourceFrame('),source.indexOf('  function checkedGenerationSnapshot('));
+const buildFrameHelper=new Function('digest','generationSourcePin','postprocessFailed','HASH',frameHelperSource+';return recoverableSourceFrame;');
 const SESSION='session-a',OWNER='owner-a';
 const human=id=>({sessionId:SESSION,cwd:'/ws',humanMessageId:id,contentSha256:digest(id)});
 
@@ -29,7 +31,7 @@ function fixture({owner=OWNER,read=async()=>fail('UNEXPECTED_SELECTION_READ'),re
  const bindings={
   async prepareGenerationPostprocess(job,options){calls.prepare.push({job,humanSource:options.humanSource});
    const work=Object.values(state.works).find(item=>item.versions[0].preparationBinding.durableJobId===job);
-   return {workId:work.workId,sourceVersion:1,humanSource:structuredClone(options.humanSource),request:{task:work.task,operationId:'generation-postprocess-x',source:{sha256:work.versions[0].artifacts[0].sha256}}};},
+   return {workId:work.workId,sourceVersion:1,humanSource:structuredClone(options.humanSource),request:{task:work.task,operationId:'generation-postprocess-x',source:{sha256:work.versions[0].artifacts[0].sha256,...(options.coverFrame?{frameSeconds:options.coverFrame.seconds}:{})}}};},
   async readDisplayHumanSource(reference){calls.reader.push(reference);},
  };
  const auth=()=>({ownerKey:owner,ownerEpoch:'epoch',captured:{},bindings,check(){},
@@ -42,9 +44,10 @@ function fixture({owner=OWNER,read=async()=>fail('UNEXPECTED_SELECTION_READ'),re
   new WeakMap(),pin,digest,fail,
   version=>version.kind==='generate'&&version.status==='COMPLETED'&&version.record?.status==='PRODUCTION_FAILED',
   (...args)=>read(...args),
+  buildFrameHelper(digest,pin,v=>v.kind==='generate'&&v.status==='COMPLETED'&&v.record?.status==='PRODUCTION_FAILED',/^[a-f0-9]{64}$/),
   (work,current)=>{if(work.owner!==current.ownerKey)fail('WORK_NOT_GRANTED');},
   ()=>Date.parse('2026-11-22T12:00:00.000Z'),/^[a-f0-9]{64}$/,()=>true,()=>{},
-  async(managed,work,version,current,retry,selectionRequest)=>{calls.present.push({workId:work.workId,version:version.version,job:managed.record.durableJobId,retry});
+  async(managed,work,version,current,retry,selectionRequest,restored)=>{calls.present.push({workId:work.workId,version:version.version,job:managed.record.durableJobId,retry,...(restored?{restored:true}:{})});
    if(render)await render(selectionRequest);
    const returned={schema_version:'baishang-video-settings-render.v1',work_id:work.workId,version:2,task_id:work.task.taskId,session_id:work.task.sessionId};
    receipts.set(work.workId,returned);return returned;},
@@ -52,6 +55,39 @@ function fixture({owner=OWNER,read=async()=>fail('UNEXPECTED_SELECTION_READ'),re
  );
  return {state,calls,resume,pin};
 }
+
+test('the source-card frame is claimed once on the failed local render and returns the same work V2',async()=>{
+ const f=fixture(),source=f.state.works.fresh.versions[0],frame={sha256:source.artifacts[0].sha256,seconds:3.45};
+ const recover=(choice,caller)=>f.resume('fresh',1,caller,undefined,undefined,undefined,choice);
+ await assert.rejects(recover(frame),{code:'COVER_FRAME_UNAVAILABLE'});
+ source.record={status:'PRODUCTION_FAILED',production:{tool:'host_generation_delivery'}};
+ await assert.rejects(recover(frame,{sessionId:SESSION}),{code:'COVER_FRAME_UNAVAILABLE'});
+ await assert.rejects(recover({...frame,sha256:digest('other movie')}),{code:'COVER_FRAME_UNAVAILABLE'});
+ assert.equal(source.postprocessRecovery,undefined);
+ const returned=await recover(frame);
+ assert.deepEqual([returned.work_id,returned.version],['fresh',2]);
+ assert.deepEqual(source.postprocessRecovery.coverFrame,frame);
+ assert.equal(source.postprocessRecovery.state,'COMPLETED');
+ await assert.rejects(recover(frame),{code:'GENERATION_POSTPROCESS_RECOVERY_CONSUMED'});
+ assert.equal(f.calls.present.length,1);
+ assert.equal(f.state.works.old.versions[0].postprocessRecovery,undefined);
+});
+
+test('the original scope refusal can continue the same frame once, retaining its refusal and rejecting a later reservation',async()=>{
+ const f=fixture(),work=f.state.works.fresh,source=work.versions[0],frame={sha256:source.artifacts[0].sha256,seconds:3.08};
+ source.record={status:'PRODUCTION_FAILED',production:{tool:'host_generation_delivery'}};source.preparation={job_digest:digest('job-new')};
+ const original={attempt:1,state:'FAILED',code:'TASK_EXECUTION_UNTRUSTED',resultVersion:null,startedAt:'2026-12-01T00:00:01Z',sourcePin:f.pin(work,source),coverFrame:frame};
+ source.postprocessRecovery=structuredClone(original);
+ const run=choice=>f.resume('fresh',1,undefined,undefined,undefined,undefined,choice);
+ const op='generation-postprocess-'+digest(['job-new',digest('job-new')])+'-recovery-1';
+ f.state.operations[digest(op)]={reserved:true};await assert.rejects(run(frame),{code:'GENERATION_POSTPROCESS_RECOVERY_CONSUMED'});
+ delete f.state.operations[digest(op)];await assert.rejects(run({...frame,seconds:1}),{code:'GENERATION_POSTPROCESS_RECOVERY_CONSUMED'});
+ assert.deepEqual(source.postprocessRecovery,original);assert.equal(f.calls.present.length,0);
+ const result=await run(frame);assert.equal(result.version,2);assert.equal(source.postprocessRecovery.previousRefusal,'TASK_EXECUTION_UNTRUSTED');
+ assert.equal(source.postprocessRecovery.startedAt,original.startedAt);assert.equal(source.postprocessRecovery.attempt,1);
+ assert.deepEqual(source.postprocessRecovery.coverFrame,frame);assert.equal(f.calls.present[0].restored,true);
+ await assert.rejects(run(frame),{code:'GENERATION_POSTPROCESS_RECOVERY_CONSUMED'});assert.equal(f.calls.present.length,1);
+});
 
 test("a later explicit request starts the first postprocess on the generation's own work and source",async()=>{
  const f=fixture(),request=human('later-human');

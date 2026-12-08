@@ -444,7 +444,7 @@ def artifact_host_records(ctx, request):
     return None
 
 @contextmanager
-def artifact_open(ctx, path, directories, writable=False):
+def artifact_open(ctx, path, directories):
     parts = artifact_path(path).split('/'); descriptors = []; parent = ctx['root']; prefix = []
     try:
         for part in parts[:-1]:
@@ -460,7 +460,7 @@ def artifact_open(ctx, path, directories, writable=False):
         before = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
         need(stat.S_ISREG(before.st_mode) and before.st_uid == ctx['binding']['uid'] and before.st_nlink == 1
              and stat.S_IMODE(before.st_mode) & 0o022 == 0, UNKNOWN)
-        fd = os.open(parts[-1], (os.O_RDWR if writable else os.O_RDONLY) | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent); descriptors.append(fd)
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent); descriptors.append(fd)
         need(artifact_identity(os.fstat(fd)) == artifact_identity(before), UNKNOWN)
         yield fd, before
         need(artifact_identity(os.fstat(fd)) == artifact_identity(before)
@@ -564,7 +564,7 @@ def confirm_artifacts(ctx, request, request_sha):
                 need(directories[item['path']] == item['identity'], UNKNOWN)
             directories[item['path']] = item['identity']
         need(row['capability'] in ('delivery', 'evidence'))
-        with artifact_open(ctx, row['path'], directories, writable=True) as (fd, before):
+        with artifact_open(ctx, row['path'], directories) as (fd, before):
             need(before.st_size == row['bytes'] and artifact_identity(before) == row['identity'], UNKNOWN); digest = hashlib.sha256(); chunks = []; count = 0
             capture = row['path'] in ('snapshot.json', 'render-request.json', 'host-request.json', 'render-result.json') or re.fullmatch(r'command-[0-9]+\.json', row['path'])
             if capture:
@@ -692,8 +692,39 @@ def continue_prepared(ctx, request):
     need(old['worker'] == {'kind': 'ingest', 'request': files['worker']} and b['worker']['kind'] == 'ingest', UNKNOWN)
     old_rows = {r['role']: r for r in old['implementation']['files']}
     new_rows = {r['role']: r for r in b['implementation']['files']}
+    # The reviewed R4 successor is the only graph that may add a role over the inspected
+    # Build86 failure. Every R4 pin below holds together or none of them applies; the
+    # Build89 successor tuples and the 137-role historical identity are unchanged.
+    R4_ADDED_ROLE = 'media-resources-python'
+    r4_new_pins = {
+        'media-resources-python': (1106, '50cce1686641f86d1c3c81cec48d95f7fea20824ca452dfa7a52f949bca80fc1'),
+        'cover-profile-json': (2536, 'da352060e42d734699b7b4b3cfed46044f976f4806363247b3aef2dfc5d18fb0'),
+        'cover-renderer-python': (35800, 'de17adb62c039b0947d5bc51ee1e8eebbb5d6c3d6a8679f5afc4696cdfcaf8eb'),
+        'dependencies-json': (6611, '03b124ba4a72517c0076e631460d29e3933518778a994cb19180c7221f875d5d'),
+        'draw-python': (6262, '1c04a66aef3d51dff038ceebbbb42cc01d5bdb6c91f2866b7ad284686975b812'),
+        'font-resources-python': (14152, 'cff87bf73e5132b9389b14e0a61e82b947b2496ebac588c2dbe9e7ec19acbbec'),
+    }
+    r4_old_pins = {
+        'cover-profile-json': (2536, 'fafc4355c26909ab39ecf7dcc8bf4ac4cc94ce0d0d79045de61569b31e114568'),
+        'cover-renderer-python': (27650, '6449255925ac68440ebb0951b64445014636ed5b2617cccca8f6718cb1eb973b'),
+        'dependencies-json': (6611, '07ad2b7c3b3bde02e06ae529e5eb22bdc59b7133d0c304d18c58cc3cc50e5a4b'),
+        'draw-python': (5245, '38ed6abb6a598c51a336823c17d621bb677ce63b390c2b0f6f0454bc9b473ff9'),
+        'font-resources-python': (14046, '6238cdcd2f9ebb891db3420b615b59021d8bdbde6247819b3acdafe6147e6854'),
+    }
+    r4_render_pair = (112716, '08f0e9604185886945ec1624ec86598e20ff14bc8e957afbd79c00ab4a377b43',
+                      110272, 'ab3e9297e074317c2827cf4a1916683f2369b8ead57404e32d95ce5f0f1faef2')
+    r4_settings = (43821, 'd4b911b764da4d04ab2a196e9e4bdbc3afb2ce06ba9fe5a4cf7cdbb2dd161c44')
+    r4_dialogue = (6325, 'eabbcf37a5a40a4759e15a9d2b6b58c9bfa7e721bf37f748d5386602da6fb79e')
+    render_pair = tuple(value for role in ('editing-python', 'subtitle-python')
+                        for value in (new_rows[role]['bytes'], new_rows[role]['sha256']))
+    r4 = (new_rows.keys() == old_rows.keys() | {R4_ADDED_ROLE}
+          and all((new_rows[role]['bytes'], new_rows[role]['sha256']) == pin for role, pin in r4_new_pins.items())
+          and all((old_rows[role]['bytes'], old_rows[role]['sha256']) == pin for role, pin in r4_old_pins.items())
+          and render_pair == r4_render_pair
+          and (new_rows['settings-python']['bytes'], new_rows['settings-python']['sha256']) == r4_settings
+          and (new_rows['dialogue-plan-python']['bytes'], new_rows['dialogue-plan-python']['sha256']) == r4_dialogue)
     need(len(old_rows) == len(old['implementation']['files']) and len(new_rows) == len(b['implementation']['files'])
-         and old_rows.keys() == new_rows.keys(), UNKNOWN)
+         and (old_rows.keys() == new_rows.keys() or r4), UNKNOWN)
     # This admission is limited to the inspected Build86 pre-worker failure.
     # A different old import graph cannot inherit its pre-dispatch conclusion.
     old_identity = ingest.identity({'schemaVersion': 1, 'files': [
@@ -711,13 +742,11 @@ def continue_prepared(ctx, request):
             need(runtime[key] == {k: rows[role][k] for k in ('path', 'bytes', 'sha256')}, UNKNOWN)
     # Keep the accepted Build89 successor and bind this PRD successor exactly.
     # An arbitrary render/subtitle change cannot inherit the old pre-worker proof.
-    render_pair = tuple(value for role in ('editing-python', 'subtitle-python')
-                        for value in (new_rows[role]['bytes'], new_rows[role]['sha256']))
     need(render_pair in (
         (105494, 'a2fd1fcaeb79b8bdd97320713d095bb0554e8d508b7b69b783a2341d8ec08b73',
          101798, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e'),
         (105676, 'deb1fa1e7686ec763163c5de88f73fd275802dff8249e69f8762426cc2294f56', 101808, 'e256d328fbef89f9343f5c58bd018c42ce2d12d507d6ae614e3af273a4b30089'),
-        (105676, 'deb1fa1e7686ec763163c5de88f73fd275802dff8249e69f8762426cc2294f56', 103990, '10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45')), UNKNOWN)
+        (105676, 'deb1fa1e7686ec763163c5de88f73fd275802dff8249e69f8762426cc2294f56', 103990, '10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45')) or r4, UNKNOWN)
     need((old_rows['subtitle-python']['bytes'], old_rows['subtitle-python']['sha256']) ==
          (101798, '3b6f3347665cf84f489def4cb1a2ddfcc94855831fdd7c11af774a973ae8cd6e'), UNKNOWN)
     # Only these exact historical -> reviewed successor tuples can cross this boundary.
@@ -737,6 +766,8 @@ def continue_prepared(ctx, request):
             new_size, new_sha = render_pair[:2]
         if role == 'settings-python' and render_pair[-2:] == (103990, '10dc54e73a15b3482780e03e9072c08ff6ab8cc47079e875298224c29e0f8c45'):
             new_size, new_sha = 37909, '9c0bb04a9cd95d1999b6032ba40a6981f9050f50f04fe2663cfe1b2392884a4c'
+        if role == 'settings-python' and r4:
+            new_size, new_sha = r4_settings
         need((old_rows[role]['bytes'], old_rows[role]['sha256']) == (old_size, old_sha)
              and (new_rows[role]['bytes'], new_rows[role]['sha256']) == (new_size, new_sha), UNKNOWN)
     for role, size, digest in (
@@ -748,10 +779,11 @@ def continue_prepared(ctx, request):
     need((new_rows['dialogue-plan-python']['bytes'], new_rows['dialogue-plan-python']['sha256']) in (
         (4803, 'da2260d9d39a27441e2545da88e80d5dd02cd43ce78b3e464c93aee9e136ff2e'),
         (6144, '00f9029f842233c615bd094c10235042e90d54dc5951360a22c874003bc76f6d'),
-        (6371, 'ea6b54334c17e5856654bc0eee4e68afdea63a26b8f726396fe41bcd805a4987')), UNKNOWN)
+        (6371, 'ea6b54334c17e5856654bc0eee4e68afdea63a26b8f726396fe41bcd805a4987')) or r4, UNKNOWN)
     need(all(old_rows[k] == new_rows[k] for k in old_rows
              if k not in ('writer-control-python', 'ingest-python', 'ffmpeg', 'ffprobe',
-                          'editing-python', 'settings-python', 'subtitle-python', 'dialogue-plan-python')), UNKNOWN)
+                          'editing-python', 'settings-python', 'subtitle-python', 'dialogue-plan-python')
+             and not (r4 and k in r4_old_pins)), UNKNOWN)
     need(all(old_rows[k]['path'] == new_rows[k]['path'] for k in old_rows), UNKNOWN)
     prepared = values['prepared']; launch = values['launch']; process = values['process']; outcome = values['outcome']; failure = values['stdout']
     need(prepared == {'protocolVersion': 1, 'bindingSha256': old_digest, 'binding': old, 'workerExecution': values['worker']['execution']}, UNKNOWN)

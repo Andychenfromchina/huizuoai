@@ -19,8 +19,8 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
-import { BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, BRIDGE_SESSION_PURGE_METHOD, BRIDGE_VERIFY_BROWSER_TARGET_METHOD, BROWSER_PROVENANCE_CAPABILITY, HELLO_TIMEOUT_MS, PING_INTERVAL_MS, parseBridgeFrame, parseBrowserToolResult, parseBrowserProvenanceRef, } from "./protocol.js";
-import { BrowserProvenanceError, BrowserProvenanceRegistry, sameTarget, pageTargetKey } from "./provenance.js";
+import { BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD, BRIDGE_SESSION_PURGE_METHOD, BRIDGE_VERIFY_BROWSER_TARGET_METHOD, supportsBrowserTabClaims, encodeTabClaimRef, hasBrowserResultIdentity, BROWSER_TAB_CLAIM_MISSING, HELLO_TIMEOUT_MS, PING_INTERVAL_MS, parseBridgeFrame, readBrowserTabResult, readTabVerificationRequest, } from "./protocol.js";
+import { BrowserTabClaimError, BrowserTabClaimRegistry, sameTarget, pageTargetKey } from "./tab-claim.js";
 import { SessionPurgeError } from "./session-purge.js";
 import { verifyToken } from "./token.js";
 /**
@@ -48,8 +48,8 @@ const ORDERED_SESSION_METHODS = new Set([
     'session.prompt',
     'session.cancel',
 ]);
-/** Browser calls which require a bound same-page provenance envelope. */
-const PROVENANCE_BOUND_TOOLS = new Set([
+/** Browser calls which require a claim bound to the same browser page. */
+const CLAIM_BOUND_TOOLS = new Set([
     'browser_click',
     'browser_type',
     'browser_press',
@@ -62,11 +62,11 @@ const PROVENANCE_BOUND_TOOLS = new Set([
     'browser_wait',
     'browser_close_tab',
 ]);
-const PROVENANCE_FRAME_TOOLS = new Set([
+const FRAME_BOUND_TOOLS = new Set([
     'browser_click', 'browser_type', 'browser_press', 'browser_scroll', 'browser_get_text', 'browser_wait',
 ]);
 /** Calls that invalidate the current proof before dispatch. */
-const PROVENANCE_INVALIDATING_TOOLS = new Set([
+const CLAIM_INVALIDATING_TOOLS = new Set([
     'browser_navigate',
     'browser_back',
     'browser_forward',
@@ -75,8 +75,8 @@ const PROVENANCE_INVALIDATING_TOOLS = new Set([
     'browser_close_tab',
     'browser_follow_tab',
 ]);
-/** Results that must establish or refresh a complete page provenance envelope. */
-const PROVENANCE_RESULT_TOOLS = new Set(['browser_snapshot', 'browser_follow_tab']);
+/** Results that must establish or refresh the session, page and claim identity. */
+const CLAIM_RETURNING_TOOLS = new Set(['browser_snapshot', 'browser_follow_tab']);
 /** Loopback IPv4/IPv6 literals (IPv4-mapped included). Exported for tests and reuse. */
 export function isLoopbackAddress(address) {
     return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
@@ -120,7 +120,7 @@ export class BridgeServer {
     wss = new WebSocketServer({ noServer: true });
     current = null;
     pendingTools = new Map();
-    provenance = new BrowserProvenanceRegistry();
+    tabClaims = new BrowserTabClaimRegistry();
     proofGenerations = new Map();
     identityListeners = new Map();
     orderedSessionRpcs = new Map();
@@ -129,6 +129,9 @@ export class BridgeServer {
     closed = false;
     constructor(deps) {
         this.deps = deps;
+    }
+    get requiresTabClaim() {
+        return this.deps.tabClaimRequired === true || this.deps.provenanceRequired === true;
     }
     /**
      * Handle one HTTP upgrade for the bridge path.
@@ -167,53 +170,50 @@ export class BridgeServer {
         if (signal.aborted) {
             throw new BridgeToolError('call-cancelled', 'tool call cancelled before dispatch');
         }
-        const strictProvenance = this.deps.provenanceRequired === true;
-        const requiresProvenance = strictProvenance && PROVENANCE_BOUND_TOOLS.has(name);
-        const resultRequiresProvenance = strictProvenance && PROVENANCE_RESULT_TOOLS.has(name);
-        const requiresSession = strictProvenance
-            && (requiresProvenance || resultRequiresProvenance || PROVENANCE_INVALIDATING_TOOLS.has(name));
+        const enforceTabClaims = this.requiresTabClaim;
+        const requiresClaim = enforceTabClaims && CLAIM_BOUND_TOOLS.has(name);
+        const resultRequiresClaim = enforceTabClaims && CLAIM_RETURNING_TOOLS.has(name);
+        const requiresSession = enforceTabClaims
+            && (requiresClaim || resultRequiresClaim || CLAIM_INVALIDATING_TOOLS.has(name));
         if (requiresSession && sessionId === undefined) {
-            throw new BridgeToolError('provenance-missing', 'browser action requires an owning Agent session');
+            throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, 'browser action requires an owning Agent session');
         }
         const requestedTabId = typeof args.tabId === 'number' && Number.isSafeInteger(args.tabId) && args.tabId >= 0
             ? args.tabId
             : undefined;
-        if (strictProvenance && name === 'browser_follow_tab' && requestedTabId === undefined) {
+        if (enforceTabClaims && name === 'browser_follow_tab' && requestedTabId === undefined) {
             throw new BridgeToolError('bad-args', 'browser_follow_tab requires a non-negative integer tabId');
         }
-        const hasFrame = name === 'browser_snapshot' || PROVENANCE_FRAME_TOOLS.has(name);
-        const requestedFrameId = strictProvenance && hasFrame ? (args.frame === undefined ? 0 : args.frame) : undefined;
+        const hasFrame = name === 'browser_snapshot' || FRAME_BOUND_TOOLS.has(name);
+        const requestedFrameId = enforceTabClaims && hasFrame ? (args.frame === undefined ? 0 : args.frame) : undefined;
         if (requestedFrameId !== undefined && (typeof requestedFrameId !== 'number'
             || !Number.isSafeInteger(requestedFrameId) || requestedFrameId < 0)) {
             throw new BridgeToolError('bad-args', 'frame must be a non-negative integer');
         }
         // follow_tab establishes a new claim; sending the old reference would
         // make a valid handoff look like a stale action to the extension.
-        const previousProvenance = strictProvenance && sessionId !== undefined ? this.provenance.ref(sessionId) : undefined;
-        const expectedProvenance = name === 'browser_follow_tab' ? undefined : previousProvenance;
-        if (requiresProvenance && sessionId === undefined) {
-            throw new BridgeToolError('provenance-missing', 'browser action requires an owning Agent session');
+        const previousClaim = enforceTabClaims && sessionId !== undefined ? this.tabClaims.ref(sessionId) : undefined;
+        const expectedClaim = name === 'browser_follow_tab' ? undefined : previousClaim;
+        if (requiresClaim && expectedClaim === undefined) {
+            throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, 'call browser_snapshot or browser_follow_tab before this action');
         }
-        if (requiresProvenance && expectedProvenance === undefined) {
-            throw new BridgeToolError('provenance-missing', 'call browser_snapshot or browser_follow_tab before this action');
-        }
-        if (strictProvenance && PROVENANCE_FRAME_TOOLS.has(name)
-            && expectedProvenance?.frameId !== requestedFrameId) {
+        if (enforceTabClaims && FRAME_BOUND_TOOLS.has(name)
+            && expectedClaim?.frameId !== requestedFrameId) {
             throw new BridgeToolError('stale-target', 'call browser_snapshot with the requested frame before this action');
         }
         // Any operation that can move or close the page invalidates the previous
         // claim before dispatch. If the result is lost, the bridge remains
         // fail-closed and the caller must establish a fresh envelope.
-        if (strictProvenance && sessionId !== undefined && PROVENANCE_INVALIDATING_TOOLS.has(name)) {
+        if (enforceTabClaims && sessionId !== undefined && CLAIM_INVALIDATING_TOOLS.has(name)) {
             // A control transfer supersedes earlier identity work even when no
             // accepted proof exists yet. Reuse cancellation so late CDP reads cannot
             // resurrect an old page after follow/open has moved this session.
             for (const previous of [...this.pendingTools.values()]) {
-                if (previous.sessionId === sessionId && (previous.identityRequired || PROVENANCE_INVALIDATING_TOOLS.has(previous.name))) {
+                if (previous.sessionId === sessionId && (previous.identityRequired || CLAIM_INVALIDATING_TOOLS.has(previous.name))) {
                     previous.cancelLocal(new BridgeToolError('call-cancelled', 'browser session control moved to a newer call'));
                 }
             }
-            this.provenance.invalidate(sessionId);
+            this.tabClaims.invalidate(sessionId);
         }
         const id = randomUUID();
         const expiresAt = Date.now() + timeoutMs;
@@ -260,8 +260,8 @@ export class BridgeServer {
             const cancel = (error) => {
                 if (settled)
                     return;
-                if (strictProvenance)
-                    this.invalidateExpectedProvenance(sessionId, expectedProvenance);
+                if (enforceTabClaims)
+                    this.invalidateExpectedClaim(sessionId, expectedClaim);
                 // The extension may be paused on a user approval after the caller has
                 // stopped waiting. Withdraw that approval before settling locally so
                 // a late click cannot execute an expired action.
@@ -282,24 +282,27 @@ export class BridgeServer {
                 connection: conn,
                 signal: AbortSignal.any([signal, conn.abort.signal, lifetime.signal]),
                 expiresAt,
-                ...(previousProvenance === undefined ? {} : { previousProvenance }),
-                identityRequired: strictProvenance && (requiresProvenance || resultRequiresProvenance),
+                ...(previousClaim === undefined ? {} : { previousClaim }),
+                identityRequired: enforceTabClaims && (requiresClaim || resultRequiresClaim),
                 explicitFrame: hasFrame && args.frame !== undefined,
                 cancelLocal: cancel,
                 ...(sessionId === undefined ? {} : { sessionId }),
                 ...(requestedTabId === undefined ? {} : { requestedTabId }),
                 ...(typeof requestedFrameId !== 'number' ? {} : { requestedFrameId }),
-                ...(expectedProvenance === undefined ? {} : { expectedProvenance }),
-                requiresProvenance,
-                resultRequiresProvenance,
+                ...(expectedClaim === undefined ? {} : { expectedClaim }),
+                requiresClaim,
+                resultRequiresClaim,
                 settle,
                 rejectLocal: (error) => { settleReject(error, true); },
+            };
+            const callOwner = {
+                ...(sessionId === undefined ? {} : { sessionId }),
+                ...encodeTabClaimRef(expectedClaim),
             };
             try {
                 this.recordToolCall({
                     type: 'tool.call', id, name, expiresAt, recordedAt: Date.now(),
-                    ...(sessionId === undefined ? {} : { sessionId }),
-                    ...(expectedProvenance === undefined ? {} : { provenance: expectedProvenance }),
+                    ...callOwner,
                 });
             }
             catch (error) {
@@ -328,8 +331,7 @@ export class BridgeServer {
                     name,
                     args,
                     expiresAt,
-                    ...(sessionId === undefined ? {} : { sessionId }),
-                    ...(expectedProvenance === undefined ? {} : { provenance: expectedProvenance }),
+                    ...callOwner,
                 }), (error) => {
                     if (error != null) {
                         pending.rejectLocal(new BridgeToolError('bridge-closed', `bridge socket failed before delivery: ${error.message}`));
@@ -353,7 +355,7 @@ export class BridgeServer {
     async closeOnce() {
         this.closed = true;
         this.replaceConnection();
-        this.provenance.clear();
+        this.tabClaims.clear();
         for (const socket of this.wss.clients)
             socket.terminate();
         this.current = null;
@@ -419,9 +421,9 @@ export class BridgeServer {
                     ws.close(4002, 'bad token');
                     return;
                 }
-                if (this.deps.provenanceRequired === true
-                    && frame.caps.provenance !== BROWSER_PROVENANCE_CAPABILITY) {
-                    ws.close(4003, 'provenance capability required');
+                if (this.requiresTabClaim
+                    && !supportsBrowserTabClaims(frame.caps)) {
+                    ws.close(4003, 'extension must support same-page target checks');
                     return;
                 }
                 clearTimeout(helloTimer);
@@ -541,10 +543,10 @@ export class BridgeServer {
             return;
         }
         if (frame.method === BRIDGE_INJECT_BROWSER_SNAPSHOT_METHOD) {
-            if (this.deps.provenanceRequired === true) {
+            if (this.requiresTabClaim) {
                 sendFrame(conn.ws, {
                     t: 'rpc.result', id: frame.id, ok: false,
-                    error: { code: 'provenance-missing', message: 'strict browser snapshots require a verified pending tool call' },
+                    error: { code: BROWSER_TAB_CLAIM_MISSING, message: 'strict browser snapshots require a verified pending tool call' },
                 });
                 return;
             }
@@ -634,14 +636,14 @@ export class BridgeServer {
         if (pending.sessionId === undefined || ref.sessionId !== pending.sessionId || !pending.identityRequired) {
             throw new BridgeToolError('stale-target', 'browser identity does not belong to this call');
         }
-        const expected = pending.expectedProvenance;
-        if (pending.requiresProvenance && (expected === undefined || !sameTarget(expected, ref) || ref.version !== expected.version)) {
+        const expected = pending.expectedClaim;
+        if (pending.requiresClaim && (expected === undefined || !sameClaimRevision(expected, ref))) {
             throw new BridgeToolError('stale-target', 'browser identity differs from the dispatched reference');
         }
-        if (pending.requiresProvenance && expected !== undefined) {
-            const current = this.provenance.ref(pending.sessionId);
-            if (PROVENANCE_INVALIDATING_TOOLS.has(pending.name) ? current !== undefined
-                : current === undefined || !sameTarget(current, expected) || current.version !== expected.version) {
+        if (pending.requiresClaim && expected !== undefined) {
+            const current = this.tabClaims.ref(pending.sessionId);
+            if (CLAIM_INVALIDATING_TOOLS.has(pending.name) ? current !== undefined
+                : current === undefined || !sameClaimRevision(current, expected)) {
                 throw new BridgeToolError('stale-target', 'accepted browser reference changed after dispatch');
             }
         }
@@ -650,9 +652,9 @@ export class BridgeServer {
             throw new BridgeToolError('stale-target', 'browser identity differs from the requested frame');
         }
         if (pending.name === 'browser_snapshot') {
-            const current = this.provenance.ref(pending.sessionId);
+            const current = this.tabClaims.ref(pending.sessionId);
             if (expected === undefined ? current !== undefined
-                : current === undefined || !sameTarget(current, expected) || current.version !== expected.version) {
+                : current === undefined || !sameClaimRevision(current, expected)) {
                 throw new BridgeToolError('stale-target', 'a newer capture superseded this call');
             }
             if (expected !== undefined && (pageTargetKey(expected) !== pageTargetKey(ref)
@@ -661,14 +663,14 @@ export class BridgeServer {
             }
         }
         if (pending.name === 'browser_follow_tab' && (ref.tabId !== pending.requestedTabId
-            || ref.claimId === pending.previousProvenance?.claimId)) {
+            || ref.claimId === pending.previousClaim?.claimId)) {
             throw new BridgeToolError('stale-target', 'follow must establish a fresh claim for the requested tab');
         }
         // Navigation already invalidated its accepted claim at dispatch; only this
         // exact pending reference may still authorize that one invalidating action.
-        const dispatchedInvalidation = PROVENANCE_INVALIDATING_TOOLS.has(pending.name)
-            && expected !== undefined && sameTarget(expected, ref) && expected.version === ref.version;
-        this.provenance.assertOwnership(pending.sessionId, ref, dispatchedInvalidation);
+        const dispatchedInvalidation = CLAIM_INVALIDATING_TOOLS.has(pending.name)
+            && expected !== undefined && sameClaimRevision(expected, ref);
+        this.tabClaims.assertOwnership(pending.sessionId, ref, dispatchedInvalidation);
         for (const other of this.pendingTools.values()) {
             const reserved = other.identityReference;
             if (other !== pending && reserved !== undefined
@@ -686,7 +688,7 @@ export class BridgeServer {
             this.identityListeners.delete(binding.signal);
             for (const [sessionId, signal] of this.proofGenerations) {
                 if (signal === binding.signal) {
-                    this.provenance.invalidate(sessionId);
+                    this.tabClaims.invalidate(sessionId);
                     this.proofGenerations.delete(sessionId);
                 }
             }
@@ -710,13 +712,12 @@ export class BridgeServer {
             if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
                 throw new BridgeToolError('bad-args', 'browser identity payload is required');
             }
-            const value = payload;
-            const ref = parseBrowserProvenanceRef(value.provenance);
-            if (typeof value.callId !== 'string' || value.callId.length === 0 || ref === undefined
-                || Object.keys(value).some(key => key !== 'callId' && key !== 'provenance')) {
-                throw new BridgeToolError('bad-args', 'callId and a complete provenance reference are required');
+            const request = readTabVerificationRequest(payload);
+            if (request === undefined) {
+                throw new BridgeToolError('bad-args', 'expected only callId and a complete session and page reference');
             }
-            callId = value.callId;
+            const ref = request.tabClaim;
+            callId = request.callId;
             pending = this.pendingTools.get(callId);
             if (pending === undefined)
                 throw new BridgeToolError('stale-target', 'browser call does not exist');
@@ -748,9 +749,7 @@ export class BridgeServer {
             sendFrame(conn.ws, { t: 'rpc.result', id: frame.id, ok: true, result: { verified: true } });
         }
         catch (error) {
-            const failure = error instanceof BridgeToolError || error instanceof BrowserProvenanceError
-                ? new BridgeToolError(error.code, error.message)
-                : new BridgeToolError('stale-target', 'independent CDP target verification failed');
+            const failure = identityVerificationError(error, 'independent CDP target verification failed');
             if (admitted && pending !== undefined && callId !== undefined && this.pendingTools.get(callId) === pending) {
                 if (pending.identityReference === undefined) {
                     // Admission never consumed the old proof. In particular, rejecting a
@@ -780,19 +779,19 @@ export class BridgeServer {
             const binding = pending.identityBinding;
             if (pending.identityState !== 'verified' || ref === undefined || binding === undefined
                 || binding.signal.aborted || !binding.isCurrent()) {
-                throw new BridgeToolError('provenance-missing', 'browser result has no live preflight binding');
+                throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, 'browser result has no live preflight binding');
             }
             pending.identityState = 'result-checking';
-            const envelope = parseBrowserToolResult(payload);
-            if (envelope === undefined && typeof payload === 'object' && payload !== null
-                && (Object.hasOwn(payload, 'provenance') || Object.hasOwn(payload, 'documents'))) {
-                throw new BridgeToolError('provenance-missing', 'browser result contains a malformed identity envelope');
+            const envelope = readBrowserTabResult(payload);
+            if (envelope === undefined && hasBrowserResultIdentity(payload)) {
+                throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, 'browser result contains a malformed identity envelope');
             }
             const invalidating = pending.name === 'browser_navigate' || pending.name === 'browser_back'
                 || pending.name === 'browser_forward' || pending.name === 'browser_reload'
                 || pending.name === 'browser_open_tab' || pending.name === 'browser_close_tab';
-            if (envelope?.provenance !== undefined && envelope.provenance !== null) {
-                if (!sameTarget(ref, envelope.provenance) || envelope.provenance.version < ref.version) {
+            const observed = envelope?.tabClaim;
+            if (observed !== undefined && observed !== null) {
+                if (!sameTarget(ref, observed) || observed.version < ref.version) {
                     throw new BridgeToolError('stale-target', 'browser result differs from its verified target');
                 }
                 const verified = await this.deps.browserTargetIdentity.verifyPageTarget({
@@ -802,7 +801,7 @@ export class BridgeServer {
                     throw new BridgeToolError('stale-target', 'CDP verifier replaced the original binding');
             }
             else if (!invalidating) {
-                throw new BridgeToolError('provenance-missing', 'browser result requires a live identity envelope');
+                throw new BridgeToolError(BROWSER_TAB_CLAIM_MISSING, 'browser result requires a live identity envelope');
             }
             // Navigation/close may already have destroyed the old target. Only the
             // original generation/context is checked here; this does not attest an
@@ -817,9 +816,7 @@ export class BridgeServer {
         catch (error) {
             if (this.pendingTools.get(id) !== pending)
                 return;
-            const failure = error instanceof BridgeToolError || error instanceof BrowserProvenanceError
-                ? new BridgeToolError(error.code, error.message)
-                : new BridgeToolError('stale-target', 'independent CDP result verification failed');
+            const failure = identityVerificationError(error, 'independent CDP result verification failed');
             pending.cancelLocal(failure);
         }
     }
@@ -829,9 +826,9 @@ export class BridgeServer {
             return;
         pending.settle(() => {
             if (!ok) {
-                if (pending.sessionId !== undefined && this.deps.provenanceRequired === true
+                if (pending.sessionId !== undefined && this.requiresTabClaim
                     && (payloadCode(payload) === 'stale-target' || payloadCode(payload) === 'claim-conflict')) {
-                    this.invalidateExpectedProvenance(pending.sessionId, pending.expectedProvenance);
+                    this.invalidateExpectedClaim(pending.sessionId, pending.expectedClaim);
                 }
                 const error = new BridgeToolError(payloadCode(payload), payloadMessage(payload));
                 try {
@@ -842,12 +839,14 @@ export class BridgeServer {
                 }
                 throw error;
             }
-            let committedProvenance;
+            let committedClaim;
             try {
-                const previous = this.provenance.get(pending.sessionId ?? '');
+                const claims = this.tabClaims;
+                const sessionId = pending.sessionId ?? '';
+                const previous = claims.get(sessionId);
                 const result = this.validateToolResult(pending, payload);
-                if (this.provenance.get(pending.sessionId ?? '') !== previous) {
-                    committedProvenance = this.provenance.ref(pending.sessionId ?? '');
+                if (claims.get(sessionId) !== previous) {
+                    committedClaim = claims.ref(sessionId);
                     if (pending.sessionId !== undefined && pending.identityBinding !== undefined) {
                         this.proofGenerations.set(pending.sessionId, pending.identityBinding.signal);
                     }
@@ -856,12 +855,12 @@ export class BridgeServer {
                 return result;
             }
             catch (error) {
-                if (pending.sessionId !== undefined && this.deps.provenanceRequired === true) {
+                if (pending.sessionId !== undefined && this.requiresTabClaim) {
                     // A recorder failure revokes the proof this call just committed;
                     // validation failures only revoke this call's still-current old ref.
-                    this.invalidateExpectedProvenance(pending.sessionId, committedProvenance ?? pending.expectedProvenance);
+                    this.invalidateExpectedClaim(pending.sessionId, committedClaim ?? pending.expectedClaim);
                 }
-                const code = error instanceof BrowserProvenanceError ? error.code : 'internal';
+                const code = error instanceof BrowserTabClaimError ? error.code : 'internal';
                 const message = error instanceof Error ? error.message : String(error);
                 const bridgeError = error instanceof BridgeToolError ? error : new BridgeToolError(code, message);
                 try {
@@ -878,8 +877,8 @@ export class BridgeServer {
         this.deps.toolRecorder?.record(record);
     }
     recordToolResult(id, pending, ok, payload) {
-        const raw = ok ? parseBrowserToolResult(payload)?.provenance : undefined;
-        const provenance = raw === undefined || raw === null ? undefined : (() => {
+        const raw = ok ? readBrowserTabResult(payload)?.tabClaim : undefined;
+        const tabClaim = raw === undefined || raw === null ? undefined : (() => {
             const { capturedAt: _capturedAt, ...reference } = raw;
             return reference;
         })();
@@ -887,7 +886,7 @@ export class BridgeServer {
             type: 'tool.result', id, ok, recordedAt: Date.now(),
             ...(pending.sessionId === undefined ? {} : { sessionId: pending.sessionId }),
             ...(ok ? {} : { code: payloadCode(payload) }),
-            ...(provenance === undefined ? {} : { provenance }),
+            ...encodeTabClaimRef(tabClaim),
         };
         this.deps.toolRecorder?.record(record);
     }
@@ -896,21 +895,21 @@ export class BridgeServer {
         return new BridgeToolError('bridge-closed', `durable tool recorder failed: ${message}`);
     }
     /** A late failure must not revoke a newer accepted capture from another call. */
-    invalidateExpectedProvenance(sessionId, expected) {
+    invalidateExpectedClaim(sessionId, expected) {
         if (sessionId === undefined || expected === undefined)
             return;
-        const current = this.provenance.ref(sessionId);
-        if (current !== undefined && sameTarget(current, expected) && current.version === expected.version) {
-            this.provenance.invalidate(sessionId);
+        const current = this.tabClaims.ref(sessionId);
+        if (current !== undefined && sameClaimRevision(current, expected)) {
+            this.tabClaims.invalidate(sessionId);
         }
     }
     /** Validate and commit the extension's same-page result before resolving a tool. */
     validateToolResult(pending, payload) {
-        if (this.deps.provenanceRequired !== true)
+        if (!this.requiresTabClaim)
             return payload;
-        if (!pending.resultRequiresProvenance && !pending.requiresProvenance)
+        if (!pending.resultRequiresClaim && !pending.requiresClaim)
             return payload;
-        const envelope = parseBrowserToolResult(payload);
+        const envelope = readBrowserTabResult(payload);
         if (envelope === undefined) {
             // Navigation/reload/close results are intentionally allowed to omit a
             // new envelope because their dispatch already invalidated the old one.
@@ -918,60 +917,59 @@ export class BridgeServer {
                 || pending.name === 'browser_forward' || pending.name === 'browser_reload'
                 || pending.name === 'browser_open_tab' || pending.name === 'browser_close_tab')
                 return payload;
-            throw new BrowserProvenanceError('provenance-missing', 'browser result must contain text and provenance');
+            throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, 'browser result must include text and its tab claim field');
         }
-        if (pending.resultRequiresProvenance && envelope.provenance === null) {
-            throw new BrowserProvenanceError('provenance-missing', 'snapshot/follow result must contain a live provenance envelope');
+        const { tabClaim: observed, documents } = envelope;
+        if (observed === null) {
+            if (pending.resultRequiresClaim) {
+                throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, 'snapshot/follow result must contain a live provenance envelope');
+            }
+            throw staleResultTarget('browser action invalidated its target without a live proof');
         }
-        if (envelope.provenance === null) {
-            throw new BrowserProvenanceError('stale-target', 'browser action invalidated its target without a live proof');
-        }
-        const observed = envelope.provenance;
-        const documents = envelope.documents;
-        if (pending.resultRequiresProvenance && (documents === undefined || documents.length === 0
+        if (pending.resultRequiresClaim && (documents === undefined || documents.length === 0
             || !documents.some(document => document.frameId === observed.frameId && document.documentId === observed.documentId))) {
-            throw new BrowserProvenanceError('provenance-missing', 'snapshot/follow must identify its contributing documents');
+            throw new BrowserTabClaimError(BROWSER_TAB_CLAIM_MISSING, 'snapshot/follow must identify its contributing documents');
         }
         const frameDocuments = new Map();
         const documentFrames = new Map();
         for (const document of documents ?? []) {
             if (pending.explicitFrame && (document.frameId !== pending.requestedFrameId || document.documentId !== observed.documentId)) {
-                throw new BrowserProvenanceError('stale-target', 'explicit frame result includes another frame or document');
+                throw staleResultTarget('explicit frame result includes another frame or document');
             }
             const knownDocument = frameDocuments.get(document.frameId);
             const knownFrame = documentFrames.get(document.documentId);
             if ((knownDocument !== undefined && knownDocument !== document.documentId)
                 || (knownFrame !== undefined && knownFrame !== document.frameId)) {
-                throw new BrowserProvenanceError('stale-target', 'browser contribution frame/document identity is ambiguous');
+                throw staleResultTarget('browser contribution frame/document identity is ambiguous');
             }
             frameDocuments.set(document.frameId, document.documentId);
             documentFrames.set(document.documentId, document.frameId);
             if (createHash('sha256').update(envelope.text.slice(document.start, document.end), 'utf8').digest('hex') !== document.sha256) {
-                throw new BrowserProvenanceError('stale-target', 'browser text contribution digest differs');
+                throw staleResultTarget('browser text contribution digest differs');
             }
         }
-        const current = this.provenance.ref(pending.sessionId ?? '');
+        const current = this.tabClaims.ref(pending.sessionId ?? '');
         if (current !== undefined && current.claimId === observed.claimId
             && (!sameTarget(current, observed) || observed.version <= current.version)) {
-            throw new BrowserProvenanceError('stale-target', 'browser claim changed target or moved backwards');
+            throw staleResultTarget('browser claim changed target or moved backwards');
         }
         if (pending.requestedFrameId !== undefined && (observed.frameId !== pending.requestedFrameId
             || observed.topLevel !== (pending.requestedFrameId === 0))) {
-            throw new BrowserProvenanceError('stale-target', 'browser result does not match the requested frame');
+            throw staleResultTarget('browser result does not match the requested frame');
         }
         if (pending.name === 'browser_snapshot') {
-            const expected = pending.expectedProvenance;
+            const expected = pending.expectedClaim;
             if (expected === undefined ? current !== undefined
-                : current === undefined || !sameTarget(current, expected) || current.version !== expected.version) {
-                throw new BrowserProvenanceError('stale-target', 'a newer capture superseded this snapshot');
+                : current === undefined || !sameClaimRevision(current, expected)) {
+                throw staleResultTarget('a newer capture superseded this snapshot');
             }
             if (expected !== undefined && (pageTargetKey(expected) !== pageTargetKey(observed)
                 || (!sameTarget(expected, observed) && expected.claimId === observed.claimId))) {
-                throw new BrowserProvenanceError('stale-target', 'snapshot must preserve page ownership and refresh a changed document claim');
+                throw staleResultTarget('snapshot must preserve page ownership and refresh a changed document claim');
             }
         }
-        this.provenance.accept(pending.sessionId ?? '', envelope.provenance, {
-            ...(pending.expectedProvenance === undefined || pending.name === 'browser_snapshot' ? {} : { expected: pending.expectedProvenance }),
+        this.tabClaims.accept(pending.sessionId ?? '', observed, {
+            ...(pending.expectedClaim === undefined || pending.name === 'browser_snapshot' ? {} : { expected: pending.expectedClaim }),
             ...(pending.name === 'browser_follow_tab'
                 ? { follow: true, ...(pending.requestedTabId === undefined ? {} : { tabId: pending.requestedTabId }) }
                 : {}),
@@ -984,7 +982,7 @@ export class BridgeServer {
         if (conn === null)
             return;
         this.current = null;
-        this.provenance.clear();
+        this.tabClaims.clear();
         this.proofGenerations.clear();
         for (const [signal, listener] of this.identityListeners)
             signal.removeEventListener('abort', listener);
@@ -1012,6 +1010,17 @@ export class BridgeServer {
             await Promise.allSettled([...this.ownedWork]);
         }
     }
+}
+function sameClaimRevision(a, b) {
+    return sameTarget(a, b) && a.version === b.version;
+}
+function staleResultTarget(message) {
+    return new BrowserTabClaimError('stale-target', message);
+}
+function identityVerificationError(error, fallback) {
+    return error instanceof BridgeToolError || error instanceof BrowserTabClaimError
+        ? new BridgeToolError(error.code, error.message)
+        : new BridgeToolError('stale-target', fallback);
 }
 function browserSnapshotPayload(payload) {
     if (typeof payload !== 'object' || payload === null || Array.isArray(payload))

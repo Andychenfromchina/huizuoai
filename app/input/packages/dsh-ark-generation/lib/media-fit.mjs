@@ -126,7 +126,7 @@ const BASE = ['-nostdin', '-hide_banner', '-threads', '1', '-noautorotate'];
  * createMediaFitter({ ffmpeg: { path, sha256 }, signal }) → { fitImage, fitRequest }. `ffmpeg` is the App's pinned
  * bundled binary; its sha256 is checked before every run, so a replaced binary never fits a plan.
  */
-export function createMediaFitter({ ffmpeg, signal: defaultSignal } = {}) {
+export function createMediaFitter({ ffmpeg, ffprobe, signal: defaultSignal } = {}) {
   if (!ffmpeg || typeof ffmpeg.path !== 'string' || !/^[a-f0-9]{64}$/.test(ffmpeg.sha256 ?? '')) fail('MEDIA_FITTER_UNAVAILABLE', '缺少固定版本的 ffmpeg');
   const pinned = (binary = ffmpeg) => {
     let matches = false;
@@ -352,5 +352,16 @@ export function createMediaFitter({ ffmpeg, signal: defaultSignal } = {}) {
       return { items: result, adaptation: { subject: 'request', kind: 'request', reasons: ['REQUEST_ABOVE_MAX'], estimatedBytes: first, budgetBytes } };
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
-  return Object.freeze({ fitImage, fitRequest });
+  // Called on the local file already frozen by prepare, never on a caller-supplied URL.
+  async function referenceAudioDuration(path, signal = defaultSignal) {
+    if (!ffprobe) fail('MEDIA_FITTER_UNAVAILABLE', '缺少固定版本的 ffprobe');
+    const result = await execute(ffprobe, ['-v', 'error', '-protocol_whitelist', 'file',
+      '-format_whitelist', 'wav,mp3', '-select_streams', 'a:0', '-show_entries', 'stream=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1', '-i', path], { signal, keepStdout: 128 });
+    const seconds = Number(result.head.toString().trim());
+    if (result.code !== 0 || result.stdoutBytes > 128 || !Number.isFinite(seconds) || seconds <= 0)
+      fail('API_REFERENCE_FORMAT', '无法从参考音频读取有效时长');
+    return seconds;
+  }
+  return Object.freeze({ fitImage, fitRequest, referenceAudioDuration });
 }

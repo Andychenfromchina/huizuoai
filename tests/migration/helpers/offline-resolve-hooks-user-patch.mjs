@@ -1,61 +1,14 @@
-/**
- * Offline module resolution for the golden user-patch fixtures (desktop batch,
- * class user-patch) and their recovery regression: workspace specifiers resolve
- * to this repository's real sources (vendor cordis/group/include/loader,
- * app-boot, cmdline, atomic-write, home-paths, http-proxy, launch-environment,
- * official-bundles, package-manifest). npm specifiers resolve to real package
- * bytes inside the read-only R71 source tree's pnpm store — never stubs,
- * because patch-layer parsing (js-yaml at boot, the `yaml` package in
- * plugin-manager's comment-preserving enablement writer) IS part of the
- * durable boundary under test. No installed dependencies in the candidate
- * tree, no network, no package installation.
- *
- * Version parity against the candidate pnpm-lock.yaml, recorded per package:
- * - semver@7.8.5, ajv@8.20.0, resolve.exports@2.0.3,
- *   @eslint-community/regexpp@4.12.2, commander@15.0.0,
- *   @standard-schema/spec@1.1.0: exact lockfile match.
- * - yaml@2.9.0: exact lockfile match; plugin-manager's patch.ts parses and
- *   RE-SERIALIZES the profile patch layer with it, so the mapped bytes must be
- *   the locked ones — they are.
- * - js-yaml: lockfile pins 4.3.2; the offline store's newest copy is 4.3.1
- *   (registered offline gap, stage1-r33). js-yaml only PARSES patch layers
- *   here — no fixture byte is serialized by it — so the patch-release delta
- *   cannot alter durable bytes.
- * - undici: lockfile pins 8.11.2 for dsh-http-proxy; the store's newest copy
- *   is 8.10.0 (registered offline gap, stage1-r33). http-proxy imports undici
- *   only dynamically inside installProxyFromEnvironment, which no fixture or
- *   test in this batch calls; the mapping exists so a stray call resolves to
- *   real code instead of failing obscurely.
- * - commander / @standard-schema/spec: referenced through `import type` only
- *   (elided by --experimental-transform-types); mapped to the real entry so a
- *   stray runtime import resolves to real code instead of becoming a stub.
- */
+// Resolve workspace modules from this checkout and npm dependencies from each importer.
 import { existsSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = new URL('../../../', import.meta.url)
-const workspaceRoot = new URL('../../../../../', import.meta.url)
 
 function real(specifier, relative) {
   const url = new URL(relative, repoRoot)
   if (!existsSync(fileURLToPath(url))) {
     throw new Error(`offline resolve hook: real source missing: ${fileURLToPath(url)}`)
-  }
-  return url.href
-}
-
-/**
- * Real npm package bytes from the read-only R71 pnpm store. Read-only usage:
- * nothing in that tree is ever written.
- */
-function store(specifier, pnpmDir, entry) {
-  const url = new URL(
-    `r71-implementation/source/core/node_modules/.pnpm/${pnpmDir}/node_modules/${entry}`,
-    workspaceRoot,
-  )
-  if (!existsSync(fileURLToPath(url))) {
-    throw new Error(`offline resolve hook: R71 store package missing: ${fileURLToPath(url)}`)
   }
   return url.href
 }
@@ -75,19 +28,9 @@ const specifiers = new Map([
   ['@deepseek-ai/dsh-launch-environment', real('@deepseek-ai/dsh-launch-environment', 'packages/util/launch-environment/src/index.ts')],
   ['@deepseek-ai/dsh-official-bundles', real('@deepseek-ai/dsh-official-bundles', 'packages/util/official-bundles/src/index.ts')],
   ['@deepseek-ai/dsh-package-manifest', real('@deepseek-ai/dsh-package-manifest', 'packages/util/package-manifest/src/index.ts')],
-  ['semver', store('semver', 'semver@7.8.5', 'semver/index.js')],
-  ['js-yaml', store('js-yaml', 'js-yaml@4.3.1', 'js-yaml/dist/js-yaml.mjs')],
-  ['yaml', store('yaml', 'yaml@2.9.0', 'yaml/dist/index.js')],
-  ['ajv', store('ajv', 'ajv@8.20.0', 'ajv/dist/ajv.js')],
-  ['ajv/dist/2020.js', store('ajv/dist/2020.js', 'ajv@8.20.0', 'ajv/dist/2020.js')],
-  ['resolve.exports', store('resolve.exports', 'resolve.exports@2.0.3', 'resolve.exports/dist/index.mjs')],
-  ['@eslint-community/regexpp', store('@eslint-community/regexpp', '@eslint-community+regexpp@4.12.2', '@eslint-community/regexpp/index.mjs')],
-  ['@standard-schema/spec', store('@standard-schema/spec', '@standard-schema+spec@1.1.0', '@standard-schema/spec/dist/index.js')],
-  ['commander', store('commander', 'commander@15.0.0', 'commander/index.js')],
-  ['undici', store('undici', 'undici@8.10.0', 'undici/index.js')],
 ])
 
-/** Resolve workspace specifiers and mapped npm packages to real sources; everything else resolves normally. */
+/** Resolve workspace specifiers to real sources; everything else resolves normally. */
 export function installOfflineResolveHooks() {
   registerHooks({
     resolve(specifier, context, nextResolve) {

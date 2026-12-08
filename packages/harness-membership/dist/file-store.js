@@ -44,7 +44,7 @@ export class FileMembershipStore {
             this.oneQuestionArmAttempted = true;
             const captured = structuredClone(binding);
             validateAllowanceBinding(captured);
-            await this.change(data => {
+            await this.change((data) => {
                 // Even an unknown or malformed old slot is evidence, never free capacity.
                 if (Object.hasOwn(data, 'oneQuestionAllowance'))
                     allowanceError('USED');
@@ -61,7 +61,7 @@ export class FileMembershipStore {
             const capturedBinding = structuredClone(binding), capturedAdmission = structuredClone(admission);
             validateAllowanceBinding(capturedBinding);
             validateAllowanceAdmission(capturedAdmission);
-            await this.change(data => {
+            await this.change((data) => {
                 const slot = allowanceSlot(data);
                 if (!slot || !isDeepStrictEqual(slot.binding, capturedBinding))
                     allowanceError('CONFLICT');
@@ -81,7 +81,7 @@ export class FileMembershipStore {
             validateAllowanceBinding(capturedBinding);
             validateAllowanceAdmission(capturedAdmission);
             validateAllowanceTurn(capturedTurn);
-            await this.change(data => {
+            await this.change((data) => {
                 const slot = allowanceSlot(data);
                 if (!slot || !isDeepStrictEqual(slot.binding, capturedBinding)
                     || !isDeepStrictEqual(slot.admission, capturedAdmission)
@@ -92,15 +92,15 @@ export class FileMembershipStore {
                 data.oneQuestionAllowance = { ...slot, consumption: capturedTurn };
             });
         },
-        read: () => this.read(data => structuredClone(allowanceSlot(data)))
+        read: () => this.read(data => structuredClone(allowanceSlot(data))),
     });
     requestStore = {
         list: () => this.read(data => structuredClone(Object.values(data.requests))),
-        save: state => this.change(data => {
+        save: state => this.change((data) => {
             data.requests[state.requestId] = mergeRequest(data.requests[state.requestId], structuredClone(state));
         }),
         load: requestId => this.read(data => Object.hasOwn(data.requests, requestId) ? structuredClone(data.requests[requestId]) : null),
-        remove: requestId => this.change(data => {
+        remove: requestId => this.change((data) => {
             const state = data.requests[requestId];
             if (state?.usageReceipt !== undefined) {
                 validateReceipt(state);
@@ -116,7 +116,7 @@ export class FileMembershipStore {
         usageReceipts: Object.freeze({
             isBoundTo: (requestStore, usageOutbox) => requestStore === this.requestStore && usageOutbox === this.usageOutbox
                 && this.requestStore.usageReceipts === this.receiptCapability,
-            archive: (event, platformOrigin) => this.change(data => {
+            archive: (event, platformOrigin) => this.change((data) => {
                 const state = receiptRequest(data, event.requestId, platformOrigin);
                 // This string is the wire body. Never stringify its parsed copy for a send.
                 const bodyText = JSON.stringify(event);
@@ -138,7 +138,7 @@ export class FileMembershipStore {
                 }
                 return structuredClone(state.usageReceipt.archive);
             }),
-            read: (requestId) => this.read(data => {
+            read: (requestId) => this.read((data) => {
                 const state = data.requests[requestId];
                 if (!state)
                     return null;
@@ -147,7 +147,7 @@ export class FileMembershipStore {
                     validateRelatedEvents(data, state, event);
                 return { state: structuredClone(state), ...relatedQueues(data, state) };
             }),
-            claim: (requestId, bodySha256, platformOrigin) => this.change(data => {
+            claim: (requestId, bodySha256, platformOrigin) => this.change((data) => {
                 const state = receiptRequest(data, requestId, platformOrigin);
                 validateReceipt(state);
                 const receipt = state.usageReceipt;
@@ -158,11 +158,11 @@ export class FileMembershipStore {
                 }
                 receipt.replay = { attempted: true };
                 return structuredClone(receipt.archive);
-            })
-        })
+            }),
+        }),
     };
     usageOutbox = {
-        enqueue: event => this.change(data => {
+        enqueue: event => this.change((data) => {
             if (guardOrdinaryEvent(data, event))
                 return;
             const prior = data.pending[event.idempotencyKey] ?? data.deadLetters[event.idempotencyKey]?.event;
@@ -173,8 +173,8 @@ export class FileMembershipStore {
                 data.pending[event.idempotencyKey] = structuredClone(event);
         }),
         list: () => this.read(data => structuredClone(Object.values(data.pending))),
-        remove: key => this.change(data => { delete data.pending[key]; }),
-        deadLetter: (event, failure) => this.change(data => {
+        remove: key => this.change((data) => { delete data.pending[key]; }),
+        deadLetter: (event, failure) => this.change((data) => {
             if (guardOrdinaryEvent(data, event))
                 return;
             const prior = data.pending[event.idempotencyKey] ?? data.deadLetters[event.idempotencyKey]?.event;
@@ -183,7 +183,7 @@ export class FileMembershipStore {
             data.deadLetters[event.idempotencyKey] = structuredClone({ event, failure });
             // Moving to the archive and removing the active entry is one durable write.
             delete data.pending[event.idempotencyKey];
-        })
+        }),
     };
     listDeadLetters() { return this.read(data => structuredClone(Object.values(data.deadLetters))); }
     async load() {
@@ -370,7 +370,8 @@ function validateReceipt(state) {
     }
     const archive = receipt.archive;
     if (archive === undefined) {
-        if (receipt.firstAck !== undefined || receipt.pendingAck !== undefined || receipt.replay !== undefined || state.directResult !== undefined)
+        if (receipt.firstAck !== undefined || receipt.pendingAck !== undefined || receipt.replay !== undefined
+            || state.directResult !== undefined)
             conflict();
         return undefined;
     }
@@ -440,7 +441,10 @@ function receiptRequest(data, requestId, origin) {
 }
 function relatedQueues(data, state) {
     const related = (event) => event.requestId === state.requestId || event.idempotencyKey === state.usageIdempotencyKey;
-    return { pending: Object.values(data.pending).some(related), deadLetter: Object.values(data.deadLetters).some(item => related(item.event)) };
+    return {
+        pending: Object.values(data.pending).some(related),
+        deadLetter: Object.values(data.deadLetters).some(item => related(item.event)),
+    };
 }
 function validateRelatedEvents(data, state, original) {
     for (const event of [...Object.values(data.pending), ...Object.values(data.deadLetters).map(item => item.event)]) {
@@ -485,6 +489,45 @@ function mergeRequest(prior, next) {
     if (prior.usageReceipt === undefined) {
         if (next.usageReceipt !== undefined)
             conflict(); // Never upgrade an old request after its first send.
+        if (prior.usageAuthority === 'server_proxy' && prior.proxyContractVersion === 'chat-text-v1'
+            && prior.serverContractVersion === 'horizon-adapter-v1.1') {
+            if (next.usageAuthority !== prior.usageAuthority || next.proxyContractVersion !== prior.proxyContractVersion
+                || next.serverContractVersion !== prior.serverContractVersion || next.memberId !== prior.memberId
+                || next.proxyBaseUrl !== prior.proxyBaseUrl || next.requestDigest !== prior.requestDigest)
+                conflict();
+            const observed = prior.proxyTransport;
+            const incoming = next.proxyTransport;
+            const transport = observed && (!incoming || observed.failedAt !== undefined
+                || (observed.acknowledgedAt !== undefined && incoming.acknowledgedAt === undefined)) ? observed : incoming;
+            if (prior.authorizationId && next.authorizationId && prior.authorizationId !== next.authorizationId
+                || prior.finalRequestDigest && next.finalRequestDigest && prior.finalRequestDigest !== next.finalRequestDigest)
+                conflict();
+            const priorResult = prior.proxyResult;
+            const nextResult = next.proxyResult;
+            const priorAdapterId = priorResult?.attemptId && priorResult.attemptId === nextResult?.attemptId
+                ? priorResult.adapterRequestId : undefined;
+            if (priorAdapterId && nextResult?.adapterRequestId && priorAdapterId !== nextResult.adapterRequestId)
+                conflict();
+            // Serialize comparison with the committed receipt, including requests saved before transport diagnostics existed.
+            if (priorResult?.settlementStatus === 'finalized' && nextResult
+                && (next.attemptId !== prior.attemptId || next.authorizationIdempotencyKey !== prior.authorizationIdempotencyKey
+                    || next.usageIdempotencyKey !== prior.usageIdempotencyKey
+                    || (nextResult.settlementStatus === 'finalized'
+                        && (nextResult.eventId !== priorResult.eventId || nextResult.chargedCny !== priorResult.chargedCny))))
+                conflict();
+            const keepResult = priorResult && (!nextResult
+                || (priorResult.settlementStatus === 'finalized' && nextResult.settlementStatus !== 'finalized'));
+            return { ...next, ...(transport === undefined ? {} : { proxyTransport: transport }),
+                ...(priorAdapterId && nextResult && !nextResult.adapterRequestId
+                    ? { proxyResult: { ...nextResult, adapterRequestId: priorAdapterId } }
+                    : {}),
+                ...(prior.authorizationId === undefined ? {} : { authorizationId: prior.authorizationId }),
+                ...(prior.finalRequestDigest === undefined ? {} : { finalRequestDigest: prior.finalRequestDigest }),
+                ...(prior.lifecycle === 'unknown' && next.lifecycle === 'sending' ? { lifecycle: prior.lifecycle } : {}),
+                ...(keepResult ? { proxyResult: prior.proxyResult, attemptId: prior.attemptId,
+                    authorizationIdempotencyKey: prior.authorizationIdempotencyKey, usageIdempotencyKey: prior.usageIdempotencyKey } : {}),
+            };
+        }
         return next;
     }
     validateReceipt(prior);

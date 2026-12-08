@@ -1,0 +1,149 @@
+{
+  "sourceSessionId": "session-986c9fd0-9807-43be-be26-c88e763fa185",
+  "turnStart": {
+    "type": "turn/start",
+    "seq": 12,
+    "time": 1794746430919,
+    "data": {
+      "turn": 1
+    }
+  },
+  "human": {
+    "type": "user/message",
+    "seq": 16,
+    "time": 1794746431083,
+    "data": {
+      "content": [
+        {
+          "type": "text",
+          "text": "接着生成大陈和助理苏菲15秒的下一条竖版视频，要求电影级别的故事情节和对话台词"
+        }
+      ],
+      "source": {
+        "kind": "user",
+        "rpcId": "d25ed868-8478-4896-a57e-cb9d50b29acc",
+        "clientTimeZone": "Asia/Shanghai"
+      },
+      "role": "user",
+      "id": "56a29538-688b-4302-8909-2aff755c2714"
+    },
+    "surfaceOp": "append"
+  },
+  "calls": [
+    {
+      "seq": 41,
+      "call": {
+        "type": "tool-call",
+        "id": "call_00_91jQOvMLcgE3NHBeXoU29055",
+        "name": "seedance_generate",
+        "arguments": "{\"mode\": \"generate\", \"topic\": \"深夜按下回车的那一刻\", \"prompt\": \"电影级深夜创业场景，竖版构图。时间设定为夜里 23:50，一家 AI 初创公司的办公室几乎全黑，只有桌上两台电脑屏幕的冷蓝光在发光。35mm 电影镜头质感，硬朗侧逆光，浅景深，高对比青蓝冷调，轻微手持微晃，细胶片颗粒感。\\n\\n开场：近景，大陈（中年男性，深色卫衣，短发，面部被屏幕蓝光勾出轮廓）侧对着镜头，死死盯着屏幕上跳动的倒计时数字，下颌 линии 绷紧，呼吸很轻。屏幕反光在他眼里闪动。\\n\\n中段：苏菲（年轻女助理，白色衬衫外搭针织外套，发丝有些乱）从画面右侧的暗处走进来，手里端着一杯还冒着热气的咖啡，在桌边停住，脚步犹豫，没有把杯子放下。切特写：大陈悬在回车键上方的手指，微微发抖。切回双人中景，苏菲压低声音说话，眼神飘向屏幕又飘回他脸上。\\n\\n结尾：大陈缓缓抬起头，眼里的犹疑一寸寸褪去，变成冷静而决绝的神色，直视前方说出最后一句台词，然后手指重重按下回车键。白光从屏幕爆开，瞬间照亮两人的脸，画面在强光中定格。\\n\\n表演写实克制，不要夸张表情，不要卡通感，不要字幕与水印。\", \"characters\": [\"大陈\", \"苏菲\"], \"dialogue\": [{\"characterName\": \"苏菲\", \"text\": \"大陈，真要按下去？这是我们最后的机会了。\", \"start_ms\": 500, \"end_ms\": 5200}, {\"characterName\": \"大陈\", \"text\": \"三年前，我们就已经没有退路了。\", \"start_ms\": 6400, \"end_ms\": 11500}, {\"characterName\": \"大陈\", \"text\": \"按。\", \"start_ms\": 12200, \"end_ms\": 13800}], \"duration_seconds\": 15, \"ratio\": \"9:16\", \"generate_audio\": true}"
+      },
+      "result": {
+        "type": "tool/result",
+        "seq": 45,
+        "time": 1794746474542,
+        "data": {
+          "turn": 1,
+          "step": 3,
+          "message": {
+            "role": "tool",
+            "source": {
+              "kind": "tool",
+              "callId": "call_00_91jQOvMLcgE3NHBeXoU29055"
+            },
+            "toolCallId": "call_00_91jQOvMLcgE3NHBeXoU29055",
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"field\":\"selectionPlan\",\"expected\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+              }
+            ],
+            "isError": false,
+            "id": "9bb201b4-5c5c-4dd4-8d80-a73d0b322b61"
+          }
+        },
+        "sourceEventSeqs": [
+          44
+        ],
+        "surfaceOp": "append"
+      }
+    },
+    {
+      "seq": 77,
+      "call": {
+        "type": "tool-call",
+        "id": "call_00_koDTZZNpbSlrDcUK2RM86359",
+        "name": "seedance_generate",
+        "arguments": "{\"mode\": \"quote\", \"topic\": \"深夜按下回车的那一刻\", \"prompt\": \"电影级深夜创业场景，竖版构图，时长约15秒。夜里23:50，一家AI初创公司办公室几乎全黑，只有两台电脑屏幕的冷蓝光在发光。35mm电影镜头质感，硬朗侧逆光，浅景深，高对比青蓝冷调，轻微手持微晃，细胶片颗粒感。开场近景：大陈（中年男性，深色卫衣，短发，面部被屏幕蓝光勾出轮廓）侧对镜头，死死盯着屏幕上的倒计时数字，下颌绷紧。中段：苏菲（年轻女助理，白色衬衫外搭针织外套，发丝微乱）从画面右侧暗处走入，端着一杯冒热气的咖啡在桌边停住，脚步犹豫。特写大陈悬在回车键上方微微发抖的手指。结尾：大陈抬起头，犹疑褪去变成决绝，说出最后一句台词，手指重按回车，白光从屏幕爆开照亮两人的脸，画面在强光中定格。表演写实克制，不夸张，不卡通，无字幕无水印。\", \"characters\": [\"大陈\", \"苏菲\"], \"dialogue\": [{\"characterName\": \"苏菲\", \"text\": \"大陈，真要按下去？这是我们最后的机会了。\", \"start_ms\": 500, \"end_ms\": 5200}, {\"characterName\": \"大陈\", \"text\": \"三年前，我们就已经没有退路了。\", \"start_ms\": 6400, \"end_ms\": 11500}, {\"characterName\": \"大陈\", \"text\": \"按。\", \"start_ms\": 12200, \"end_ms\": 13800}], \"duration_seconds\": 15, \"ratio\": \"9:16\", \"generate_audio\": true}"
+      },
+      "result": {
+        "type": "tool/result",
+        "seq": 81,
+        "time": 1794746530817,
+        "data": {
+          "turn": 1,
+          "step": 7,
+          "message": {
+            "role": "tool",
+            "source": {
+              "kind": "tool",
+              "callId": "call_00_koDTZZNpbSlrDcUK2RM86359"
+            },
+            "toolCallId": "call_00_koDTZZNpbSlrDcUK2RM86359",
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"field\":\"selectionPlan\",\"expected\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+              }
+            ],
+            "isError": false,
+            "id": "4b267a80-8ed3-44ff-aa7f-a9f8381f1d7d"
+          }
+        },
+        "sourceEventSeqs": [
+          80
+        ],
+        "surfaceOp": "append"
+      }
+    },
+    {
+      "seq": 84,
+      "call": {
+        "type": "tool-call",
+        "id": "call_00_5g6RlV2JTV1WJxMvTFPn4552",
+        "name": "seedance_generate",
+        "arguments": "{\"mode\": \"quote\", \"prompt\": \"电影级深夜创业场景，竖版构图，办公室只亮着屏幕冷光，一位男性创业者盯着倒计时，一位年轻女助理端着咖啡在桌边停下，最后他按下回车键，白光爆开定格。\", \"duration_seconds\": 15, \"ratio\": \"9:16\"}"
+      },
+      "result": {
+        "type": "tool/result",
+        "seq": 88,
+        "time": 1794746543407,
+        "data": {
+          "turn": 1,
+          "step": 8,
+          "message": {
+            "role": "tool",
+            "source": {
+              "kind": "tool",
+              "callId": "call_00_5g6RlV2JTV1WJxMvTFPn4552"
+            },
+            "toolCallId": "call_00_5g6RlV2JTV1WJxMvTFPn4552",
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"field\":\"selectionPlan\",\"expected\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+              }
+            ],
+            "isError": false,
+            "id": "a03db676-2504-43a7-8a70-79aadf22f6c1"
+          }
+        },
+        "sourceEventSeqs": [
+          87
+        ],
+        "surfaceOp": "append"
+      }
+    }
+  ],
+  "note": "Exact current native human and three calls/results only. No runtime context, credentials, or maintenance summary."
+}

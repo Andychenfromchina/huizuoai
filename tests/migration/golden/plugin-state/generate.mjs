@@ -32,13 +32,14 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { installAnchorOf } from '../../helpers/fixture-install.mjs'
 
 import { installOfflineResolveHooks } from '../../helpers/offline-resolve-hooks-plugin-state.mjs'
 
 installOfflineResolveHooks()
 
 const {
-  PROFILE_NAME, PRODUCT_BUNDLES, RUNTIME_VERSION, INSTALL_ANCHOR,
+  PROFILE_NAME, PRODUCT_BUNDLES, RUNTIME_VERSION,
   makeSandbox, profileDirOf, readProfileFile, snapshotTree, recoverAndCheck,
 } = await import('./recover-driver.mjs')
 const {
@@ -71,7 +72,7 @@ const fixtures = []
     const declared = [...PRODUCT_BUNDLES, '@acme/dsh-extra']
     const context = {
       name: PROFILE_NAME, dir: profileDir, patchPath: join(profileDir, PROFILE_PATCH_FILENAME),
-      installAnchor: INSTALL_ANCHOR, cwd: sandbox.home, home: sandbox.home,
+      installAnchor: installAnchorOf(sandbox.home), cwd: sandbox.home, home: sandbox.home,
       startedBundles: declared, overlays: [], telemetryDisabledEnv: undefined,
     }
     assert.equal(await writePluginEnabled(context, 'acme-extra-row', '@acme/dsh-extra', false), true,
@@ -201,7 +202,7 @@ const fixtures = []
     await saveManifest(profileDir, manifest)
     const context = {
       name: PROFILE_NAME, dir: profileDir, patchPath: join(profileDir, PROFILE_PATCH_FILENAME),
-      installAnchor: INSTALL_ANCHOR, cwd: sandbox.home, home: sandbox.home,
+      installAnchor: installAnchorOf(sandbox.home), cwd: sandbox.home, home: sandbox.home,
       startedBundles: [...PRODUCT_BUNDLES, '@acme/dsh-ghost'], overlays: [], telemetryDisabledEnv: undefined,
     }
     assert.equal(await writePluginEnabled(context, 'ghost-row', '@acme/dsh-ghost', false), true,
@@ -272,7 +273,7 @@ const fixtures = []
     manifest.dsh.profile.bundles = [...PRODUCT_BUNDLES, '@acme/dsh-legacy']
     await saveManifest(profileDir, manifest)
 
-    const denied = loadProfile('dsh', PROFILE_NAME, INSTALL_ANCHOR, sandbox.home)
+    const denied = loadProfile('dsh', PROFILE_NAME, installAnchorOf(sandbox.home), sandbox.home)
     assert.ok(
       denied.skippedBundles.some(skipped => skipped.packageName === '@acme/dsh-legacy'
         && skipped.reason.includes('is incompatible with dsh 0.2.2-rc.1')),

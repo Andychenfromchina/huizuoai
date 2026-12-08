@@ -107,6 +107,12 @@ flowchart LR
   svc_sessionSkillCatalog["ctx.sessionSkillCatalog<br/>Session-addressed skill Remote adapter"]
   pkg_api_job_controller["api-job-controller"]
   svc_jobController["ctx.jobController<br/>Host job Remote controller"]
+  pkg_client_ui_membership["client-ui-membership"]
+  svc_membershipSession["ctx.membershipSession<br/>Member session authority"]
+  svc_membershipController["ctx.membershipController<br/>Membership Remote controller"]
+  pkg_video_settings["video-settings"]
+  svc_videoSettingsBindings["ctx.videoSettingsBindings<br/>Video settings Host bindings"]
+  svc_videoSettings["ctx.videoSettings<br/>Video production settings"]
   pkg_api_settings_controller["api-settings-controller"]
   svc_credentialsController["ctx.credentialsController<br/>Host credential-surface Remote controller"]
   svc_settingsController["ctx.settingsController<br/>Host settings-surface Remote controller"]
@@ -343,6 +349,8 @@ flowchart LR
   pkg_client_file_upload --> svc_fileUploads
   pkg_client_modules --> svc_clientModules
   pkg_client_product_analytics --> svc_productAnalytics
+  pkg_client_ui_membership --> svc_membershipController
+  pkg_client_ui_membership --> svc_membershipSession
   pkg_client_ui_plugin_manager --> svc_pluginRegistryProbe
   pkg_command_feedback --> svc_sessionFeedback
   pkg_commands --> svc_commands
@@ -469,6 +477,8 @@ flowchart LR
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
+  pkg_video_settings --> svc_videoSettings
+  pkg_video_settings --> svc_videoSettingsBindings
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
   pkg_web_deepseek_api --> svc_web
@@ -684,6 +694,10 @@ flowchart LR
 | `ctx.sessionFileReferences` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | Delegates file-reference discovery through the Session Controller's established Agent lookup policy. |
 | `ctx.sessionSkillCatalog` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | Lists the Session composition's user-invocable skills without activating a cold Agent. |
 | `ctx.jobController` | `core` | [`api-job-controller`](../packages/api/job-controller) | - | - | - | Streams one background job's observation record over the generated Remote namespace; the roster stays on the session control stream. |
+| `ctx.membershipSession` | `core` | [`client-ui-membership`](../packages/client/ui-membership) | - | - | - | Provides the current member identity, display state and member-scoped login choices. |
+| `ctx.membershipController` | `core` | [`client-ui-membership`](../packages/client/ui-membership) | - | - | - | Projects the membership session onto the authorized Remote login, display and account operations. |
+| `ctx.videoSettingsBindings` | `core` | [`video-settings`](../packages/settings/video-settings) | - | - | - | Connects member-owned video operations to the Host render, ingest and publication receipts. |
+| `ctx.videoSettings` | `core` | [`video-settings`](../packages/settings/video-settings) | - | - | - | Resolves member and task settings, freezes their inputs and manages local rendering operations. |
 | `ctx.credentialsController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Projects the credential-reference seam onto the generated Remote namespace: batch fan-out, view projection, and refusal mapping live here, not on the seam Definition. |
 | `ctx.settingsController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Projects the user-settings seam onto the generated Remote namespace: the read is always redacted and every refusal is classified here, not on the seam Definition. |
 | `ctx.workspaceFiles` | `core` | [`api-workspace-files`](../packages/api/workspace-files) | - | - | - | Serves stat, paged text, byte windows, directory listings, and the change feed for files inside a Session's workspace root, confined by lstat, containment, and a stat re-check. |

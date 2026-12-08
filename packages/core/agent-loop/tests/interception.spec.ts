@@ -250,12 +250,12 @@ describe('agent/pre-step', () => {
     expect(events(agent).filter(event => event.type === 'step/start')).toHaveLength(1)
   })
 
-  it('reject closes the claimed prompt turn without a step or model call', async () => {
+  it.each([undefined, 'SCHEDULE_DELIVERY_UNCONFIRMED'])('reject with code %s closes the claimed turn without a step or model call', async (code) => {
     const adapter = new MockAdapter([textResponse('should not run')])
     const ctx = await harness(adapter)
     const agent = await ctx.agentLoop.create(SessionId('a1'), { provider: 'mock', model: 'mock' })
 
-    ctx.on('agent/pre-step', async (): Promise<PreStepDecision> => ({ kind: 'reject' }))
+    ctx.on('agent/pre-step', async (): Promise<PreStepDecision> => (code ? { kind: 'reject', code } : { kind: 'reject' }))
 
     const reasons: TurnEndReason[] = []
     ctx.on('session/event', (_s, event: SessionEvent) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
@@ -270,7 +270,7 @@ describe('agent/pre-step', () => {
       .toEqual(['turn/start', 'turn/end'])
     expect(log.some(e => e.type === 'user/message')).toBe(false)
     expect(log.some(e => e.type === 'step/start')).toBe(false)
-    expect(reasons).toEqual([{ kind: 'blocked' }])
+    expect(reasons).toEqual([code ? { kind: 'blocked', code } : { kind: 'blocked' }])
   })
 
   it('stages inject and steer during pre-step for the entered turn', async () => {

@@ -11,7 +11,7 @@
  * literal, or a declared `trustedHosts` authority. Binding policy belongs to
  * the webserver config; this fence never establishes identity.
  */
-import type { ConnectionTrustRequest } from './rpc.ts';
+import type { ConnectionTrustRequest } from './rpc.ts'
 /**
  * Assert one configured `trustedHosts` entry is a bare authority (`host` or
  * `host:port`) in canonical form: it must survive WHATWG parsing unchanged
@@ -26,13 +26,13 @@ import type { ConnectionTrustRequest } from './rpc.ts';
  * carries).
  * @param entry - the configured value, verbatim.
  */
-export declare function assertTrustedAuthority(entry: string): void;
+export declare function assertTrustedAuthority(entry: string): void
 /**
  * Classify an authority already accepted by {@link assertTrustedAuthority}.
  * @param entry - the configured authority, verbatim.
  * @returns true unless the entry parses as a loopback hostname.
  */
-export declare function isRemoteAuthority(entry: string): boolean;
+export declare function isRemoteAuthority(entry: string): boolean
 /**
  * Decide whether one /api request may reach the RPC bridge.
  * @param request - Node HTTP or Fetch request facts (headers).
@@ -41,5 +41,5 @@ export declare function isRemoteAuthority(entry: string): boolean;
  * @param protocol - listener protocol for default Host ports; HTTP when no Web carrier is mounted.
  * @returns true when the Host is ours (loopback, the bind address, or trusted) and any attached browser markers are same-origin.
  */
-export declare function isTrustedApiRequest(request: ConnectionTrustRequest, trustedHosts: readonly string[], bindHost?: string, protocol?: 'http:' | 'https:'): boolean;
+export declare function isTrustedApiRequest(request: ConnectionTrustRequest, trustedHosts: readonly string[], bindHost?: string, protocol?: 'http:' | 'https:'): boolean
 //# sourceMappingURL=api-request-trust.d.ts.map

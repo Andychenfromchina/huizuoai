@@ -61,6 +61,23 @@ for mode in ['manual-subtitle','manual-title','reverse','equal','disabled','abse
  original=copy.deepcopy(style);measure(style,subtitle=subtitle);assert style==original
 `));
 
+test('both outlined titles reach their selected edge without changing hierarchy or shrinking',()=>python(String.raw`
+for orientation,base in fixture['covers']['douyin'].items():
+ width=base['canvas']['width'];sizes=[]
+ for align in ['left','center','right']:
+  style=copy.deepcopy(base)
+  for role in ['title','subtitle']:
+   style[role]['align']=align
+   style[role]['x']={'left':style['safeInset'],'center':.5,'right':1-style['safeInset']}[align]
+  rows=[group[0] for group in measure(style,'一个AI员工','24小时不下班的部门')[:2]]
+  sizes.append([row['fontSize'] for row in rows])
+  for row in rows:
+   box=row['bounds']
+   if align=='left':assert box[0]==round(width*style['safeInset']),box
+   if align=='right':assert box[2]==round(width*(1-style['safeInset'])),box
+ assert sizes[0]==sizes[1]==sizes[2] and sizes[0][0]>sizes[0][1],sizes
+`));
+
 test('short cover title passes actual preflight and final pixels for three platforms in both directions',()=>{
  const stdout=python(String.raw`
 reports=[]
@@ -137,3 +154,33 @@ with tempfile.TemporaryDirectory() as tmp:
  const result=spawnSync(executable,['-I','-B','-c',code,root],{encoding:'utf8',timeout:120000,maxBuffer:1024*1024,env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}});
  assert.equal(result.error,undefined,result.error?.message);assert.equal(result.status,0,result.stderr);console.log(result.stdout.trim());
 });
+
+test('TC-116 fits the saved Kuaishou two-line title within the safe area and preserves the original warning option',()=>python(String.raw`
+style=copy.deepcopy(fixture['covers']['kuaishou']['horizontal'])
+title='汇作AI提高创作效率\n汇作AI提高创作效率'
+subtitle='每天都能轻松创作'
+assert style['overflow']=='warn'
+try:measure(style,title,subtitle)
+except ValueError as error:
+ assert error.details['failures'][0]['code']=='COVER_TITLE_HIERARCHY_INVERTED'
+else:raise AssertionError('the saved warn setting silently resized the subtitle')
+style['overflow']='fit-font'
+layouts=measure(style,title,subtitle)
+main,secondary=[row[0] for row in layouts]
+assert main['fontSize']>secondary['fontSize']>=36 and main['fontSize']>=49
+assert main['bounds'][3]<secondary['bounds'][1], (main['bounds'], secondary['bounds'])
+assert [r['text'] for r in main['records']]==title.split('\n')
+assert secondary['records'][0]['text']==subtitle
+for layout in (main,secondary):
+ assert layout['bounds'][0]>=144 and layout['bounds'][2]<=1296
+ assert layout['bounds'][1]>=108 and layout['bounds'][3]<=972
+with tempfile.TemporaryDirectory() as tmp:
+ frame=Path(tmp)/'frame.png';Image.new('RGB',(1440,1080),(110,120,130)).save(frame)
+ hashes=[]
+ for mode in (False,True):
+  output=Path(tmp)/(str(mode)+'.png')
+  report=renderer['render_configured'](str(frame),title,subtitle,str(output),1440,1080,style,mode)
+  assert report['text']==main['records']+secondary['records']
+  with Image.open(output) as image: hashes.append(hashlib.sha256(image.convert('RGB').tobytes()).hexdigest())
+ assert hashes[0]==hashes[1]
+`));

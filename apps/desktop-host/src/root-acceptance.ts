@@ -2,9 +2,12 @@
 import { isAbsolute, resolve } from 'node:path'
 import type { RootAcceptanceActivator, RootAcceptanceIntent, RootAcceptanceReceipt } from './startup-contract.ts'
 
-function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+}
+
+function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+  return record(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
 }
 
 function fixedIntent(value: unknown): RootAcceptanceIntent {
@@ -51,10 +54,10 @@ export function createRootAcceptanceControl(activate: RootAcceptanceActivator, a
     if (!exact(input, ['type', 'requestId']) || !Number.isSafeInteger(input.requestId)
       || intent === undefined || !available()) throw new Error('desktop ROOT: trigger unavailable')
     const fixed = intent
-    const receipt = await activate(fixed)
-    if (!available() || receipt.state !== 'armed' || receipt.controlId !== fixed.controlId
+    const receipt: unknown = await activate(fixed)
+    if (!available() || !record(receipt) || receipt.state !== 'armed' || receipt.controlId !== fixed.controlId
       || receipt.platformOrigin !== fixed.platformOrigin || receipt.memberId !== fixed.memberId
-      || receipt.sessionId !== fixed.sessionId || receipt.releaseRef.path !== fixed.releaseRef.path
+      || receipt.sessionId !== fixed.sessionId || !record(receipt.releaseRef) || receipt.releaseRef.path !== fixed.releaseRef.path
       || receipt.releaseRef.bytes !== fixed.releaseRef.bytes || receipt.releaseRef.sha256 !== fixed.releaseRef.sha256) {
       throw new Error('desktop ROOT: activation outcome unknown')
     }

@@ -1,3 +1,4 @@
+import { normalize_audio_clock_clm } from './local-audio-clock.js';
 import { localH264, boundMedia } from './local-h264.js';
 import { spawn } from 'node:child_process';
 import { commandDirectory, selectedOutputRoot, assertUserPath } from './policy.js';
@@ -8,7 +9,8 @@ const OUTPUT_LIMIT = 64 * 1024;
 // AG-04 / phase 3: the command environment ($BAISHANG_*, including the App's Node) is built in exec-env.js.
 const cleanEnvironment = (tempRoot, workspace) => commandEnvironment(tempRoot, workspace);
 
-export async function localExec(policy, args, signal) {
+export async function localExec(policy, args, signal, confirmClock) {
+  if (args && Object.hasOwn(args, 'normalize_audio_clock_clm')) return normalize_audio_clock_clm(policy, args, signal, confirmClock);
   if (args && Object.hasOwn(args, 'source_hash')) {
     const input = args.source_hash;
     if (Object.keys(args).length !== 1 || !input || typeof input !== 'object' || Array.isArray(input)

@@ -8,8 +8,11 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {loadHost,createWorld,createHost,SID,SESSION} from './helpers/pipeline-fake-host.mjs';
 import {fileURLToPath} from 'node:url';
 import {registerHooks} from 'node:module';
-import {rmSync,readFileSync} from 'node:fs';
+import {rmSync,readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
 registerHooks({resolve(specifier,context,next){
+ if(specifier==='@baishang-ai/dsh-media-runtime-darwin-arm64')return {url:new URL('../../app/input/packages/dsh-media-runtime-darwin-arm64/index.mjs',import.meta.url).href,shortCircuit:true};
  if(specifier==='@deepseek-ai/dsh-atomic-write')return {url:new URL('../../packages/util/atomic-write/lib/types/index.js',import.meta.url).href,shortCircuit:true};
  return next(specifier,context);
 }});
@@ -117,8 +120,8 @@ test('publish missing binding is refused and status does not submit or reconstru
  const status=await h.call('task_status',{jobId:'truncated-fixture'});assert(status);assert.equal(w.published??0,0);
 });
 
-function setupHost(t,text='剪辑此素材，先不发布',extraServices={}) {
- const w=createWorld(),h=createHost(mod,w,{text,extraServices});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+function setupHost(t,text='剪辑此素材，先不发布',extraServices={},workspace) {
+ const w=createWorld(),h=createHost(mod,w,{text,extraServices,workspace});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
  let defaults={enabled:true,revision:'a'.repeat(64),revocationRevision:0,
   materials:{directory:'/materials',permissionRef:null},output:{directory:'/chosen-output',permissionRef:null},
   accounts:[],budget:{currency:'CNY',amountScale:1000000,perTaskUnits:null,perDayUnits:null,perMonthUnits:null,timeZone:null},
@@ -129,6 +132,24 @@ function setupHost(t,text='剪辑此素材，先不发布',extraServices={}) {
 }
 
 const DEFAULT_SIX_COVERS=['douyin','wechat_channels','kuaishou'].flatMap(platform=>['vertical','horizontal'].map(orientation=>({platform,orientation})));
+test('explicit output aspect reaches a bound editing draft with or without subtitles and preserves six-cover defaults',async t=>{
+ const {videoSettingsParameters}=await import('../../packages/settings/video-settings/lib/types/tool-schema.js');
+ const patch=videoSettingsParameters.properties.request.oneOf.find(branch=>branch.properties.action.const==='patchDraft').properties.patch;
+ assert.deepEqual(patch.properties.outputAspectRatio?.enum,['4:3','9:16',null]);
+ for (const [ratio,subtitles] of [['4:3',false],['9:16',true],[null,false]])await t.test(String(ratio),async t=>{
+  const {w,h}=setupHost(t);
+  assert.deepEqual(h.ctx.tools.get('produce_video').parameters.properties.editing.properties.outputAspectRatio.enum,['4:3','9:16',null]);
+  const args={source:'/materials/a.mp4',title:'原片校对',coverSubtitle:'本地成片预览',subtitles,editing:{outputAspectRatio:ratio},...(subtitles?{subtitleCues:[{start:0,end:1,text:'测试'}]}:{})};
+  const result=await h.produce(args);
+  const patches=w.calls.filter(call=>call.name==='video_settings'&&call.args.request?.action==='patchDraft');
+  const patched=patches.find(call=>Object.hasOwn(call.args.request.patch,'outputAspectRatio'));
+  assert.equal(patched?.args.request.patch.outputAspectRatio,ratio,JSON.stringify(result));
+  assert.ok(w.lastRender.draftRefs.some(ref=>ref.draftId===patched.args.request.ref.draftId));
+  assert.equal(w.lastRender.targets.filter(t=>t.kind==='cover').length,6);
+  assert.equal(w.lastRender.targets.some(t=>t.kind==='subtitle'),subtitles);
+  assert.equal(w.published??0,0);
+ });
+});
 test('ordinary editing defaults to both orientations on all three platforms',()=>{
  for(const args of [{},{platforms:['douyin']},{platforms:['wechat_channels','kuaishou']}])
   assert.deepEqual(mod.settings.effectiveEditRequest(args).covers,DEFAULT_SIX_COVERS);
@@ -732,6 +753,38 @@ function recoveringHost(t) {
  });
  return {...f,retries:()=>retries,args:{source:'/materials/a.mp4',title:'fixture',subtitles:false,covers:[]}};
 }
+test('original visual edit continues with six default covers after silence without inventing speech or retrying inference',async t=>{
+ for(const [speechEvidence,subtitles,freshEvidence=speechEvidence] of [['DIGITAL_SILENCE',false],['NO_AUDIO_STREAM',false],['DIGITAL_SILENCE',true],['DIGITAL_SILENCE',false,'UNKNOWN']])await t.test(speechEvidence+' subtitles='+subtitles+' observed='+freshEvidence,async t=>{
+  const {h,w}=setupHost(t),execute=legacySingleExecutor(h.ctx.tools.execute);
+  let renderRequest,reads=0,retries=0;
+  h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+   const r=input.arguments?.request;
+   const code='ASR_INPUT_DIGITAL_SILENCE';
+   if(input.name==='video_settings_render'){
+    renderRequest=r;
+    return {isError:true,content:[{type:'text',text:'Error: '+code}],error:{info:{code}}};
+   }
+   if(input.name==='video_settings'&&r?.action==='retryPreparation'){retries++;throw Error('unexpected inference retry');}
+   if(input.name==='video_settings'&&r?.action==='readPreparation'){
+    reads++;
+    const identity={task:renderRequest.task,operationId:renderRequest.operationId,attemptId:'settled-original-attempt'};
+    const value={ok:true,action:'readPreparation',preparation:{...identity,speechEvidence:freshEvidence,status:'FAILED',processSettled:true,canRetry:false,render:null,hostAdopted:false,cancelled:false,
+      recovery:{action:'none',reason:code,willRunInference:false},attempts:[{...identity,status:'FAILED',processSettled:true,errorCode:code}]},
+      selection:{...identity,basis:'VISUAL_FRAMES',coordinateSystem:'WORKING_SOURCE_SECONDS',speechEvidence,request:renderRequest,clockId:'c'.repeat(64),goal:renderRequest.selectionGoal,
+        durationSeconds:5,fps:25,semanticQC:'UNVERIFIED'}};
+    return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   }
+   return execute(input);
+  });
+  const result=await h.call('produce_video',{source:'/materials/a.mp4',subtitles});
+  assert.equal(reads,1);assert.equal(retries,0);assert.equal(w.published??0,0);
+  assert.equal(renderRequest.targets.filter(x=>x.kind==='cover').length,6);
+  if(subtitles||speechEvidence!==freshEvidence){assert.notEqual(result.action,'selectionPrepared');return;}
+  assert.equal(result.nextAction,'inspect_frames',JSON.stringify(result));
+  assert.equal(result.selection.speechEvidence,speechEvidence);assert.equal(result.selection.attemptId,'settled-original-attempt');
+  assert.equal(result.selection.operationId,renderRequest.operationId);assert.equal(result.selection.transcriptSha256,undefined);
+ });
+});
 test('R68 actual recovery counts the original attempt in a total of three without opening a new operation',async t=>{
  const f=recoveringHost(t);await f.h.call('produce_video',f.args);
  assert.equal(f.retries(),1);await f.h.call('produce_video',f.args);
@@ -1628,6 +1681,51 @@ test('R67 ordinary Host keeps selection pagination and correctable input open',a
  assert.notEqual(completed.ok,false);assert.equal(f.w.published??0,0);
 });
 
+test('workspace selectionPlanFile uses the same prepared operation and never expands task authority',async t=>{
+ const {mkdtempSync,realpathSync,writeFileSync,symlinkSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os'),{join}=await import('node:path'),{createHash}=await import('node:crypto');
+ const workspace=realpathSync(mkdtempSync(join(tmpdir(),'selection-plan-'))),w=createWorld(),h=createHost(mod,w,{workspace});
+ t.after(()=>{rmSync(workspace,{recursive:true,force:true});rmSync(h.userData,{recursive:true,force:true});});
+ const {validate}=await import('../../app/agent-host/lib/schema-check.mjs');
+ const registered=h.ctx.tools.get('produce_video'),visible=mod.views.modelToolView(registered);
+ for(const tool of [registered,visible]){
+  const schema=tool.parameters.properties.selectionPlanFile;
+  assert.deepEqual(schema.required,['path','sha256']);
+  assert.equal(validate(schema,{path:'选段.json'}).length,1);
+ }
+ const service=h.ctx.get('videoSettingsBindings'),header=h.ctx.sessions.get(SESSION).header;
+ service.session=id=>id===SESSION?header:null;
+ const protectedPaths=[];
+ service.assertContentReadPath=path=>{protectedPaths.push(path);if(path.endsWith('/protected.json'))throw Error('EMPLOYEE_FILE_PROTECTED');};
+ const call=args=>h.call('produce_video',args);
+ let page=await call({source:'/materials/a.mp4',title:'开场',selectionGoal:'开场完整句',subtitles:true});
+ assert.equal(page.action,'selectionPrepared',JSON.stringify(page));
+ const first=page.selection,plan={operationId:first.operationId,attemptId:first.attemptId,transcriptSha256:first.transcriptSha256,
+  ranges:[{startSeconds:0,endSeconds:1}],reason:'保留开场完整句'};
+ const store=(value,name='选段.json')=>{const bytes=Buffer.from(JSON.stringify(value,null,2)+'\n');writeFileSync(join(workspace,name),bytes);
+  return {path:name,sha256:createHash('sha256').update(bytes).digest('hex')};};
+ const ref=store(plan),file=selectionPlanFile=>call({selectionPlanFile});
+ assert.equal((await file(ref)).error?.code,'SELECTION_PAGES_UNREAD');
+ while(page.selection.nextOffset!==null)page=await call({selectionPage:{operationId:first.operationId,offset:page.selection.nextOffset}});
+ for(const [bad,code] of [
+  [{...ref,path:'missing.json'},'ENOENT'],[{...ref,sha256:'0'.repeat(64)},'SELECTION_PLAN_FILE_HASH_MISMATCH'],
+  [{...ref,path:'../other.json'},'SELECTION_PLAN_FILE_OUTSIDE_WORKSPACE'],
+  [store(plan,'protected.json'),'EMPLOYEE_FILE_PROTECTED'],
+  [store({...plan,operationId:'other-preparation'},'wrong-operation.json'),'SELECTION_PREPARATION_UNAVAILABLE'],
+  [store({...plan,platforms:['douyin']},'extra-authority.json'),'INVALID_REQUEST'],
+ ])assert.equal((await file(bad)).error?.code,code);
+ assert.equal((await call({selectionPlanFile:ref,selectionPlan:plan})).error?.code,'INVALID_REQUEST');
+ symlinkSync(h.userData,join(workspace,'elsewhere'));
+ assert.equal((await file({...ref,path:'elsewhere/plan.json'})).error?.code,'SELECTION_PLAN_FILE_OUTSIDE_WORKSPACE');
+ const owner=header.accountOwner;
+ service.session=()=>({...header,accountOwner:{...owner,userId:'another'}});
+ assert.equal((await file(ref)).error?.code,'TASK_NOT_OWNED');service.session=()=>header;
+ assert.equal(h.hostCalls('video_settings_render').filter(c=>c.args.request.selectionPlan).length,0);
+ const done=await file(ref);assert.equal(done.status,'DONE',JSON.stringify(done));assert.equal(done.pipeline,page.pipeline);
+ assert.ok(protectedPaths.includes(join(workspace,ref.path)));assert.equal(w.published??0,0);
+ assert.equal(h.hostCalls('video_settings_render').filter(c=>c.args.request.selectionPlan).length,1);
+});
+
 test('R67 missing or blank cover-only titles stop before hash without substituting a title',async t=>{
  for(const title of [undefined,'','  '])await t.test(String(title),async t=>{
   const {h}=setupHost(t),args={source:'/materials/a.mp4',coverOnly:true,...(title===undefined?{}:{title})};
@@ -1987,7 +2085,7 @@ test('T4 effort async reader keeps the complete native session seed', async t =>
  assert.equal((await restored.step(2)).wire.output_config.effort, 'max');
 });
 
-test('T4 effort provenance rejects malformed intent and never sends the marker in provider configuration', async t => {
+test('T4 effort selection rejects malformed intent and never sends the marker in provider configuration', async t => {
  const h = await effortNative(t);
  const before = await h.events();
  for (const invalid of [
@@ -2009,7 +2107,7 @@ test('T4 effort provenance rejects malformed intent and never sends the marker i
  assert.equal(h.agent.model.current().reasoningEffortSource, 'user');
 });
 
-test('T4 effort provenance keeps unmarked legacy and catalog selections automatic after replay', async t => {
+test('T4 effort selection keeps unmarked legacy and catalog selections automatic after replay', async t => {
  const h = await effortNative(t);
  assert.equal((await h.directory.select({ ...h.route, reasoningEffort: 'high' })).ok, true);
  assert.equal((await h.step(1)).wire.output_config.effort, 'max');
@@ -2028,7 +2126,7 @@ test('T4 effort provenance keeps unmarked legacy and catalog selections automati
  assert.equal(folded.snapshot.values.modelSelection.next.reasoningEffortSource, undefined);
 });
 
-test('T4 effort provenance freezes the assembled step and retains pending through canceled and failed preparation', async t => {
+test('T4 effort selection freezes the assembled step and retains pending through canceled and failed preparation', async t => {
  const h = await effortNative(t);
  assert.equal((await h.choose('max')).ok, true);
  let entered, release;
@@ -2058,7 +2156,7 @@ test('T4 effort provenance freezes the assembled step and retains pending throug
  assert.equal((await h.step(4)).wire.output_config.effort, 'low');
 });
 
-test('T4 effort provenance clears an explicit choice on an unmarked route switch and keeps per Agent assembly ownership', async t => {
+test('T4 effort selection clears an explicit choice on an unmarked route switch and keeps per Agent assembly ownership', async t => {
  const h = await effortNative(t);
  await h.choose('max'); await h.step(2);
  await h.directory.select({ ...h.alternateRoute, reasoningEffort: 'high' });
@@ -2080,7 +2178,7 @@ test('T4 effort provenance clears an explicit choice on an unmarked route switch
  assert.equal(h.assembled().reasoningEffort, 'max');
 });
 
-test('T4 effort provenance records a same display UI effort click and distinguishes actual model entries', async t => {
+test('T4 effort selection records a same display UI effort click and distinguishes actual model entries', async t => {
  const h = await effortNative(t);
  const { createRequire, registerHooks } = await import('node:module');
  const req = createRequire(new URL('../../packages/client/ui-model-selection/package.json', import.meta.url));
@@ -2258,18 +2356,29 @@ test('shared runtime: missing postprocess state records only an unambiguous orig
 // R9 / work 202611220003: a generation whose source was delivered after its own turn stopped at "generating" has no
 // postprocess state. A later human's explicit jobId request starts that first postprocess through the work service,
 // which alone decides whether none ever ran. The original human keeps POSTPROCESS_NOT_FOUND (asserted above).
-async function deliveredWithoutPostprocessHost(t){
- const f=setupHost(t,'生成大陈的5秒视频，字幕封面按原素材，先不发布'),{h,w}=f;
+async function deliveredWithoutPostprocessHost(t,media){
+ const f=setupHost(t,'生成大陈的5秒视频，字幕封面按原素材，先不发布',{},media?.cwd),{h,w}=f;
+ if(media)w.postprocess.sourcePath=join(media.cwd,'source.mp4');
+ w.postprocess.sourceSha256=createHash('sha256').update(media?readFileSync(w.postprocess.sourcePath):'/ws/ark/out/source.mp4').digest('hex');
  // The turn's only collect sees the job still generating, so the Host records no postprocess; the source arrives later.
  w.completeReceipt={schema_version:'ark-durable-generation-receipt.v1',schemaVersion:1,durableJobId:'job-1',revision:2,phase:'GENERATING',
   workId:'work-gen',version:'V1',task_id:'generation-1',job_path:'ark/job.json',code:null,updatedAt:'2026-11-22T11:16:44Z',elapsedMs:1,
   queuePosition:null,taskIdKnown:true,canCancel:false,providerOutcome:'UNKNOWN',providerBill:'UNKNOWN',memberCharge:'UNKNOWN'};
  const resumes=[];let refuse=null;
- h.services.set('videoWorks',{async resumeGenerationPostprocess(workId,version,caller,signal,plan,humanSource){
+ h.services.set('videoWorks',{
+  async getBoundExecution(workId,version){
+   const task={sessionId:SESSION,taskId:'generation-1'},operationId=version===1?'source-operation':`postprocess-${version}`;
+   return {task,status:'COMPLETED',latestVersion:Math.max(2,w.nextVersion-1),
+    reservation:{status:'COMPLETED',workId,version,operationId},receipt:{schema_version:'baishang-video-settings-render.v1',task_id:task.taskId,session_id:SESSION,work_id:workId,operation_id:operationId,version,artifacts:[]},
+    snapshot:{task,styles:structuredClone(w.styles),targets:[{kind:'subtitle',ratio:'9:16'},{kind:'cover',platform:'douyin',orientation:'vertical'}],source:{path:w.postprocess.sourcePath??'/ws/ark/out/source.mp4',sha256:w.postprocess.sourceSha256}},
+    authority:{assertCurrent(){}}};
+  },
+  async resumeGenerationPostprocess(workId,version,caller,signal,plan,humanSource){
   resumes.push({workId,version,sessionId:caller.sessionId,plan:plan??null,humanSource:structuredClone(humanSource??null)});
   signal?.throwIfAborted();
   if(refuse)throw Object.assign(Error(refuse),{code:refuse});
   const prepared=await h.services.get('videoSettingsBindings').prepareGenerationPostprocess('job-1',{sessionId:SESSION,signal});
+  w.nextVersion=Math.max(w.nextVersion,3);
   return {schema_version:'baishang-video-settings-render.v1',task_id:prepared.request.task.taskId,session_id:SESSION,work_id:workId,
    operation_id:prepared.request.operationId+'-recovery-1',version:2,output_root:'/out/work-gen',
    artifacts:[{kind:'video',role:'final',path:'v2.mp4'},{kind:'publish-manifest',path:'v2-manifest.json'}],checks:[]};
@@ -2356,19 +2465,127 @@ test('R9 delivered generation without postprocess: a wrong or doubly bound job i
   assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);
  });
 });
-test('R9 delivered generation without postprocess: repeating the request does not render again',async t=>{
- const f=await deliveredWithoutPostprocessHost(t);
+test('R9 delivered generation without postprocess: continue does not replay and explicit redo makes a local version',async t=>{
+ for(const drift of ['none','input work','input task','input file','work','task','operation','version','source','manifest','final file'])await t.test(drift,async t=>{
+ const {receiptFixture}=await import('./clean-frame-render-receipt.test.mjs');
+ const media=await receiptFixture(t,{clean:false}),f=await deliveredWithoutPostprocessHost(t,media);
+ const {createVideoWorks}=await import('../../app/input/packages/dsh-delivery-results/lib/work-service.js');
+ const {VideoWorkStore,digest}=await import('../../app/input/packages/dsh-delivery-results/lib/work-store.js');
+ const task={sessionId:SESSION,taskId:'generation-1'};
+ const bindings={root:join(media.cwd,'private'),captureOwner:f.h.services.get('videoSettingsBindings').captureGenerationOwner,
+  session:id=>f.h.ctx.sessions.get(id)?.header};
+ const accountKey=digest(bindings.captureOwner().accountOwner),store=new VideoWorkStore(join(bindings.root,'video-works'));
+ const service=createVideoWorks({getBindings:()=>bindings});t.after(()=>service.close());
+ const reads=[];
+ f.h.services.get('videoWorks').readDeliveryCard=async (...args)=>{
+  const event={target:args[0]};reads.push(event);
+  try{
+   const card=await service.readDeliveryCard(...args);
+   Object.assign(event,{status:card?.status,missing:card?.missing,sha256:card?.video?.sha256});return card;
+  }catch(error){event.code=error.code;event.message=error.message;throw error;}
+ };
+ f.w.readFile=path=>readFileSync(path);
+ // The renderer is offline. The ledger and file verification use the production WorkService.
+ const dispatch=legacySingleExecutor(f.h.ctx.tools.execute);
+ let renderAttempts=0,registered;
+ f.h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  const result=await dispatch(input),request=input.arguments?.request;
+  if(input.name!=='video_settings_render'||!request?.selectionPlan)return result;
+  renderAttempts++;
+  const receipt={...media.receipt,work_id:'work-gen',session_id:SESSION,task_id:task.taskId,version:3,
+   operation_id:request.operationId,redo_of_version:request.redoOfVersion};
+  receipt.artifacts.push({kind:'transcript',role:'final-subtitle',...await media.put('subtitles.json',[{text:'原词'}])});
+  const manifest=JSON.parse(readFileSync(join(media.run,'manifest.json')));
+  Object.assign(manifest,{work_id:receipt.work_id,session_id:receipt.session_id,task_id:receipt.task_id,
+   version:receipt.version,operation_id:receipt.operation_id,redo_of_version:request.redoOfVersion,artifacts:receipt.artifacts});
+  receipt.manifest_sha256=(await media.put('manifest.json',manifest)).sha256;
+  await store.update(accountKey,()=>{},state=>{
+   state.works['work-gen'].versions.push({version:3,kind:'repair',status:'COMPLETED',operationId:request.operationId,
+    reservationId:'reservation-3',requestDigest:digest(request),artifacts:[],receipt,
+    snapshot:{task,source:{...request.source,sha256:drift==='source'?'a'.repeat(64):request.source.sha256},targets:request.targets}});
+  });
+  registered=structuredClone(receipt);
+  const returned=structuredClone(receipt);
+  if(drift==='work')returned.work_id='work-1';
+  if(drift==='task')returned.task_id='generation-old';
+  if(drift==='operation')returned.operation_id+='-other';
+  if(drift==='version')returned.version=2;
+  if(drift==='manifest')writeFileSync(join(media.run,'manifest.json'),'{}');
+  if(drift==='final file')writeFileSync(join(media.run,'final.mp4'),'different bytes');
+  return {value:returned,content:[{type:'text',text:JSON.stringify(returned)}]};
+ });
  f.h.human('继续 job-1 这条原视频的字幕和封面');
  assert.equal((await f.postprocess('job-1')).postprocess?.state,'POSTPROCESSED');
  const done=f.h.readRecord();
+ const source={path:f.w.postprocess.sourcePath,sha256:f.w.postprocess.sourceSha256};
+ const targets=[{kind:'subtitle',ratio:'9:16'},{kind:'cover',platform:'douyin',orientation:'vertical'}];
+ const firstVersions=[
+  {version:1,kind:'generate',status:'COMPLETED',operationId:'source-operation',reservationId:'reservation-1',requestDigest:digest(source),
+   artifacts:[{kind:'video',path:'source.mp4',sha256:source.sha256}]},
+  {version:2,kind:'repair',status:'COMPLETED',operationId:'postprocess-2',reservationId:'reservation-2',requestDigest:digest([source,targets]),
+   snapshot:{task,source,targets,styles:structuredClone(f.w.styles)},receipt:{work_id:'work-gen',version:2,operation_id:'postprocess-2',artifacts:[]},artifacts:[]}];
+ await store.update(accountKey,()=>{},state=>{
+  state.works['work-gen']={workId:'work-gen',displayId:'fixture',task,cwd:media.cwd,
+   grants:{[SESSION]:{enabled:true,revision:1}},versions:firstVersions};
+ });
+ f.h.services.get('videoWorks').getBoundExecution=service.getBoundExecution;
  const same=await f.postprocess('job-1');
  assert.equal(same.error?.code,'POSTPROCESS_STATE_CHANGED',JSON.stringify(same));
  f.h.human('再做一次 job-1 的字幕封面');
+ if(drift.startsWith('input ')){
+  if(drift==='input file')writeFileSync(source.path,'source changed after delivery');
+  else{
+   const settings=f.h.services.get('videoSettingsBindings');
+   f.h.services.set('videoSettingsBindings',{...settings,async prepareGenerationPostprocess(...args){
+    const plan=await settings.prepareGenerationPostprocess(...args);
+    if(drift==='input work')plan.workId='work-other';else plan.request.task.taskId='other-task';
+    return plan;
+   }});
+  }
+  const rejected=await f.settle(f.postprocess('job-1'));
+  assert.equal(f.codeOf(rejected),drift==='input file'?'SOURCE_CHANGED':'POSTPROCESS_SOURCE_CHANGED',JSON.stringify(rejected));
+  assert.equal(f.h.hostCalls('video_settings_render').length,0);assert.equal(renderAttempts,0);
+  assert.deepEqual((await store.readAuthority(accountKey,()=>{})).works['work-gen'].versions,firstVersions);
+  return;
+ }
  const another=await f.postprocess('job-1');
- assert.equal(another.error?.code,'POSTPROCESS_STATE_CHANGED',JSON.stringify(another));
+ assert.equal(another.action,'selectionPrepared',JSON.stringify(another));
+ const selected=another.selection;
+ const page=await f.h.call('produce_video',{selectionPage:{operationId:selected.operationId,offset:1}});
+ assert.equal(page.nextOffset,null,JSON.stringify(page));
+ const completed=await f.h.call('produce_video',{selectionPlan:{operationId:selected.operationId,attemptId:selected.attemptId,
+  transcriptSha256:selected.transcriptSha256,ranges:[{startSeconds:0,endSeconds:1}],reason:'按原素材重制字幕封面'}});
+ if(drift!=='none'){
+  assert.equal(completed.error?.code,'POSTPROCESS_RESULT_UNVERIFIED',JSON.stringify(completed));
+  const child=Object.values(f.h.readRecord().pipelines).find(p=>p.kind==='produce');
+  assert.equal(child.data.adoptedOutput,undefined);
+  const before=await store.readAuthority(accountKey,()=>{});
+  await f.postprocess('job-1');
+  assert.deepEqual(await store.readAuthority(accountKey,()=>{}),before);
+  assert.deepEqual(Object.keys(before.works),['work-gen']);
+  assert.equal(renderAttempts,1);assert.equal(f.w.executed,1);assert.equal(f.w.published??0,0);
+  return;
+ }
+ assert.equal(completed.status,'DONE',JSON.stringify({completed,reads}));assert.equal(completed.version,3);
+ const adopted=completed.adoptedOutput;
+ assert.deepEqual(adopted,{task:{sessionId:SESSION,taskId:'generation-1'},workId:'work-gen',version:3,operationId:selected.operationId,
+  requestSha256:registered.request_sha256,manifestSha256:registered.manifest_sha256});
+ assert.equal(createHash('sha256').update(readFileSync(completed.video)).digest('hex'),registered.artifacts[0].sha256);
+ assert.equal(createHash('sha256').update(readFileSync(completed.manifestPath)).digest('hex'),registered.manifest_sha256);
+ const cold=createVideoWorks({getBindings:()=>bindings});t.after(()=>cold.close());
+ const old=await cold.getBoundExecution('work-gen',1,{sessionId:SESSION});
+ await old.authority.assertCurrent();
+ assert.equal(old.artifacts[0].sha256,createHash('sha256').update(readFileSync(old.artifacts[0].path)).digest('hex'));
+ const card=await cold.readDeliveryCard({accountKey,taskId:task.taskId,workId:'work-gen',version:3});
+ assert.equal(card.video.sha256,registered.artifacts[0].sha256);assert.deepEqual(card.missing,[]);
+ assert.deepEqual((await store.readAuthority(accountKey,()=>{})).works['work-gen'].versions.slice(0,2),firstVersions);
+ const repeated=await f.postprocess('job-1');
+ assert.equal(repeated.status,'DONE',JSON.stringify(repeated));assert.equal(repeated.version,3);
  assert.equal(f.resumes.length,1);
  assert.deepEqual(f.original().data.postprocess,Object.values(done.pipelines).find(p=>p.kind==='seedance').data.postprocess);
  assert.equal(f.w.prepares,1);assert.equal(f.w.executed,1);assert.equal(f.h.hostCalls('ark_generation_execute').length,1);
+ assert.equal(f.h.hostCalls('video_settings_render').filter(call=>call.args.request.selectionPlan).length,1);
+ });
 });
 test('R9 delivered generation without postprocess: source or owner drift is refused and leaves the record as it was',async t=>{
  await t.test('the work service finds its ledger changed',async t=>{
@@ -3036,10 +3253,18 @@ test('shared image consumer accepts latest retained Pi context and original nonz
 });
 test('shared image consumer preserves caller cover intent while accepting missing current-material copy and frame',async t=>{
  const f=await sharedImageChoiceHost(t);
- f.args.selectionPlan.cover={subtitle:'observed material subtitle',frame:structuredClone(f.args.selectionPlan.evidenceFrames[0])};
+ const originalSubtitle='甲乙，丁戊己庚辛壬😀余';
+ f.args.selectionPlan.cover={subtitle:originalSubtitle,frame:structuredClone(f.args.selectionPlan.evidenceFrames[0])};
+ const run=f.h.ctx.tools.execute;let renderedPlan;
+ f.h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  if(input.name==='video_settings_render')renderedPlan=structuredClone(input.arguments.request.selectionPlan);
+  return run(input);
+ });
  f.events[1].data.message.content[0].arguments=JSON.stringify(f.args);f.events[3].data.arguments=JSON.stringify(f.args);
  await f.choose();assert.equal(f.record().attempts[0].frameEvidence.planUse,undefined);assert.equal(f.renderCalls(),1);
  assert.equal(f.record().selection.selected.content.title,'explicit');assert.equal(f.record().selection.selected.content.subtitle,undefined);
+ assert.equal(renderedPlan.cover.subtitle,'甲乙，丁戊己庚辛壬😀');
+ assert.equal(f.args.selectionPlan.cover.subtitle,originalSubtitle);
 });
 test('shared image consumer rejects changed source bytes and never writes plan-use admission',async t=>{
  for(const mode of ['stale','before-write','after-write','wrong-return'])await t.test(mode,async t=>{
@@ -3827,10 +4052,21 @@ test('same-task rule: a new request with the same parameters reports the finishe
 });
 
 // Build89: exercise the registered tool, retaining original IDs and all paid/write counters.
-// Language is interpreted by the model; the Host consumes the concrete call and recorded task.
-// Keep the former wording matrix as regressions against reintroducing a second NLP approval gate.
+// A concrete call cannot expand the human request. Exercise the registered consumer twice,
+// including the model's attempted replacement prompt, and verify the original work survives.
+async function assertNoNewGeneration(h,w,tool,args) {
+ const original=structuredClone(h.records.get(SID).pipelines);
+ const counts=()=>[w.prepares??0,w.executed??0,w.published??0,h.hostCalls('video_settings_render').length];
+ const before=counts();
+ for(let i=0;i<2;i++){
+  const result=await h.call(tool,args);
+  assert.ok(['PIPELINE_SOURCE_MISMATCH','TASK_READ_ONLY'].includes(result.error?.code),JSON.stringify(result));
+  assert.deepEqual(counts(),before);
+  assert.deepEqual(h.records.get(SID).pipelines,original);
+ }
+}
 async function assertTaskConsumer(h,w,tool,args) {
- const pipelines=Object.keys(h.readRecord().pipelines).length,renders=h.hostCalls('video_settings_render').length;
+ const pipelines=Object.keys(h.records.get(SID).pipelines).length,renders=h.hostCalls('video_settings_render').length;
  const prepared=w.prepares??0,paid=w.executed??0;
  const result=tool==='produce_video'?await h.produce(args):await h.call(tool,args);
  if(tool==='produce_video')assert.equal(result.status,'DONE',JSON.stringify(result));
@@ -4002,14 +4238,14 @@ test('Build89 T6 F02: recorded unknown and stopped generation is not submitted t
   assert.deepEqual(Object.keys(h.readRecord().pipelines),Object.keys(before.pipelines));
   assert.equal(h.readRecord().pipelines[p.id].data.jobPath,p.data.jobPath);
   assert.deepEqual(h.readRecord().pipelines[p.id].data.stop,before.pipelines[p.id].data.stop);
-  assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,state==='STOPPED'||text==='继续'?paid:paid+1);assert.equal(w.published??0,0);
+  assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);assert.equal(w.published??0,0);
   const original=structuredClone(h.readRecord().pipelines[p.id]);
   const currentHuman=readArkTaskSource({agent:{session:h.ctx.sessions.get(SESSION)}},createArkSessionAuthority(h.ctx,'/ws'));
   if(currentHuman.humanMessageId==='human-1'){
    const changed=await h.call('seedance_generate',{...args,prompt:'model-replacement'});
    assert.equal(changed.error?.code,'GENERATION_REQUEST_CHANGED');
    assert.equal(w.prepares??0,prepares);assert.equal(w.executed??0,paid);
-  }else await assertTaskConsumer(h,w,'seedance_generate',{...args,prompt:'model-replacement'});
+  }else await assertNoNewGeneration(h,w,'seedance_generate',{...args,prompt:'model-replacement'});
   if(state==='STOPPED')assert.deepEqual(h.readRecord().pipelines[p.id],original,'a stopped generation remains stopped');
   else{
    assert.deepEqual(h.readRecord().pipelines[p.id].data.args,original.data.args);
@@ -4075,7 +4311,10 @@ test('Build89 T6 F04: multi-source pages validate argument lineage rather than i
   h.human(change==='named-operation'?'继续 operationId foreign-operation':change==='named-attempt'?'继续 attemptId foreign-attempt':'继续');
   const answer=await h.call('produce_video',{selectionPage:{operationId:change==='argument-operation'?'foreign-operation':clip.operationId,
    attemptId:change==='argument-attempt'?'foreign-attempt':clip.selection.attemptId,offset:1}});
-  if(change!=='argument-operation'){
+  if(change==='argument-attempt'){
+   assert.equal(answer.error?.code,'SELECTION_PREPARATION_CHANGED',JSON.stringify(answer));
+   assert.deepEqual(h.readRecord().pipelines,before.pipelines);assert.equal(h.hostCalls().length,calls);
+  }else if(change!=='argument-operation'){
    assert.equal(answer.action,'selectionPrepared',JSON.stringify(answer));assert.equal(answer.pipeline,first.pipeline);
    assert.equal(answer.sources[0].attemptId,clip.selection.attemptId,'read follows the stored attempt and never adopts a model-supplied attempt');
    assert.equal(h.hostCalls('video_settings_render').length,2);
@@ -4094,7 +4333,7 @@ test('Build89 RF01 and RF03: complete local and generation calls preserve concre
   const args=tool==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5};
   if(tool==='produce_video')await h.produce(args);else await h.call(tool,args);
   const before=h.readRecord(),calls=h.hostCalls().length,prepared=w.prepares??0,paid=w.executed??0;
-  h.human(text);await assertTaskConsumer(h,w,tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'replacement'}:{...args,prompt:'replacement'});
+  h.human(text);await (tool==='produce_video'?assertTaskConsumer:assertNoNewGeneration)(h,w,tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'replacement'}:{...args,prompt:'replacement'});
  });
  for(const text of ['把 /materials/b.mp4 剪短一点','帮我给 /materials/b.mp4 加上字幕','帮我剪辑 /materials/b.mp4',
   '请把 /materials/b.mp4 裁剪成30秒','给 /materials/b.mp4 添加字幕','按原设置剪辑 /materials/b.mp4'])await t.test(text,async t=>{
@@ -4227,7 +4466,7 @@ test('Build89 RR01: complete calls consume arguments independent of clause order
    const args=tool==='produce_video'?{source:'/materials/a.mp4',title:'fixture'}:{characters:['大陈'],prompt:'fixture',duration_seconds:5};
    if(tool==='produce_video')await h.produce(args);else await h.call(tool,args);
    const before=h.readRecord(),calls=h.hostCalls().length,prepared=w.prepares??0,executed=w.executed??0;
-   h.human(text);await assertTaskConsumer(h,w,tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'fixture'}:{...args,prompt:'replacement'});
+   h.human(text);await (tool==='produce_video'?assertTaskConsumer:assertNoNewGeneration)(h,w,tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'fixture'}:{...args,prompt:'replacement'});
   });
  }
 });
@@ -4276,7 +4515,8 @@ test('Build89 CT01: action tails are consumed equally with and without clause pu
     await h.call(tool,args);
     const before=h.readRecord(),calls=h.hostCalls().length,prepares=w.prepares??0,executes=w.executed??0;
     h.human(action+separator+suffix);
-    await assertTaskConsumer(h,w,tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'fixture'}:{...args,prompt:'replacement'});
+    const check=tool==='produce_video'||suffix==='这是未识别的后续语境'?assertTaskConsumer:assertNoNewGeneration;
+    await check(h,w,tool,tool==='produce_video'?{source:'/materials/b.mp4',title:'fixture'}:{...args,prompt:'replacement'});
    });
  }
 });
@@ -4354,7 +4594,7 @@ test('Build89 CA local admission uses member background and component settings w
  });
 });
 
-test('Build89 CA generation consumer preserves prompt and duration without a second wording gate',async t=>{
+test('Build89 CA generation preserves concrete orders and does not submit held requests',async t=>{
  const yes=['拍一条大陈介绍新品的短片','来一段大陈跳舞的视频','生成大陈的5秒视频，主题是早起','用大陈拍一条视频','用大陈出一条视频'];
  const no=['生成视频前先征求我同意','生成视频，这是一个例子','不要字幕','只报个价，别生成'];
  for(const [allowed,text]of [...yes.map(text=>[true,text]),...no.map(text=>[false,text])])await t.test(text,async t=>{
@@ -4362,8 +4602,44 @@ test('Build89 CA generation consumer preserves prompt and duration without a sec
   await h.call('seedance_generate',{characters:['大陈'],prompt:'original',duration_seconds:5});
   h.human(text);
   const before=h.readRecord(),messages=structuredClone(h.ctx.sessions.get(SESSION).events),calls=h.hostCalls().length,prepares=w.prepares??0,paid=w.executed??0;
-  await assertTaskConsumer(h,w,'seedance_generate',{characters:['大陈'],prompt:'生成大陈的5秒视频',duration_seconds:5});
+  await (allowed?assertTaskConsumer:assertNoNewGeneration)(h,w,'seedance_generate',{characters:['大陈'],prompt:'生成大陈的5秒视频',duration_seconds:5});
   assert.deepEqual(h.ctx.sessions.get(SESSION).events,messages);assert.equal(w.published??0,0);
+ });
+});
+
+test('explicit video actions survive scoped notes, but cancellation, quotes and local revisions never start a paid order',async t=>{
+ const yes=['生成一段对话，制作成15秒视频，现在直接生成并提交','生成大陈的5秒视频。先核对角色，确认无误直接执行。',
+  '不要只查看状态，按我确认的方案现在生成大陈的5秒视频','只改字幕之外，再新生成一条大陈视频',
+  '生成视频，标题用“暂停执行”','生成视频，台词是“不要执行”','我明确授权按原参数重新生成一条新视频',
+  '暂停发布，生成大陈的5秒视频','生成大陈的视频，剪辑等我同意再做',
+  '请帮我拍个探店短片并且不要发布','给大陈制作一段视频并加字幕和封面',
+  '请帮我生成竖屏短片好吗？','上一条失败了，这次我明确授权再生成一个短片',
+  '先核对费用，确认在我已授权范围内就生成这条视频'];
+ const no=['取消生成视频','请停止，不要再继续了','请继续剪辑','只改字幕','先报个价','生成大陈的视频，但别付费',
+  '生成一段对话，喵呜','请给这条视频重做封面','把现有视频剪短并生成字幕','重发上一条作品','生成视频，等我批准再做',
+  '演示如何改字幕','帮我做个表格','做饭给大家看这条视频','生成文案草稿','生成一张静态图片',
+  '帮我查看之前生成的视频','核对之前生成的视频是否成功','我只要生成视频的报价',
+  '检查后先不要生成视频','生成视频，但我还没有给付费授权','我还没决定要不要拍视频',
+  '等我回复后再生成视频','帮我写一段生成视频的提示词','请生成这条视频的字幕',
+  '不要做这条视频','先不做这个视频','检查一下这个生成任务','生成这段视频之前先问我',
+  '我只是想了解制作一条视频的成本','先别执行，稍后我会告诉你是否生成',
+  '附原话：请生成一条视频','对方写道：生成一条视频','查一下生成视频进度',
+  '先核对原任务并且不要生成视频','先生成视频，暂时不要提交订单','只做封面，不重新生成视频'];
+ for(const [allowed,list] of [[true,yes],[false,no]])for(const text of list)await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  await (allowed?assertTaskConsumer:assertNoNewGeneration)(h,w,'seedance_generate',{characters:['大陈'],prompt:'fixture',duration_seconds:5});
+ });
+});
+
+test('quote-only language directs the caller to the actual quote mode with no execute',async t=>{
+ for(const text of ['只报个价，别生成','只询价，不提交','先报个价','Only quote the cost of making a monologue'])await t.test(text,async t=>{
+  const w=createWorld(),h=createHost(mod,w,{text});t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+  const args={characters:['大陈'],prompt:'fixture',duration_seconds:5};
+  const refusal=await h.call('seedance_generate',args);
+  assert.match(refusal.error?.message,/报价/);assert.equal(w.prepares??0,0);
+  const quoted=await h.call('seedance_generate',{...args,mode:'quote'});
+  assert.equal(quoted.status,'QUOTED',JSON.stringify(quoted));
+  assert.equal(w.prepares,1);assert.equal(w.executed??0,0);assert.equal(w.published??0,0);
  });
 });
 
@@ -4375,9 +4651,10 @@ test('Build89 semantic paid intent: registered generation consumer retains real 
   await h.call('seedance_generate',{characters:['大陈'],prompt:'original',duration_seconds:5});
   h.human(row.text);
   const before=h.readRecord(),messages=structuredClone(h.ctx.sessions.get(SESSION).events),calls=h.hostCalls().length,prepares=w.prepares??0,paid=w.executed??0;
-  await assertTaskConsumer(h,w,'seedance_generate',{characters:['大陈'],prompt:'生成一段视频',duration_seconds:row.durationSeconds});
+  const allowed=row.admit;
+  await (allowed?assertTaskConsumer:assertNoNewGeneration)(h,w,'seedance_generate',{characters:['大陈'],prompt:'生成一段视频',duration_seconds:row.durationSeconds});
   assert.deepEqual(h.ctx.sessions.get(SESSION).events,messages);assert.equal(w.published??0,0);
-  t.diagnostic(JSON.stringify({schema:'paid-semantic-host.v1',id:row.id,parameterConsumer:true,prepareDelta:(w.prepares??0)-prepares,executeDelta:(w.executed??0)-paid,publish:0}));
+  t.diagnostic(JSON.stringify({schema:'paid-semantic-host.v1',id:row.id,parameterConsumer:allowed,prepareDelta:(w.prepares??0)-prepares,executeDelta:(w.executed??0)-paid,publish:0}));
  });
 });
 
@@ -4403,7 +4680,7 @@ async function regenerationAdmissionHost(t) {
  const rec=h.records.get(SID),run=Object.values(rec.taskRuns)[0],p=rec.pipelines[run.bindings[0].pipelineId];
  // Bind the existing fake delivery locator, as in the original run-report regression.
  p.data.workId='work-gen';p.data.version='V1';h.records.save(SID,rec);
- const agent={session:h.ctx.sessions.get(SESSION)};
+ const agent=h.agent;
  const target={sessionId:SESSION,runId:run.id,stepId:p.id,workId:'work-gen',version:1,requestId:'22222222-2222-4222-8222-222222222222'};
  h.services.set('arkGenerationDurable',{readOriginal(input){
   assert.deepEqual(input,{workId:'work-gen',version:1,durableJobId:'job-1'});
@@ -5137,6 +5414,16 @@ test('local job status reports the exact reserved render and keeps a stop indepe
  bound.status='RENDERING';const running=await read();assert.equal(running.execution.state,'UNKNOWN');
  prep={...prep,operationId:'different-operation'};const unrelated=await read();assert.equal(unrelated.execution.state,'UNKNOWN');assert.equal(unrelated.version,null);
  prep=null;const absent=await read();assert.equal(absent.execution.state,'UNKNOWN');
+ const indexed={...bound.reservation,task,kind:'make',status:'PROCESSING'};
+ const works=h.services.get('videoWorks');
+ works.readRenderOperation=async(input,caller)=>{assert.deepEqual(input,{task,operationId});assert.equal(caller.sessionId,SESSION);return indexed;};
+ bound.status='PROCESSING';const registered=await read();
+ assert.equal(registered.execution.state,'UNKNOWN');assert.equal(registered.execution.registrationStatus,'PROCESSING');
+ assert.equal(registered.execution.workId,'original-work');assert.equal(registered.execution.evidence,'WORK_LEDGER');
+ assert.deepEqual((await h.call('task_status',{})).operation,indexed);
+ bound.status='FAILED';assert.equal((await read()).execution.state,'FAILED_NOT_ACCEPTED');
+ prep={task,operationId,render:{workId:'different',version:4,reservationId:'reservation'}};
+ const conflict=await h.call('task_status',{jobId:p.id});assert.equal(conflict.error?.code??conflict.code,'EXECUTION_BINDING_CHANGED');
  assert.equal(h.hostCalls('video_settings_render').length,0);assert.equal(p.data.stop.requestedAt,'original stop');
 });
 
@@ -5180,4 +5467,140 @@ test('verified cover-only repair reports every rendered target after receipt sho
   assert.equal(view._shortened.receipt_path, '/receipts/original.json');
   assert.equal(project({...receipt, facts: {stage: 'FAILED'}}).covers, undefined);
   assert.equal(project({...receipt, artifacts: [...artifacts, {kind: 'video'}]}).covers, undefined);
+});
+
+test('six cover delivery uses the selected version only for a verified unchanged request',async t=>{
+ for(const mode of ['same frame','inherited frame','changed frame','changed title','different targets','wrong version','changed file','explicit new version'])await t.test(mode,async t=>{
+ const {createHash}=await import('node:crypto');
+ const f=await remainingCoverFixture41(t),workId=f.original.data.workId,version=f.original.data.version,task=f.snapshot.task;
+ const args={coverOnly:true,title:'AI员工全包',coverSubtitle:'从选题到发布再到复盘，一个AI员工24小时不停',covers:DEFAULT_SIX_COVERS,coverFrameSeconds:.962};
+ const snapshot={...f.snapshot,targets:DEFAULT_SIX_COVERS.map(c=>({kind:'cover',...c})),content:{title:args.title,subtitle:args.coverSubtitle}};
+ const operationId='produce-63a33f944c8c',output='/out/selected',hash=n=>String(n).repeat(64),sourceSha=hash(1);
+ const artifacts=DEFAULT_SIX_COVERS.map(({platform,orientation},i)=>({kind:'cover',platform,orientation,
+   width:1080,height:1440,path:'cover-'+platform+'-'+orientation+'/cover.png',sha256:hash(i+2)}));
+ artifacts.push({kind:'video',role:'final-video',path:'final.mp4',sha256:hash(8)},
+   {kind:'preview',role:'clean-cover-frame',path:'clean.png',sha256:hash(9),parentSha256:sourceSha});
+ const manifest='{}';
+ const receipt={schema_version:'baishang-video-settings-render.v1',session_id:task.sessionId,task_id:task.taskId,work_id:workId,version,
+   operation_id:operationId,output_root:output,manifest_path:'manifest.json',manifest_sha256:createHash('sha256').update(manifest).digest('hex'),
+   request_sha256:hash(1),facts:{stage:'LOCAL_RENDER_COMPLETED',checks:['ARTIFACT_FILES_VERIFIED']},artifacts,
+   editing:{source:{sha256:sourceSha},cleanCoverFrame:{path:output+'/clean.png',sha256:hash(9),sourceFrame:60,outputFrame:29,
+     selection:{sourceSha256:sourceSha,sourceFrame:60,outputFrame:29}},qc:{technical:{frameRate:'30000/1001',frameCount:300}}}};
+ const bound={task,snapshot,status:'COMPLETED',reservation:{workId,version,operationId,status:'COMPLETED'},receipt,
+   authority:{check(){},async assertCurrent(){}}};
+ f.ctx.provide('videoWorks',{async getBoundExecution(selector,n,caller){assert.deepEqual(selector,task);assert.equal(n,version);assert.equal(caller.sessionId,task.sessionId);return bound;}});
+ if(mode==='inherited frame')delete args.coverFrameSeconds;
+ if(mode==='changed frame')args.coverFrameSeconds=1.1;
+ if(mode==='changed title')args.title='换一个主标题';
+ if(mode==='different targets')args.covers=DEFAULT_SIX_COVERS.slice(0,2);
+ if(mode==='wrong version')bound.reservation.version=version+1;
+ if(mode==='explicit new version')args.newVersion=true;
+ const next=legacySingleExecutor(f.h.ctx.tools.execute),settle=value=>({value,content:[{type:'text',text:JSON.stringify(value)}]});
+ f.h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+   const q=input.arguments?.request;
+   if(input.name==='video_cards'&&q.action==='detail')return settle({ok:true,work:{workId,selectedVersion:version,snapshot}});
+   if(input.name==='video_cards'&&q.action==='files'&&q.version===version)return settle({ok:true,files:artifacts.map(a=>({
+     kind:a.kind==='cover'?'image':a.kind,absolutePath:output+'/'+a.path,downloadUrl:output+'/'+a.path,sha256:mode==='changed file'&&a===artifacts[0]?hash(0):a.sha256}))});
+   return next(input);
+ });
+ const result=await f.execute({arguments:args,callId:'read-existing-six-covers'}),value=result.value?.value??result.value;
+ const reused=mode==='same frame'||mode==='inherited frame';
+ assert.equal(value.status,'DONE',JSON.stringify(value));assert.equal(f.repairs.length,reused?0:1);assert.equal(value.version,reused?version:version+1);
+ if(reused)assert.deepEqual(value.covers.map(c=>[c.platform,c.orientation]),DEFAULT_SIX_COVERS.map(c=>[c.platform,c.orientation]));
+ assert.equal(f.w.published??0,0);
+ });
+});
+
+test('same turn keeps a nonretryable cover repair rejection across frame argument variants',async t=>{
+ const f=await remainingCoverFixture41(t),execute=legacySingleExecutor(f.h.ctx.tools.execute),attempts=[];
+ const args={...f.actual,title:'AI员工全包',coverSubtitle:'从选题到发布再到复盘，一个AI员工24小时不停'};
+ f.h.ctx.tools.execute=legacySingleInterceptor(async input=>{
+  const request=input.arguments?.request;
+  if(input.name==='video_cards'&&request?.action==='repair'){
+   attempts.push(request);
+   if(attempts.length===1){
+    const value={ok:false,error:{code:'TASK_EXECUTION_UNTRUSTED',message:'原任务执行凭证无效',retryable:false}};
+    return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+   }
+  }
+  return execute(input);
+ });
+ for(const [i,arguments_] of [{...args,coverFrameSeconds:0.962},args,{...args,coverFrameSeconds:0.962}].entries()){
+  const result=await f.execute({arguments:arguments_,callId:'rejected-cover-'+i}),value=result.value?.value??result.value;
+  assert.equal(value.error?.code,'TASK_EXECUTION_UNTRUSTED',JSON.stringify(value));assert.equal(value.error.retryable,false);
+ }
+ assert.equal(attempts.length,1);
+ assert.deepEqual(f.h.readRecord().pipelines[f.original.id],f.original);
+ f.agent.session.append('turn/start',{turn:3});f.agent.session.append('user/message',{id:'next-cover-revision',role:'user',source:{kind:'user'},content:[{type:'text',text:'继续修改原作品的封面，把主标题改成新标题，改完六张封面，保留原成片。'}]},{surfaceOp:'append'});
+ const next=await f.execute({arguments:{coverOnly:true,redoOfVersion:f.original.data.version,title:'新标题',covers:args.covers},callId:'next-cover-revision'}),value=next.value?.value??next.value;
+ assert.equal(value.status,'DONE',JSON.stringify(value));assert.equal(attempts.length,2);assert.equal(value.version,f.original.data.version+1);
+});
+
+test('cover subtitle limit: generated copy fits ten Unicode characters before rendering',async t=>{
+ const ten='甲乙，丁戊己庚辛壬😀',title='原主标题完整保留十一字以上';
+ for(const subtitle of [ten,ten+'余'])await t.test(String([...subtitle].length),async t=>{
+  const {w,h}=setupHost(t);
+  const args={source:'/materials/a.mp4',title,coverSubtitle:subtitle,coverFrameSeconds:0,subtitles:false};
+  await h.produce(args);
+  assert.equal(w.lastRender.content.subtitle,ten);
+  assert.equal(w.lastRender.content.title,title);
+  assert.equal(Object.values(h.readRecord().pipelines).find(p=>p.kind==='produce').data.args.coverSubtitle,subtitle);
+  assert.equal(args.coverSubtitle,subtitle);
+ });
+});
+
+test('cover subtitle limit preserves distinct operation identities for equal fitted copy',async t=>{
+ const prefix='甲乙，丁戊己庚辛壬😀';
+ for (const kind of ['produce','seedance']) await t.test(kind,async t=>{
+  const keys=[];
+  for(const suffix of ['东','西']){
+   const subtitle=prefix+suffix,w=createWorld(),h=createHost(mod,w,{text:kind==='seedance'?'只给大陈的5秒视频报价':'剪辑此素材，先不发布'});
+   t.after(()=>rmSync(h.userData,{recursive:true,force:true}));
+   if(kind==='produce') await h.produce({source:'/materials/a.mp4',title:'同一主标题',coverSubtitle:subtitle,coverFrameSeconds:0,subtitles:false});
+   else await h.call('seedance_generate',{mode:'quote',characters:['大陈'],prompt:'fixture',duration_seconds:5,cover:{title:'同一主标题',subtitle}});
+   const record=Object.values(h.readRecord().pipelines).find(p=>p.kind===kind);
+   const written=kind==='produce'?w.lastRender.content.subtitle:h.hostCalls('ark_generation_prepare')[0]?.args.cover.subtitle;
+   assert.equal(written,prefix);
+   assert.equal(kind==='produce'?record.data.args.coverSubtitle:record.data.args.cover.subtitle,subtitle);
+   keys.push(kind==='produce'?record.data.inputRequestKey:record.id);
+   assert.equal(w.executed??0,0);
+  }
+  assert.notEqual(keys[0],keys[1]);
+ });
+});
+
+test('C14-2 card reprepare carries its explicit provider past a stale video style', async t => {
+  const model = 'doubao-seedance-2-5-260628';
+  const old = { configId: 'cfg-old', revision: 'r1', model, endpointId: null };
+  const current = { configId: 'cfg-new', revision: 'r2', model, endpointId: null };
+  const card = {
+    source: 'video-card', workId: 'work-gen', revision: 'c'.repeat(64), cardRevision: 2, baseVersion: 1,
+    plan: { provider: current, ratio: '9:16', resolution: '720p', duration: { mode: 'fixed', seconds: 5 },
+      generateAudio: true, count: 1, format: 'mp4', roles: [], references: [], shots: [] },
+  };
+  for (const [scenario, expected, previous, quoteAllowed] of [
+    ['card selects new default', current, old, true],
+    ['empty card with explicit saved style', null, old, false],
+    ['empty card with no saved provider', null, null, true],
+  ]) await t.test(scenario, async t => {
+    const w = createWorld({ works: { stale: true, ref: { ...card, plan: { ...card.plan, provider: expected } } } });
+    w.styles.generation.provider = previous;
+    const h = createHost(mod, w, { text: '生成庭院视频' });
+    t.after(() => rmSync(h.userData, { recursive: true, force: true }));
+    const args = { prompt: '庭院', topic: '庭院', duration_seconds: 5 };
+    const before = await h.call('seedance_generate', args);
+    assert.equal(before.error?.code, 'WORK_PLAN_CHANGED');
+    w.works.stale = false;
+    h.human('按新的卡片方案给我估价');
+    const quote = await h.call('seedance_generate', { ...args, mode: 'quote' });
+    if (quoteAllowed) {
+      assert.equal(quote.status, 'QUOTED', JSON.stringify(quote.error));
+      assert.deepEqual(w.prepareBound.generationPlan.plan.provider, expected);
+      assert.equal(w.prepareArgs.selection.model, expected?.model);
+    } else {
+      assert.equal(quote.error?.code, 'WORK_PLAN_PROVIDER_UNSUPPORTED');
+      assert.equal(h.hostCalls('ark_generation_prepare').length, 1, 'only the original preparation ran');
+    }
+    assert.equal(h.hostCalls('ark_generation_execute').length, 0);
+  });
 });

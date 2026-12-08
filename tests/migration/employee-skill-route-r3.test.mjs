@@ -4,6 +4,7 @@ import {readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mod,createWorld,createHost} from './one-sentence-prd-t6-r1-modules.mjs';
+import {validate} from '../../app/agent-host/lib/schema-check.mjs';
 
 const ROOT=fileURLToPath(new URL('../../',import.meta.url));
 const skill=(...parts)=>readFileSync(join(ROOT,'app/input/preset/skills',...parts),'utf8');
@@ -38,12 +39,50 @@ test('R3-04 reupload parameters match the actual publish schema',t=>{
  assert.match(approval,/`reupload`/);assert.match(approval,/`intentResolution`/);
  assert.match(approval,/cleanupFacts/);assert.match(approval,/repostDeletedPlatforms/);
  const host=createHost(mod,createWorld());t.after(()=>rmSync(host.userData,{recursive:true,force:true}));
- const parameters=host.ctx.tools.get('publish').parameters;
- assert.deepEqual(Object.keys(parameters.properties).sort(),[
+ const legacy=[
   'confirmationId','expectedPublishBinding','intentResolution','manifestPath','planApproval','platforms','publicationModes','reupload','version',
- ].sort());
- assert.equal(parameters.properties.reupload.const,true);
- assert.deepEqual(parameters.properties.intentResolution.required,['cleanupFacts','repostDeletedPlatforms']);
+ ];
+ const publish=host.ctx.tools.get('publish');
+ const cleanupFacts=[{platform:'douyin',kind:'DRAFT_ABSENT',source:{humanMessageId:'human-cleanup'}}];
+ const previous={version:1,platforms:['douyin'],reupload:true,intentResolution:{cleanupFacts,repostDeletedPlatforms:[]}};
+ for(const {parameters} of [publish,mod.views.modelToolView(publish)]){
+  assert.deepEqual(Object.keys(parameters.properties).sort(),[...legacy,'previewOnly'].sort());
+  assert.equal(parameters.additionalProperties,false);
+  assert.equal(parameters.properties.reupload.const,true);
+  assert.deepEqual(parameters.properties.intentResolution.required,['cleanupFacts','repostDeletedPlatforms']);
+  assert.equal(parameters.properties.intentResolution.properties.repostDeletedPlatforms.maxItems,0);
+  for(const args of [{},previous,{previewOnly:true}])assert.deepEqual(validate(parameters,args),[]);
+  for(const args of [{previewOnly:false},{previewOnly:'true'},{...previous,intentResolution:{cleanupFacts,repostDeletedPlatforms:['douyin']}}])
+   assert.ok(validate(parameters,args).length);
+ }
+});
+
+test('R3-04 model-visible approval instructions cover both registered tool views',async t=>{
+ const {FileSystemSkillProvider}=await import('../../packages/skill/skill-filesystem/lib/index.js');
+ const {isModelInvocable,renderSkillContent}=await import('../../packages/skill/skill/lib/index.js');
+ const host=createHost(mod,createWorld());t.after(()=>rmSync(host.userData,{recursive:true,force:true}));
+ const provider=new FileSystemSkillProvider(host.ctx,{signal:t.signal,invalidate(){}},{
+  includeDefaultRoots:false,customSkillDirs:[join(ROOT,'app/input/preset/skills')],watch:false,
+ });
+ t.after(()=>provider.dispose());
+ const options={cwd:ROOT,signal:t.signal};
+ const matches=(await provider.list(options)).filter(row=>row.name==='new-media-publish-approval');
+ assert.equal(matches.length,1);
+ const guide=await provider.get(matches[0],options);
+ assert.ok(isModelInvocable(guide));
+ const text=renderSkillContent(guide);
+ for(const name of ['publish','task_status']){
+  const lines=text.split('\n').filter(line=>line.startsWith('`'+name+'` 支持 '));
+  assert.equal(lines.length,1,name);
+  const documented=Array.from(lines[0].matchAll(/`(\w+)`/gu),match=>match[1]).slice(1).sort();
+  const full=host.ctx.tools.get(name);
+  for(const {parameters} of [full,mod.views.modelToolView(full)]){
+   assert.deepEqual(documented,Object.keys(parameters.properties).sort(),name);
+   assert.deepEqual(validate(parameters,{}),[]);
+  }
+ }
+ for(const example of ['publish({previewOnly:true})','task_status({workId,version})','task_status({jobId})','inspectCurrentPreview:true'])
+  assert.ok(text.includes(example),example);
 });
 
 test('R3-05 documentation matches each platform registry capabilities',()=>{

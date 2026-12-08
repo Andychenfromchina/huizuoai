@@ -1346,7 +1346,7 @@ class FaceAnalyzer {
     if (manifestExports === null || typeof manifestExports !== 'object' || Array.isArray(manifestExports)) {
       this.fail(selected.site, `@typertCodec ${selected.module} must be a public package export`)
     }
-    const exported = Reflect.get(manifestExports, selected.module) as unknown
+    const exported: unknown = Reflect.get(manifestExports, selected.module)
     if (exported === null || typeof exported !== 'object' || Array.isArray(exported)
       || Reflect.get(exported, 'default') !== defaultFile || Reflect.get(exported, 'types') !== typesFile) {
       this.fail(selected.site, `@typertCodec ${selected.module} must export ${defaultFile} and ${typesFile}`)
@@ -3141,7 +3141,24 @@ function memberText(member: ts.TypeElement | ts.ClassElement): string {
   const full = member.getText(sourceFile)
   const body = (member as { body?: ts.Node }).body
   const signature = body === undefined ? full : full.slice(0, full.length - body.getText(sourceFile).length)
-  return signature.replace(/\s*;?\s*$/, '').replace(/\s+/g, ' ').trim()
+  const start = member.getStart(sourceFile)
+  const separators: number[] = []
+  function visit(node: ts.Node): void {
+    if (node === body) return
+    if (ts.isTypeLiteralNode(node)) {
+      for (const field of node.members.slice(0, -1)) {
+        const end = field.end - start
+        if (!/[;,]/u.test(signature.charAt(end - 1))) separators.push(end)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(member)
+  let text = signature
+  for (const offset of separators.sort((left, right) => right - left)) {
+    text = text.slice(0, offset) + ';' + text.slice(offset)
+  }
+  return text.replace(/\s*;?\s*$/, '').replace(/\s+/g, ' ').trim()
 }
 
 function declarationText(

@@ -13,7 +13,7 @@
  * `{ platform: 'darwin', arch: 'arm64' }`). release-info.json bytes use the
  * real assembly serializer expression `JSON.stringify(fields, null, 2) + '\n'`
  * (assemble-resources.mjs:444) with synthetic field values; the full-field
- * fixture mirrors the real provenance/resource-layout.json releaseInfo field
+ * fixture mirrors the resource-layout.json releaseInfo field
  * set. Documented post-seal byte edits (tampered digest, injected unknown
  * field, post-seal symlink) are labeled in each fixture's `byteOrigin`.
  *
@@ -60,7 +60,7 @@ metadata:
 Golden body
 `
 
-/** The real release-info field set (provenance/resource-layout.json) with synthetic values. */
+/** Public and internal release-info fields used to check which values the desktop reader exposes. */
 const REALISTIC_RELEASE_INFO_FIELDS = {
   employee_version: '0.0.0-golden.91',
   core_version: '0.2.2-rc.1',
@@ -300,8 +300,8 @@ await produce(
 //     an unknown descriptor field are tolerated and never leak into any result.
 await produce(
   'unknown-fields-not-projected',
-  'real-write-path (sealed with execution); release-info carries the real full layout.releaseInfo field set '
-    + '(provenance/resource-layout.json) with synthetic values via the real assembly serializer; the sealed '
+  'real-write-path (sealed with execution); writeReleaseInfo serializes the full layout.releaseInfo field set '
+    + 'with synthetic values to release-info.json; the sealed '
     + 'descriptor gains one documented unknown top-level field `futureMetadata`',
   'A sealed tree with the real release-info field set — employee_version, core_version, membership, launch, '
     + 'limitations and more — plus an unknown top-level descriptor field. Recovery must report `recorded` '

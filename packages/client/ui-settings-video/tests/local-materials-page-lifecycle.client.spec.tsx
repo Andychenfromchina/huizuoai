@@ -54,8 +54,10 @@ async function setup() {
   await runtime.mount({ inject: [...inject], apply })
   let materialsPlugin: { inject: string[]; apply: (ctx: Context) => void } | undefined
   runInNewContext(readFileSync(resolve('app/input/packages/dsh-local-materials-settings/lib/client.js'), 'utf8'), {
-    window: { confirm: vi.fn(() => false), __ModuleLoader__: { load(module: { factory: (require: (id: string) => typeof React) => typeof materialsPlugin }) {
-      materialsPlugin = module.factory(id => { if (id !== 'react') throw new Error(id); return React })
+    window: { confirm: vi.fn(() => false), __ModuleLoader__: { load(
+      module: { factory: (require: (id: string) => typeof React) => typeof materialsPlugin },
+    ) {
+      materialsPlugin = module.factory((id) => { if (id !== 'react') throw new Error(id); return React })
     } } },
   })
   if (!materialsPlugin) throw new Error('Materials plugin did not register')
@@ -166,7 +168,7 @@ it('shows the parent fallback if the normal materials registration is unloaded',
 it('preserves an in-flight save through tab changes and never resends it', async () => {
   const { view, material, guards } = await setup()
   let resolveWrite: ((accepted: boolean) => void) | undefined
-  material.mutate.mockImplementationOnce(() => new Promise(resolve => { resolveWrite = resolve }))
+  material.mutate.mockImplementationOnce(() => new Promise((resolve) => { resolveWrite = resolve }))
   fireEvent.click(view.getByRole('tab', { name: '本地素材' }))
   fireEvent.change(view.getByRole('textbox', { name: '本地素材' }), { target: { value: '/tmp/updated' } })
   fireEvent.click(view.getByRole('button', { name: '保存' }))

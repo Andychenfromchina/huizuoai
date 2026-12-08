@@ -36,6 +36,8 @@ export interface AgentOptions {
   model?: string
   /** Adapter-owned reasoning effort for the selected provider/model route. */
   reasoningEffort?: ReasoningEffortId | undefined
+  /** Only a proven user selection may lock the effort across model steps. */
+  reasoningEffortSource?: 'user' | undefined
   /** Maximum output tokens for each conversation-model request. */
   maxTokens?: number
 }
@@ -137,7 +139,7 @@ export type AgentStatus = 'idle' | 'running'
 
 /** Whether and with which messages the loop enters a proposed step. */
 export type PreStepDecision =
-  | { kind: 'reject' }
+  | { kind: 'reject'; code?: string }
   | {
     kind: 'enter'
     messages: UserMessage[]

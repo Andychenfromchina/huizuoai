@@ -63,6 +63,7 @@ export function verifyProductUse(
   const display = (path: string): string => relative(root, path).replaceAll('\\', '/')
   const packages = new Map<string, Package>()
   const directories = new Map<string, Package>()
+  const desktopEntries = new Map<string, string>()
   const configs = new Set<string>()
   const defaults: Reachability = { packages: new Set(), sources: new Set() }
   const optional: Reachability = { packages: new Set(), sources: new Set() }
@@ -77,6 +78,7 @@ export function verifyProductUse(
   for (const path of globSync(['apps/*/package.json', 'packages/*/*/package.json', 'vendor/*/package.json'], { cwd: root }).map(path => path.replaceAll('\\', '/')).sort()) {
     const manifest = JSON.parse(readFileSync(resolve(root, path), 'utf8')) as {
       name: string
+      main?: string
       exports?: Record<string, unknown>
       dsh?: { bundle?: DshBundleManifest; client?: unknown }
     }
@@ -87,6 +89,11 @@ export function verifyProductUse(
       generatedRemote: isRecord(remote) && remote.default === './lib/typert.remote-client.js'
         && remote.types === './lib/typert.remote-client.d.ts',
       ...(manifest.dsh?.bundle === undefined ? {} : { bundle: manifest.dsh.bundle }) }
+    if (typeof manifest.main === 'string') {
+      const main = manifest.main.replace(/^\.\//, '')
+      desktopEntries.set(`${pkg.directory}/${main}`, pkg.name)
+      desktopEntries.set(`node_modules/${pkg.name}/${main}`, pkg.name)
+    }
     packages.set(pkg.name, pkg)
     directories.set(resolve(root, pkg.directory), pkg)
   }
@@ -102,8 +109,12 @@ export function verifyProductUse(
     const resolved = ts.resolveModuleName(specifier, from, converted.options, host, resolutionCache).resolvedModule
     if (resolved === undefined || resolved.resolvedFileName.replaceAll('\\', '/').includes('/node_modules/')) return undefined
     const path = resolve(resolved.resolvedFileName)
-    if (/(?:^|\/)lib\//.test(display(path)) || path.endsWith('.d.ts')) return undefined
-    return path
+    if (/(?:^|\/)lib\//.test(display(path))) return undefined
+    if (!/\.d\.[cm]?ts$/.test(path)) return path
+    // TypeScript prefers declarations to adjacent JS. Trace only the exact imported implementation.
+    const implementation = path.replace(/\.d\.([cm]?)ts$/, '.$1js')
+    return specifier.startsWith('.') && resolve(dirname(from), specifier) === implementation
+      && statSync(implementation, { throwIfNoEntry: false })?.isFile() ? implementation : undefined
   }
   const scanSource = (path: string, reach: Reachability): void => {
     if (reach.sources.has(path)) return
@@ -159,6 +170,16 @@ export function verifyProductUse(
     }
   }
   const mount = (specifier: string, from: string, reach: Reachability): void => {
+    const resourcePrefix = '{{appResources}}/baishang-entry/core/'
+    if (specifier.startsWith(resourcePrefix)) {
+      const resource = specifier.slice(resourcePrefix.length)
+      const name = desktopEntries.get(resource)
+      if (name === undefined) {
+        failures.push(`${display(from)}: ${specifier} does not name the package entry`)
+        return
+      }
+      specifier = name
+    }
     reference(specifier, from, reach)
     const pkg = packages.get(specifier)
     if (pkg?.client) reference(`${specifier}/client`, from, reach)
@@ -214,6 +235,19 @@ export function verifyProductUse(
   if (isRecord(web)) {
     const webBundles = stringList(web.bundles, `${PROFILE_SOURCE} web`)
     for (const bundle of optionals) scanEntries(composeEntries(layers([...webBundles, bundle], optional)), profilePath, optional)
+  }
+  const desktop = resolve(root, 'apps/desktop/resources/profile-templates')
+  const desktopManifest = resolve(desktop, 'profile-package.json')
+  const desktopOverlay = resolve(desktop, 'profile-cordis.patch.yml')
+  if (existsSync(desktopManifest) || existsSync(desktopOverlay)) {
+    const manifest: unknown = JSON.parse(readFileSync(desktopManifest, 'utf8'))
+    if (!isRecord(manifest) || !isRecord(manifest.dsh) || !isRecord(manifest.dsh.profile)) {
+      throw new Error(`${display(desktopManifest)}: missing desktop profile`)
+    }
+    const bundles = stringList(manifest.dsh.profile.bundles, display(desktopManifest))
+    const entries = composeEntries([...layers(bundles, defaults), loadOverlayPatches('verify-product-use', desktopOverlay)])
+    configs.add(desktopOverlay)
+    scanEntries(entries, desktopOverlay, defaults)
   }
   for (const path of ['apps/cli/src/bin.ts', 'apps/desktop/src/main.ts']) scanSource(resolve(root, path), defaults)
   const htmlPath = resolve(root, 'apps/web/index.html')

@@ -65,7 +65,7 @@ import {
   type SdkUserQuestionResult,
 } from '@deepseek-ai/dsh-sdk-client'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
-import { deriveReplayScript, parseSessionLog } from '@deepseek-ai/dsh-llm-replay'
+import { bindSnapshotRequestOwner, deriveReplayScript, parseSessionLog } from '@deepseek-ai/dsh-llm-replay'
 
 const corpusRoot = fileURLToPath(new URL('../', import.meta.url))
 
@@ -438,12 +438,18 @@ async function fixtureFiles(scenario: CorpusScenario): Promise<string[]> {
   }))
 }
 
+const rootSdkSessionId = 'fixture-root-session'
+
 async function hydrateReplayFixtures(scenario: CorpusScenario, cwd: string): Promise<string[]> {
   const root = join(cwd, '.replay-fixtures')
   await mkdir(root, { recursive: true })
-  return Promise.all((await fixtureFiles(scenario)).map(async (source) => {
+  return Promise.all((await fixtureFiles(scenario)).map(async (source, index) => {
     const destination = join(root, basename(source))
-    await writeFile(destination, (await readFile(source, 'utf8')).replaceAll('{{cwd}}', cwd))
+    const projected = (await readFile(source, 'utf8')).replaceAll('{{cwd}}', cwd)
+    const hydrated = index === 0 ? bindSnapshotRequestOwner(projected, rootSdkSessionId) : projected
+    // Reject invalid replay input before the SDK can start its model provider.
+    parseSessionLog(hydrated)
+    await writeFile(destination, hydrated)
     return destination
   }))
 }
@@ -858,7 +864,7 @@ async function runScenario(scenario: CorpusScenario): Promise<{
     const notifications: HarnessNotification[] = []
     const observedMethods = new Set<string>()
     const results: RunResult[] = []
-    const sessionId = 'fixture-root-session'
+    const sessionId = rootSdkSessionId
     const liveSessions: (string | undefined)[] = [sessionId]
     if (assertions.approvalOutcomes !== undefined) {
       const outcomes = [...assertions.approvalOutcomes]

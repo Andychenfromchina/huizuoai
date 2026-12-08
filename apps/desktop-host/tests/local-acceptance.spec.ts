@@ -51,31 +51,31 @@ describe('assertLocalAcceptancePaths', () => {
   }
 
   it('accepts the launcher-fixed strict-local paths', () => {
-    expect(() => assertLocalAcceptancePaths('strict-local', strictPaths, root)).not.toThrow()
+    expect(() =>{  assertLocalAcceptancePaths('strict-local', strictPaths, root) }).not.toThrow()
   })
 
   it('rejects strict-local without an approved platform root', () => {
-    expect(() => assertLocalAcceptancePaths('strict-local', strictPaths, undefined))
+    expect(() =>{  assertLocalAcceptancePaths('strict-local', strictPaths, undefined) })
       .toThrow('DESKTOP_LOCAL_ACCEPTANCE_PATHS_INVALID')
   })
 
   it.each(['projectDir', 'workspaceRoot', 'dshHome'] as const)('rejects a strict-local %s that differs', (key) => {
-    expect(() => assertLocalAcceptancePaths('strict-local', { ...strictPaths, [key]: join(root, 'elsewhere') }, root))
+    expect(() =>{  assertLocalAcceptancePaths('strict-local', { ...strictPaths, [key]: join(root, 'elsewhere') }, root) })
       .toThrow('DESKTOP_LOCAL_ACCEPTANCE_PATHS_INVALID')
   })
 
   it('rejects normal-mode absolute paths inside the acceptance directory', () => {
-    expect(() => assertLocalAcceptancePaths('normal',
-      { projectDir: join(root, 'x'), workspaceRoot: undefined, dshHome: '/opt/dsh' }, root))
+    expect(() =>{  assertLocalAcceptancePaths('normal',
+      { projectDir: join(root, 'x'), workspaceRoot: undefined, dshHome: '/opt/dsh' }, root) })
       .toThrow('DESKTOP_LOCAL_ACCEPTANCE_PATHS_INVALID')
-    expect(() => assertLocalAcceptancePaths('normal',
-      { projectDir: undefined, workspaceRoot: undefined, dshHome: root }, root))
+    expect(() =>{  assertLocalAcceptancePaths('normal',
+      { projectDir: undefined, workspaceRoot: undefined, dshHome: root }, root) })
       .toThrow('DESKTOP_LOCAL_ACCEPTANCE_PATHS_INVALID')
   })
 
   it('accepts normal mode without an acceptance root or with outside paths', () => {
-    expect(() => assertLocalAcceptancePaths('normal', strictPaths, undefined)).not.toThrow()
-    expect(() => assertLocalAcceptancePaths('normal',
-      { projectDir: '/opt/project', workspaceRoot: undefined, dshHome: '/opt/dsh' }, root)).not.toThrow()
+    expect(() =>{  assertLocalAcceptancePaths('normal', strictPaths, undefined) }).not.toThrow()
+    expect(() =>{  assertLocalAcceptancePaths('normal',
+      { projectDir: '/opt/project', workspaceRoot: undefined, dshHome: '/opt/dsh' }, root) }).not.toThrow()
   })
 })

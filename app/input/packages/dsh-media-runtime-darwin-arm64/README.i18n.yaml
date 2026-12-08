@@ -1,0 +1,10 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write app/input/packages/dsh-media-runtime-darwin-arm64/README.md
+/subtitle-and-silence-native-runtime-candidate-2026-10-29:
+  en: 4d4b8d955e952374
+  zh: 2b83eacea452a687
+/editing44-native-audio-specification-candidate:
+  en: 1415335466d9bfc0
+  zh: c074ee772f48887e

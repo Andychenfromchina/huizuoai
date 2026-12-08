@@ -13,7 +13,7 @@ const platforms=['douyin','wechat_channels','kuaishou'];
 
 // Real copy-only worker, manifest resolver and publisher; the existing work store
 // and member services are fixture ports. No browser, upload or submit runs.
-async function fixture(t,title){
+async function fixture(t,title,{needsTitle=false}={}){
  const root=await realpath(await mkdtemp(join(tmpdir(),'host-manifest-copy-')));
  let publisher;
  t.after(async()=>{await publisher?.close();await rm(root,{recursive:true,force:true});});
@@ -50,6 +50,7 @@ async function fixture(t,title){
   video:media.video,artifacts,platforms:Object.fromEntries(artifacts.map(a=>[a.platform,{copy:{path:a.path,sha256:a.sha256},covers:{
    portrait_3_4:{...media.portrait,orientation:'vertical',snapshot_sha256:snapshotSha},
    landscape_4_3:{...media.landscape,orientation:'horizontal',snapshot_sha256:snapshotSha}}}]))};
+ if(needsTitle)manifest.platforms.wechat_channels.short_title_status='NEEDS_INPUT';
  const path=join(run,'manifest.json'),bytes=JSON.stringify(manifest);await writeFile(path,bytes);
  const task={sessionId:'session',taskId:'task'},binding={...task,workId:'work',version:2,sha256:bytesDigest(Buffer.from(bytes))};
  let revoked=false,reads=0;
@@ -73,16 +74,16 @@ async function fixture(t,title){
  return {access,exec,publisher,root,run,base,path,permitted,copies,media,originals,manifest,bound,binding,preview,counts:()=>({effects,reads}),revoke(){revoked=true;}};
 }
 
-for(const title of ['1234567890abcdef','1234567890abcdefg'])test('P0 Host manifest consumes unchanged original covers and '+title.length+'-character copy',async t=>{
+for(const title of ['1234567890abcdef','1234567890abcdefg','A'.repeat(32),'A'.repeat(33)])test('P0 Host manifest consumes unchanged original covers and '+title.length+'-character copy',async t=>{
  const f=await fixture(t,title),before=await readFile(f.path);
- if(title.length>16){
+ if(title.length>32){
   await assert.rejects(f.preview(),{code:'PUBLISH_COPY_LIMIT_EXCEEDED'});assert.equal(f.counts().effects,0);
   assert.deepEqual(await readFile(f.path),before);return;
  }
  const card=await f.preview();
  const byPlatform=Object.fromEntries(card.platforms.map(item=>[item.platform,item]));
  assert.deepEqual(Object.keys(byPlatform).sort(),[...platforms].sort());
- assert.equal(byPlatform.wechat_channels.short_title,'1234567890abcdef');
+ assert.equal(byPlatform.wechat_channels.short_title,title);
  assert.equal(byPlatform.wechat_channels.description,f.copies.wechat_channels.description);
  assert.equal(byPlatform.douyin.title,f.copies.douyin.title);assert.equal(byPlatform.douyin.lead,f.copies.douyin.lead);
  assert.equal(byPlatform.kuaishou.description,f.copies.kuaishou.description);assert.deepEqual(byPlatform.kuaishou.not_sent,['title']);
@@ -110,7 +111,7 @@ for(const mode of ['wrong-work','changed-manifest','member-changed'])test('P0 or
 });
 
 test('work card dialogue preview uses the selected work, revised copy, original video and covers before confirmation',async t=>{
- const f=await fixture(t,'原短标题'),base=await readFile(f.path);
+ const f=await fixture(t,'原始视频号短标题'),base=await readFile(f.path);
  const draft={workId:'work',displayId:'20',version:2,platform:'wechat_channels',account:'',visibility:'PUBLIC',
    copy:{title:'修改后的短标题',description:'修改后正文 #营业'}};
  const edit=await f.access.prepareWorkDraft(draft,f.exec);
@@ -125,7 +126,7 @@ test('work card dialogue preview uses the selected work, revised copy, original 
 test('native publish tool consumes the original user preview without dispatching the external publisher',async t=>{
  const {loadHost,createWorld,createHost}=await import('./helpers/pipeline-fake-host.mjs');
  const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url))),world=createWorld();
- const message='请修改以下作品的发布内容，只生成发布预览，暂不发布。\n视频作品 20 (work) · V2\n发布：视频号\n短标题：修订标题\n正文：新的描述\n账号：\n可见范围：公开';
+ const message='请修改以下作品的发布内容，只生成发布预览，暂不发布。\n视频作品 20 (work) · V2\n发布：视频号\n短标题：本地预览修订标题\n正文：新的描述\n账号：\n可见范围：公开';
  const root=await realpath(await mkdtemp(join(tmpdir(),'work-preview-')));t.after(()=>rm(root,{recursive:true,force:true}));
  const host=createHost(mod,world,{workspace:root,text:message});
  const reads=[];
@@ -140,9 +141,9 @@ test('native publish tool consumes the original user preview without dispatching
 });
 
 test('title-only dialogue inherits the frozen preview and only changes its title',async t=>{
- const f=await fixture(t,'原短标题');
+ const f=await fixture(t,'原始视频号短标题');
  const draft={workId:'work',displayId:'20',version:2,platform:'wechat_channels',account:'current_session',visibility:'PUBLIC',
-   copy:{title:'旧预览',description:'上一版正文 #保留',hashtags:['保留']}};
+   copy:{title:'已保存的原预览',description:'上一版正文 #保留',hashtags:['保留']}};
  const previous=await f.access.prepareWorkDraft(draft,f.exec);
  const edit={workId:draft.workId,displayId:draft.displayId,version:draft.version,platform:draft.platform,title:'一个AI员工的工作日常',previous};
  const revised=await f.access.prepareWorkDraft(edit,f.exec);
@@ -154,7 +155,7 @@ test('title-only dialogue inherits the frozen preview and only changes its title
  assert.deepEqual(after,before);
  const card=await f.access.withManifest(revised.path,f.exec,revised.binding,ref=>f.publisher.prepareConfirmationCard({manifestPath:ref,platforms:[edit.platform]}));
  assert.equal(card.platforms[0].short_title,edit.title);
- await assert.rejects(f.access.prepareWorkDraft({...edit,title:'01234567890123456'},f.exec),{code:'PUBLISH_COPY_LIMIT_EXCEEDED'});
+ await assert.rejects(f.access.prepareWorkDraft({...edit,title:'0123456789'.repeat(3)+'012'},f.exec),{code:'PUBLISH_COPY_LIMIT_EXCEEDED'});
  assert.equal(f.counts().effects,0);
 });
 
@@ -162,7 +163,7 @@ test('native title-only request uses its own durable work preview and never disp
  const {loadHost,createWorld,createHost,SESSION,SID}=await import('./helpers/pipeline-fake-host.mjs');
  const mod=await loadHost(fileURLToPath(new URL('../../',import.meta.url))),world=createWorld();
  const root=await realpath(await mkdtemp(join(tmpdir(),'title-only-')));t.after(()=>rm(root,{recursive:true,force:true}));
- const host=createHost(mod,world,{workspace:root,text:'请修改以下作品的发布内容，只生成发布预览，暂不发布。\n视频作品 202611260002 (work) · V4\n发布：视频号\n短标题：原预览\n正文：原正文\n账号：\n可见范围：公开'});
+ const host=createHost(mod,world,{workspace:root,text:'请修改以下作品的发布内容，只生成发布预览，暂不发布。\n视频作品 202611260002 (work) · V4\n发布：视频号\n短标题：初始本地预览标题\n正文：原正文\n账号：\n可见范围：公开'});
  const rec=host.records.get(SID);rec.identity={sessionId:SESSION,taskId:'task',workId:'work',displayId:'202611260002',latestVersion:4};
  const path=join(root,'manifest.dialogue-wechat_channels-original.json');
  const binding={sessionId:SESSION,taskId:'task',workId:'work',version:4,sha256:bytesDigest(Buffer.from('{}'))};
@@ -207,7 +208,7 @@ test('a reopened conversation advertises its current local preview and current t
 });
 
 test('a title edit inherits the pinned render-only WeChat description; another destination does not read it',async t=>{
- const f=await fixture(t,'原短标题'),m=f.manifest,requestPath=join(f.run,'render-request.json');
+ const f=await fixture(t,'原始视频号短标题'),m=f.manifest,requestPath=join(f.run,'render-request.json');
  delete m.platforms.wechat_channels.copy;
  m.work_id='work';m.snapshot={id:'copy-revision'};m.request_sha256='a'.repeat(64);
  const bytes=JSON.stringify({requestSha256:m.request_sha256,snapshot:{id:'copy-revision',sessionId:'session',taskId:'task',workId:'work',version:2},
@@ -218,9 +219,73 @@ test('a title edit inherits the pinned render-only WeChat description; another d
  const card=await f.access.withManifest(f.path,f.exec,f.binding,ref=>f.publisher.prepareConfirmationCard({manifestPath:ref,platforms:['douyin']}));
  assert.equal(card.platforms[0].platform,'douyin');
  f.permitted.add(requestPath);await writeFile(requestPath,bytes);
- const edited=await f.access.prepareWorkDraft({workId:'work',displayId:'20',version:2,platform:'wechat_channels',title:'新标题'},f.exec);
+ const edited=await f.access.prepareWorkDraft({workId:'work',displayId:'20',version:2,platform:'wechat_channels',title:'已修订的短标题'},f.exec);
  const preview=await f.access.withManifest(edited.path,f.exec,edited.binding,ref=>f.publisher.prepareConfirmationCard({manifestPath:ref,platforms:['wechat_channels']}));
  assert.equal(preview.platforms[0].description,'24小时不下班的整个新媒体部门');
- assert.equal(preview.platforms[0].short_title,'新标题');
+ assert.equal(preview.platforms[0].short_title,'已修订的短标题');
  assert.equal(await readFile(f.path,'utf8'),frozen);assert.equal(f.counts().effects,0);
+});
+
+
+test('FR24 the original version and platform read back the latest pinned local copy without any publishing effect',async t=>{
+ const f=await fixture(t,'原版本视频号短标题');
+ const draft={workId:'work',displayId:'20',version:2,platform:'wechat_channels',visibility:'PUBLIC',
+   copy:{title:'新版本视频号短标题',description:'原始正文 #保留',hashtags:['保留']}};
+ const pin=await f.access.prepareWorkDraft(draft,f.exec),before=await readFile(pin.path);
+ const recovered=await f.access.readWorkDraft({...pin,turn:13},'wechat_channels');
+ assert.deepEqual(recovered,{title:draft.copy.title,description:draft.copy.description,account:null,turn:13});
+ await assert.rejects(f.access.readWorkDraft({...pin,binding:{...pin.binding,sha256:'a'.repeat(64)}},'wechat_channels'));
+ await assert.rejects(f.access.readWorkDraft({...pin,binding:{...pin.binding,version:4}},'wechat_channels'));
+ assert.deepEqual(await readFile(pin.path),before);
+ assert.equal(f.counts().effects,0);
+});
+
+test('FR24 a bound pending work can return to its original local preview and only its own remote page, while possible submit is read-only',async t=>{
+ const {DIRECT_HUMAN_PUBLISH_RECEIPT_SCHEMA}=await import('../../app/input/packages/dsh-platform-publish/lib/direct-human-publisher.js');
+ const {createComposePageBindingStore}=await import('../../app/input/packages/dsh-platform-publish/lib/compose-page-bindings.js');
+ const f=await fixture(t,'原片视频号短标题'),platform='wechat_channels',intent='b'.repeat(64);
+ const draft={workId:'work',displayId:'20',version:2,platform,account:'original-wx',copy:{title:'视频号已存短标题',description:'原始本地草稿'}};
+ const pin=await f.access.prepareWorkDraft(draft,f.exec);
+ const ref=await f.access.withManifest(pin.path,f.exec,pin.binding,reference=>reference);
+ const host=join(f.root,'host'),receiptPath=join(host,'direct-human-receipts',intent+'.json');
+ await mkdir(join(host,'direct-human-receipts'),{recursive:true,mode:0o700});
+ const receipt={schema_version:DIRECT_HUMAN_PUBLISH_RECEIPT_SCHEMA,intent_id:intent,requested_platforms:[platform],manifest_path:ref,
+   manifest_sha256:pin.binding.sha256,package_id:f.manifest.package_id,source_video_sha256:f.media.video.sha256,results:{[platform]:{submit_attempted:false}}};
+ const binding={workId:'work',version:2,taskId:'task',platform,account:draft.account,rootIntentId:intent,intentId:intent,packageId:receipt.package_id,
+   manifestSha256:receipt.manifest_sha256,videoSha256:receipt.source_video_sha256,originalReceiptSha256:null};
+ const save=async()=>{const text=JSON.stringify(receipt);await writeFile(receiptPath,text);binding.originalReceiptSha256=bytesDigest(Buffer.from(text));};
+ await save();
+ let opens=0,page='OPENED',writes=0;
+ const publisher=createDirectHumanPublisher({workspaceRoot:f.root,hostStateRoot:host,adapter:{
+   async openOriginalWechatDraft(target,source,check){assert.equal(target.target_id,'original-wx-target');assert.equal(source.sha256,binding.videoSha256);await check();opens++;return page;},
+   async upload(){writes++;},async submit(){writes++;}
+ }});
+ publisher.bindHostManifestAccess(f.access);t.after(()=>publisher.close());
+ const inspect=(action,id='original-wx')=>publisher.inspectOriginalBrowser(binding,{status:'READY',accountId:id},action,()=>{});
+ assert.equal((await inspect('checkBrowser')).draft,'LOCAL');
+ const store=createComposePageBindingStore({rootDir:join(host,'compose-page-bindings')});
+ await store.create({intent_id:intent,platform,package_id:receipt.package_id,source_video_sha256:binding.videoSha256,target_id:'original-wx-target',
+   origin:'https://channels.weixin.qq.com',path:'/platform/post/create',upload_idempotency_key:intent+':wechat_channels:upload'});
+ assert.equal((await inspect('openDraft','another-wx')).accountMatch,'MISMATCH');
+ assert.equal((await inspect('checkBrowser')).draft,'BOUND');assert.equal(opens,0);
+ assert.equal((await inspect('openDraft')).draft,'OPENED');page='PAGE_LOST';
+ assert.equal((await inspect('openDraft')).draft,'PAGE_LOST');
+ assert.equal((await f.access.readWorkDraft({...pin,turn:13},platform)).description,draft.copy.description);
+ receipt.results[platform]={submit_attempted:true,external_effect:'UNKNOWN'};await save();
+ assert.equal((await inspect('openDraft')).draft,'MANAGEMENT');assert.equal(opens,2);
+ assert.equal(writes,0);assert.equal(f.counts().effects,0);
+});
+
+
+test('an explicit Channels draft correction clears the missing-title marker only on its new bound manifest',async t=>{
+ const f=await fixture(t,'客户到了',{needsTitle:true});
+ const previous=await readFile(f.path);
+ const draft={workId:'work',displayId:'20',version:2,platform:'wechat_channels',title:'客户到了大陈马上来'};
+ const edited=await f.access.prepareWorkDraft(draft,f.exec);
+ const manifest=JSON.parse(await readFile(edited.path));
+ assert.equal(manifest.platforms.wechat_channels.short_title_status,undefined);
+ const binding=await f.access.withManifest(edited.path,f.exec,edited.binding,ref=>f.publisher.readManifestBinding(ref,['wechat_channels']));
+ assert.equal(binding.content.video_sha256,f.media.video.sha256);
+ assert.deepEqual(await readFile(f.path),previous);
+ assert.equal(f.counts().effects,0);
 });

@@ -43,7 +43,9 @@ Early Ark video-generation runs recorded a successful `command/done` whose `sour
 
 ### Source audit and refusal
 
-The migration stage requires dense source events, refuses unknown required event types outside the fixed V4 vocabulary, refuses an inherited cut that is missing, inconsistent with the last inherited `session/end-seed` marker, or beyond the event count, and refuses a current-generation delivery marker naming a different Session. Unknown `ignorable: true` records pass through with their payloads unchanged.
+The migration stage requires dense source events, refuses unknown required event types outside the reviewed V4 vocabulary, refuses an inherited cut that is missing, inconsistent with the last inherited `session/end-seed` marker, or beyond the event count, and refuses a current-generation delivery marker naming a different Session. Unknown `ignorable: true` records pass through with their payloads unchanged.
+
+The archived V4 schema includes three later same-version log records. The migration checks `job/registered` and `job/settled` against the [job lifecycle declaration](../../../docs/persistence-changes/2026-09-30-job-session-lifecycle.md) and `working-directory/change` against the [working directory declaration](../../../docs/persistence-changes/2026-09-13-working-directory.md). Accepted records retain their original payloads and sequence numbers.
 
 ## Model Experience
 
@@ -64,7 +66,6 @@ The edge preserves the recorded request prefix. Provider cache availability and 
 ## Known Limitations and Deferred Work
 
 - Catalog registration, physical JSONL generation reads, and the default write version stay with the installed current format; this package does not change which format the harness writes by default.
-- The fixed V4 source vocabulary predates upstream `job/registered`, `job/settled`, and `working-directory/change`; accepting those V4 artifacts requires an explicit vocabulary review in the catalog-registration batch.
 
 ### Dev Note
 

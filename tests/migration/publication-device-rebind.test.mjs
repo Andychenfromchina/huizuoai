@@ -31,3 +31,66 @@ test('owner revocation during byte verification returns no access',async t=>{con
 test('a parent or earlier evidence changed during later reads is rejected before return',async t=>{for(const kind of ['parent','evidence'])await t.test(kind,async t=>{const f=await fixture(t);let calls=0;await assert.rejects(f.verify(async()=>{if(++calls===12){if(kind==='parent')await chmod(dirname(f.root),0o700);else await writeFile(f.publication.confirmation.records[0].path,'{}');}}),error);assert.ok(calls>=12);});});
 test('returned access pins the observed current device and detects later change',async t=>{const f=await fixture(t),a=await f.verify();await withStat((path,info)=>path===f.root?changed(info,{dev:info.dev+1n}):info,async()=>assert.throws(()=>a.check(),error));});
 test('wrong owner and changed receipt never reach physical rebinding',async t=>{const f=await fixture(t);await assert.rejects(m.verifyPublicationFiles(f.publication,f.work,f.version,'9'.repeat(64),async()=>assert.fail('no check before binding validation')),error);f.version.receipt.request_sha256='9'.repeat(64);await assert.rejects(f.verify(),error);});
+
+
+test('only the requested missing cover may be regenerated from an existing publication',async t=>{
+  const f=await fixture(t), receipt=f.version.receipt;
+  const target={kind:'cover',platform:'douyin',orientation:'vertical'};
+  Object.assign(receipt.artifacts[0],target);
+  const file=join(f.root,'cover.png'),held=file+'.held';
+  const verify=targets=>m.verifyPublicationFiles(f.publication,f.work,f.version,f.ownerKey,async()=>{},receipt,targets);
+  await rename(file,held);
+  await assert.rejects(verify([]),{code:'ENOENT'});
+  await assert.rejects(verify([{...target,orientation:'horizontal'}]),{code:'ENOENT'});
+  await assert.rejects(verify([{...target,platform:'kuaishou'}]),{code:'ENOENT'});
+  const read=await verify([target]);read.assertFiles();
+  assert.throws(()=>read.assertFile(file,receipt.artifacts[0].sha256),{code:'ENOENT'});
+  await symlink(held,file);
+  assert.throws(()=>read.assertFiles(),error);
+  await assert.rejects(verify([target]),error);
+  await rm(file);
+  await rename(join(f.root,'render-result.json'),join(f.root,'lost-evidence.json'));
+  await assert.rejects(verify([target]),{code:'ENOENT'});
+});
+
+// T6-PRELOAD-01 (r5): the identity half accepts a device renumbering only through the same one-to-one
+// mapping the byte proof uses, and keeps every parent, directory, authority record and leaf identity.
+test('identity access accepts a device renumbering and hands back the observed identities',async t=>{
+  const f=await fixture(t);
+  const {access,identityAt}=await m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{});
+  access.assertFiles();
+  for(const pin of [...f.publication.confirmation.records,f.publication.confirmation.proof,f.publication.manifest]){
+    const identity=identityAt(pin.path);assert.ok(identity,'every read receipt keeps a verified identity');
+    assert.equal(identity.dev,fs.lstatSync(pin.path,{bigint:true}).dev.toString());
+    const bytes=await m.readPublicationBytes(pin.path,{...pin,identity},async()=>{});
+    assert.equal(sha(bytes),pin.sha256);
+  }
+  assert.throws(()=>m.publicationAccess(f.publication,f.work,f.version,f.ownerKey).check(),error);
+});
+test('identity access rejects a replaced inode',async t=>{
+  const f=await fixture(t),p=join(f.root,'cover.png'),bytes=fs.readFileSync(p);
+  await rename(p,p+'.original');await writeFile(p,bytes);
+  await assert.rejects(m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{}),error);
+});
+test('identity access rejects a changed mtime',async t=>{
+  const f=await fixture(t),p=join(f.root,'cover.png');
+  await withStat((path,info)=>path===p?changed(info,{mtimeNs:info.mtimeNs+1n}):info,()=>assert.rejects(m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{}),error));
+});
+test('identity access rejects tampered authority record bytes',async t=>{
+  const f=await fixture(t),pin=f.publication.confirmation.records[0];
+  await writeFile(pin.path,'[]');
+  await assert.rejects(m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{}),error);
+});
+test('identity access rejects one old device split across current devices',async t=>{
+  const f=await fixture(t),p=join(f.root,'cover.png');
+  await withStat((path,info)=>path===p?changed(info,{dev:info.dev+1n}):info,()=>assert.rejects(m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{}),error));
+});
+test('identity access rejects distinct old devices merged into one current device',async t=>{
+  const f=await fixture(t),p=f.publication.confirmation.records[0];
+  p.identity.dev=String(BigInt(p.identity.dev)+1n);
+  await assert.rejects(m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{}),error);
+});
+test('identity access returns no access when the owner is revoked',async t=>{
+  const f=await fixture(t);
+  await assert.rejects(m.publicationIdentityAccess(f.publication,f.work,f.version,f.ownerKey,async()=>{throw Object.assign(Error('OWNER_REVOKED'),{code:'OWNER_REVOKED'});}),{code:'OWNER_REVOKED'});
+});

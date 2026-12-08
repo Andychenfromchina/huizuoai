@@ -76,7 +76,16 @@ it('uses the existing Host preview and adjacent flow without re-versioning uncha
   const selected = { ...subtitleDraft, draftId: 'cover-vertical', target }
   const adjacent = { ...selected, draftId: 'cover-horizontal', target: { ...target, orientation: 'horizontal' } }
   let previewSequence = 0
-  const call = vi.fn(async (request: { action: string; projection?: string; draftId?: string; ref?: { draftId: string; version: number }; source?: { sampleId: string } }) => {
+  const call = vi.fn(async (request: {
+    action: string
+    projection?: string
+    draftId?: string
+    ref?: {
+      draftId: string
+      version: number
+    }
+    source?: { sampleId: string }
+  }) => {
     if (request.action === 'read' && request.projection === 'fonts')
       return { ok: true, value: { ok: true, action: 'read', ...identity, fonts: [], limits: {} } }
     if (request.action === 'read' && request.projection === 'capabilities')
@@ -90,7 +99,7 @@ it('uses the existing Host preview and adjacent flow without re-versioning uncha
     if (request.action === 'preview') {
       expect(request.source).toEqual({ sampleId: 'classic-cover-sample' })
       const draft = request.ref!.draftId === adjacent.draftId ? adjacent : selected
-      const preview = { previewId: 'preview-' + ++previewSequence, draftId: draft.draftId, draftVersion: 1,
+      const preview = { previewId: `preview-${++previewSequence}`, draftId: draft.draftId, draftVersion: 1,
         target: draft.target, sourceSha256: 'sample-sha', artifacts: [], measurements: {}, warnings: [], status: 'RENDERED_LOCAL' }
       return { ok: true, value: { ok: true, action: 'preview', ...identity, draft: { ...draft, preview }, preview } }
     }

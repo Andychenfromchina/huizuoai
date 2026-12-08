@@ -401,7 +401,7 @@ describe('viewer page startup contract', () => {
   it('keeps the owner’s own surfaces refused and out of the reader’s snapshot', async () => {
     const { decide, grants } = await fixture()
     const ownerOnly = ['account/watch', 'job/list', 'job/follow', 'settings/describe',
-      'credentials/describe', 'credentials/queryWrite', 'credentials/set', 'credentials/unset', 'pluginManager/listPlugins', 'schedule/catalog', 'schedule/create',
+      'credentials/describe', 'credentials/queryWrite', 'credentials/set', 'credentials/unset', 'pluginManager/listPlugins', 'schedule/catalog', 'schedule/channelsAccount', 'schedule/create',
       'schedule/deliveryLimits', 'schedule/deleteInactive', 'schedule/edit', 'schedule/history',
       'schedule/list', 'schedule/run', 'schedule/view'] as const
     for (const action of ownerOnly) expect(decide(action, GLOBAL)).toEqual(deny('liveshare/read-only'))

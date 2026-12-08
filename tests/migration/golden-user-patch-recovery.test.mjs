@@ -13,13 +13,14 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { installAnchorOf } from './helpers/fixture-install.mjs'
 import { installOfflineResolveHooks } from './helpers/offline-resolve-hooks-user-patch.mjs'
 
 installOfflineResolveHooks()
 
 const {
   R71_HOME_RELATIVE_ROOT, HOME_PATCH_RELATIVE, materialize, profileDirOf,
-  readProfileFile, readHomeFile, makeContext, INSTALL_ANCHOR,
+  readProfileFile, readHomeFile, makeContext,
 } = await import('./golden/user-patch/recover-driver.mjs')
 const {
   loadProfile, loadOptionalPatches, readProfilePatches, PROFILE_PATCH_FILENAME,
@@ -71,7 +72,7 @@ function collectWarnings() {
 /** The shared clean-load assertions: the profile parses, both product bundles skip offline, and nothing is written. */
 function assertCleanLoad(fixture, sandbox) {
   const before = snapshotAll(sandbox.profileDir)
-  const profile = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, sandbox.home)
+  const profile = loadProfile('dsh', fixture.profileName, installAnchorOf(sandbox.home), sandbox.home)
   assert.deepEqual(profile.patches, fixture.expect.profilePatches, `${fixture.class}: profile user layer parses`)
   assert.deepEqual(
     profile.skippedBundles.map(skipped => skipped.packageName), PRODUCT_BUNDLES,
@@ -210,11 +211,11 @@ test('golden corrupt-profile-layer-refused: invalid profile layer fails loud on 
   try {
     const before = snapshotAll(sandbox.profileDir)
     assert.throws(
-      () => loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, sandbox.home),
+      () => loadProfile('dsh', fixture.profileName, installAnchorOf(sandbox.home), sandbox.home),
       new RegExp(fixture.expect.profileCorrupt),
       'a full load fails loud on the invalid profile layer',
     )
-    const bundlesOnly = loadProfile('dsh', fixture.profileName, INSTALL_ANCHOR, sandbox.home, { userLayer: false })
+    const bundlesOnly = loadProfile('dsh', fixture.profileName, installAnchorOf(sandbox.home), sandbox.home, { userLayer: false })
     assert.deepEqual(bundlesOnly.patches, [], 'a bundles-only load skips the user layer')
     assert.deepEqual(
       bundlesOnly.skippedBundles.map(skipped => skipped.packageName), PRODUCT_BUNDLES,

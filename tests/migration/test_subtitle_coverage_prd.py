@@ -97,7 +97,7 @@ class SubtitleCoveragePrdTests(unittest.TestCase):
         self.assertEqual(report['coverageRatio'], 1.0)
         self.assertEqual(report['verdict'], 'OK')
 
-    def test_authored_provenance_is_not_rewritten(self):
+    def test_user_edited_subtitle_source_is_preserved(self):
         segments = [{'text': '用户原文', 'start': 0.0, 'end': 1.0, 'words': []}]
         cues = annotate_cues([segment_cue(segments[0], 0)], segments, 'USER_EDITED')
         self.assertEqual(cues[0]['text'], '用户原文')

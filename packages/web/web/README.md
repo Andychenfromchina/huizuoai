@@ -144,9 +144,9 @@ Read these pages when the package-level contract is not enough. They move from t
 
 -----
 
-<a id="model-experience"></a>
 Trusted applications can register one search admission policy with `registerSearchAdmission()`. It runs before provider selection, availability checks, credential resolution or network work. Removing that policy keeps search closed until a new policy is installed; ordinary installations without a policy keep their existing selection behavior. This does not alter URL fetching.
 
+<a id="model-experience"></a>
 ## Model Experience
 
 Indirectly, through `dsh-tool-web`, which renders the seam's normalized search results and fetch bodies to the model and does not admit `web_search` or `web_fetch` to model steps for which `searchReady()` or `fetchReady()` answers false, while this service contributes no prompt or schema.

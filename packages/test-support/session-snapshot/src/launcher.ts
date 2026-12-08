@@ -9,7 +9,6 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
@@ -375,13 +374,16 @@ function barePackageName(specifier: string): string | undefined {
   return first.startsWith('@') ? `${first}/${second}` : first
 }
 
-/** Find a bare package's directory from the authored patch's module-resolution anchor. */
-function packageDirFromPatch(source: string, packageName: string): string | undefined {
-  for (const searchPath of createRequire(pathToFileURL(source)).resolve.paths(packageName) ?? []) {
-    const candidate = join(searchPath, packageName)
+/** Resolve from the authored patch, stopping at its workspace or the isolated test directory. */
+function packageDirFromPatch(source: string, packageName: string, cwd: string): string | undefined {
+  let directory = dirname(source)
+  for (;;) {
+    const candidate = join(directory, 'node_modules', packageName)
     if (existsSync(join(candidate, 'package.json'))) return realpathSync(candidate)
+    const parent = dirname(directory)
+    if (directory === cwd || existsSync(join(directory, 'pnpm-workspace.yaml')) || parent === directory) return undefined
+    directory = parent
   }
-  return undefined
 }
 
 /**
@@ -390,7 +392,7 @@ function packageDirFromPatch(source: string, packageName: string): string | unde
  * name and package identity used by request metadata.
  */
 function linkProfilePackage(source: string, cwd: string, profile: string, packageName: string): void {
-  const packageDir = packageDirFromPatch(source, packageName)
+  const packageDir = packageDirFromPatch(source, packageName, cwd)
   // The package may instead belong to the dsh installation; profile boot heals those links.
   if (packageDir === undefined) return
   const link = join(cwd, '.dsh', 'profiles', profile, 'node_modules', packageName)

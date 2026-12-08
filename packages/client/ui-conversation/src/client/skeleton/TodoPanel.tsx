@@ -5,7 +5,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 // the `todos` projection-key merge (single source, no consumer-side restated
 // declare) and the payload type. Type-only by construction — the outlet is
 // free of host value imports, so no host Context merge enters this program.
-import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
+import type { TodoItem, TodoTurnEnd } from '@deepseek-ai/dsh-tool-todo/client'
 import {
   IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, StateDot,
   type StateDotState,
@@ -16,6 +16,8 @@ import css from './TodoPanel.module.css'
 export interface TodoPanelProps {
   /** The session's current plan (empty renders nothing) — selected by the dock adapter. */
   todos: readonly TodoItem[]
+  /** If present the turn ended, so any unchecked item has an unconfirmed outcome. */
+  turnEnd?: TodoTurnEnd | null
   /** The dock entry's locale seat, passed down as a plain prop. */
   t: TodoDockProps['t']
 }
@@ -49,8 +51,12 @@ function statusLabel(status: TodoItem['status'], t: TodoPanelProps['t']): string
 }
 
 /** Header summary: "·"-joined per-status counts; zero-count segments are omitted as noise (a non-empty list keeps at least one). */
-function progressLabel(todos: readonly TodoItem[], t: TodoPanelProps['t']): string {
+function progressLabel(todos: readonly TodoItem[], t: TodoPanelProps['t'], ended: boolean): string {
   const done = todos.filter(item => item.status === 'completed').length
+  if (ended && done !== todos.length) {
+    return [done > 0 && t('todo.progress.done', { done }), t('todo.progress.unconfirmed', { count: todos.length - done })]
+      .filter(Boolean).join('\u2002·\u2002')
+  }
   const active = todos.filter(item => item.status === 'in_progress').length
   const pending = todos.length - done - active
   // En spaces (U+2002): HTML collapses runs of ASCII spaces, so widening the
@@ -62,12 +68,13 @@ function progressLabel(todos: readonly TodoItem[], t: TodoPanelProps['t']): stri
   ].join('\u2002·\u2002')
 }
 
-export function TodoPanel({ todos, t }: TodoPanelProps) {
+export function TodoPanel({ todos, t, turnEnd }: TodoPanelProps) {
   const [collapsed, setCollapsed] = useState(true)
   if (todos.length === 0) return null
 
+  const title = turnEnd ? t(turnEnd === 'interrupted' ? 'todo.title.interrupted' : 'todo.title.ended') : t('todo.title')
   return (
-    <section className={css.root} data-testid="todo-panel" aria-label={t('todo.title')}>
+    <section className={css.root} data-testid="todo-panel" aria-label={title}>
       <div className={css.body}>
         <button
           type="button"
@@ -76,22 +83,25 @@ export function TodoPanel({ todos, t }: TodoPanelProps) {
           onClick={() => { setCollapsed(v => !v) }}
         >
           <span className={css.lead} aria-hidden><IconChecklistOutlineRegular /></span>
-          <span className={css.title}>{t('todo.title')}</span>
-          <span className={css.progress}>{progressLabel(todos, t)}</span>
+          <span className={css.title}>{title}</span>
+          <span className={css.progress}>{progressLabel(todos, t, Boolean(turnEnd))}</span>
           <span className={css.chevron} aria-hidden>
             {collapsed ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
           </span>
         </button>
         {!collapsed && (
           <ul className={css.list}>
-            {todos.map(item => (
-              <li key={item.content} className={css.item} data-status={item.status}>
-                <span className={css.glyph} role="img" aria-label={statusLabel(item.status, t)}>
-                  <StateDot state={statusDotState(item.status)} />
-                </span>
-                <span className={css.content}>{item.content}</span>
-              </li>
-            ))}
+            {todos.map((item) => {
+              const unconfirmed = turnEnd != null && item.status !== 'completed'
+              return (
+                <li key={item.content} className={css.item} data-status={unconfirmed ? 'unconfirmed' : item.status}>
+                  <span className={css.glyph} role="img" aria-label={unconfirmed ? t('todo.status.unconfirmed') : statusLabel(item.status, t)}>
+                    <StateDot state={unconfirmed ? 'idle' : statusDotState(item.status)} />
+                  </span>
+                  <span className={css.content}>{item.content}</span>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
@@ -105,7 +115,8 @@ export type TodoDockProps = PropsRuntime<'conversation.input.dock'> & PropsLocal
 /** Renders the current todo projection, or nothing when it is absent. */
 export function TodoDock({ useProjection, t }: TodoDockProps) {
   const todos = useProjection('todos')
-  return <TodoPanel todos={todos ?? []} t={t} />
+  const turnEnd = useProjection('todoTurnEnd')
+  return <TodoPanel todos={todos ?? []} turnEnd={turnEnd ?? null} t={t} />
 }
 
 /** Registers the projected todo dock. */

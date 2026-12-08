@@ -362,9 +362,9 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       // to every app plugin that injects the argument snapshot.
       const preparingHost = Promise.resolve().then(async () => {
         const prepared = await options.prepareHost?.(hostCtx)
-        if (typeof prepared === 'object' && prepared !== null) {
+        if (prepared && typeof prepared === 'object') {
           releaseHost = () => prepared.dispose()
-          assertHostReady = () => prepared.assertReady()
+          assertHostReady = () => { prepared.assertReady() }
         } else {
           releaseHost = prepared
         }

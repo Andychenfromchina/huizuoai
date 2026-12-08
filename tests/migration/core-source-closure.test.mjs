@@ -1,10 +1,10 @@
 /**
  * Candidate source-closure gate (huizuo migration, PRD G1: 源码与身份).
  *
- * stage1-r53 adaptation of the R71-internal provenance gate
+ * stage1-r53 adaptation of the R71 source-origin check
  * (r71-implementation/source/tests/migration/core-source-closure.test.mjs,
  * sha256 26919b71…). The R71 gate closes the R71 tree against its own
- * provenance/core-source-origins.json revision chains; those chains document
+ * core-source-origins.json revision chains; those chains document
  * how the R71 tree was assembled and stay executable against the preserved
  * read-only R71 tree (7/9 PASS at stage1-r53; the 2 failures are git-show
  * assertions that require the original git worktree, a stage0-registered
@@ -211,7 +211,7 @@ test('T4 all disposition-ledger entries match candidate reality', () => {
   for (const entry of ledger.entries) {
     const tree = entry.target?.tree
     if (tree === 'evidence-archive') {
-      // R71 historical provenance evidence, archived at stage 3 under
+      // R71 historical source-origin records, archived at stage 3 under
       // migration/evidence/. The gate pins the preserved source bytes now and
       // the archive bytes whenever the archive exists.
       const sourceAbs = path.join(workspace, entry.source.tree, entry.path)
@@ -318,9 +318,10 @@ test('T5 adaptation register integrity: hashes and declared relations re-verifie
   const sampleEvidence = readJson(path.join(workspace, 'migration/workstreams/build91-repair-r1/inputs/preview-samples-source/app/input/packages/dsh-local-media-drawing/samples/user-source-evidence.json'))
   for (const entry of samples) {
     assert.equal(entry.relation, 'user-provided-or-derived')
-    assert.equal(entry.provenance.originalImage.sha256, sampleEvidence.sha256)
-    assert.equal(entry.provenance.derivationReceipt.sha256, sampleEvidence.evidence.derivationReceiptSha256)
-    assert.equal(entry.provenance.output.sha256, entry.sha256)
+    const { originalImage, derivationReceipt, output } = entry.provenance
+    assert.equal(originalImage.sha256, sampleEvidence.sha256)
+    assert.equal(derivationReceipt.sha256, sampleEvidence.evidence.derivationReceiptSha256)
+    assert.equal(output.sha256, entry.sha256)
     assert.ok(fs.existsSync(path.join(workspace, entry.source.tree, entry.source.path)))
     if (entry.path.endsWith('.mp4')) assert.ok(sampleEvidence.derivation.videos.some(video => video.video.sha256 === entry.sha256))
     if (entry.path.endsWith('user-portrait-female.png')) assert.equal(entry.sha256, sampleEvidence.sha256)

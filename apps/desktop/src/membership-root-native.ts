@@ -39,7 +39,7 @@ async function readIntent(path: string): Promise<Omit<BoundIntent, 'state'>> {
 /** One closure per main lifetime; menu refresh/backend recreation must retain it. */
 export function createRootAcceptanceNativeActions(
   dialog: Pick<Dialog, 'showOpenDialog' | 'showMessageBox'>,
-  currentHost: () => DesktopHostProcess | undefined,
+  currentHost: () => Pick<DesktopHostProcess, 'bindRootAcceptanceOnce'> | undefined,
   attemptPath: string | undefined,
   enabled: () => boolean,
 ): { loadIntent(): Promise<BoundIntent | null>; execute(): Promise<RootAcceptanceReceipt | null> } {
@@ -47,7 +47,7 @@ export function createRootAcceptanceNativeActions(
   let bindingAttempted = false
   let executionConfirmed = false
   let bound: BoundIntent | undefined
-  let host: DesktopHostProcess | undefined
+  let host: ReturnType<typeof currentHost>
   let action: (() => Promise<RootAcceptanceReceipt>) | undefined
   const assertEnabled = (): void => {
     if (!enabled()) throw new Error('ROOT 原生受控动作当前不可用')

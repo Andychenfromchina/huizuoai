@@ -1,7 +1,7 @@
 // R71 / PRD v0.2 R6 — every refusal on the start, resume and delivery paths says why (chat A).
 // Contract: huizuopublish/r71/R71-REASONS-ADDENDUM.md. Offline: no app, no model, no network, no paid call.
 // Target files: app/agent-host/lib/{error-catalog,member-reasons,tool-errors}.mjs, tools/r6-reasons-check.mjs.
-// RED on 801b1202: no R6 entries, no new reasons, errorContext drops field/expected/hint, generic texts reach the agent.
+// Before the fix: no R6 entries, no new reasons, errorContext drops field/expected/hint, generic texts reach the agent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -183,7 +183,7 @@ test('R6: through normalizeToolResult the agent gets the reason, field, expected
   const { toolError } = await lib('tool-errors.mjs');
   const t = toolError({ tool: 'video_settings', code: 'DIALOGUE_PLAN_INVALID', message: GENERIC, hint: ENGINE_HINT });
   assert.ok(t.message !== GENERIC && cjk(t.message)); assert.ok(t.hint !== ENGINE_HINT && cjk(t.hint));
-  assert.equal(t.retryable, true, 'no state: retryable stays as on 801b1202 (family rule); errorContext decides once the state is known');
+  assert.equal(t.retryable, true, 'no state: retryable uses the family default; errorContext decides once the state is known');
   const u = toolError({ tool: 'video_settings', code: 'SELECTION_PREPARATION_CHANGED', message: 'SELECTION_PREPARATION_CHANGED', hint: ENGINE_HINT });
   assert.equal(u.message, '选段准备记录已变化。'); assert.match(u.hint, /重新读取/u, 'the family rule hint for CHANGED');
 });

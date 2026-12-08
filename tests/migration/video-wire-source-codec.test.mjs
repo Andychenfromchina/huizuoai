@@ -65,6 +65,11 @@ test('normal producer persists both video faces from source-owned business codec
   assert.deepEqual(request.parse(sentenceRequest),sentenceRequest)
   assert.equal(request.safeParse({...sentenceRequest,replacements:[{...sentenceRequest.replacements[0],text:''}]}).success,true)
   assert.equal(request.safeParse({...sentenceRequest,replacements:[sentenceRequest.replacements[0],{wordIndex:25,text:'词'}]}).success,false)
+  const proofread = {...sentenceRequest,coverTitles:{title:'新主标题',subtitle:'新副标题'},draftRefs:[{draftId:'music-edit',version:1}]}
+  assert.deepEqual(request.parse(proofread),proofread)
+  assert.deepEqual(request.parse({...proofread,replacements:[]}),{...proofread,replacements:[]})
+  assert.equal(request.safeParse({...proofread,coverTitles:{platformCopy:{}}}).success,false)
+  assert.equal(request.safeParse({...proofread,draftRefs:[...proofread.draftRefs,...proofread.draftRefs]}).success,false)
   const recordedRepair = {action:'repair',ownerEpoch:'owner-epoch',workId:'work',version:7,operationId:'original',recoveryOnly:true}
   for (const descriptor of [host, remote]) {
     const codec = descriptor.parameters[0].codec.create()

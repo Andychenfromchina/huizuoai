@@ -1,9 +1,11 @@
 import { taskQuestionAnswers, taskQuestionText } from '../../dsh-delivery-results/lib/task-question-source.js';
+import { taskClauses, generationScope, isOriginalTaskContinuation } from '../../dsh-delivery-results/lib/task-language.js';
 import { readScheduledTaskSource } from '../../dsh-delivery-results/lib/schedule-task-source.js';
 import { continuationIntent } from '../../../../agent-host/lib/same-task.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {validateGenerationStatus} from '../../dsh-delivery-results/lib/generation-status.js';
 import { createGenerationPreparer, generationHumanSource } from './prepare.js';
+import { stableObservation } from './durable-generation.mjs';
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, realpathSync, constants, openSync, closeSync, fstatSync, writeFileSync, fsyncSync, unlinkSync } from "node:fs";
 import { chmod, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -176,7 +178,7 @@ export function withRunReportRegeneration({agent, human, action, check}, operati
   return runReportRegenerations.run({agent,human:structuredClone(human),action:structuredClone(action),check},operation);
 }
 
-export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation = true } = {}) {
+export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation = true, releasedEditSentence } = {}) {
   const ui=runReportRegenerations.getStore();
   if(ui&&ui.agent===exec?.agent){ui.check();exec.signal?.throwIfAborted();return {...structuredClone(ui.human),uiAction:structuredClone(ui.action)};}
   sessionAuthority?.checkCurrent?.(exec?.agent);
@@ -186,8 +188,12 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
   const scheduled=readScheduledTaskSource(exec,sessionAuthority,directHumanSource,text=>sessionAuthority?.isTaskContinuation?.(exec.agent,text)===true);
   let event=scheduled?.origin.event??humans.at(-1),planContext=scheduled?.planContext,assertActivePlan=scheduled?.assertActivePlan;
   const textOf=event=>(event?.data?.content??[]).filter(p=>p?.type==='text'&&typeof p.text==='string').map(p=>p.text).join('\n').trim();
-  const continuation=/^(?:继续(?:生成|制作)?|接着(?:生成|制作)?|继续吧|continue|go on|proceed)[。！!.\s]*$/iu;
-  if(!scheduled&&resolveContinuation&&event&&continuation.test(textOf(event)))event=humans.findLast(e=>e.seq<event.seq&&!continuation.test(textOf(e)))??event;
+  if(!scheduled&&resolveContinuation&&event&&isOriginalTaskContinuation(textOf(event))){
+    const previous=humans.findLast(e=>e.seq<event.seq&&!isOriginalTaskContinuation(textOf(e)));
+    // Preserve the editing journal's per-message pin for non-bare local follow-ups.
+    const bare=/^(?:继续(?:生成|制作)?|接着(?:生成|制作)?|继续吧|continue|go on|proceed)[。！!.\s]*$/iu;
+    if(previous&&(bare.test(textOf(event))||generationScope(textOf(previous))==='generate'))event=previous;
+  }
   const trigger=events.findLast(e=>e?.type==='user/message'&&e.data?.role==='user'&&e.data?.source?.kind==='goal');
   if(!scheduled&&trigger&&(!event||trigger.seq>event.seq)) {
     const goal=sessionAuthority?.currentGoal?.(exec.agent),source=trigger.data.source;
@@ -203,23 +209,36 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
     };
     planContext={kind:'goal',id:goal.id,revision:goal.revision};assertActivePlan();
   }
+  if (releasedEditSentence) {
+    const matches=humans.filter(e=>e.data.id===releasedEditSentence.humanMessageId);
+    if (planContext || matches.length!==1 || !session.isOwnSeq?.(matches[0].seq) || !session.isOwnSeq?.(event?.seq)
+      || matches[0].seq>=event.seq) throw new ArkBridgeError('TASK_EXECUTION_UNTRUSTED','无法核对原剪辑请求',409);
+    event=matches[0];
+  }
   const message=event?.data;
-  const rawText=(Array.isArray(message?.content)?message.content:[]).filter(p=>p?.type==='text'&&typeof p.text==='string')
+  const content=Array.isArray(message?.content)?message.content:[];
+  const match=!planContext && session.isOwnSeq?.(event?.seq) && content.length===2
+    && content[0]?.type==='text' && content[1]?.type==='text' && /^当前作品：([\w-]{1,128}) V([1-9]\d{0,8})$/u.exec(content[1].text);
+  const card=match?{workId:match[1],version:Number(match[2])}:undefined;
+  const rawText=(card?content.slice(0,1):content).filter(p=>p?.type==='text'&&typeof p.text==='string')
     .map(p=>p.text).join('\n').replace(/\r\n?/gu,'\n').trim();
   const turn=events.findLast(e=>e.seq<=event?.seq&&e.type==='turn/start')?.data?.turn;
   if(!rawText||typeof message?.id!=='string'||!message.id||!Number.isSafeInteger(event.time)||event.time<0||!Number.isSafeInteger(turn))
     throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','任务缺少真实文本、消息身份或时间',409);
   const human={humanMessageId:message.id,sessionId:session.header.id,contentSha256:canonicalDigest({source:message.source,content:message.content}),
-    turn,capturedAt:new Date(event.time).toISOString(),rawText,...(planContext?{planContext}:{})};
+    turn,capturedAt:new Date(event.time).toISOString(),rawText,...(card?{card}:{}),...(scheduled?{scheduleMessageId:scheduled.messageId}:{}),...(planContext?{planContext}:{})};
   const questionAnswers = taskQuestionAnswers(session, events, event, turn);
   if (questionAnswers.length) {
+    // R18 (livefix r1): a native question answer corrects the same human request. It stays bound to its original
+    // callId/questionId, so the request identity is still the message the member wrote and the corrected call
+    // continues the original task instead of becoming a new order with a second paid request.
     human.questionAnswers = questionAnswers;
-    human.contentSha256 = canonicalDigest({source:message.source,content:message.content,questionAnswers});
-    human.requirements = {humanMessageId:message.id,contentSha256:human.contentSha256,
+    human.requirements = {humanMessageId:message.id,
+      contentSha256:canonicalDigest({source:message.source,content:message.content,questionAnswers}),
       text:taskQuestionText(rawText, questionAnswers)};
   }
   if (scheduled && scheduled.origin.text !== taskQuestionText(rawText, questionAnswers)) {
-    human.contentSha256 = canonicalDigest({source:message.source,content:message.content,questionAnswers,scheduleRequirements:scheduled.origin.text});
+    human.contentSha256 = canonicalDigest({source:message.source,content:message.content,scheduleRequirements:scheduled.origin.text});
     human.requirements = {humanMessageId:message.id,contentSha256:human.contentSha256,text:scheduled.origin.text};
   }
   if(/^(?:重建|重做|重新(?:生成|制作))[。！!\s]*$/u.test(rawText)){
@@ -229,18 +248,31 @@ export function readArkTaskSource(exec, sessionAuthority, { resolveContinuation 
       contentSha256:previous?canonicalDigest({source:previous.data.source,content:previous.data.content}):null,
       text:textOf(previous).replace(/\r\n?/gu,'\n')};
   }
+  if (releasedEditSentence && (human.contentSha256!==releasedEditSentence.contentSha256
+    || human.rawText!==releasedEditSentence.text || human.capturedAt!==releasedEditSentence.capturedAt))
+    throw new ArkBridgeError('TASK_EXECUTION_UNTRUSTED','原剪辑请求已变化',409);
   if(assertActivePlan)Object.defineProperty(human,'assertActivePlan',{value:assertActivePlan});
   return human;
 }
 
-/**
- * The model has already selected this execution tool from the user's instruction.
- * Host binds that call to the authenticated human message for the task journal;
- * it does not run a second natural-language intent classifier.
- */
+// The registered Host and the final executor must apply the same human scope.
 export function readArkTaskIntent(exec, sessionAuthority) {
   const human=readArkTaskSource(exec,sessionAuthority);
-  return {mode:'generate',source:generationHumanSource(human)};
+  const source=generationHumanSource(human);
+  if(human.uiAction)return {mode:'generate',source};
+  const text=human.requirements?.text??human.rawText;
+  const mode=generationScope(text);
+  if(mode==='generate'||mode==='none'){
+    // References select the original operation. A sequel names a different work.
+    const [action='']=taskClauses(text);
+    const refersToPrevious=/^(?:(?:请|帮我|继续|接着|恢复)\s*)*(?:生成|制作|修改|编辑|调整)\s*(?:原来那|上一[条段]|上次的?|原(?:任务|订单|作品|视频))/u.test(action);
+    const successor=/(?:的(?:下一[条段集]|续集)|(?:生成|制作)下一[条段集])/u.test(action);
+    const processingOriginal=/^(?:按(?:当前|原)(?:指令|安排|要求))?(?:继续|接着)?(?:处理|办理|执行)(?:这个|本|原|当前)(?:任务|操作)[。！!]*$/u.test(action);
+    const namedOriginal=refersToPrevious||continuationIntent(text,{})&&/^(?:继续|恢复)?(?:生成|制作)\s*\uE000/u.test(action);
+    if(isOriginalTaskContinuation(text)||processingOriginal||!successor&&namedOriginal)
+      return {mode:'original',source};
+  }
+  return {mode,source};
 }
 
 async function readSafeWorkspaceJson(workspaceRoot, path, label, requiredRoot) {
@@ -276,9 +308,9 @@ export function createPrepareTool({workspaceRoot,readCharacterStatus,runs,resolv
     pattern:"^[^\\u0000-\\u001f\\u007f]+$",
     description:`Ordinary absolute paths and paths relative to the current session directory are read with the current macOS file permissions. workspace:<relative-path> selects the managed workspace ${JSON.stringify(managedRoot)}, with the existing private-directory and finished-run restrictions. For example, to prepare workspace:ark-prompts/prompt.txt, first create the text with the existing write tool using absolute file_path ${JSON.stringify(resolve(managedRoot,'ark-prompts/prompt.txt'))}; only proceed after a successful write. No lookup fallback. Only basePromptPath and dialoguePath accept workspace:.`};
   const presentation={type:'object',additionalProperties:false,properties:Object.fromEntries(['modelSubtitles','titleCards','localSubtitles','localCover'].map(k=>[k,{type:'boolean'}]))};
-  const selection={type:'object',additionalProperties:false,properties:{characterNames:{type:'array',items:{type:'string'},uniqueItems:true},durationSeconds:{type:'integer'},model:{type:'string'},resolution:{type:'string'},ratio:{type:'string'},generateAudio:{type:'boolean'},watermark:{type:'boolean'},returnLastFrame:{type:'boolean'},format:{type:'string',enum:['mp4','mov']},references:{type:'array',items:{type:'object',additionalProperties:false,properties:{sourceId:{type:'string'},kind:{type:'string',enum:['image','video','audio']},role:{type:'string',enum:['first_frame','last_frame','reference_image','reference_video','reference_audio']}},required:['sourceId','kind']}},presentation,taskType:{type:'string',enum:['auto','reference','edit','extend']}}};
+  const selection={type:'object',additionalProperties:false,properties:{count:{type:'integer',minimum:1,maximum:8},characterNames:{type:'array',items:{type:'string'},uniqueItems:true},durationSeconds:{type:'integer'},model:{type:'string'},resolution:{type:'string'},ratio:{type:'string'},generateAudio:{type:'boolean'},watermark:{type:'boolean'},returnLastFrame:{type:'boolean'},format:{type:'string',enum:['mp4','mov']},references:{type:'array',items:{type:'object',additionalProperties:false,properties:{sourceId:{type:'string'},kind:{type:'string',enum:['image','video','audio']},role:{type:'string',enum:['first_frame','last_frame','reference_image','reference_video','reference_audio']}},required:['sourceId','kind']}},presentation,taskType:{type:'string',enum:['auto','reference','edit','extend']}}};
   return {name:ARK_PREPARE_TOOL,
-    description:'Prepare the actual user generation with existing account settings. Dialogue and named roles are optional. Saved presentation defaults change only when the actual human request explicitly changes them; model flags alone are not authority. Saves the original request; no provider call, quote approval or rights confirmation.',
+    description:'Prepare the actual user generation with existing account settings. Dialogue and named roles are optional. Saved presentation defaults change only when the actual human request explicitly changes them; model flags alone are not authority. An omitted model, resolution, ratio or duration uses the member\'s saved defaults: never ask which one to use and never turn a default into a new order. Saves the original request; no provider call, quote approval or rights confirmation.',
     parameters:{type:'object',additionalProperties:false,properties:{selection,settingsDraft:{type:'object',additionalProperties:false,properties:{draftId:{type:'string'},ownerEpoch:{type:'string'},version:{type:'integer'}},required:['draftId','ownerEpoch','version']},topic:{type:'string'},platformCopy:{"type":"object","additionalProperties":false,"minProperties":1,"properties":{"douyin":{"type":"object","additionalProperties":false,"required":["title","description"],"properties":{"title":{"type":"string","minLength":1,"maxLength":4096},"description":{"type":"string","minLength":1,"maxLength":16000},"lead":{"type":"string","minLength":1,"maxLength":4096}}},"wechat_channels":{"type":"object","additionalProperties":false,"required":["title","description"],"properties":{"title":{"type":"string","minLength":1,"maxLength":4096},"description":{"type":"string","minLength":1,"maxLength":16000}}},"kuaishou":{"type":"object","additionalProperties":false,"required":["title","description"],"properties":{"title":{"type":"string","minLength":1,"maxLength":4096},"description":{"type":"string","minLength":1,"maxLength":16000}}}},"description":"按该次创作内容编写各目标平台独立标题与正文，冻结到原 job，由正常后期写出带哈希的清单；不是发布授权。"},cover:{type:'object',additionalProperties:false,properties:{title:{type:'string',minLength:1},subtitle:{type:'string',minLength:1},frameSeconds:{type:'number',minimum:0}}},basePromptPath:{type:'string'},dialoguePath:{type:'string'},preparationPath:{type:'string'}},oneOf:[{required:['selection','topic','basePromptPath'],not:{anyOf:[{required:['settingsDraft']},{required:['preparationPath']}]}},{required:['settingsDraft','topic','basePromptPath'],not:{anyOf:[{required:['selection']},{required:['preparationPath']}]}},{required:['preparationPath'],not:{anyOf:[{required:['selection']},{required:['settingsDraft']}]}}]},
     output:genericOutput,
     async execute(args,exec) {
@@ -297,6 +329,16 @@ export function createPrepareTool({workspaceRoot,readCharacterStatus,runs,resolv
         catch(error) {
           control.assertCurrent();
           if(canonicalDigest(readHuman())!==source)throw new ArkBridgeError('PREPARE_SOURCE_DRIFT','实际用户任务已变化',409);
+          if(error?.code==='LOCKED_DIALOGUE_CONTRACT') {
+            // Raised while the dialogue is compiled, before any run is allocated and before any provider call. A thrown
+            // refusal loses its own field/expected on the thrown path and is answered with a "result unknown, check fees"
+            // text, so answer it here with the site's own field/expected.
+            const field=typeof error.field==='string'&&error.field?error.field:'dialoguePath';
+            return {ok:false,error:{code:error.code,message:'锁定对白未通过生成契约校验；本次未提交供应商、未产生费用。',
+              field,expected:typeof error.expected==='string'&&error.expected?error.expected:'dialoguePath 指向与当前受信任务契约匹配的 locked-dialogue.v2 对白 JSON',
+              retryable:false,execution:{state:'NOT_STARTED'},
+              hint:'同一输入不要重复调用，本次未提交供应商、未产生费用。修正 field 指向的对白输入后，用户明确继续时可重新准备。'}};
+          }
           if(error?.code!=='GENERATION_PLAN_NOT_READY')throw error;
           return {ok:false,error:{code:error.code,message:'原生成计划尚未准备完成，请按具体阻断原因处理。',field:'prepare',retryable:false,
             hint:'保留角色、规格和原请求；按返回的原因定位配置或实现问题。时长、参考素材和请求大小由计划自动适配并在报告中列出；不更换主角。未返回的任务和费用状态保持未知。',diagnostics:error.diagnostics}};
@@ -322,7 +364,7 @@ function characterName(args) {
   return value.normalize("NFKC").trim();
 }
 
-export function createCharacterStatusReader({ roleStore, describeCredential, now = () => Date.now() }) {
+export function createCharacterStatusReader({ roleStore, describeCredential, readRoleAssetAccess, now = () => Date.now() }) {
   if (!roleStore || typeof roleStore.read !== "function" || typeof describeCredential !== "function" || typeof now !== "function") {
     throw new ArkBridgeError("STATUS_READER_CONFIG", "脱敏角色状态依赖不完整", 500);
   }
@@ -337,7 +379,12 @@ export function createCharacterStatusReader({ roleStore, describeCredential, now
     const normalized = requestedName.normalize("NFKC").toLocaleLowerCase("zh-CN");
     let character = characters.find((entry) => typeof entry?.name === "string" && entry.name.normalize("NFKC").toLocaleLowerCase("zh-CN") === normalized);
     if (!character) throw new ArkBridgeError("CHARACTER_NOT_FOUND", "角色不存在", 404);
-    if((character.arkProviderConfigId??'legacy-ark')!==(providerBinding?.configId??'legacy-ark')||(character.arkProviderCredentialRef??'ARK_API_KEY')!==(providerBinding?.credentialRef??'ARK_API_KEY'))throw new ArkBridgeError("CHARACTER_PROVIDER_MISMATCH", "角色资产不属于选定的 Ark 配置与凭据版本", 409);
+    const configId = providerBinding?.configId ?? 'legacy-ark';
+    const manual = Array.isArray(character.arkExcludedConfigIds);
+    if (manual && character.arkExcludedConfigIds.includes(configId)) throw new ArkBridgeError("ROLE_CONFIG_EXCLUDED", "此真人角色已排除所选方舟配置", 409);
+    const differentConnection = (character.arkProviderConfigId ?? 'legacy-ark') !== configId
+      || (character.arkProviderCredentialRef ?? 'ARK_API_KEY') !== (providerBinding?.credentialRef ?? 'ARK_API_KEY');
+    if (differentConnection && !manual) throw new ArkBridgeError("CHARACTER_PROVIDER_MISMATCH", "角色资产不属于选定的 Ark 配置与凭据版本", 409);
     if (![character.personConfigured, character.arkHumanVoiceConfigured, character.videoReady].every((value) => typeof value === "boolean")) {
       throw new ArkBridgeError("CHARACTER_STATUS_UNAVAILABLE", "角色目录未提供完整脱敏能力状态", 409);
     }
@@ -347,6 +394,13 @@ export function createCharacterStatusReader({ roleStore, describeCredential, now
     if (!isRecord(credential) || typeof credential.configured !== "boolean") {
       throw new ArkBridgeError("CREDENTIAL_STATUS_UNAVAILABLE", "ARK 凭据配置状态不可用", 409);
     }
+    if (manual && differentConnection) {
+      const access = providerBinding && await readRoleAssetAccess?.(character, revision, providerBinding);
+      if ((character.personConfigured && access?.person !== 'verified') || (character.arkHumanVoiceConfigured && access?.voice !== 'verified'))
+        throw new ArkBridgeError("ROLE_ASSET_ACCESS_UNVERIFIED", "当前方舟连接尚未核实所选真人素材的访问权限", 409);
+    }
+    if (manual && (await roleStore.read(providerBinding))?.revision !== revision)
+      throw new ArkBridgeError("CHARACTER_DRIFT", "真人角色配置已变化，请重新核对", 409);
     const publicSelection = Object.hasOwn(character, 'providerSelection');
     const builtinSelection = Object.hasOwn(character, 'builtinAssets');
     if (publicSelection || builtinSelection) {
@@ -439,8 +493,12 @@ export function createCharacterStatusTool(_readCharacterStatus, _workspaceRoot, 
   };
 }
 
-export function createGenerationStatusTool(ctx) {
+export function createGenerationStatusTool(ctx, sessionAuthority) {
   let closed=false;
+  // The one reusable cache: this live session object's own last fully validated observation. Keyed by the
+  // live session object, never by a sessionId string, never model-authored, never persisted, never logged.
+  const observations=new WeakMap();
+  const memberOf=owner=>owner?{memberId:owner.memberId,platformOrigin:owner.platformOrigin}:null;
   ctx?.effect?.(()=>()=>{closed=true;});
   return {
     name:ARK_STATUS_TOOL,
@@ -460,10 +518,20 @@ export function createGenerationStatusTool(ctx) {
           throw new ArkBridgeError('MEMBER_SESSION_UNAVAILABLE','原状态读取会话已变化',409);
         if(serviceIdentity(ctx.get('arkGenerationDurable'))!==serviceIdentity(service)||service.readJobOriginal!==read)
         throw new ArkBridgeError('GENERATION_READ_SERVICE_UNAVAILABLE','原状态读取服务已变化',409);};
+      // The person, or the existing trusted execution source, this read belongs to. No source: no reuse.
+      const sourceOf=()=>{try{return canonicalDigest(readArkTaskSource(exec,sessionAuthority,{resolveContinuation:false}));}catch{return null;}};
+      const live=session&&typeof session==='object'?session:null;
       current();
-      const result=await read.call(service,{jobId:args.jobId,...(args.afterRevision===undefined?{}:{afterRevision:args.afterRevision})},{signal:exec?.signal,assertCurrent:current});current();
+      const source=sourceOf(),member=memberOf(header?.accountOwner),entry=live?observations.get(live):undefined;
+      // Reuse only the same person, the same member, the same job and an exactly aligned afterRevision.
+      const previousObservation=source!==null&&entry&&entry.source===source&&sameMember(entry.member,member)
+        &&entry.jobId===args.jobId&&args.afterRevision===entry.revision?entry.observation:undefined;
+      const result=await read.call(service,{jobId:args.jobId,...(args.afterRevision===undefined?{}:{afterRevision:args.afterRevision})},{signal:exec?.signal,assertCurrent:current,previousObservation});current();
       if(result?.durableJobId!==args.jobId)throw new ArkBridgeError('GENERATION_STATUS_INVALID','原任务状态不匹配',409);
       const status=validateGenerationStatus(result.status,args.jobId);check();
+      // Record only now: this status passed every check and is about to be returned successfully.
+      if(live&&source!==null&&sourceOf()===source)
+        observations.set(live,{source,member,jobId:args.jobId,revision:status.revision,observation:stableObservation(status)});
       return structuredClone(status);
     },
     presentCall:args=>({card:'generic',title:'读取原生成任务状态',kind:'read',rawInput:args})
@@ -493,7 +561,7 @@ export function registerGenerationTools(ctx, executor, workspaceRoot, readCharac
   if (!ctx?.tools || typeof ctx.tools.register !== "function") throw new ArkBridgeError("TOOLS_SERVICE_REQUIRED", "Ark 模型工具必须挂载在 new-media scoped tools 服务", 500);
   const preparationService = providedPreparationService ?? (preparationRuns ? createGenerationPreparer({workspaceRoot,runs:preparationRuns,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,savePreparation,loadPreparation,captureCharacterAuthority,revalidateCharacterAuthority}) : undefined);
   const tools = [
-    createGenerationStatusTool(ctx),
+    createGenerationStatusTool(ctx, sessionAuthority),
     createCharacterStatusTool(readCharacterStatus, workspaceRoot, sessionAuthority, ctx),
     createBoundExecutionTool({
       name: ARK_EXECUTE_TOOL,

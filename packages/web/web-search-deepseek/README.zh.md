@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-有了 `dsh-web-search-deepseek`，harness 可以通过 DeepSeek 原生搜索检索 web，使用 DeepSeek 账号登录或部署已有的 `DEEPSEEK_API_KEY`。当部署希望使用 DeepSeek 原生搜索、并接受一次搜索在延迟与 token 上消耗一个完整模型轮次时选择它；[dsh-web-deepseek-api](../web-deepseek-api/README.zh.md) 中的 DeepSeek Search 与 Fetch API 无需模型轮次即可检索。结果来自 DeepSeek 的结构化搜索块，绝不取自回复文本。对没有可用凭据的模型请求，提供方报告自身未就绪，因此 `dsh-tool-web` 会对该请求撤下 `web_search`；仍然到达的调用，或缺少搜索结果块的响应，都以结构化错误失败。
+本包使用配置的 DeepSeek 账号或 API 密钥搜索网页。每次搜索消耗一次模型调用，结果来自结构化搜索块。提供方按当前凭据报告可用性。需要独立检索时可使用 [DeepSeek Search 与 Fetch API](../web-deepseek-api/README.zh.md)。
 
 ## 目录
 
@@ -20,12 +20,14 @@ kind: "package-reference"
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
 
-程序化消费者可以向 `DeepSeekSearchProvider` 构造函数的第二个参数传入已认证的传输函数。提供器仅调用一次，传递完整且不含秘密的 Messages 请求，并使用同一结果映射器处理结构化响应。该函数负责认证、请求发送及用量结算；失败时不会回退到原生凭据或再次发送请求。普通插件仍使用原有的凭据 HTTP 路径。
-
 -----
 
 <a id="use-this-package"></a>
 ## 使用本包
+
+有了 `dsh-web-search-deepseek`，harness 可以通过 DeepSeek 原生搜索检索 web，使用 DeepSeek 账号登录或部署已有的 `DEEPSEEK_API_KEY`。当部署希望使用 DeepSeek 原生搜索、并接受一次搜索在延迟与 token 上消耗一个完整模型轮次时选择它；[dsh-web-deepseek-api](../web-deepseek-api/README.zh.md) 中的 DeepSeek Search 与 Fetch API 无需模型轮次即可检索。结果来自 DeepSeek 的结构化搜索块，绝不取自回复文本。对没有可用凭据的模型请求，提供方报告自身未就绪，因此 `dsh-tool-web` 会对该请求撤下 `web_search`；仍然到达的调用，或缺少搜索结果块的响应，都以结构化错误失败。
+
+程序化消费者可以向 `DeepSeekSearchProvider` 构造函数的第二个参数传入已认证的传输函数。提供器仅调用一次，传递完整且不含秘密的 Messages 请求，并使用同一结果映射器处理结构化响应。该函数负责认证、请求发送及用量结算；失败时不会回退到原生凭据或再次发送请求。普通插件仍使用原有的凭据 HTTP 路径。
 
 在已加载 web 服务的组合中挂载本提供方；它以 `deepseek-official` 搜索提供方身份注册，因此当它是唯一可用的搜索后端时，`ctx.web.search()` 会自动解析到它——也可以用 `searchProvider: deepseek-official` 固定。
 

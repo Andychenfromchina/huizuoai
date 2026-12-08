@@ -99,8 +99,8 @@ declare module '@deepseek-ai/dsh-session/types' {
      * and `args` are `parseCommand`'s own split (name and verbatim rawInput,
      * separator whitespace included), so a consumer (a projection unit
      * folding its own command records, a rich command card) never re-parses
-     * a line. `args` is absent when the definition sets `recordInput: false`
-     * because an authoritative domain event owns the input payload.
+     * a line. A command can project safe display arguments in place of the raw
+     * input, or omit `args` when the definition suppresses the input.
      */
     'command/run': { commandId: CommandId; name: string; args?: string; source: CommandSource }
     /**

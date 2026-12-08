@@ -12,6 +12,7 @@ import { watchdogVerdict, SINGLE_SUBMISSION_RETRY } from './seedance-queue.mjs';
 import { checkOriginalCreate, originalCheckInput, requestSeed } from './original-check.mjs';
 import { buildArkPayloadV6, validateJobV6,
   validatePromptV6, adaptUnsubmittedJobV7, preparationInputV7 } from './seedance-contract-v6.js';
+import {originalVideoReference} from './original-video-reference.mjs';
 import {readBundledCatalog} from './seedance-catalog.js';
 import { projectCostJob } from '../../dsh-delivery-results/lib/cost-job.js';
 import { withMediaHeartbeat, downloadMedia as downloadDurableMedia, verifyDownload,
@@ -35,6 +36,7 @@ export const ARK_MEDIA_HOST = ARK_MEDIA_HOSTS[2];
 // max_amount_cny is retained as null for schema compatibility; cancelled pilot caps never gate this path.
 export const SEEDANCE_25_MODEL = "doubao-seedance-2-5-260628";
 export const SEEDANCE_20_MODEL = "doubao-seedance-2-0-260128";
+export const SEEDANCE_FLASH_MODEL = "doubao-seedance-2-5-flash-261115";
 export const ARK_JOB_SCHEMA_VERSION = "ark-human-video-job.v2";
 export const ARK_DUAL_JOB_SCHEMA_VERSION = "ark-human-video-job.v3";
 export const ARK_PROVIDER_JOB_SCHEMA_VERSION = "ark-human-video-job.v4";
@@ -96,6 +98,18 @@ const profile = ({ duration, unitPrice, promptMarkers }) => Object.freeze({
 });
 export const SUPPORTED_RATIOS = Object.freeze(["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"]);
 export const GOVERNED_MODEL_PROFILES = Object.freeze({
+  [SEEDANCE_FLASH_MODEL]: Object.freeze({
+    model: SEEDANCE_FLASH_MODEL,
+    duration_min: 4,
+    duration_max: 30,
+    resolutions: Object.freeze(["480p", "720p"]),
+    unit_price_per_million_tokens: 46,
+    pricing_source_url: ARK_PRICE_URL,
+    create_omni_reference_task_type: "auto",
+    durations: Object.freeze({
+      ...Object.fromEntries(Array.from({ length: 27 }, (_, i) => [i + 4, profile({ duration: i + 4, unitPrice: 46, promptMarkers: [] })]))
+    })
+  }),
   [SEEDANCE_25_MODEL]: Object.freeze({
     model: SEEDANCE_25_MODEL,
     duration_min: 4,
@@ -514,6 +528,26 @@ export function videoQc(probe, expectedDuration, settings = { ratio: "9:16", gen
     audio_track_present:audios.length>0,video_streams:videos.length,audio_streams:audios.length,total_streams:streams.length,
     stream_types:streams.map(s=>s?.codec_type??'unknown').sort(),avg_frame_rate:video?.avg_frame_rate??null,
     checks:{voiceIdentity:'NOT_RUN',speechContent:'NOT_RUN',lipSync:'NOT_RUN',ocr:'NOT_RUN'},errors,warnings};
+}
+
+// Jobs pin their estimate and price version before dispatch. A catalog update during download cannot re-price an old job.
+export function flashUsageCost(job,completionTokens) {
+  const {settings,cost}=job;
+  const rate=cost?.rate_micro_cny_per_million;
+  if (settings.model!=='doubao-seedance-2-5-flash-261115'||typeof rate!=='string'||!/^\d{1,20}$/u.test(rate)
+      ||!Number.isSafeInteger(cost.catalog_revision)||cost.catalog_revision<1||!/^[a-f0-9]{64}$/u.test(cost.catalog_sha256??'')
+      ||!Number.isSafeInteger(completionTokens)||completionTokens<0) return null;
+  return {schema_version:'ark-usage-cost.v1',catalog_revision:cost.catalog_revision,catalog_sha256:cost.catalog_sha256,
+    model:settings.model,resolution:settings.resolution,input_video_ms:settings.input_video_ms??0,completion_tokens:String(completionTokens),
+    rate_micro_cny_per_million:rate,currency:'CNY',amount_scale:1000000,
+    amount_units:((BigInt(completionTokens)*BigInt(rate)+999999n)/1000000n).toString(),rounding:'CEILING_MICRO_CNY',
+    basis:'USAGE_AT_FROZEN_RATE',scope:'VIDEO_TOKENS_ONLY',provider_bill:'UNKNOWN'};
+}
+
+/** A read may outlive the informational price window. Never change the original job or its frozen rate. */
+export function currentQuoteEstimate(card, time = Date.now()) {
+  if (!card || !card.expiresAt || Date.parse(card.expiresAt) > time) return card;
+  return {...card, estimate:{...card.estimate, minUnits:null, maxUnits:null, basis:'UNKNOWN'}};
 }
 
 export function projectInformationalQuote(job) {
@@ -1321,6 +1355,7 @@ export async function createArkExecutor({
   resolveCredential,
   resolveProviderBinding = null,
   captureModelVerification = null,
+  assertEndpointModel = null,
   resolveVideoBinding,
   readCharacterCatalogFingerprint = null,
   assertCharacterAuthority = null,
@@ -1897,6 +1932,9 @@ export async function createArkExecutor({
       const job=parseJsonNoDuplicates(decodeUtf8(jobPin.bytes,'job'),'job');
       const originalApproval=approvalPin?parseJsonNoDuplicates(decodeUtf8(approvalPin.bytes,'approval'),'approval'):null;
       const v6=['ark-human-video-job.v6','ark-human-video-job.v7'].includes(job.schema_version);
+      // Capture the original member before any provider/config await. Only an attributed provider success writes proof.
+      const verifyModel=record.phase!=='DELIVERY_PENDING'&&job.provider_binding&&job.provider_binding.configId!=='legacy-ark'
+        ? captureModelVerification?.() : null;
       const files=v6?await v6Files(jobPin,check,record):null;
       if(v6&&job.preparation.owner_id!==record.ownerKey)throw new ArkBridgeError('OWNER_CHANGED','任务所属会员不同',409);
       if(!v6)validateJob(job);
@@ -1947,18 +1985,31 @@ export async function createArkExecutor({
         let result;
         try{result=await checked(()=>responseJson(response,1024*1024,'task_query'));}catch(error){sourceCheck();return {error:{code:'QUERY_INVALID_JSON',field:'collection',retryable:true}};}
         sourceCheck();
-        if(!isRecord(result)||result.id!==record.taskId||(result.model!==undefined&&result.model!==job.settings.model&&result.model!==provider.endpointId)) {
-          throw new ArkBridgeError('TASK_RESPONSE_DRIFT','查询结果不属于原 task ID 或模型',409);
+        if(!isRecord(result)||result.id!==record.taskId)throw new ArkBridgeError('TASK_RESPONSE_DRIFT','查询结果不属于原 task ID',409);
+        const recordModel=async status=>{
+          if(!verifyModel)return;
+          try { await verifyModel({binding:provider,operationId:record.binding.operationId,verifiedAt:now(),actualModel:result.model,status}); }
+          catch { sourceCheck(); } // A superseded configuration cannot take proof from another connection.
+          sourceCheck();
+        };
+        if(result.model!==undefined&&result.model!==job.settings.model&&result.model!==provider.endpointId) {
+          if(provider.endpointId&&files?.validation?.catalog?.catalog?.models.some(item=>item.id===result.model))await recordModel('failed');
+          throw new ArkBridgeError('TASK_RESPONSE_DRIFT','查询结果不属于原模型',409);
         }
         const status=String(result.status??'').toLowerCase();
         if(['queued','running'].includes(status))return {};
-        if(['failed','expired','cancelled'].includes(status))return {outcome:status.toUpperCase()};
+        if(['failed','expired','cancelled'].includes(status)){
+          const code=result.error?.code;
+          const known=['TaskTypeMismatch','InvalidParameter','InvalidParameterValue','ModelNotOpen','ResourceNotFound','AccessDenied'].includes(code)
+            ||typeof code==='string'&&/^(Input|Output)(Text|Video|Image|Audio)SensitiveContentDetected$/.test(code);
+          return {outcome:status.toUpperCase(),...(known?{providerFailure:{code,field:'provider',retryable:false}}:{})};
+        }
         if(status!=='succeeded')return {error:{code:'ARK_UNKNOWN_STATUS',field:'collection',retryable:false}};
+        if(result.model===provider.model)await recordModel('passed');
         const providerUsage=controlledProviderUsage(result.usage);
         if(providerUsage) {
           const usage={completionTokens:providerUsage.completion_tokens,totalTokens:providerUsage.total_tokens??null};
-          // R69 (owner O12-A): tokens only; no amount is computed for a job.
-          control.saveUsage(usage,null);
+          control.saveUsage(usage,flashUsageCost(job,usage.completionTokens));
         }
         const mediaControl=Object.freeze({...control,assertCurrent:sourceCheck,
           current:()=>{sourceCheck();return control.assertCurrent();},
@@ -2046,14 +2097,17 @@ export async function createArkExecutor({
     if(Object.hasOwn(input,'afterRevision')&&(!Number.isSafeInteger(input.afterRevision)||input.afterRevision<1))
       throw new ArkBridgeError('INVALID_TOOL_INPUT','原状态 revision 无效',400);
     const current=originalControl(control),jobId=input.jobId,scope=captureOriginalScope({durableJobId:jobId});
+    // Host-only immutable previous observation for this one call; never a model parameter, never kept, never persisted.
+    const previousObservation=typeof control?.previousObservation==='string'&&control.previousObservation?control.previousObservation:undefined;
     const held=durableStore.preparationSource(scope,{durableJobId:jobId});
     const record=held?.hostBinding?{durableJobId:jobId,ownerKey:scope.ownerKey,binding:held.hostBinding}:durableStore.get(scope,jobId);
     const check=()=>{current.assertCurrent();scope.assertCurrent();};
     return durableHost.runCollection(originalCollectionRecord(record),{signal:current.signal,assertCurrent:check},async()=>{
       check();assertOriginalScope(scope);
       if(held)pinDeliveryFile(held.input.descriptorPath,'preparation',held.input.descriptorSha256).check();
-      const status=input.afterRevision===undefined?durableStore.status(scope,jobId):
-        await durableCollector.waitForRevision(scope,jobId,input.afterRevision,{signal:current.signal,assertCurrent:check});
+      const status=input.afterRevision===undefined
+        ? durableStore.status(scope,jobId)
+        : await durableCollector.waitForRevision(scope,jobId,input.afterRevision,{signal:current.signal,assertCurrent:check,previousObservation});
       check();assertOriginalScope(scope);
       if(held)pinDeliveryFile(held.input.descriptorPath,'preparation',held.input.descriptorSha256).check();
       check();return {...durableStore.originalLocator(scope,jobId),status};
@@ -2158,6 +2212,7 @@ export async function createArkExecutor({
       if(!token)return;
       await durableHost.runCollection(originalCollectionRecord(record),{signal,assertCurrent:check},async()=>{
         check();const ready=await prepareCreate(jobPin,scope,check,signal,record);check();
+        if(ready.provider.endpointId&&assertEndpointModel){await assertEndpointModel(ready.provider);check();}
         const credential=await credentialForProvider(ready.provider);check();
         await revalidateCharacterAuthority?.();check();await queue.assertCurrent();check();
         if(typeof durableHost.assertPreparationPlanCurrent!=='function')throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案核对不可用',409);
@@ -2172,7 +2227,11 @@ export async function createArkExecutor({
           planSignal.throwIfAborted();check();
         } finally {clearTimeout(timer);if(abort)planSignal.removeEventListener('abort',abort);}
         if(typeof planCheck!=='function')throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案核对未返回归属',409);
-        const verify=()=>{check();ready.check();planCheck();};
+        const verify=()=>{
+          check();ready.check();planCheck();
+          if(ready.job.references?.some(ref=>ref.originalDelivery && !(ref.originalDelivery.expiresAt>now())))
+            throw new ArkBridgeError('ORIGINAL_VIDEO_REFERENCE_EXPIRED','原生成视频参考地址已过期，请更新素材。',409);
+        };
         const createUrl=ready.provider.baseUrl+'/contents/generations/tasks',createOptions={method:'POST',redirect:'error',
           headers:{authorization:'Bearer '+credential,'content-type':'application/json'},body:ready.body,
           signal:AbortSignal.any([signal,AbortSignal.timeout(requestTimeoutMs)])};
@@ -2225,8 +2284,10 @@ export async function createArkExecutor({
       check();const pin=pinDeliveryFile(record.binding.jobPath,'job',record.binding.jobSha256);
       const job=parseJsonNoDuplicates(decodeUtf8(pin.bytes,'job'),'job');
       if(job.job_id!==record.binding.taskId||job.version!==locator.version)throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','Quote task changed',409);
-      const quoteCard=projectInformationalQuote(job);pin.check();check();
-      return {...locator,status:durableStore.status(scope,input.durableJobId),quoteCard};
+      const status=durableStore.status(scope,input.durableJobId), frozen=projectInformationalQuote(job);
+      const quoteCard=status.taskIdKnown?frozen:currentQuoteEstimate(frozen,now());
+      pin.check();check();
+      return {...locator,status,quoteCard};
     });
   }
   function originalClaimMatches(claim,record) {
@@ -2330,7 +2391,7 @@ export async function createArkExecutor({
     const retryPolicyUpgrade=['READY','WAITING_FOR_PAYMENT','QUEUED','NEEDS_CONFIRMATION'].includes(shownPhase)&&needsRetryPolicyUpgrade(held);
     const allowedPhases=legacy?['READY','PREPARING','QUEUED','NEEDS_CONFIRMATION']:
       retryPolicyUpgrade?['READY','WAITING_FOR_PAYMENT','QUEUED','NEEDS_CONFIRMATION']:['READY','WAITING_FOR_PAYMENT'];
-    if(shownPhase!=='SUBMISSION_UNCERTAIN'&&!allowedPhases.includes(shownPhase))return {...locator,status:currentStatus};
+    if(!allowedPhases.includes(shownPhase)||currentStatus.submission?.attemptCount>0)return {...locator,status:currentStatus};
     if(!held?.hostBinding||!legacy&&held.input.step!=='PREPARED_OFFLINE')throw new ArkBridgeError('PREPARATION_BINDING_DRIFT','原准备尚未完成',409);
     let source=held.hostBinding;
     if(typeof readTaskIntent!=='function')throw new ArkBridgeError('TASK_CONTEXT_REQUIRED','缺少实际用户任务来源',409);
@@ -2370,9 +2431,7 @@ export async function createArkExecutor({
       const binding={sessionId:source.sessionId,taskId:source.taskId,version:source.version,workId:source.workId,
         reservationId:source.reservationId,operationId:source.operationId,jobPath:source.jobPath,jobSha256:source.jobSha256};
       if(!converted?.submission)durableStore.enqueue(scope,{durableJobId:input.durableJobId,requestId,requestKey:'intent-'+input.durableJobId,jobId:ready.job.job_id,jobDigest,
-        outputDir,binding,preparationId:held.input.preparationId,intent},current);
-      if(currentStatus.phase==='SUBMISSION_UNCERTAIN'||currentStatus.submission?.originalCheck?.verdict==='NOT_ACCEPTED')
-        durableStore.retryUnknown(scope,input.durableJobId,current);
+        outputDir,binding,preparationId:held.input.preparationId,intent,...(descriptor.batch?{batch:descriptor.batch}:{})},current);
       queuedDurableJobs.set(input.durableJobId,scope);pendingDispatches.set(input.durableJobId,true);
       await dispatchOriginal(input.durableJobId);
       return {...locator,status:durableStore.status(scope,input.durableJobId)};
@@ -2613,6 +2672,26 @@ export async function createArkExecutor({
       },
       // Compatibility callable only: performs the same task-intent submit, with no confirmation producer.
       confirmOriginal:(input,control)=>executor.durable.submitOriginal(input,control),
+      async resolveOriginalVideo(ref,provider,control,onGet){
+        const scope=durableHost.captureScope();
+        if(canonicalDigest(provider)!==scope.providerKey)throw new ArkBridgeError('PROVIDER_BINDING_DRIFT','参考素材配置已变化',409);
+        const check=()=>{scope.assertCurrent();control.signal?.throwIfAborted();control.assertPreparationAuthority();};
+        check();
+        const rows=durableStore.listOriginal(scope);
+        const resolved=await originalVideoReference(ref,rows,scope.accountKey,
+          id=>captureDurableDelivery(id,{signal:control.signal,assertCurrent:check}),
+          async taskId=>{
+            const credential=await credentialForProvider(provider);check();
+            const response=await fetchImpl(provider.baseUrl+'/contents/generations/tasks/'+encodeURIComponent(taskId),{
+              method:'GET',redirect:'error',headers:{authorization:'Bearer '+credential},
+              signal:AbortSignal.any([control.signal??durableAbort.signal,AbortSignal.timeout(requestTimeoutMs)])});
+            check();
+            if(!response.ok)throw new ArkBridgeError('ORIGINAL_VIDEO_REFERENCE_UNAVAILABLE','原生成视频查询不可用',409);
+            const result=await responseJson(response,1024*1024,'task_query');
+            onGet();return result;
+          },now);
+        check();return resolved;
+      },
       persistPreparation,
       locatePreparation:(taskId,version)=>durableStore.locatePreparation(durableHost.captureOwnerScope?.()??durableHost.captureScope(),taskId,version),
       loadPreparation:descriptorPath=>{

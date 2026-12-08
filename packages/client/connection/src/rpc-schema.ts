@@ -6,12 +6,14 @@ import type { ClientRequest, RpcId, RpcMessage, ServerResponse } from './rpc.ts'
 /** Correlation id after wire validation. */
 export const rpcIdSchema = z.string() as unknown as z.ZodType<RpcId>
 
-/** Generic endpoint failure carried in a response envelope. */
-export const rpcErrorSchema = z.object({
+const rpcErrorShape = {
   code: z.string(),
   message: z.string(),
   details: z.record(z.string(), z.unknown()),
-})
+}
+
+/** Generic endpoint failure carried in a response envelope. */
+export const rpcErrorSchema: z.ZodObject<typeof rpcErrorShape> = z.object(rpcErrorShape)
 
 /**
  * Build the result parser for one endpoint value parser.

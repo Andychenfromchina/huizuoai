@@ -4,7 +4,7 @@
 // Host's full owner/session/service chain costs. The full runtime hash is not inside the budget.
 //
 // Owner of the behaviour: chat E (R8 engine side: port HF3 + HF5, launch prewarm). Chat B keeps the service bound (F05).
-// RED on 801b1202: every file and every 64 KiB chunk awaits the full caller check (HF3: 15,201 checks for 3,000 files),
+// Before the fix: every file and every 64 KiB chunk awaits the full caller check (HF3: 15,201 checks for 3,000 files),
 //   so the check takes seconds and, with the Host's real chain, runs out of its budget.
 // GREEN: the check answers READY in < 3 s with < 50 full caller checks; a changed runtime file is still refused (at once,
 //   or by the background full verification within 10 s of the first check).

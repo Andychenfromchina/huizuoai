@@ -289,15 +289,15 @@ describe.each(modes)('EOF migration refusal ($compression, $access)', ({ compres
     }
   })
 
-  it('refuses a V3 watermark claiming V4 without publishing a successor', async () => {
+  it.each([4, 5])('refuses a V3 watermark claiming V%s at its migration edge without publishing a successor', async (target) => {
     const marker = { type: 'session-log-deepseek/delivery-accepted', data: {
-      sessionId: id, throughSeq: 0, sessionFormatVersion: 4,
+      sessionId: id, throughSeq: 0, sessionFormatVersion: target,
     } }
     const path = await store(3, compression, [...releasedPrefix, marker])
     const original = await observe(path)
     const ctx = await mount(compression)
     await expectRefusal(ctx, access, path,
-      'format v3 delivery marker claims target format v4; source v3 artifact remains unchanged (raw log: ' + path + ')')
+      `format v${target - 1} delivery marker claims target format v${target}; source v3 artifact remains unchanged (raw log: ${path})`)
     expect(await observe(path)).toEqual(original)
     await expectOnlyGenerations([path])
   })
@@ -318,7 +318,7 @@ describe.each(modes)('EOF migration refusal ($compression, $access)', ({ compres
     await expectOnlyGenerations([path])
   })
 
-  it.each([5, 99])('retains a V3 watermark claiming V%s unchanged through native reopening', async (sessionFormatVersion) => {
+  it.each([SESSION_FORMAT_VERSION + 1, 99])('retains a V3 watermark claiming V%s unchanged through native reopening', async (sessionFormatVersion) => {
     const marker = { type: 'session-log-deepseek/delivery-accepted', data: {
       sessionId: id, throughSeq: 0, sessionFormatVersion,
     } }

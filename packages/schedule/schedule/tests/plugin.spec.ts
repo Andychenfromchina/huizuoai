@@ -472,14 +472,16 @@ describe('retained Schedule delivery', () => {
     const changed = vi.fn()
     test.ctx.on('schedule/changed', changed)
     if (failure === 'flush') test.flush.mockRejectedValueOnce(new Error('flush failed'))
-    else test.pool.failNextWrites = 1
+    else test.flush.mockImplementationOnce(async () => { test.pool.failNextWrites = 1 })
     await vi.advanceTimersByTimeAsync(1000)
     expect(followup).toHaveBeenCalledTimes(1)
     expect(test.flush).toHaveBeenCalledTimes(1)
     expect(changed).not.toHaveBeenCalled()
     expect(await test.service.catalog()).toEqual([record])
     expect((await test.service.list({ active: true })).items).toEqual([record])
-    expect(storedValue(test.pool, record.id)).toEqual(createdValue(sessionId, record))
+    expect(storedValue(test.pool, record.id)).toEqual({ ...createdValue(sessionId, record), pendingOccurrence: {
+      targetSessionId: sessionId, messageId: followup.mock.calls[0]![0].id, occurrenceAt: record.scheduledAt,
+    } })
     await vi.advanceTimersByTimeAsync(86_400_000)
     expect(followup).toHaveBeenCalledTimes(1)
   })

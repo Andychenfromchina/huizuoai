@@ -57,7 +57,14 @@ afterEach(async () => {
 })
 
 async function loadComposition(
-  options: { withDynamic: boolean; baseURL: string; reuseRoot?: string; enableSessionLog?: boolean; sessionLogConsent?: typeof TEST_CONSENT; exclusionFirst?: boolean },
+  options: {
+    withDynamic: boolean
+    baseURL: string
+    reuseRoot?: string
+    enableSessionLog?: boolean
+    sessionLogConsent?: typeof TEST_CONSENT
+    exclusionFirst?: boolean
+  },
 ): Promise<{ ctx: Context; settingsPath: string; credentialsPath: string }> {
   // A reused root is the restart case: the same harness home, its documents
   // exactly as the previous process left them.
@@ -296,7 +303,9 @@ describe('llm-deepseek real dynamic composition', () => {
   it.each([false, true])('applies a registered upload exclusion through HTTP with consumer first=%s', async (exclusionFirst) => {
     vi.stubEnv('DEEPSEEK_API_KEY', 'entry-key')
     const server = await mockServer([{ kind: 'sse', events: textEvents }, { kind: 'sse', events: textEvents }])
-    const { ctx } = await loadComposition({ withDynamic: false, baseURL: server.url, exclusionFirst, enableSessionLog: true, sessionLogConsent: TEST_CONSENT })
+    const { ctx } = await loadComposition(
+      { withDynamic: false, baseURL: server.url, exclusionFirst, enableSessionLog: true, sessionLogConsent: TEST_CONSENT },
+    )
     const session = ctx.sessions.create(SessionId('excluded-composition'), { meta: { accountOwner: TEST_OWNER } })
     session.append('turn/start', { turn: 1 })
 

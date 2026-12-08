@@ -58,10 +58,12 @@ export function apply(ctx) {
       if (typeof current.owner?.captureBusinessSession !== 'function') throw rejected('MEMBERSHIP_LOGIN_REQUIRED');
       const captured = safeCheck(() => current.owner.captureBusinessSession());
       let session, header;
+      const originalReportSession = () => event !== 'runReport/updated'
+        || (typeof session?.id === 'string' && ctx.get('sessions')?.get(session.id) === session);
       if (sessionEvents.has(event)) {
         session = source?.session ?? source;
         header = session?.header;
-        if (!header || !Object.hasOwn(header, 'accountOwner')
+        if (!originalReportSession() || !header || !Object.hasOwn(header, 'accountOwner')
           || header.accountOwner?.platformOrigin !== captured.accountOwner.platformOrigin
           || header.accountOwner?.memberId !== captured.accountOwner.memberId) throw rejected('MEMBERSHIP_SESSION_CHANGED');
       } else if (!operationEvents.has(event) || source !== undefined) {
@@ -70,7 +72,7 @@ export function apply(ctx) {
       return { public: false, assertCurrent() {
         current.check();
         safeCheck(() => captured.assertCurrent());
-        if (session && ((source?.session ?? source) !== session || session.header !== header
+        if (session && (!originalReportSession() || (source?.session ?? source) !== session || session.header !== header
           || header.accountOwner?.platformOrigin !== captured.accountOwner.platformOrigin
           || header.accountOwner?.memberId !== captured.accountOwner.memberId)) {
           throw rejected('MEMBERSHIP_SESSION_CHANGED');

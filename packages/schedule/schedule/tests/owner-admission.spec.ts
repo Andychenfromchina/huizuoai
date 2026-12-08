@@ -26,10 +26,19 @@ async function setup(tasks: ScheduleTask[], owner: AccountOwner | null = A) {
   const test = await harness({ admission: member }); tests.push(test)
   const agent = agentFor(test.ctx, 'original', owner === null ? undefined : { accountOwner: owner })
   test.resolve.mockResolvedValue({ agent })
-  const commit = vi.fn(async (task: ScheduleTask) => {
+  const store = async (task: ScheduleTask) => {
     tasks[tasks.findIndex(current => current.record.id === task.record.id)] = task
-  })
-  const runtime = new ScheduleRuntime(test.ctx, () => tasks, work => work(), commit, () => {}, LIMITS, test.resolveAgent)
+  }
+  const commit = vi.fn(store)
+  const runtime = new ScheduleRuntime(
+    test.ctx,
+    () => tasks,
+    work => work(),
+    (task, notify = true) => notify ? commit(task) : store(task),
+    () => {},
+    LIMITS,
+    test.resolveAgent,
+  )
   runtimes.push(runtime)
   return { ...test, member, agent, followup: agent.followup, runtime, commit }
 }
@@ -213,4 +222,23 @@ it('retries a refused occurrence once when the membership display changes', asyn
     expect(agent.followup).toHaveBeenCalledOnce()
     expect(taskTable(test.ctx).get(seeded.record.id)?.status).toBe('ended')
   } finally { warn.mockRestore() }
+})
+
+it('keeps a captured delivery within its member, Session and active task', async () => {
+  const tasks: ScheduleTask[] = [{ ...dueDaily(), accountOwner: A }]
+  const test = await setup(tasks)
+  test.runtime.requestDrive()
+  await vi.advanceTimersByTimeAsync(0)
+  const id = tasks[0]!.lastDelivery!.messageId
+  const capture = () => test.runtime.captureDelivery(ORIGINAL, id)
+  expect(capture()?.scheduledAt).toBe(tasks[0]!.lastDelivery!.scheduledAt)
+  expect(test.runtime.captureDelivery('unrelated', id)).toBeUndefined()
+  const bound = capture()!
+  test.member.signIn(B)
+  expect(() =>{  bound.assertCurrent() }).toThrow()
+  expect(capture).toThrow()
+  test.member.signIn(A)
+  expect(() =>{  bound.assertCurrent() }).toThrow()
+  tasks[0] = { ...tasks[0]!, status: 'paused' }
+  expect(capture()).toBeUndefined()
 })

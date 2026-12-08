@@ -18,16 +18,26 @@ const asrSource=obj({path:str(512),sha256:sha,pcm_sha256:sha,sample_rate:constan
 const asrParameters=obj({language:str(32),word_timestamps:constant(true),condition_on_previous_text:constant(false)});
 const asrSegment={...obj({start:num(),end:num(),text:{type:'string',maxLength:1000},words:arr(word,2000)}),additionalProperties:true};
 export const localWavTranscriptSchema=obj({schema_version:constant('baishang-local-wav-transcript.v1'),status:constant('TRANSCRIBED_NOT_QC'),source:asrSource,engine,parameters:asrParameters,text:{type:'string',maxLength:100000},language:{type:['string','null'],maxLength:32},segments:arr(asrSegment,256),words:arr(word,10000)});
-const asrProvenance=obj({kind:constant('LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED'),transcript_sha256:sha,media_sha256:sha,wav_sha256:sha,pcm_sha256:sha,wav_duration_seconds:num(0.0000625),engine,parameters:asrParameters,time_mapping:obj({kind:constant('CONTIGUOUS_1X_DECLARED_NOT_VERIFIED'),media_offset_seconds:num(),wav_offset_seconds:constant(0),rate:constant(1),timestamp_tolerance_seconds:constant(0.02)}),words:arr(word,10000)});
+const localAsrEvidenceV1Field = 'asr_provenance';
+export const promptCompositionV1 = Object.freeze({
+  field: 'provenance',
+  value: 'DETERMINISTIC_COMPOSITION_FROM_LOCAL_BRIEF_AND_OPERATOR_ATTESTATION',
+});
+
+export function localAsrManifestFields(localAsrEvidence) {
+  return localAsrEvidence ? { [localAsrEvidenceV1Field]: localAsrEvidence } : {};
+}
+
+const asrImportSchema=obj({kind:constant('LOCAL_ASR_REPORTED_NOT_INDEPENDENTLY_VERIFIED'),transcript_sha256:sha,media_sha256:sha,wav_sha256:sha,pcm_sha256:sha,wav_duration_seconds:num(0.0000625),engine,parameters:asrParameters,time_mapping:obj({kind:constant('CONTIGUOUS_1X_DECLARED_NOT_VERIFIED'),media_offset_seconds:num(),wav_offset_seconds:constant(0),rate:constant(1),timestamp_tolerance_seconds:constant(0.02)}),words:arr(word,10000)});
 export const schemas={
   'transcript-import.v1':obj({schema_version:constant('transcript-import.v1'),media_sha256:sha,source:constant('USER_LOCAL_IMPORT_NOT_ASR'),segments}),
   'model-capability-attestation.v1':obj({schema_version:constant('model-capability-attestation.v1'),model_id:str(120),confirmation:constant('CONFIRMED_BY_OPERATOR'),evidence_ref:str(512),evidence_sha256:sha,max_duration:num(1,600),aspect_ratios:arr({enum:['16:9','9:16','1:1']},3)}),
   'reference-media-evidence-manifest.v1':obj({schema_version:constant('reference-media-evidence-manifest.v1'),media_sha256:sha,measured:technical,frames:arr(frame,6),shot_evidence:arr(obj({from_seconds:num(),to_seconds:num(),left_sha256:sha,right_sha256:sha,classification:constant('SAMPLED_INTERVAL_NOT_SCENE_BOUNDARY')}),5),transcript_status:{enum:['IMPORTED_NOT_VERIFIED','ASR_IMPORTED_NOT_VERIFIED','UNVERIFIED']},transcript_sha256:{type:['string','null']},segments,toolchain:obj({ffmpeg_sha256:sha,ffprobe_sha256:sha,dependency_status:constant('EMBEDDED_FIXED_RUNTIME')}),automatic_scene_detection:unverified,speech_recognition:unverified,human_qc:unverified}),
   'reference-media-brief.v1':obj({schema_version:constant('reference-media-brief.v1'),media_sha256:sha,manifest_sha256:sha,measured:technical,transcript_status:{enum:['IMPORTED_NOT_VERIFIED','ASR_IMPORTED_NOT_VERIFIED','UNVERIFIED']},evidence_frame_sha256:arr(sha,6),model_inferences:arr(str(),0),unknowns:arr(str(120),20),verification_scope:constant('LOCAL_MEASUREMENTS_ONLY')}),
-  'model-prompt-package.v1':obj({schema_version:constant('model-prompt-package.v1'),brief_sha256:sha,capability_sha256:sha,model_id:str(120),constraints:obj({goal:str(2000),duration:num(1,600),aspect_ratio:{enum:['16:9','9:16','1:1']}}),prompt:str(12000),provenance:constant('DETERMINISTIC_COMPOSITION_FROM_LOCAL_BRIEF_AND_OPERATOR_ATTESTATION'),provider_capability_live_check:unverified,paid_generation:constant('NOT_CALLED'),human_qc:unverified}),
+  'model-prompt-package.v1':obj({schema_version:constant('model-prompt-package.v1'),brief_sha256:sha,capability_sha256:sha,model_id:str(120),constraints:obj({goal:str(2000),duration:num(1,600),aspect_ratio:{enum:['16:9','9:16','1:1']}}),prompt:str(12000),[promptCompositionV1.field]:constant(promptCompositionV1.value),provider_capability_live_check:unverified,paid_generation:constant('NOT_CALLED'),human_qc:unverified}),
   'av-qc-report.v1':obj({schema_version:constant('av-qc-report.v1'),media_sha256:sha,manifest_sha256:sha,technical_status:{enum:['PASS','FAIL']},checks:{...arr(obj({name:{enum:['full_decode','duration_limit','minimum_dimensions','audio_present']},status:{enum:['PASS','FAIL','UNVERIFIED']}}),4),minItems:4},machine_advice:arr(str(),20),unknowns:arr(str(120),20),human_qc:unverified,publication:constant('NOT_CHECKED')})
 };
-schemas['reference-media-evidence-manifest.v1'].properties.asr_provenance=asrProvenance;
+schemas['reference-media-evidence-manifest.v1'].properties[localAsrEvidenceV1Field]=asrImportSchema;
 
 export function validateSchema(schema,value,path='$') {
   if(schema.const!==undefined&&value!==schema.const)fail('MEDIA_CONTRACT_INVALID');
@@ -42,7 +52,7 @@ export function validateSchema(schema,value,path='$') {
 }
 export function validate(kind,value){
   if(!Object.hasOwn(schemas,kind))fail('MEDIA_CONTRACT_UNKNOWN');validateSchema(schemas[kind],value);
-  if(kind==='reference-media-evidence-manifest.v1' && ((value.transcript_status==='ASR_IMPORTED_NOT_VERIFIED')!==Object.hasOwn(value,'asr_provenance')))fail('MEDIA_CONTRACT_INVALID');
+  if(kind==='reference-media-evidence-manifest.v1' && ((value.transcript_status==='ASR_IMPORTED_NOT_VERIFIED')!==Object.hasOwn(value,localAsrEvidenceV1Field)))fail('MEDIA_CONTRACT_INVALID');
   if(kind==='av-qc-report.v1'){
     if(value.checks.map(c=>c.name).join(',')!=='full_decode,duration_limit,minimum_dimensions,audio_present'||value.checks.slice(0,3).some(c=>c.status==='UNVERIFIED')||value.technical_status!==(value.checks.some(c=>c.status==='FAIL')?'FAIL':'PASS'))fail('MEDIA_CONTRACT_INVALID');
   }

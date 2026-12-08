@@ -56,7 +56,7 @@ export function projectRole(role) {
   };
 }
 
-const EDIT_KEYS = ['pace', 'pause', 'targetDuration', 'color', 'audio'];
+const EDIT_KEYS = ['pace', 'pause', 'targetDuration', 'color', 'audio', 'outputAspectRatio'];
 // `read.styles` is the engine's normalized style document (including the six subtitle ratios).
 // Keep only its referenced font metadata. The engine still owns the full catalog, fallback selection,
 // and frozen FontPins (file hash + face index); this projection is never a renderer font allowlist.
@@ -104,7 +104,7 @@ export function generationPlanFrom(read, source = { kind: 'video-settings' }) {
     localSubtitles: p.localSubtitles ?? (p.modelSubtitles === true ? false : true), localCover: p.localCover ?? true };
   if (source.kind === 'video-card') {
     // C14-2: chat D's workPlanSnapshot ref (work-plan v1). Its revision is the card's planSha256; presentation stays 视频剪辑's.
-    // The 视频剪辑 plan's revision and provider are kept: prepare still reads them, and a card plan naming another config is refused.
+    // Keep the style revision for drift checks and its provider to identify the card's saved configuration.
     const ref = source.ref;
     return { source: 'video-card', workId: ref.workId, revision: ref.revision, cardRevision: ref.cardRevision ?? null, baseVersion: ref.baseVersion ?? null,
       plan: structuredClone(ref.plan), presentation, videoSettingsRevision: sha256(plan),
@@ -123,7 +123,7 @@ function setupReference(settings) {
     && isObject(settings.publication) && Array.isArray(settings.publication.platforms) && Array.isArray(settings.publication.visibility);
 }
 /** Mint only after native source/member checks, independently of historical setup preferences. */
-export function captureTaskExecution(exec, { sessionAuthority, ownerKey } = {}) {
+export function captureTaskExecution(exec, { sessionAuthority, ownerKey, releasedEditSentence } = {}) {
   if (typeof sessionAuthority?.captureMember !== 'function' || typeof sessionAuthority?.checkCurrent !== 'function')
     fail('TASK_EXECUTION_SOURCE_REQUIRED', '缺少当前用户任务的 Host 来源。');
   const session = exec?.agent?.session, header = session?.header;
@@ -134,10 +134,11 @@ export function captureTaskExecution(exec, { sessionAuthority, ownerKey } = {}) 
   member.assertCurrent();
   if (!HASH.test(ownerKey ?? '') || sha256(member.accountOwner) !== ownerKey || sha256(header.accountOwner) !== ownerKey)
     fail('TASK_EXECUTION_UNTRUSTED', '任务与当前会员不一致。');
-  const source = readArkTaskSource(exec, sessionAuthority);
+  const source = readArkTaskSource(exec, sessionAuthority, {releasedEditSentence});
   member.assertCurrent(); sessionAuthority.checkCurrent(exec.agent);
   if (source.sessionId !== header.id) fail('TASK_EXECUTION_UNTRUSTED', '任务来源不属于当前会话。');
   const humanSource = { sessionId: source.sessionId, humanMessageId: source.humanMessageId, contentSha256: source.contentSha256 };
+  if (source.planContext?.kind === 'schedule') humanSource.executionId = source.planContext.execution_id;
   const uiAction=source.uiAction;
   const value = deepFreeze(uiAction ? { mode:'UI_REGENERATE',humanSource,uiAction:structuredClone(uiAction),key:sha256({ownerKey,humanSource,uiAction}) }
     : { mode: 'ONE_SENTENCE', humanSource, key: sha256({ ownerKey, humanSource }) });
@@ -158,7 +159,8 @@ function validExecution(value, ownerKey, sessionId, legacy = false) {
   }
   return isObject(value) && Object.keys(value).sort().join(',') === (legacy ? 'defaults,humanSource,key,mode' : 'humanSource,key,mode')
     && value.mode === 'ONE_SENTENCE' && (!legacy || setupReference(value.defaults) && value.defaults.enabled)
-    && isObject(h) && Object.keys(h).sort().join(',') === 'contentSha256,humanMessageId,sessionId'
+    && isObject(h) && (Object.keys(h).sort().join(',') === 'contentSha256,humanMessageId,sessionId'
+      || !legacy && HASH.test(h.executionId ?? '') && Object.keys(h).sort().join(',') === 'contentSha256,executionId,humanMessageId,sessionId')
     && h.sessionId === sessionId && typeof h.humanMessageId === 'string' && h.humanMessageId.length > 0
     && HASH.test(h.contentSha256 ?? '') && HASH.test(ownerKey ?? '') && value.key === sha256({ ownerKey, humanSource: h });
 }

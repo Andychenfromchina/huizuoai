@@ -10,16 +10,18 @@
 - `sourceFolder`：string（minLength=1，maxLength=1024）。本地素材目录下的文件夹名（如用户说的日期文件夹）；Host在其中找素材，同名MP4与LRF取MP4原片；按人设剪辑时多个素材一并按人设选段，否则多个素材时请用户指定。不能与source同时使用。
 - `roles`：array<string（minLength=1，maxLength=128）>（minItems=1，maxItems=8）。按这些已保存角色的人设选段剪辑（角色真实名称或别名）；Host只读角色人设，不需要生成配置或凭据。
 - `title`：string。依据实际主题拟定的封面短主标题，默认不超过6个字（标点不计）；完整主题放副标题或平台文案，不将作品描述或生成规格直接作为封面主标题。用户明确指定的原文优先，沿用保存的字体、描边和排版；实际排版未通过时报告具体原因并按授权修正文案，不悄截断明确原文或静默更换样式。最多4096个Unicode字符，仅允许LF换行。
-- `coverSubtitle`：string（minLength=1，maxLength=4096）。本片封面副标题，与主标题互补；不是视频字幕。按Unicode字符计数，仅允许LF换行。沿用冻结的封面样式，不改全局设置。
+- `coverSubtitle`：string（minLength=1，maxLength=4096）。先将本片的补充信息写成不超过10个Unicode字符的短语，含标点、空格和换行；不是视频字幕。超长模型提议按上限取短，仅允许LF换行。沿用冻结的封面样式，不改全局设置。
 - `coverFrameSeconds`：number（minimum=0）。已实际查看的选帧：普通制作按原素材秒数，拼接按组合源秒数，纯封面修订按已有成片秒数；`0` 为首帧。剪辑映射被删或歧义帧会拒绝；坐标有效不等于人物适配或视觉质量通过。
 - `platforms`：array<"douyin" | "wechat_channels" | "kuaishou">。只填用户明确说过的平台；没说就不要填。
 - `publicationModes`：object。可选。只在用户说过时填：每个平台 {visibility: PUBLIC|ONLY_SELF, schedule: IMMEDIATE|IN_24_HOURS|IN_ONE_MONTH}。仅自己可见只有抖音、快手；定时只有视频号。没说就不要填（立即、公开）。发布摘要会显示具体方式；授权以当前对话确认、有效的记住授权及撤销状态为准。
 - `covers`：array<object>。要出的封面。首次普通制作省略时默认抖音、视频号、快手各自横竖共六张，与是否指定 `platforms` 无关；已有版本省略时继承原封面目标，包含原版明确关闭的空数组。显式子集只制作所列目标，`covers=[]` 明确关闭封面，不把省略和空数组混为一项。`subtitleOnly` 省略时无封面；`trim` 或 `editing.outputEncoding.codec="source-copy"` 未指定发布平台且省略时无封面，其余按已有版本目标或六张默认值处理。显式 `covers` 优先于这些默认值。封面目标不构成发布授权。
   - `covers[].platform`（必填）："douyin" | "wechat_channels" | "kuaishou"。
   - `covers[].orientation`（必填）："vertical" | "horizontal"。
+- `workId`、`version`：在本会话的原作品上补封面时，可指定作品号（或内部 ID）与原版本，配 `coverOnly:true`。用户要求补齐时，`covers` 可列出期望的平台和方向，已核验的封面继续沿用。只给成片绝对路径时，须唯一对应本作品的已完成版本。
 - `coverOnly`：boolean。只做封面，不剪辑、不出字幕。已生成并完成后期的作品也通过此入口修订封面，沿用原成片、原副标题和未指定更改的样式，保留旧版；仅改主标题时传 `coverOnly:true`、`title` 和可选 `redoOfVersion`，省略 `source`、`covers`、`coverSubtitle` 和 `coverFrameSeconds`，不重新提交视频生成。
-- `selectionGoal`：string（minLength=1，maxLength=4096）。按内容选段目标（如保留重点剪至给定时长）；先返回selection含带时间转写，主模型阅读全部分页后用selectionPlan续接。
-- `selectionPlan`：object。
+- `selectionGoal`：string（minLength=1，maxLength=4096）。按内容选段目标（如保留重点剪至给定时长）；首回含第一页，按非空 nextOffset 读取剩余词；null 表示没有下一页。续接只传 selectionPlan，首次明确要求发布的平台须在首次制作调用就传入 platforms。
+- `selectionPlanFile`：仅传 `{path,sha256}`。文件放在本会话工作区，使用 UTF-8 JSON，顶层直接写下方完整的 `selectionPlan` 对象。长方案可用现有本地文件工具按段保存纠错与分句，再在工作区合并为最终 JSON。核对本次准备返回的 operationId、attemptId、转写摘要和已查看的 frameId。调用 `baishang_local_exec({source_hash:{path:最终文件绝对路径}})`，取回执 stdout 的 64 位 SHA256；若使用 `employee_artifact` 保存，取最终文件对应的 `artifacts[].sha256`。文件修改后重新取摘要，再单独提交 `produce_video({selectionPlanFile:{path,sha256}})`。原素材确认、分页、选帧检查和发布授权仍按同一任务执行。
+- `selectionPlan`：object。短方案可以内联提交。
   - `selectionPlan.attemptId`（必填）：string（minLength=1，maxLength=64）。
   - `selectionPlan.transcriptSha256`（必填）：string（pattern=^[a-f0-9]{64}$）。
   - `selectionPlan.ranges`（必填）：array<object>（minItems=1，maxItems=1000）。
@@ -35,6 +37,7 @@
     - `selectionPlan.dialogue.sourceSha256`（必填）：string（pattern=^[a-f0-9]{64}$）。
     - `selectionPlan.dialogue.wavSha256`（必填）：string（pattern=^[a-f0-9]{64}$）。
     - `selectionPlan.dialogue.coordinateSystem`（必填）：固定值 "SOURCE_WAV_ABSOLUTE_SECONDS"。
+    - `selectionPlan.dialogue.contextProposalCount`（可选）：默认按 CONTEXT_ONLY 且文字实际变化的项计数；另有未采用的提议时填写真实总数，最多 1000。
     - `selectionPlan.dialogue.corrections`（必填）：array<object>（maxItems=1000）。
       - `selectionPlan.dialogue.corrections[].wordIndex`（必填）：integer（minimum=0，maximum=19999）。
       - `selectionPlan.dialogue.corrections[].originalText`（必填）：string（minLength=1，maxLength=4096）。
@@ -48,6 +51,7 @@
       - `selectionPlan.dialogue.sentences[].lastWordIndex`（必填）：integer（minimum=0，maximum=19999）。
 - `selectionPage`：object。读取原选段准备的转写下一页；只传本字段。
   - `selectionPage.operationId`（必填）：string。
+  - `selectionPage.reread`（可选）：原回执丢失或需复核词表时传 true，经原准备读取指定页。
   - `selectionPage.offset`（必填）：integer（minimum=0，maximum=20000）。
 - `asrLanguage`：string。字幕识别语言：auto自动识别，或zh/en/ja等语言代码；省略自动识别。
 - `subtitleOnly`：boolean。只加字幕，保留原节奏、色彩和响度；默认不出封面。
@@ -109,6 +113,7 @@
     - `editing.crop.y`（必填）：number（minimum=0，maximum=1）。
     - `editing.crop.width`（必填）：number（maximum=1，exclusiveMinimum=0）。
     - `editing.crop.height`（必填）：number（maximum=1，exclusiveMinimum=0）。
+  - `editing.outputAspectRatio`：本次成片画幅，可选 `4:3` 或 `9:16`；传 `null` 跟随素材，省略时沿用剪辑设置。
   - `editing.outputSize`：object。本次导出尺寸边界，保持原比例适配、不裁切；1080p横屏用1920×1080，竖屏用1080×1920。可明确放大或缩小。
     - `editing.outputSize.width`（必填）：integer（minimum=160，maximum=4096，multipleOf=2）。
     - `editing.outputSize.height`（必填）：integer（minimum=120，maximum=4096，multipleOf=2）。

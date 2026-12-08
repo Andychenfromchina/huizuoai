@@ -57,12 +57,12 @@ export function desktopBuildCommitEnvironment(packaged) {
 }
 
 /**
- * Read Git provenance for upstream or explicit source-manifest provenance for Huizuo.
+ * Read the upstream Git revision or the Huizuo source manifest and its upstream base.
  * @param {string} repositoryRoot Repository to inspect for the ordinary upstream path.
  * @param {NodeJS.ProcessEnv} environment Packaging environment prepared by package-huizuo.
  * @returns {{ packaged: { commit: string, dirty: boolean }, commitRole: 'git-worktree' | 'upstream-base', sourceRevision: string | undefined }} Actual source identity and the distinct upstream label.
  */
-export function resolveDesktopBuildProvenance(repositoryRoot, environment) {
+export function resolveDesktopBuildSource(repositoryRoot, environment) {
   if (environment.HUIZUO_PRODUCT_CONFIG === undefined) {
     return { packaged: readDesktopBuildCommit(repositoryRoot), commitRole: 'git-worktree', sourceRevision: undefined }
   }
@@ -70,7 +70,7 @@ export function resolveDesktopBuildProvenance(repositoryRoot, environment) {
   const upstream = environment.HUIZUO_UPSTREAM_BASE_COMMIT
   if (!/^sha256:[a-f0-9]{64}$/u.test(sourceRevision ?? '') || !/^[a-f0-9]{40}$/u.test(upstream ?? '')
     || resolveDesktopBuildCommit(environment)?.commit !== upstream) {
-    throw new Error('desktop package: Huizuo requires validated source-manifest and upstream-base provenance')
+    throw new Error('desktop package: Huizuo requires a validated source-manifest revision and matching upstream-base commit')
   }
   return { packaged: { commit: upstream, dirty: true }, commitRole: 'upstream-base', sourceRevision }
 }

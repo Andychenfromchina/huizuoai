@@ -309,7 +309,11 @@ def validate_request(request):
     fields(request["source"], ("path", "sha256", "bytes", "kind", "frameSeconds"), "source")
     if request["source"].get("kind") not in ("video", "image"):
         raise ValueError("INVALID_SOURCE_KIND")
-    copy_only = "reusedCovers" in request
+    # 部分封面复用必须能与剪辑/字幕联合修订共存：只有在没有剪辑与字幕工作时才算仅复制。
+    copy_only = ("reusedCovers" in request and not request.get("editing")
+                 and not request["content"].get("subtitleCues")
+                 and not any(target.get("kind") in ("editing", "subtitle")
+                             for target in request["snapshot"].get("targets", [])))
     if copy_only and (not isinstance(request["reusedCovers"], list) or not request["content"].get("platformCopy")
                       or any(t["kind"] != "cover" for t in snapshot["targets"]) or request.get("editing") or request.get("clip")):
         raise ValueError("COVER_VERSION_BINDING_INVALID")
@@ -356,6 +360,7 @@ def validate_request(request):
                 if "frameSeconds" not in request["source"]:
                     raise ValueError("COVER_FRAME_REQUIRED")
                 number(request["source"]["frameSeconds"], "frameSeconds", 0, 9007199254740991)
+    return copy_only
 
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
@@ -417,7 +422,7 @@ def render(request_path):
     root = Path(request["outputRoot"]).resolve(strict=True)
     if request_path.parent != root:
         raise ValueError("REQUEST_ROOT_MISMATCH")
-    validate_request(request)
+    copy_only = validate_request(request)
     execution = request.get("execution")
     started = time.monotonic()
     budget = ({"budgetMs": execution["budgetMs"], "receivedRemainingTimeoutMs": execution["remainingTimeoutMs"],
@@ -505,7 +510,11 @@ def render(request_path):
         if name in content and (not isinstance(content[name], str) or len(content[name]) > 4096 or any((ord(c) < 32 and c != "\n") or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in content[name])):
             raise ValueError("INVALID_CONTENT: " + name)
 
-    targets_to_draw = [] if "reusedCovers" in request else snapshot["targets"]
+    # 本次绘制排除已复用项，其余目标照常绘制；已复用项仍按 pinnedFile/platform/orientation/snapshotSha256 绑定核验。
+    _reused_pairs = {(cover.get("platform"), cover.get("orientation")) for cover in request.get("reusedCovers", [])}
+    targets_to_draw = ([target for target in snapshot["targets"]
+                        if target.get("kind") != "cover" or (target.get("platform"), target.get("orientation")) not in _reused_pairs]
+                       if "reusedCovers" in request else snapshot["targets"])
     for cover in request.get("reusedCovers", []):
         checked(cover)
     cover_wrapper = None
@@ -519,7 +528,7 @@ def render(request_path):
         cover_preflights[(target["platform"], target["orientation"])] = cover_wrapper["preflight_configured_cover"](
             content.get("title", ""), content.get("subtitle", ""), style, fonts, target, snapshot, request["mode"])
 
-    # Check original pins before editing can replace the transcript provenance.
+    # Check original pins before editing can change the recorded transcript source.
     for ref in content.get("transcripts", []):
         transcript = json.loads(checked(ref).read_text(encoding="utf-8"))
         if is_synthetic_transcript(transcript):
@@ -555,7 +564,8 @@ def render(request_path):
         content, revision_artifacts = prepare_subtitle_revision(request, root)
         artifacts.extend(revision_artifacts)
     rendered_source_sha = sha(source)
-    video_info = probe(source) if request["source"]["kind"] == "video" and "editedCover" not in content and "coverSource" not in request and "reusedCovers" not in request else None
+    # 联合修订（有剪辑/字幕/需绘制目标）必须真实 probe；只有无视频工作的全部 copy-only 才保留跳过捷径。
+    video_info = probe(source) if request["source"]["kind"] == "video" and "editedCover" not in content and "coverSource" not in request and not copy_only else None
     frame_seconds = request["source"].get("frameSeconds", 0)
     if editing is not None and editing.get("cleanCoverFrame"):
         frame_seconds = edited_cover_seconds(request, editing)
@@ -563,7 +573,7 @@ def render(request_path):
         number(frame_seconds, "frameSeconds", 0, video_info[1])
         if frame_seconds >= video_info[1]:
             raise ValueError("FRAME_OUTSIDE_DURATION")
-    elif "frameSeconds" in request["source"] and "editedCover" not in content and "coverSource" not in request and "reusedCovers" not in request:
+    elif "frameSeconds" in request["source"] and "editedCover" not in content and "coverSource" not in request and not copy_only:
         raise ValueError("FRAME_REQUIRES_VIDEO")
     cover_source = source
     revision_frame = None

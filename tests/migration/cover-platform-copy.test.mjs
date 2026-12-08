@@ -222,3 +222,19 @@ test('platform copy revision: service and tool schemas admit the declared map wi
  assert.throws(()=>validate({...request,coverRevision:{...request.coverRevision,source:'/other.mp4'}}),{code:'INVALID_REQUEST'});
  assert.throws(()=>validate({...request,coverRevision:{...request.coverRevision,editedCover:{imageReceiptId:'a',projectReceiptId:'b'}}}),{code:'INVALID_REQUEST'});
 });
+
+test('cover subtitle limit: manually saving ten Unicode characters succeeds and eleven cannot reserve a version',async t=>{
+ const ten='甲乙，丁戊己庚辛壬😀',title='保留完整的长主标题十一字以上';
+ for(const subtitle of [ten,ten+'余'])await t.test(String([...subtitle].length),async t=>{
+  const {f,path,original}=await fixture(t,false),versionCount=f.state.works.work.versions.length;
+  Object.assign(f.request.coverRevision,{title,subtitle});
+  let drawn=false;
+  f.engine.bindings.render=async input=>{
+   drawn=true;assert.equal(input.content.subtitle,ten);assert.equal(input.content.title,title);
+   throw Object.assign(Error('CONTROLLED_COVER_RENDER'),{code:'CONTROLLED_COVER_RENDER'});
+  };
+  if(subtitle===ten){await assert.rejects(f.run(),{code:'CONTROLLED_COVER_RENDER'});assert.equal(drawn,true);}
+  else{await assert.rejects(f.run(),e=>e.code==='INVALID_REQUEST'&&/10/u.test(e.expected));assert.equal(drawn,false);assert.equal(f.state.works.work.versions.length,versionCount);}
+  assert.deepEqual(await readFile(path),original);
+ });
+});

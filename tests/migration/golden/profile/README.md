@@ -1,21 +1,10 @@
 # Golden profile fixtures (desktop batch, class profile)
 
-Synthetic profile-directory fixtures for the R71 desktop data-root layout
-(`<appData>/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/profiles/desktop`,
-stage1-r30 reconnaissance). One fixture is one whole profile directory — the
-four-file surface plugin-manager's `diskState()` fingerprints
-(`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`,
-`compatibility.json`) plus the boot-written `cordis.yml` root config.
+English | [中文](README.zh.md)
 
-Every fixture's durable bytes come from this repository's real write paths
-(apps/cli `profile-boot` `initializeProfileFromDefault` staging swap +
-`prepareProfile` root-config rewrite; app-boot `initProfile`,
-`loadProfile`/`dropRetiredBundles`/`writeProfileManifest`,
-`setProfileVersionExemption` locked atomic grant). Documented byte edits are
-labeled per fixture in `byteOrigin`. No real member data; no network; the
-bundle tuple is the R71 product's (`@deepseek-ai/dsh-base` +
-`@deepseek-ai/dsh-web-app`), unresolved in this offline sandbox and therefore
-recorded as skipped with the resolution diagnostic.
+Synthetic profile-directory fixtures for the R71 desktop data-root layout (`<appData>/BaishangAI/official-electron/profile-v1/baishang-electron-v1/harness/profiles/desktop`, stage1-r30 reconnaissance). One fixture is one whole profile directory — the four-file surface plugin-manager's `diskState()` fingerprints (`package.json`, `cordis.patch.yml`, `pnpm-workspace.yaml`, `compatibility.json`) plus the boot-written `cordis.yml` root config.
+
+Every fixture's durable bytes come from this repository's real write paths (apps/cli `profile-boot` `initializeProfileFromDefault` staging swap + `prepareProfile` root-config rewrite; app-boot `initProfile`, `loadProfile`/`dropRetiredBundles`/`writeProfileManifest`, `setProfileVersionExemption` locked atomic grant). Documented byte edits are labeled per fixture in `byteOrigin`. No real member data; no network; the bundle tuple is the R71 product's (`@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app`), unresolved in this offline sandbox and therefore recorded as skipped with the resolution diagnostic.
 
 | fixture | byte origin | pinned semantics |
 | --- | --- | --- |
@@ -25,8 +14,7 @@ recorded as skipped with the resolution diagnostic.
 | retired-bundle-normalized | real bytes + documented retired-bundle insertion | real load drops the retired bundle mid-list and the rewritten manifest equals the healthy bytes exactly |
 | corrupt-compatibility-refused | real bytes + documented truncation | an unreadable compatibility file authorizes nothing, is marked not rewritable, and a grant refuses to discard it; the profile still loads and the corrupt bytes are never rewritten |
 
-Regenerate (self-checks every fixture through the real recovery path before
-writing):
+Regenerate (self-checks every fixture through the real recovery path before writing):
 
 ```sh
 node --experimental-transform-types tests/migration/golden/profile/generate.mjs
@@ -38,8 +26,4 @@ Recovery regression (independent of the generator):
 node --experimental-transform-types --test tests/migration/golden-profile-recovery.test.mjs
 ```
 
-Offline boundaries: `js-yaml` resolves to the read-only R71 store's real
-4.3.1 bytes (lockfile pins 4.3.2; parse-only here, never a serializer of
-fixture bytes) and `undici` to real 8.10.0 bytes (lockfile pins 8.11.2;
-dynamic-import-only in the loaded graph, never exercised); both deltas are
-registered in `tests/migration/helpers/offline-resolve-hooks-profile.mjs`.
+Offline boundaries: `js-yaml` resolves to the read-only R71 store's real 4.3.1 bytes (lockfile pins 4.3.2; parse-only here, never a serializer of fixture bytes) and `undici` to real 8.10.0 bytes (lockfile pins 8.11.2; dynamic-import-only in the loaded graph, never exercised); both deltas are registered in `tests/migration/helpers/offline-resolve-hooks-profile.mjs`.

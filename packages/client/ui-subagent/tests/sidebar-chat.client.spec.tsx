@@ -7,7 +7,7 @@ import type {
   ISessions, SessionListState, SessionReference, SessionSnapshot,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
-import { sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { conversationSnapshot, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -204,15 +204,15 @@ describe('Sidebar chat components', () => {
   ])('derives the $name embedded phase and fixes the local view to Chat', ({ session: patch, summaryBlank, expected }) => {
     const snapshot = { ...sessionSnapshot(CHILD), ...patch } as SessionSnapshot
     const renderFactorySlot = vi.fn(() => null)
-    render(<ConversationSlotPanel {...({
-      sessionId: CHILD,
-      useSession: (select: (value: SessionSnapshot) => unknown) => select(snapshot),
-      useConversation: (select: (value: { activeTargets: ReadonlySet<string> }) => unknown) => select({ activeTargets: new Set() }),
-      useSessions: (select: (value: SessionListState) => unknown) => select({
-        ids: [], byId: { [CHILD]: { blank: summaryBlank } }, phase: 'ready', state: 'idle', projectionsBySession: {}, jobsBySession: {},
-      } as unknown as SessionListState),
-      renderFactorySlot,
-    } as unknown as Parameters<typeof ConversationSlotPanel>[0])} />)
+    const summary: SessionListState = {
+      ids: [CHILD], byId: { [CHILD]: { id: CHILD, displayTitle: 'Child', blank: summaryBlank, running: false, updatedAt: 0, retainedBy: {} } },
+      phase: 'ready', state: 'idle', projectionsBySession: {},
+    }
+    render(<ConversationSlotPanel sessionId={CHILD}
+      useSession={select => select(snapshot)}
+      useConversation={select => select(conversationSnapshot())}
+      useSessions={select => select(summary)}
+      renderFactorySlot={renderFactorySlot} />)
     expect(renderFactorySlot).toHaveBeenCalledWith(
       'conversation.content',
       { variant: 'embedded', ...expected },

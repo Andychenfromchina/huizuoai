@@ -138,7 +138,7 @@ singleFinal 与 reeditSource 保留原源和片段/词界关系；带字幕成�
 
 <!-- BEGIN RUNTIME CAPABILITIES -->
 运行清单声明（由构建输入生成；不是业务能力或验收结果）：
-- manifest SHA-256: 596dc3919e6ad3c96c500894d62e0f3f9019a54fe8c67ef488cb41fe85791622
+- manifest SHA-256: bc61738efcd07d16052d14264b9f07b1b9354edb2db39954324679c9093e5b34
 - version: 0.1.7-ffmpeg8.0.3.subtitle-silence.1; target: darwin-arm64; ffmpeg_version: 8.0.3-huizuo.11-subtitle-silence
 - minimum_macos: 15.0; acceptance_scope: NATIVE_BUILD_SIGNED_BINDING_AND_TWO_TOOL_RETESTS_ONLY_INSTALL_AND_BUSINESS_NOT_RUN
 - filters: abuffer, abuffersink, afade, aformat, alimiter, ametadata, amix, anull, aresample, asetpts, ashowinfo, ass, astats, atempo, atrim, avgblur, blackdetect, buffer, buffersink, colorchannelmixer, colorlevels, colorspace, concat, crop, curves, ebur128, fade, format, fps, gblur, hflip, hue, loudnorm, null, overlay, pad, rotate, scale, select, setpts, showinfo, silencedetect, subtitles, tonemap, transpose, trim, vflip, volume, zscale

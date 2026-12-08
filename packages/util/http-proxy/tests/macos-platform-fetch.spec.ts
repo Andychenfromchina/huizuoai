@@ -15,7 +15,9 @@ const exceptions = ['*zhihu.com', '*zhimg.com', '*jd.com', '100ime-iat-api.xfyun
 function settings(extra = '', entries = exceptions): string {
   return `<dictionary> {\n  HTTPEnable : 1\n  HTTPProxy : 127.0.0.1\n  HTTPPort : 7892\n  HTTPSEnable : 1\n  HTTPSProxy : 127.0.0.1\n  HTTPSPort : 7892\n  SOCKSEnable : 1\n  SOCKSProxy : 127.0.0.1\n  SOCKSPort : 7892\n  ProxyAutoConfigEnable : 0\n  ExceptionsList : <array> {\n${entries.map((item, i) => `    ${i} : ${item}`).join('\n')}\n  }\n${extra}\n}`
 }
-const env = (values: Record<string, string> = {}): EnvLookup => ({ get: name => Object.hasOwn(values, name) ? { value: values[name]! } : undefined })
+const env = (values: Record<string, string> = {}): EnvLookup => ({
+  get: name => Object.hasOwn(values, name) ? { value: values[name]! } : undefined,
+})
 afterEach(() => { vi.unstubAllGlobals(); os.calls = 0 })
 
 describe('macOS platform-origin fallback', () => {
@@ -44,13 +46,13 @@ describe('macOS platform-origin fallback', () => {
   })
 
   it.each(['zhihu.com', 'sub.zhihu.com', '100ime-iat-api.xfyun.cn', '10.1.2.3', '172.20.1.1', '192.168.1.1', 'host.local'])
-  ('keeps the original transport when the target matches the system exception %s', async host => {
+  ('keeps the original transport when the target matches the system exception %s', async (host) => {
     os.text = settings()
     const transport = await createMacOSPlatformFetch(`https://${host}`, env(), () => {}, 'darwin')
     expect(transport.fetch).toBe(globalThis.fetch); await transport.dispose()
   })
 
-  it.each(['HTTP_PROXY', 'https_proxy', 'ALL_PROXY', 'no_proxy'])('honors explicit %s even when empty', async name => {
+  it.each(['HTTP_PROXY', 'https_proxy', 'ALL_PROXY', 'no_proxy'])('honors explicit %s even when empty', async (name) => {
     const transport = await createMacOSPlatformFetch('https://membership.invalid', env({ [name]: '' }), () => {}, 'darwin')
     expect(transport.fetch).toBe(globalThis.fetch); expect(os.calls).toBe(0)
   })

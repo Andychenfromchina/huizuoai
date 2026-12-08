@@ -4,7 +4,7 @@
  * any lookup or Context resolves them.
  * @module @deepseek-ai/dsh-api-gateway/src/access
  */
-import type { InvocationDescriptor, RemoteAccessResource, TypertRegistryContract, TypertResourceReader } from '@deepseek-ai/dsh-typert-protocol';
+import type { InvocationDescriptor, RemoteAccessResource, TypertRegistryContract, TypertResourceReader } from '@deepseek-ai/dsh-typert-protocol'
 /**
  * Resolve the resources one call touches. For each resource kind, a
  * `resources` reader of the method wins; otherwise every lookup parameter
@@ -25,7 +25,7 @@ import type { InvocationDescriptor, RemoteAccessResource, TypertRegistryContract
  *   a reader returns an empty list, a default field or resolver holds an
  *   array, or a resource id is not a non-empty string.
  */
-export declare function callResources(typert: Pick<TypertRegistryContract, 'contexts' | 'lookups' | 'resources'>, readers: Readonly<Record<string, TypertResourceReader>> | undefined, descriptor: Pick<InvocationDescriptor, 'cancellation' | 'invocation' | 'parameters'>, args: Readonly<Record<string, unknown>>, signal: AbortSignal): readonly RemoteAccessResource[] | undefined;
+export declare function callResources(typert: Pick<TypertRegistryContract, 'contexts' | 'lookups' | 'resources'>, readers: Readonly<Record<string, TypertResourceReader>> | undefined, descriptor: Pick<InvocationDescriptor, 'cancellation' | 'invocation' | 'parameters'>, args: Readonly<Record<string, unknown>>, signal: AbortSignal): readonly RemoteAccessResource[] | undefined
 /**
  * Resolve the resources one forwarded event notification touches. An event
  * carries every resource it declares, so a reader returning `undefined`
@@ -36,5 +36,6 @@ export declare function callResources(typert: Pick<TypertRegistryContract, 'cont
  *   reader set; otherwise the touched resources; `undefined` when the
  *   resources are invalid: a resource id is missing or malformed.
  */
-export declare function eventResources(readers: Readonly<Record<string, TypertResourceReader>> | undefined, args: readonly unknown[]): readonly RemoteAccessResource[] | undefined;
+export declare function eventResources(readers: Readonly<Record<string, TypertResourceReader>> | undefined, args: readonly unknown[
+]): readonly RemoteAccessResource[] | undefined
 //# sourceMappingURL=access.d.ts.map

@@ -1,0 +1,119 @@
+{
+  "schema": "native-generation-postprocess-20261115.v1",
+  "source": {
+    "path": "normal-acceptance-r35/GENERATION2-DELTA-374-398-20261115T141616332272Z.json"
+  },
+  "events": [
+    {
+      "type": "turn/start",
+      "seq": 376,
+      "time": 1794752143680,
+      "data": {
+        "turn": 4
+      }
+    },
+    {
+      "type": "user/message",
+      "seq": 380,
+      "time": 1794752143779,
+      "data": {
+        "content": [
+          {
+            "type": "text",
+            "text": "取回本会话原生成任务并继续同源本地后期制作，不重新生成、不新建供应商订单。原供应商任务 cgt-20261115220014-p4xel 已成功，jobPath 是 media-output/run-aT8joI/job.json；先用公开 seedance_generate 只传这个原 jobPath 取回已完成结果，再承接原后期 selection。原作品为 202611150001（workId 9049c14b-e30f-42d8-979e-4c0e24dbdb9a）。\n\n完成这条视频的字幕检查和抖音、视频号、快手三平台横竖共六张封面。严格使用用户保存的各平台各方向封面规则，保持主副标题各自的位置、字号模式、字体、描边及边距，不交换、不临时覆盖样式。封面主标题用“按下回车”，副标题用“这是我们最后的机会”。使用同源视频约8秒处两人同框画面。保留原视频和音轨，在同一作品登记后期新版本并展示真实成片与六封面。本轮不发布、不改计划。"
+          }
+        ],
+        "source": {
+          "kind": "user",
+          "rpcId": "54e04c41-d303-4fc0-b88d-5e229f9ae3f4",
+          "clientTimeZone": "Asia/Shanghai"
+        },
+        "role": "user",
+        "id": "eaf6dd50-e0eb-44ee-92c1-79c42d1eec07"
+      },
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 385,
+      "time": 1794752160918,
+      "data": {
+        "turn": 4,
+        "step": 1,
+        "callId": "call_00_S4zI3cXanjrg6FlxyshS9403",
+        "name": "seedance_generate",
+        "arguments": "{\"jobPath\": \"media-output/run-aT8joI/job.json\", \"mode\": \"generate\"}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 386,
+      "time": 1794752161604,
+      "data": {
+        "turn": 4,
+        "step": 1,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_S4zI3cXanjrg6FlxyshS9403"
+          },
+          "toolCallId": "call_00_S4zI3cXanjrg6FlxyshS9403",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"pipeline\":\"seedance:d2397ace13e8\",\"status\":\"RUNNING\",\"message\":\"已读取原任务结果；当前指令未授权制作字幕封面，原结果和处理记录保留。\",\"jobId\":\"prep-b3aa55e0-d99a-4a96-80a5-ea117f75568a\",\"localJobId\":\"generation-ec3cce5b34be62c93d2b830c\",\"generationStatus\":{\"schemaVersion\":1,\"durableJobId\":\"prep-b3aa55e0-d99a-4a96-80a5-ea117f75568a\",\"revision\":240,\"phase\":\"DELIVERED\",\"code\":\"DELIVERED\",\"updatedAt\":\"2026-11-15T14:08:39.209Z\",\"elapsedMs\":948096,\"queuePosition\":null,\"taskIdKnown\":true,\"canCancel\":false,\"providerOutcome\":\"SUCCEEDED\",\"usage\":{\"completionTokens\":324900,\"totalTokens\":324900},\"usageCost\":null,\"providerBill\":\"UNKNOWN\",\"memberCharge\":\"UNKNOWN\",\"lifecycle\":{\"schemaVersion\":1,\"state\":\"DELIVERED\",\"terminal\":true,\"occupiesCapacity\":false,\"queue\":null,\"providerTaskId\":\"cgt-20261115220014-p4xel\",\"deadlineAt\":\"2026-11-16T14:00:13.073Z\"},\"submission\":{\"schemaVersion\":1,\"requestId\":\"request-prep-b3aa55e0-d99a-4a96-80a5-ea117f75568a\",\"attemptCount\":1,\"attempts\":[{\"n\":1,\"at\":\"2026-11-15T14:00:13.073Z\",\"outcome\":\"ACCEPTED\",\"httpStatus\":200,\"providerCode\":null}],\"originalCheck\":null,\"tasksCreated\":1},\"cost\":{\"jobId\":\"prep-b3aa55e0-d99a-4a96-80a5-ea117f75568a\",\"provider\":\"volcengine-ark\",\"model\":\"doubao-seedance-2-5-260628\",\"spec\":\"720p · 9:16 · 15 秒\",\"requestRef\":\"request-prep-b3aa55e0-d99a-4a96-80a5-ea117f75568a\",\"providerTaskId\":\"cgt-20261115220014-p4xel\",\"usage\":{\"completionTokens\":324900,\"totalTokens\":324900},\"status\":\"COMPLETED\",\"originalChecked\":false,\"resubmissions\":0}},\"qc\":{\"scope\":\"SOURCE_MECHANICAL_QC\",\"passed\":true,\"duration_seconds\":15.072,\"expected_duration_seconds\":15,\"width\":720,\"height\":1280,\"audio_track_present\":true,\"video_streams\":1,\"audio_streams\":1,\"total_streams\":2,\"stream_types\":[\"audio\",\"video\"],\"avg_frame_rate\":\"24/1\",\"checks\":{\"voiceIdentity\":\"NOT_RUN\",\"speechContent\":\"NOT_RUN\",\"lipSync\":\"NOT_RUN\",\"ocr\":\"NOT_RUN\"},\"errors\":[],\"warnings\":[\"VIDEO_DURATION_DIFFERENCE\",\"LAST_FRAME_UNAVAILABLE\"],\"probe_passed\":true,\"complete_decode_passed\":true,\"last_frame_decode_passed\":false},\"sourceQC\":{\"scope\":\"SOURCE_MECHANICAL_QC\",\"passed\":true,\"duration_seconds\":15.072,\"expected_duration_seconds\":15,\"width\":720,\"height\":1280,\"audio_track_present\":true,\"video_streams\":1,\"audio_streams\":1,\"total_streams\":2,\"stream_types\":[\"audio\",\"video\"],\"avg_frame_rate\":\"24/1\",\"checks\":{\"voiceIdentity\":\"NOT_RUN\",\"speechContent\":\"NOT_RUN\",\"lipSync\":\"NOT_RUN\",\"ocr\":\"NOT_RUN\"},\"errors\":[],\"warnings\":[\"VIDEO_DURATION_DIFFERENCE\",\"LAST_FRAME_UNAVAILABLE\"],\"probe_passed\":true,\"complete_decode_passed\":true,\"last_frame_decode_passed\":false},\"sourceVideo\":\"media-output/run-d3CEuE/generated.mp4\",\"video\":\"media-output/run-d3CEuE/generated.mp4\",\"workId\":null,\"postprocess\":{\"schemaVersion\":1,\"durableJobId\":\"prep-b3aa55e0-d99a-4a96-80a5-ea117f75568a\",\"state\":null,\"sourceVersion\":null,\"version\":null,\"attempt\":0,\"operationId\":null,\"error\":null,\"canRetry\":false}}"
+            }
+          ],
+          "isError": false,
+          "id": "7e72ab09-c7c0-4f81-ae28-f34acc440d76"
+        }
+      },
+      "sourceEventSeqs": [
+        385
+      ],
+      "surfaceOp": "append"
+    },
+    {
+      "type": "tool/call",
+      "seq": 395,
+      "time": 1794752174998,
+      "data": {
+        "turn": 4,
+        "step": 2,
+        "callId": "call_00_EJ3Op6pr6sNsjab5rpfr1634",
+        "name": "produce_video",
+        "arguments": "{\"covers\": [{\"platform\": \"douyin\", \"orientation\": \"vertical\"}, {\"platform\": \"douyin\", \"orientation\": \"horizontal\"}, {\"platform\": \"wechat_channels\", \"orientation\": \"vertical\"}, {\"platform\": \"wechat_channels\", \"orientation\": \"horizontal\"}, {\"platform\": \"kuaishou\", \"orientation\": \"vertical\"}, {\"platform\": \"kuaishou\", \"orientation\": \"horizontal\"}], \"coverFrameSeconds\": 8, \"coverSubtitle\": \"这是我们最后的机会\", \"source\": \"media-output/run-d3CEuE/generated.mp4\", \"subtitles\": true, \"title\": \"按下回车\"}"
+      }
+    },
+    {
+      "type": "tool/result",
+      "seq": 396,
+      "time": 1794752175032,
+      "data": {
+        "turn": 4,
+        "step": 2,
+        "message": {
+          "role": "tool",
+          "source": {
+            "kind": "tool",
+            "callId": "call_00_EJ3Op6pr6sNsjab5rpfr1634"
+          },
+          "toolCallId": "call_00_EJ3Op6pr6sNsjab5rpfr1634",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"status\":\"NEEDS_INPUT\",\"error\":{\"code\":\"PIPELINE_SOURCE_MISMATCH\",\"message\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"field\":\"selectionPlan\",\"expected\":\"当前指令不能授权新制作参数或执行；保留原任务，可用task_status只读核对。\",\"hint\":\"只修正指出的输入字段；不重试已提交任务。\",\"execution\":{\"state\":\"NOT_STARTED\"},\"retryable\":true}}"
+            }
+          ],
+          "isError": false,
+          "id": "88d2cbd5-fc4b-4827-9281-bcff8ee28ed2"
+        }
+      },
+      "sourceEventSeqs": [
+        395
+      ],
+      "surfaceOp": "append"
+    }
+  ]
+}

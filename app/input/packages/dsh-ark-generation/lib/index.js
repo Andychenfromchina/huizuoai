@@ -1,3 +1,4 @@
+import { readVerifiedRoleVoice, readRoleAssetAccess } from './verified-role-voice.js';
 import { matchCharacterSelector } from "../../dsh-character-settings/lib/role-store.js";
 import { readBuiltinPreview } from "../../dsh-character-settings/lib/builtin-assets.js";
 import { createHostRuns } from '../../../guard/lib/host-runs.js';
@@ -15,6 +16,7 @@ import { createVideoProviderStore, VIDEO_PROVIDER_ROUTE, validateProviderBinding
 import { createVideoProviderRoute } from "./provider-route.js";
 import { createPublicAssetService, PublicAssetError } from "./public-assets.js";
 import { createGenerationPreparer, generationSettingsCapabilities, readPreparationFile } from "./prepare.js";
+import { SEEDANCE_FLASH_MODEL } from './seedance-catalog.js';
 import { createMediaFitter } from "./media-fit.mjs";
 
 export const name = "baishang-ark-generation";
@@ -60,6 +62,20 @@ export function createLocalReferenceImageResolver(roleStore) {
       return validateLocalReferenceImage(image,characterName,expectedRevision,expectedImage);
     } catch { throw new ArkBridgeError('LOCAL_REFERENCE_UNAVAILABLE','角色本地参考图无法安全核验',409); }
   };
+}
+
+// Ordinary settings preparation, inside the captured member and provider scopes.
+export async function prepareBoundGeneration(service,durable,input,control){
+  let originalVideoReads=0;
+  if(input.providerBinding?.model===SEEDANCE_FLASH_MODEL && input.referenceBindings?.some(ref=>ref.kind==='video')){
+    const referenceBindings=[];
+    for(const ref of input.referenceBindings){
+      referenceBindings.push(ref.kind==='video' && ref.path && ref.sha256
+        ? await durable.resolveOriginalVideo(ref,input.providerBinding,control,()=>{originalVideoReads++;}) : ref);
+    }
+    input={...input,referenceBindings};
+  }
+  return service.prepareSettings(input,{...control,originalVideoReads});
 }
 
 function absoluteSetting(value, fallback, label) {
@@ -240,7 +256,7 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
     scope.assertCurrent = () => {
       parent.assertCurrent(); providerAuthority.assertCurrent(); authority.check(); verifyFiles();
       for (const selected of binding.roleBindings) {
-        if (parent.service.fingerprintPreparation(parent.captured,{selected}) !== selected.selectedRoleFingerprint) {
+        if (parent.service.fingerprintPreparation(parent.captured,{selected,providerBinding:binding.providerBinding}) !== selected.selectedRoleFingerprint) {
           throw new ArkBridgeError('CHARACTER_DRIFT','原选中角色绑定已变化',409);
         }
       }
@@ -304,7 +320,7 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
   };
   function characterFingerprint(scope = characterScope()) {
     scope.assertCurrent();
-    const value = scope.preparationBinding ? canonicalDigest(scope.preparationBinding.roleBindings.map(selected => scope.service.fingerprintPreparation(scope.captured,{selected}))) : scope.service.fingerprint(scope.captured);
+    const value = scope.preparationBinding ? canonicalDigest(scope.preparationBinding.roleBindings.map(selected => scope.service.fingerprintPreparation(scope.captured,{selected,providerBinding:scope.preparationBinding.providerBinding}))) : scope.service.fingerprint(scope.captured);
     scope.assertCurrent();
     if (typeof value !== 'string' || !/^[0-9a-f]{64}$/u.test(value)) throw new ArkBridgeError('CHARACTER_CATALOG_UNAVAILABLE','角色库身份无法安全核验',409);
     return value;
@@ -393,7 +409,8 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
   };
   // The pinned bundled ffmpeg (the same binary and sha256 the media runtime uses) drives the plan-time fitter.
   const fitMedia = typeof config.ffmpegPath === 'string' && /^[a-f0-9]{64}$/.test(config.ffmpegSha256 ?? '')
-    ? createMediaFitter({ ffmpeg: { path: optionalAbsoluteSetting(config.ffmpegPath, 'ffmpegPath'), sha256: config.ffmpegSha256 } }) : undefined;
+    ? createMediaFitter({ ffmpeg: { path: optionalAbsoluteSetting(config.ffmpegPath, 'ffmpegPath'), sha256: config.ffmpegSha256 },
+        ffprobe: config.ffprobePath && { path: optionalAbsoluteSetting(config.ffprobePath, 'ffprobePath'), sha256: config.ffprobeSha256 } }) : undefined;
   let executor, generationEntry, preparationRuns, preparationService;
   const registrations=new WeakMap();
   // Submit the actual user request once; subsequent calls read its persisted state.
@@ -488,6 +505,13 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
     const method=original?.assertPreparationPlanCurrent;
     const check=()=>{
       control.signal?.throwIfAborted();control.assertCurrent();parent.assertCurrent();captured.check();
+      if (parent.preparationBinding) {
+        for (const selected of parent.preparationBinding.roleBindings) {
+          const fingerprint=parent.service.fingerprintPreparation(parent.captured,{selected,
+            providerBinding:parent.preparationBinding.providerBinding,requireInScope:true});
+          if (fingerprint!==selected.selectedRoleFingerprint) throw new ArkBridgeError('CHARACTER_DRIFT','原任务角色素材已变化',409);
+        }
+      }
       if(serviceIdentity(captured.works)!==original||original.assertPreparationPlanCurrent!==method||typeof method!=='function')
         throw new ArkBridgeError('WORK_PLAN_CHECK_UNAVAILABLE','原作品方案服务已变化',409);
     };
@@ -583,15 +607,16 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
       workspaceRoot,
       ledgerPath: config.ledgerPath === undefined ? undefined : absoluteSetting(config.ledgerPath, undefined, "ledgerPath"),
       resolveProviderBinding,
+      assertEndpointModel: binding => providerStore.assertEndpointModel(binding,characterScope().captured),
       captureModelVerification: () => {
         // Capture before any task/credential/query await, never under a replacement service.
         const scope = characterScope(), authority = captureProviderOwner();
         const assertCurrent = () => { scope.assertCurrent(); authority.assertCurrent(); };
-        return async ({ binding, operationId, verifiedAt }) => {
+        return async ({ binding, operationId, verifiedAt, actualModel, status }) => {
           assertCurrent();
           const result = { accountOwner: authority.accountOwner, configId: binding.configId,
             revision: binding.revision, credentialRef: binding.credentialRef, modelId: binding.model,
-            verificationKind: 'model-call', operationId, verifiedAt, status: 'passed' };
+            verificationKind: 'model-call', operationId, verifiedAt, actualModel, status };
           return modelVerifications.run({ result, assertCurrent }, () => providerStore.recordVerification(
             { binding, verificationKind: 'model-call', operationId }, { accountOwner: authority.accountOwner, assertCurrent }));
         };
@@ -608,6 +633,14 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
         const scope=characterScope(),resolved=await roleStore.resolveVideoBinding(characterName, expectedRevision, binding.configId, binding.credentialRef);scope.assertCurrent();
         const directory=await readCharacterDirectory();scope.assertCurrent();
         const role=directory.config.characters.find(row=>row.id===(resolved.roleId??resolved.characterId)),snapshot=role?.publicAssets,voice=snapshot?.voice;
+        if (role?.arkExcludedConfigIds?.includes(binding.configId))
+          throw new ArkBridgeError('ROLE_CONFIG_EXCLUDED','此真人角色已排除所选方舟配置',409);
+        if (role?.arkExcludedConfigIds && (role.arkProviderConfigId!==binding.configId || role.arkProviderCredentialRef!==binding.credentialRef)) {
+          const access=await readBoundRoleAccess({roleId:role.id,personAssetId:resolved.personAssetId,voiceAssetId:resolved.voiceAssetId},binding,scope.captured);
+          scope.assertCurrent();
+          if (access.person!=='verified' || (includeVoiceReference && access.voice!=='verified'))
+            throw new ArkBridgeError('ROLE_ASSET_ACCESS_UNVERIFIED','当前方舟配置所需的角色素材访问尚未核实',409);
+        }
         if(includeVoiceReference&&role?.builtinAssets&&role.builtinAssets.voice.assetId===resolved.voiceAssetId){
           const audio=await readBuiltinPreview({kind:'audio',usage:'audio',assetId:resolved.voiceAssetId,catalogVersion:role.builtinAssets.catalogVersion},scope.captured);
           scope.assertCurrent();
@@ -616,7 +649,11 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
         }
         const duration=voice?.assetId===resolved.voiceAssetId&&['configId','revision','credentialRef'].every(key=>snapshot?.binding?.[key]===binding[key])
           &&['OFFICIAL','MEDIA_METADATA'].includes(voice?.durationSource)&&Number.isFinite(voice?.durationSeconds)?voice.durationSeconds:undefined;
-        return {...resolved,...(scope.preparationBinding?{characterId:resolved.roleId}:{}),...(duration===undefined?{}:{voiceDurationSeconds:duration})};
+        const voiceSeconds=duration ?? (includeVoiceReference && binding.model===SEEDANCE_FLASH_MODEL && !role?.builtinAssets && !snapshot
+          ? await readVerifiedRoleVoice({hostStateRoot,accountOwner:scope.captured.accountOwner,binding,
+              roleId:role?.id,voiceAssetId:resolved.voiceAssetId}) : undefined);
+        scope.assertCurrent();
+        return {...resolved,...(scope.preparationBinding?{characterId:resolved.roleId}:{}),...(voiceSeconds===undefined?{}:{voiceDurationSeconds:voiceSeconds})};
       },
       resolveLocalReferenceImage,
       readCharacterReferenceSource: readCharacterReferenceImage,
@@ -668,8 +705,16 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
     ctx.provide("arkGenerationResume",resumePort);
     if(executor.durable)ctx.provide('arkGenerationDurable',executor.durable);
     // Private Host metadata only. Secret resolution remains inside the executor.
+    async function readBoundRoleAccess({roleId,personAssetId,voiceAssetId},binding,captured) {
+      const owner=providerStore.capture(captured);
+      const provider=await providerStore.resolveBinding(binding,owner);owner.assertCurrent();
+      const access=await readRoleAssetAccess({hostStateRoot,accountOwner:owner.accountOwner,binding:provider,roleId,personAssetId,voiceAssetId});
+      owner.assertCurrent();return access;
+    }
     ctx.provide("arkProviderConfigs", Object.freeze({
       read: captured => providerStore.read(captured),
+      readCurrent: captured => providerStore.readCurrent(captured),
+      readRoleAssetAccess: readBoundRoleAccess,
       resolveBinding: (selection,captured) => providerStore.resolveSelection(selection,captured),
       resolveActiveSelection: (selection,captured) => providerStore.resolveActiveSelection(selection,captured),
       describeBinding: async (selection,captured) => {const auth=providerStore.capture(captured);return providerStore.describeBinding(await providerStore.resolveSelection(selection,auth),auth);},
@@ -690,6 +735,12 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
     if (exposure.modelToolsEnabled) {
       const statusReader = createCharacterStatusReader({
         roleStore,
+        async readRoleAssetAccess(role,revision,binding) {
+          const scope=characterScope();
+          const materials=await readCharacter('readPreparationBinding',role.id,revision,binding.configId,binding.credentialRef);
+          scope.assertCurrent();
+          return readBoundRoleAccess({roleId:role.id,personAssetId:materials.personAssetId,voiceAssetId:materials.voiceAssetId},binding,scope.captured);
+        },
         describeCredential: async binding => {
           const scope = characterScope(), result = await providerStore.describeBinding(binding,scope.captured);
           scope.assertCurrent();
@@ -792,7 +843,8 @@ async function mount(ctx, config, withGenerationEntry = false, durableHost = nul
         },
         prepare: (input, control) => {
           if (disposed) throw new ArkBridgeError("PREPARE_SERVICE_CLOSED", "Ark 准备服务已关闭", 409);
-          return runCharacterOperation(() => runPreparationOperation(input, () => preparationService.prepareSettings(input, { ...control, sourceRoot: preparationSourceRoot() }),control));
+          return runCharacterOperation(() => runPreparationOperation(input, () => prepareBoundGeneration(
+            preparationService,executor.durable,input,{...control,sourceRoot:preparationSourceRoot()}),control));
         },
         continuePreparation: (preparationPath, control) => {
           if (disposed) throw new ArkBridgeError("PREPARE_SERVICE_CLOSED", "Ark 准备服务已关闭", 409);

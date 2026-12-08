@@ -54,14 +54,16 @@ export async function fixture(t,options={}){
  const root=await realpath(await mkdtemp(join(tmpdir(),'dy-owned-first-')));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(join(root,'workspace'));
  const world=createWorld();world.task={sessionId:SESSION,taskId:'original-task'};
  await mkdir(join(root,'host'));
- const h=createHost(mod,world,{userData:join(root,'host'),text:'以后每次发布都需要确认',workspace:join(root,'workspace')});t.after(()=>rm(h.userData,{recursive:true,force:true}));
+ const h=createHost(mod,world,{userData:join(root,'host'),text:options.noPreference?'请准备这个作品':'以后每次发布都需要确认',workspace:join(root,'workspace')});t.after(()=>rm(h.userData,{recursive:true,force:true}));
  let agent;h.ctx.tools.register({name:'capture-actor',execute:(_a,exec)=>{agent=exec.agent;}});await h.call('capture-actor');agent.id=SESSION;
  h.ctx.agents={get:id=>id===SESSION?agent:undefined,roots:()=>[agent]};h.ctx.effect=fn=>fn();
  const check=()=>{if(world.memberChanged)throw Object.assign(Error('changed'),{code:'MEMBER_CHANGED'});};
  h.services.set('membershipSession',{captureBusinessSession:()=>({accountOwner:{...agent.session.header.accountOwner},assertCurrent:check})});
  const grants=new Map();h.services.set('credentials',{readRecord:async k=>grants.get(k),modifyRecord:async(k,fn)=>grants.set(k,fn(grants.get(k)))});
  const sessionAuthority=createPublishSessionAuthority(h.ctx),intentAuthority=createPublishIntentAuthority({hostStateRoot:h.userData,secretProvider:async()=>Buffer.alloc(32,64)}),consent=createPublishConsent({ctx:h.ctx,sessionAuthority,intentAuthority});
- await consent.sync({agent});h.human('请发布原作品到抖音',2);
+ await consent.sync({agent});
+ const reply=options.startScheduled ? await options.startScheduled(t,h,agent) : h.human;
+ if(!options.startScheduled)reply(options.noPreference?'请发布原作品到抖音，先展示新确认卡':'请发布原作品到抖音',2);
  const run=join(root,'output');await mkdir(run);
  const pin=async(name,bytes)=>{await writeFile(join(run,name),bytes);return {path:name,sha256:sha(bytes)};};
  const video=await pin('video.mp4','original video'),portrait=await pin('portrait.png','saved portrait PNG'),landscape=await pin('landscape.png','saved landscape PNG'),copy=await pin('copy.json',JSON.stringify(options.copy??{title:'真实原作品',description:'真实原文案'}));
@@ -73,17 +75,17 @@ export async function fixture(t,options={}){
  const bound={task:world.task,status:'COMPLETED',reservation:{workId:manifest.work_id,version:4,operationId:manifest.operation_id,reservationId:manifest.reservation_id},receipt,snapshot:{task:world.task},identities:{},authority:{check,assertCurrent:async()=>check()}};
  h.services.set('videoWorks',{async getBoundExecution(task,v){check();assert.deepEqual(task,world.task);assert.equal(v,4);return bound;}});
  const counts={upload:0,submit:0,resume:0,copyWrites:0,coverFiles:[]},browser=browserPort(counts,options),driver=createDouyinDriver({session:browser.session});let resumeInput,initialInput;
- const adapter={platforms:['douyin'],async preflight(){return {loggedIn:true,canPublish:true,accountName:'fixture-account',accountId:'fixture-dy-id',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
+ const adapter={platforms:['douyin'],async preflight(){return {loggedIn:true,canPublish:true,accountName:'fixture-account',accountId:options.resumeAccount&&counts.upload?options.resumeAccount:'fixture-dy-id',evidence:{url:origin,checkedAt:new Date().toISOString()}};},
   async upload(input){initialInput=input;counts.upload++;await input.composePageLifecycle.recordOwned({target_id:'fixture-dy-target',origin,path:'/creator-micro/content/upload'});throw Object.assign(Error('original atomic file-bind failed'),{code:options.originalCode??'DOUYIN_UPLOAD_VIDEO_FILE_INPUT_UNCERTAIN',outcome:'UNCERTAIN'});},
   async completeBoundCompose(input){counts.resume++;resumeInput=input;try{return await driver.completeBoundCompose(input);}catch(e){browser.trace.push({driverError:e.message,stack:e.stack});throw e;}},async resumeCompose(){throw Error('unexpected prepared resume');},
-  async submit(input){counts.submit++;const now=new Date().toISOString(),text=input.plan.work_match.text;return {accepted:true,visibleManagementEvidence:{schema_version:'baishang-visible-management-evidence.v1',platform:'douyin',proof_scope:'VISIBLE_MANAGEMENT_ROW',row_identity:null,match_count:1,thumbnail_present:true,management_status:'PUBLISHED',source:'POST_SUBMIT',row_text:text,row_text_sha256:sha(text),work_match_text:text,published_at_candidate_count:1,published_at_text:'2026-11-15 16:00',page_url:origin+'/creator-micro/content/manage',observed_at:now,submission_correlation:{submitted_at:now,baseline_match_count:0,baseline_negative_proof:true,timestamp_matches_submission:true}}};},async readCreator(){return {sessionVerified:true,operatorVerified:true,duplicateFound:false,evidence:{management_row_count:0,list_root_verified:true,rows_truncated:false,management_proof_samples:2,management_negative_proof:'EXPLICIT_EMPTY_STABLE',result_set_complete:true,filter_query_bound:true,total_result_count:0}};},async inspectUncertainUpload(){return {decision:'UNRESOLVED',recovery_state:'UNRESOLVED',remote_effect:'UNKNOWN',evidence:{complete:false}};}};
+  async submit(input){if(options.verifySubmit)return options.verifySubmit(input,driver,browser.session);counts.submit++;const now=new Date().toISOString(),text=input.plan.work_match.text;return {accepted:true,visibleManagementEvidence:{schema_version:'baishang-visible-management-evidence.v1',platform:'douyin',proof_scope:'VISIBLE_MANAGEMENT_ROW',row_identity:null,match_count:1,thumbnail_present:true,management_status:'PUBLISHED',source:'POST_SUBMIT',row_text:text,row_text_sha256:sha(text),work_match_text:text,published_at_candidate_count:1,published_at_text:'2026-11-15 16:00',page_url:origin+'/creator-micro/content/manage',observed_at:now,submission_correlation:{submitted_at:now,baseline_match_count:0,baseline_negative_proof:true,timestamp_matches_submission:true}}};},async readCreator(){return {sessionVerified:true,operatorVerified:true,duplicateFound:false,evidence:{management_row_count:0,list_root_verified:true,rows_truncated:false,management_proof_samples:2,management_negative_proof:'EXPLICIT_EMPTY_STABLE',result_set_complete:true,filter_query_bound:true,total_result_count:0}};},async inspectUncertainUpload(){return {decision:'UNRESOLVED',recovery_state:'UNRESOLVED',remote_effect:'UNKNOWN',evidence:{complete:false}};}};
  const preflight=createPublishPreflight({adapter,fetchImpl:async()=>({ok:true,json:async()=>({webSocketDebuggerUrl:'ws://127.0.0.1/fixture'})})});
  const publisher=createDirectHumanPublisher({workspaceRoot:join(root,'workspace'),hostStateRoot:h.userData,adapter});t.after(()=>publisher.close());
  const access=createHostManifestAccess(h.ctx,sessionAuthority,()=>false);publisher.bindHostManifestAccess(access);
  const direct=createDirectHumanPublishTool(publisher,join(root,'workspace'),sessionAuthority,intentAuthority,{consent,preflight});h.ctx.tools.register(direct);
  const resume=createDirectHumanResumeComposeTool(publisher,join(root,'workspace'),sessionAuthority,intentAuthority,{consent,preflight});h.ctx.tools.register(resume);
  const call=(name,args)=>access.withManifest(path,{agent},{...world.task,workId:manifest.work_id,version:4,sha256:sha(bytes)},reference=>h.call(name,{manifestPath:reference,...args}));
- const card=await call(direct.name,{platforms:['douyin']});assert.equal(card.status,'CONFIRMATION_REQUIRED',JSON.stringify(card));h.human('确认发布');
+ const card=await call(direct.name,{platforms:['douyin']});assert.equal(card.status,'CONFIRMATION_REQUIRED',JSON.stringify(card));reply('确认发布');
  const started=await call(direct.name,{platforms:['douyin'],confirmationId:card.confirmationId});const intentId=started.results?.douyin?.intent_id;assert.match(intentId??'',/^[a-f0-9]{64}$/);assert.equal(counts.upload,1);assert.equal(counts.submit,0);
  const originalPath=join(h.userData,'direct-human-receipts',intentId+'.json');
  const original=JSON.parse(await readFile(originalPath));
@@ -97,10 +99,27 @@ export async function fixture(t,options={}){
  const originalBytes=await readFile(originalPath);
  if(options.changedSource)await writeFile(join(run,'portrait.png'),'changed original PNG');
  if(options.priorCoverClaim){await mkdir(join(h.userData,'direct-human-resume-claims'),{recursive:true});await writeFile(join(h.userData,'direct-human-resume-claims',sha('douyin-bound-copy-cover:'+intentId)+'.json'),JSON.stringify({intent_id:intentId}),{mode:0o400});}
- h.human('请继续原作品的抖音发布 不重新上传视频 先展示原任务续接确认摘要');
+ reply(options.startScheduled?'继续发布':'请继续原作品的抖音发布 不重新上传视频 先展示原任务续接确认摘要');
  const continuation=await call(resume.name,{platform:'douyin',intentId});assert.equal(continuation.status,'CONFIRMATION_REQUIRED',JSON.stringify(continuation));assert.equal(counts.resume,0);
- return {root,h,world,adapter,access,sessionAuthority,path,manifest,receipt,tamperCover:()=>writeFile(join(run,'portrait.png'),'changed PNG'),call,resume,intentId,continuation,counts,originalPath,originalBytes,portrait,landscape,browser,initialInput,input:()=>resumeInput,publisher};
+ return {root,h,reply,intentAuthority,world,adapter,access,sessionAuthority,path,manifest,receipt,tamperCover:()=>writeFile(join(run,'portrait.png'),'changed PNG'),call,resume,intentId,continuation,counts,originalPath,originalBytes,portrait,landscape,browser,initialInput,input:()=>resumeInput,publisher};
 }
+for(const mode of ['wrong-route','changed-native-target'])test('Douyin original submit refuses '+mode+' before reading compose controls',async t=>{
+ let rejected,reads=0,clicks=0;
+ const f=await fixture(t,{async verifySubmit(input,driver,session){
+  const current=session.currentUrl;
+  session.currentUrl=async page=>{const url=await current(page);return mode==='wrong-route'&&url===compose?url+'-other':url;};
+  if(mode==='changed-native-target')session.describeActionPage=async()=>({target_id:'different-target',origin,path:'/creator-micro/content/post/video'});
+  session.readValue=async()=>{reads++;throw Error('foreign compose inspected');};
+  session.clickResolvedControl=async()=>{clicks++;throw Error('unexpected click');};
+  try{await driver.submit(input);}catch(error){rejected=error;throw error;}
+ }});
+ f.h.human('确认发布');
+ await f.call(f.resume.name,{platform:'douyin',intentId:f.intentId,confirmationId:f.continuation.confirmationId}).catch(()=>{});
+ assert.equal(rejected?.code,mode==='wrong-route'?'DOUYIN_COMPOSE_STATE_LOST':'DOUYIN_COMPOSE_PAGE_BINDING_DRIFT',rejected?.message);
+ assert.equal(reads,0);assert.equal(clicks,0);assert.equal(f.counts.upload,1);assert.equal(f.counts.coverFiles.length,2);
+ assert.deepEqual(await readFile(f.originalPath),f.originalBytes);
+});
+
 test('original OWNED preview acceptance selects sealed dual covers rather than default frames',async t=>{
  const f=await fixture(t);f.h.human('确认发布');
  const result=await f.call(f.resume.name,{platform:'douyin',intentId:f.intentId,confirmationId:f.continuation.confirmationId});

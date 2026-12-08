@@ -216,9 +216,9 @@ describe('client build environment', () => {
         DSH_CLIENT_RELEASE_ID: 'huizuo-source-a91c3873866d',
       })
     }
-    expect(() => assertClientBuildEnvironment(resolveClientBuildEnvironment(repository, 'official'), official)).not.toThrow()
+    expect(() =>{  assertClientBuildEnvironment(resolveClientBuildEnvironment(repository, 'official'), official) }).not.toThrow()
     const { DSH_CLIENT_RELEASE_ID: _, ...unlabelled } = official
-    expect(() => assertClientBuildEnvironment(unlabelled, official)).toThrow('DSH_CLIENT_RELEASE_ID')
+    expect(() =>{  assertClientBuildEnvironment(unlabelled, official) }).toThrow('DSH_CLIENT_RELEASE_ID')
     expect(() => officialClientBuildEnvironment('/unused', { ...environment, HUIZUO_RELEASE_ID: 'two words' }))
       .toThrow('HUIZUO_RELEASE_ID')
   })
@@ -245,10 +245,10 @@ describe('client build environment', () => {
       expect(selected).not.toHaveProperty('DSH_CLIENT_BUILD_NUMBER')
       expect(clientBuildProcessEnvironment(polluted, selected)).not.toHaveProperty('DSH_CLIENT_BUILD_NUMBER')
     }
-    expect(() => assertClientBuildEnvironment(
+    expect(() =>{  assertClientBuildEnvironment(
       resolveClientBuildEnvironment(repository, 'official'),
       officialClientBuildEnvironment(fixtureRoot, polluted),
-    )).not.toThrow()
+    ) }).not.toThrow()
   })
 
   it('requires source metadata for an explicit local build', () => {

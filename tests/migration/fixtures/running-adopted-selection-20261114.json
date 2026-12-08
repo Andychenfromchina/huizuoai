@@ -1,0 +1,193 @@
+{
+  "source": "Original seq451/452 and original RUNNING/PREPARED record; no media or credentials. Test owner/snapshot bindings are rebuilt by the existing Host harness.",
+  "args": {
+    "selectionPage": {
+      "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+      "offset": 0,
+      "operationId": "produce-cd3624cca921"
+    }
+  },
+  "status": "RUNNING",
+  "lastError": {
+    "code": "EDIT_INGEST_CONTRACT_INVALID",
+    "message": "素材导入请求或校验记录不一致，已停止采用。",
+    "execution": {
+      "state": "UNKNOWN"
+    },
+    "field": "ingest.normalization.implementationSha256",
+    "hint": "保留原素材、原操作和中间产物；按已返回的字段核对内置导入协议。字段未返回时保持未知，不改名、复制或盲重编码。",
+    "retryable": false,
+    "diagnostics": {
+      "failureField": "ingest.normalization.implementationSha256"
+    }
+  },
+  "render": {
+    "state": "PREPARED",
+    "code": "EDIT_INGEST_CONTRACT_INVALID",
+    "execution": {
+      "state": "NOT_STARTED"
+    },
+    "toolOutcome": "RETURNED",
+    "end": "2026-11-14T08:53:56.972Z",
+    "operationId": "produce-cd3624cca921",
+    "recoveryObservation": {
+      "at": "2026-11-14T09:10:24.670Z",
+      "operationId": "produce-cd3624cca921",
+      "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+      "renderRequestDigest": "e4051c19fa2174a97beaa94a68f77c2eb4e17e765eae69d1273ab5697dc1bd5d",
+      "reservation": "ABSENT"
+    }
+  },
+  "plan": {
+    "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+    "cover": {
+      "frame": {
+        "attemptId": "d8567ea1-13fc-4640-a33f-5da9b42a67c8",
+        "frameId": "1042564febefd4951abf57390c2d1bbb6192cc00ec1220227967ba041af10b4c",
+        "operationId": "produce-cd3624cca921"
+      },
+      "subtitle": "聊过两千多家企业，九成在苦苦支撑",
+      "title": "仅一成能赚钱"
+    },
+    "dialogue": {
+      "coordinateSystem": "SOURCE_WAV_ABSOLUTE_SECONDS",
+      "corrections": [],
+      "coverage": "selected-ranges",
+      "operationId": "produce-cd3624cca921",
+      "sentences": [
+        {
+          "firstWordIndex": 0,
+          "lastWordIndex": 9
+        },
+        {
+          "firstWordIndex": 10,
+          "lastWordIndex": 31
+        },
+        {
+          "firstWordIndex": 32,
+          "lastWordIndex": 41
+        },
+        {
+          "firstWordIndex": 42,
+          "lastWordIndex": 62
+        },
+        {
+          "firstWordIndex": 63,
+          "lastWordIndex": 75
+        },
+        {
+          "firstWordIndex": 83,
+          "lastWordIndex": 99
+        },
+        {
+          "firstWordIndex": 105,
+          "lastWordIndex": 112
+        },
+        {
+          "firstWordIndex": 113,
+          "lastWordIndex": 123
+        },
+        {
+          "firstWordIndex": 124,
+          "lastWordIndex": 137
+        }
+      ],
+      "sourceSha256": "f310a8de3b801d04af2d49e21f87cea5d4d49fde1881f08b6d11b4547160c80f",
+      "task": {
+        "sessionId": "session-5710aee6-b1f9-4169-8a49-9203bf5a95a9",
+        "taskId": "local-1a58b1b33f7cc11bbfef4b57"
+      },
+      "wavSha256": "6b94ee5cfd6a8c9fe24afc8155c7e70f01ef35e1bf312ce6a554e3a9fad22954"
+    },
+    "ranges": [
+      {
+        "endSeconds": 4,
+        "startSeconds": 1.02
+      },
+      {
+        "endSeconds": 17,
+        "startSeconds": 5.32
+      },
+      {
+        "endSeconds": 33.72,
+        "startSeconds": 18.24
+      },
+      {
+        "endSeconds": 43.7,
+        "startSeconds": 36.6
+      },
+      {
+        "endSeconds": 57.02,
+        "startSeconds": 45.8
+      }
+    ],
+    "reason": "按大陈（AI初创创始人、亲切）人设保留完整判断链：钩子“今年你有赚到钱吗”→“接触两千多家企业”的事实依据→“不到一成还在赚钱、九成在苦苦支撑或亏钱”的结论→“深圳这边很多家不太乐观”的现场观察→“还赚到钱是凭运气”收尾；删去口误、半截设问（43.7–45.72）与片尾“字幕by索兰娅”署名（58.72–59.72）；五段切点均落在词与词之间，穿词起点 46.5 已修正为 45.8。画面复用原 attempt 已实际查看的同一批帧，封面取原帧 8.0 秒，不重抽、不改帧引用。",
+    "transcriptSha256": "b7e173104c67d6e2af60c1eb3cf4be7856c4c2305bc0c9f9540ab948a53a4532"
+  },
+  "mismatch": {
+    "source": "Original plan session seq532/533",
+    "args": {
+      "selectionGoal": "本片为无人机实拍片段：先取得全部转写（判断是否有人声口播），并准备按实际画面选取完整保留片段，用于竖屏成片",
+      "source": "/Users/andy/Documents/视频素材/202608141/DJI_20260814224136_0001_D.MP4"
+    },
+    "rejectedArgs": {
+      "covers": [
+        {
+          "orientation": "vertical",
+          "platform": "douyin"
+        },
+        {
+          "orientation": "vertical",
+          "platform": "kuaishou"
+        },
+        {
+          "orientation": "vertical",
+          "platform": "wechat_channels"
+        }
+      ],
+      "coverFrameSeconds": 18,
+      "coverSubtitle": "22 点 41 分，白衬衫还没脱下来",
+      "platformCopy": {
+        "douyin": {
+          "description": "22:41，公司灯还亮着，一身白衬衫还没脱。\n有些体面是穿给人看的，有些是留给自己的。\n#深夜办公室 #打工日常 #白衬衫",
+          "title": "深夜的办公室，白衬衫还在"
+        },
+        "kuaishou": {
+          "description": "22:41 还在公司，白衬衫就是今天的样子。\n#职场 #深夜 #打工人",
+          "title": "深夜的办公室，白衬衫还没脱"
+        },
+        "wechat_channels": {
+          "description": "22:41 的办公室，白衬衫还没换。\n记录一个普通工作日的收尾。\n#职场日常 #深夜",
+          "title": "深夜的办公室，白衬衫还没脱"
+        }
+      },
+      "platforms": [
+        "douyin",
+        "wechat_channels",
+        "kuaishou"
+      ],
+      "source": "/Users/andy/Documents/视频素材/202608141/DJI_20260814224136_0001_D.MP4",
+      "subtitles": false,
+      "title": "深夜办公室",
+      "trim": {
+        "duration_ms": 34720,
+        "start_ms": 0
+      }
+    },
+    "status": "NEEDS_ATTENTION",
+    "lastError": {
+      "code": "SELECTION_FRAME_REQUEST_INVALID",
+      "message": "选段选帧请求不符合要求。",
+      "execution": {
+        "state": "UNKNOWN"
+      },
+      "hint": "把原因如实告诉用户；仅在明确原因和受支持的恢复方式后沿原任务继续，不盲重试。",
+      "retryable": false
+    },
+    "selectionPage": {
+      "operationId": "produce-2111e5ecc958",
+      "attemptId": "798f6704-258d-43f7-84e0-a13ba1000b44",
+      "offset": 0
+    }
+  }
+}

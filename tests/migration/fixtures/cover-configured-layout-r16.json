@@ -1,0 +1,388 @@
+{
+  "origin": "actual short-drama V3 run-NPNzBK frozen styles; local regression, not product acceptance",
+  "originalHostRequestSha256": "750c35cf5b7b05f2aa898685daae948a382de32b8b1482680c9738c906a28592",
+  "originalSnapshotSha256": "45337cba4e9f2979ae2b5990a2742dd647cc36d636fd7f1cac38828e86b3fe4a",
+  "texts": [
+    {
+      "id": "user-settings-example",
+      "title": "全自动工作",
+      "subtitle": "会说更会工作的员工"
+    },
+    {
+      "id": "actual-v3",
+      "title": "天亮之前",
+      "subtitle": "两个人的清晨从两杯咖啡开始"
+    }
+  ],
+  "covers": {
+    "douyin": {
+      "horizontal": {
+        "background": {
+          "autoBrightness": true,
+          "brightness": 1,
+          "cropPolicy": "classic",
+          "fit": "cover",
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "gradient": {
+            "enabled": true,
+            "start": 0.5,
+            "strength": 165
+          },
+          "zoom": 1
+        },
+        "canvas": {
+          "height": 1080,
+          "width": 1440
+        },
+        "overflow": "warn",
+        "safeInset": 0.1,
+        "subtitle": {
+          "align": "center",
+          "color": "#0941c3",
+          "enabled": true,
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 64,
+          "gapEm": 1.25,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "positionMode": "after-title",
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.6
+        },
+        "textMaxWidth": 0.97,
+        "title": {
+          "align": "center",
+          "color": "#0941c3",
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 128,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.44
+        },
+        "titleAnchor": "classic-reference"
+      },
+      "vertical": {
+        "background": {
+          "autoBrightness": true,
+          "brightness": 1,
+          "cropPolicy": "classic",
+          "fit": "cover",
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "gradient": {
+            "enabled": true,
+            "start": 0.5,
+            "strength": 165
+          },
+          "zoom": 1
+        },
+        "canvas": {
+          "height": 1440,
+          "width": 1080
+        },
+        "overflow": "warn",
+        "safeInset": 0.1,
+        "subtitle": {
+          "align": "center",
+          "color": "#0941c3",
+          "enabled": true,
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 64,
+          "gapEm": 1.25,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "positionMode": "after-title",
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.6
+        },
+        "textMaxWidth": 0.97,
+        "title": {
+          "align": "center",
+          "color": "#0941c3",
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 128,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.44
+        },
+        "titleAnchor": "classic-reference"
+      }
+    },
+    "kuaishou": {
+      "horizontal": {
+        "background": {
+          "autoBrightness": true,
+          "brightness": 1,
+          "cropPolicy": "classic",
+          "fit": "cover",
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "gradient": {
+            "enabled": true,
+            "start": 0.5,
+            "strength": 165
+          },
+          "zoom": 1
+        },
+        "canvas": {
+          "height": 1080,
+          "width": 1440
+        },
+        "overflow": "warn",
+        "safeInset": 0.1,
+        "subtitle": {
+          "align": "center",
+          "color": "#5529a3",
+          "enabled": true,
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 64,
+          "gapEm": 1.25,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "positionMode": "after-title",
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#ffffff",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.6
+        },
+        "textMaxWidth": 0.97,
+        "title": {
+          "align": "center",
+          "color": "#5429a3",
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 128,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#ffffff",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.44
+        },
+        "titleAnchor": "classic-reference"
+      },
+      "vertical": {
+        "background": {
+          "autoBrightness": true,
+          "brightness": 1,
+          "cropPolicy": "classic",
+          "fit": "cover",
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "gradient": {
+            "enabled": true,
+            "start": 0.5,
+            "strength": 165
+          },
+          "zoom": 1
+        },
+        "canvas": {
+          "height": 1440,
+          "width": 1080
+        },
+        "overflow": "warn",
+        "safeInset": 0.1,
+        "subtitle": {
+          "align": "center",
+          "color": "#0941c3",
+          "enabled": true,
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 64,
+          "gapEm": 1.25,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "positionMode": "after-title",
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.6
+        },
+        "textMaxWidth": 0.97,
+        "title": {
+          "align": "center",
+          "color": "#0941c3",
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 128,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.44
+        },
+        "titleAnchor": "classic-reference"
+      }
+    },
+    "wechat_channels": {
+      "horizontal": {
+        "background": {
+          "autoBrightness": true,
+          "brightness": 1,
+          "cropPolicy": "classic",
+          "fit": "cover",
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "gradient": {
+            "enabled": true,
+            "start": 0.5,
+            "strength": 165
+          },
+          "zoom": 1
+        },
+        "canvas": {
+          "height": 1080,
+          "width": 1440
+        },
+        "overflow": "warn",
+        "safeInset": 0.1,
+        "subtitle": {
+          "align": "center",
+          "color": "#5529a3",
+          "enabled": true,
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 64,
+          "gapEm": 1.25,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "positionMode": "after-title",
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#ffffff",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.6
+        },
+        "textMaxWidth": 0.97,
+        "title": {
+          "align": "center",
+          "color": "#5429a3",
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 128,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#ffffff",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.44
+        },
+        "titleAnchor": "classic-reference"
+      },
+      "vertical": {
+        "background": {
+          "autoBrightness": true,
+          "brightness": 1,
+          "cropPolicy": "classic",
+          "fit": "cover",
+          "focusX": 0.5,
+          "focusY": 0.5,
+          "gradient": {
+            "enabled": true,
+            "start": 0.5,
+            "strength": 165
+          },
+          "zoom": 1
+        },
+        "canvas": {
+          "height": 1440,
+          "width": 1080
+        },
+        "overflow": "warn",
+        "safeInset": 0.1,
+        "subtitle": {
+          "align": "center",
+          "color": "#0941c3",
+          "enabled": true,
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 64,
+          "gapEm": 1.25,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "positionMode": "after-title",
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.6
+        },
+        "textMaxWidth": 0.97,
+        "title": {
+          "align": "center",
+          "color": "#0941c3",
+          "fontId": "classic-cover-subtitle",
+          "fontSizePx": 128,
+          "lineSpacingPx": 0,
+          "maxLines": 1,
+          "sizeMode": "classic-fit",
+          "stroke": {
+            "color": "#fefbfb",
+            "enabled": true,
+            "widthPx": 15
+          },
+          "x": 0.5,
+          "y": 0.44
+        },
+        "titleAnchor": "classic-reference"
+      }
+    }
+  },
+  "fonts": [
+    {
+      "faceIndex": 0,
+      "family": "Noto Sans CJK SC",
+      "fontId": "classic-cover-subtitle",
+      "sha256": "ca094f6b0001fb048ca39ddd797a0cdb0179e1e55c6561e111c49c3e6a61d7b7",
+      "style": "Medium"
+    }
+  ]
+}

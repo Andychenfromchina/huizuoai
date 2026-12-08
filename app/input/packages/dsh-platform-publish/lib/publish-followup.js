@@ -10,6 +10,7 @@
 // uploads, fills, clicks submit or re-submits; an unknown result is never a
 // reason to post again. The schedule lives in Host state (one file per task and
 // platform, written atomically), so it survives an app restart.
+import { isDeepStrictEqual } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -247,9 +248,29 @@ export function createPublishFollowups({ hostStateRoot, readStatus, notify = asy
     return task;
   }
 
-  // A stored result can be delivered when its cold session next becomes live.
-  function tell(record, outcome = record.final_outcome ?? record.checks.at(-1)?.outcome ?? 'READ_UNCERTAIN', signal) {
-    if (closed || signal?.aborted || !record.session_id) return Promise.resolve();
+  function noticeSource(record, outcome) {
+    return { kind: 'publish-followup', followupId: record.id, platform: record.platform, outcome,
+      state: record.state, rootIntentId: record.root_intent_id, childIntentId: record.child_intent_id ?? null,
+      receiptSha256: record.checks.at(-1)?.receipt_sha256 ?? null };
+  }
+
+  async function readNotice(sessionId, source) {
+    const { followupId: id, platform, rootIntentId, childIntentId } = source;
+    if (!HEX64.test(rootIntentId ?? '') || !Object.hasOwn(PLATFORM_NAMES, platform) ||
+        (childIntentId !== null && !HEX64.test(childIntentId ?? '')) || id !== followupId(rootIntentId, platform, childIntentId)) return;
+    const record = await load(id);
+    if (record?.session_id !== sessionId || ![FOLLOWUP_STATES.FINAL, FOLLOWUP_STATES.ENDED].includes(record.state)) return;
+    const last = record.checks.at(-1);
+    if ((source.receiptSha256 !== null && !HEX64.test(source.receiptSha256)) ||
+        !Number.isFinite(Date.parse(last?.at)) || !Object.hasOwn(OUTCOME_TEXT, last.outcome) ||
+        (record.state === FOLLOWUP_STATES.FINAL && record.final_outcome !== last.outcome) ||
+        !isDeepStrictEqual(source, noticeSource(record, last.outcome))) return;
+    return { ...source, checkStartedAt: last.at };
+  }
+
+  // Only a newly completed scheduled check may wake the original live session.
+  function tell(record, outcome) {
+    if (closed || !record.session_id) return Promise.resolve();
     if (notifying.has(record.id)) return notifying.get(record.id);
     const task = (async () => {
       const name = PLATFORM_NAMES[record.platform];
@@ -266,12 +287,10 @@ export function createPublishFollowups({ hostStateRoot, readStatus, notify = asy
       const text = `【发布跟进】${summary}请根据本次原提交绑定的跟进结果更新对应作品卡并简短告诉用户；未确认就如实说明。不要按当前同路径清单猜测原作品，不要重新上传或提交。`;
       let delivered = null;
       try {
-        delivered = await notify(record.session_id, { source: { kind: 'publish-followup', followupId: record.id,
-          platform: record.platform, outcome, state: record.state, rootIntentId: record.root_intent_id,
-          childIntentId: record.child_intent_id ?? null, receiptSha256: record.checks.at(-1)?.receipt_sha256 ?? null }, text },
-          { signal: signal ? AbortSignal.any([stop.signal, signal]) : stop.signal });
+        delivered = await notify(record.session_id, { source: noticeSource(record, outcome), text },
+          { signal: stop.signal });
       } catch { delivered = null; }
-      if (closed || signal?.aborted) return;
+      if (closed) return;
       record.notified = delivered === 'followup' ? new Date(clock()).toISOString() : false;
       await save(record).catch(() => null);
     })().finally(() => notifying.delete(record.id));
@@ -290,42 +309,51 @@ export function createPublishFollowups({ hostStateRoot, readStatus, notify = asy
       const record = await load(name.slice(0, 64)).catch(() => null);
       if (closed) break;
       if (record?.state === FOLLOWUP_STATES.ACTIVE) { arm(record); active.push(record.id); }
-      else if (record && [FOLLOWUP_STATES.FINAL, FOLLOWUP_STATES.ENDED].includes(record.state) &&
-          (record.notified === false || record.notified === null)) await tell(record).catch(() => null);
     }
     return active;
   }
 
-  async function retryNotifications(sessionId, { signal } = {}) {
-    if (closed || signal?.aborted) return;
+  // Reading the ledger must neither schedule checks nor acknowledge delivery.
+  async function listReceipts(sessionId, currentIntents = []) {
     let names;
-    try { names = (await readdir(dir)).filter(name => /^[0-9a-f]{64}\.json$/u.test(name)); } catch { return; }
+    try { names = await readdir(dir); }
+    catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    const rows = [];
     for (const name of names) {
-      if (closed || signal?.aborted) return;
+      if (!/^[0-9a-f]{64}\.json$/u.test(name)) continue;
       const record = await load(name.slice(0, 64)).catch(() => null);
-      if (closed || signal?.aborted) return;
-      if (record?.session_id === sessionId && [FOLLOWUP_STATES.FINAL, FOLLOWUP_STATES.ENDED].includes(record.state) &&
-          (record.notified === false || record.notified === null))
-        await tell(record, undefined, signal);
+      if (record?.session_id !== sessionId || ![FOLLOWUP_STATES.FINAL, FOLLOWUP_STATES.ENDED].includes(record.state)) continue;
+      const last = record.checks.at(-1);
+      const outcome = record.final_outcome ?? last?.outcome;
+      if (typeof last?.at !== 'string' || !Object.hasOwn(OUTCOME_TEXT, outcome) || !Object.hasOwn(PLATFORM_NAMES, record.platform)) continue;
+      rows.push({ id: record.id, current: currentIntents.includes(record.root_intent_id), platform: record.platform, outcome, at: last.at, text: OUTCOME_TEXT[outcome] });
     }
+    return rows.sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
   }
 
   /** True when an earlier follow-up of this work on this platform saw the post. */
-  async function seenPresent({ manifestPath, platform }) {
+  async function seenPresent({ manifestPath, platform, read, matchesOriginal }) {
+    if (typeof matchesOriginal !== 'function' || read?.platform !== platform) return false;
     let names = [];
     try { names = (await readdir(dir)).filter(name => /^[0-9a-f]{64}\.json$/u.test(name)); } catch { return false; }
+    let matchedIntent = null, present = false;
     for (const name of names) {
       const record = await load(name.slice(0, 64)).catch(() => null);
-      if (record?.platform === platform && record.manifest_path === manifestPath &&
-          record.checks.some(check => PRESENT_OUTCOMES.includes(check.outcome))) return true;
+      if (record?.platform !== platform || record.manifest_path !== manifestPath) continue;
+      const intent = record.child_intent_id ?? record.root_intent_id;
+      const matches = await matchesOriginal(intent, read);
+      if (matches === false) continue;
+      if (matches !== true || (matchedIntent && matchedIntent !== intent)) return false;
+      matchedIntent = intent;
+      if (record.checks.some(check => PRESENT_OUTCOMES.includes(check.outcome))) present = true;
     }
-    return false;
+    return present;
   }
 
   /** Mark a status-read result as removed when that is what it shows. Never edits anything else. */
-  async function annotateRemoval(read, { manifestPath, platform }) {
+  async function annotateRemoval(read, { manifestPath, platform, matchesOriginal }) {
     if (!read?.inspection || !completeAbsentRead(read.inspection, platform)) return read;
-    if (!await seenPresent({ manifestPath, platform })) return read;
+    if (!await seenPresent({ manifestPath, platform, read, matchesOriginal })) return read;
     return { ...read, inspection: { ...read.inspection, visible_result_status: 'PLATFORM_REMOVED' } };
   }
 
@@ -341,5 +369,5 @@ export function createPublishFollowups({ hostStateRoot, readStatus, notify = asy
     await Promise.allSettled([...running.values(), ...notifying.values(), ...writes]);
   }
 
-  return Object.freeze({ schedule, scheduleFromResult, scheduleAfterError, runDue, start, close, drain, retryNotifications, load, seenPresent, annotateRemoval });
+  return Object.freeze({ schedule, scheduleFromResult, scheduleAfterError, runDue, start, close, drain, listReceipts, readNotice, load, seenPresent, annotateRemoval });
 }

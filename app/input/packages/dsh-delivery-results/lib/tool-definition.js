@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { sameIdentity } from './same-identity.js';
 import { validProductionRecord } from './production-record.js';
 import { isAbsolute } from 'node:path';
@@ -115,6 +116,7 @@ function deliveryRecord(payload, files) {
     ...(typeof payload.task_id === "string" ? {task_id:payload.task_id} : {}),
     ...(Object.hasOwn(payload, "video_identity") ? { video_identity: payload.video_identity } : {}),
     ...(Object.hasOwn(payload, "content") ? { content: payload.content } : {}),
+    ...(payload.publication_observations ? {publication_observations:payload.publication_observations} : {}),
     platforms: payload.platforms,
     files: files.map((file) => ({
       label: file.label,
@@ -132,7 +134,8 @@ function deliveryRecord(payload, files) {
   };
 }
 
-function recordIdentity({ seq, files, platforms, ...record }, previous = null) {
+// Latest Host publication observations may advance while the validated original report stays identical.
+function recordIdentity({ seq, files, platforms, publication_observations, ...record }, previous = null) {
   return {
     ...record,
     platforms: platforms.map(platform => {
@@ -238,7 +241,9 @@ export function createDeliveryResultTool(registry, validateDeliveryInput, prepar
       schema: {
         type: "object",
         additionalProperties: false,
-        properties: { ...outputProperties, task_id: {type:"string"}, video_identity: videoIdentitySchema, content: {
+        properties: { ...outputProperties, publication_observations:{
+          type:'array',items:{type:'object',additionalProperties:false,properties:requiredStrings('platform','text'),required:['platform','text']}
+        }, task_id: {type:"string"}, video_identity: videoIdentitySchema, content: {
           type: "object", additionalProperties: false,
           properties: { ...requiredStrings("version", "video_sha256", "qc_status", "technical_status", "subtitle_sync_status"),
             subtitle_sha256: { oneOf: [{ type: "string" }, { type: "null" }] } },
@@ -283,4 +288,62 @@ export function createDeliveryResultTool(registry, validateDeliveryInput, prepar
       };
     }
   };
+}
+
+// Commands use the session's normal command/run and command/done events. Rendering
+// a saved edit does not need a model turn. Publication consumes the new receipt.
+export function createProofreadCommand(works) {
+  return { name:'proofread-video', description:'制作视频卡中已保存的修正',
+    recordInput(rawInput) {
+      try {
+        const { request, publish, focusId, displayId } = JSON.parse(rawInput);
+        if (!['repair', 'reviseSubtitle'].includes(request?.action) || !request.operationId
+          || typeof publish !== 'boolean' || !Number.isSafeInteger(request.version)
+          || typeof focusId !== 'string' || !/^[a-f\d-]{36}$/i.test(focusId)) return;
+        return JSON.stringify({ focusId, version: request.version, publish,
+          ...(typeof displayId === 'string' && /^\d{12}$/.test(displayId) ? { displayId } : {}) });
+      } catch { return; }
+    },
+    async handler({agent,commandId,rawInput,signal}) {
+      // The command registry mints commandId for this user invocation. Neither
+      // model tool calls nor saved request fields can provide its admission time.
+      const proofreadStartedAt=typeof commandId==='string'&&commandId.length?Date.now():undefined;
+      if(!rawInput.trim())return {kind:'error',text:'请从视频卡校对页开始制作。'};
+      const {request,publish}=JSON.parse(rawInput);
+      if(!['repair','reviseSubtitle'].includes(request?.action)||typeof publish!=='boolean'||!request.operationId)
+        throw new Error('INVALID_REQUEST');
+      const {workId,version,ownerEpoch,operationId}=request;
+      const caller={sessionId:agent.session.id};
+      const source=await works.call({action:'sourceConversation',workId,version,ownerEpoch},caller,signal);
+      if(source.ownerEpoch!==ownerEpoch||source.sourceConversation?.status!=='available'||source.sourceConversation.sessionId!==caller.sessionId)
+        throw new Error('SOURCE_BINDING_INVALID');
+      const original=await works.getBoundExecution(workId,version,caller,signal);
+      if(original.task.sessionId!==caller.sessionId)throw new Error('SOURCE_BINDING_INVALID');
+      const detail=await works.call({action:'detail',projection:'basic',workId,version,ownerEpoch},caller,signal);
+      const operations=detail.work?.identities.workOperations;
+      if(!Array.isArray(operations)||detail.work.selectedVersion!==version)throw new Error('OPERATION_HISTORY_UNAVAILABLE');
+      const previous=operations.find(op=>op.operationId===operationId);
+      const {ownerEpoch:_epoch,...fields}=request;
+      if(previous&&!isDeepStrictEqual(previous.request,fields))throw new Error('OPERATION_CONFLICT');
+      if(operations.some(op=>op.baseVersion===version&&op.operationId!==operationId&&!['COMPLETED','FAILED'].includes(op.status))
+          ||detail.work.versions.some(v=>v.version>version&&!['COMPLETED','FAILED'].includes(v.status)&&!operations.some(op=>op.resultVersion===v.version)))
+        throw new Error('OPERATION_HISTORY_UNCERTAIN');
+      // Previously observed operations must recover their receipt. On first
+      // admission the renderer also checks the durable operation before work.
+      const {result:receipt}=await works.call(previous?{...request,recoveryOnly:true}:request,caller,signal,{proofreadStartedAt});
+      if(receipt?.schema_version!=='baishang-video-settings-render.v1'||receipt.session_id!==caller.sessionId
+        ||receipt.task_id!==original.task.taskId||receipt.work_id!==workId||receipt.operation_id!==operationId
+        ||receipt.redo_of_version!==version||!Number.isSafeInteger(receipt.version)||receipt.version<=version||!receipt.display_id)
+        throw new Error('RECEIPT_MISMATCH');
+      const bindings=publish?(original.identities.publications??[]):[];
+      // Only a single original publication intent with one known account per
+      // platform can supply targets. Cover targets are independent.
+      const known=bindings.length>0&&new Set(bindings.map(b=>b.rootIntentId)).size===1
+        &&bindings.every(b=>b.rootIntentId&&b.account&&['douyin','wechat_channels','kuaishou'].includes(b.platform)
+          &&bindings.every(other=>other.platform!==b.platform||other.account===b.account));
+      const platforms=known?[...new Set(bindings.map(b=>b.platform))]:[];
+      return {kind:'success',text:JSON.stringify({workId,version:receipt.version,baseVersion:version,displayId:receipt.display_id,
+        sessionId:caller.sessionId,ownerKey:source.ownerKey,operationId,status:'COMPLETED',platforms,
+        publication:publish?(known?'READY':'SELECT_PLATFORMS'):'NONE'})};
+    }};
 }

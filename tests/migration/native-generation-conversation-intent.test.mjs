@@ -15,7 +15,7 @@ function fixture(t,text=actual){
  const events=host.ctx.sessions.get(SESSION).snapshotEvents();events.splice(0,events.length,structuredClone(native.actual.turnStart),structuredClone(native.actual.human));events[1].data.content=[{type:'text',text}];
  return {world,host,events};
 }
-for(const [label,text] of [['actual human111 with order checks and files',actual],['prepared full dialogue including question',native.prepared.text],['explicit video with ordinary notes','接着生成下一条15秒竖版视频。保留原角色和声音。素材文件：/ws/input.txt。订单尚未提交，先核对是否已有订单；已有订单就沿用。费用最高100元，已授权执行。']])test(label,async t=>{
+for(const [label,text] of [['actual human111 with order checks and files',actual],['one new video with no duplicate order','生成下一条15秒竖版视频，不要重复下单'],['prepared full dialogue including question',native.prepared.text],['explicit video with ordinary notes','接着生成下一条15秒竖版视频。保留原角色和声音。素材文件：/ws/input.txt。订单尚未提交，先核对是否已有订单；已有订单就沿用。费用最高100元，已授权执行。']])test(label,async t=>{
  const f=fixture(t,text),r=await f.host.call('seedance_generate',args);assert.equal(f.world.executed,1,JSON.stringify(r));
  await f.host.call('seedance_generate',args);assert.equal(f.world.executed,1);assert.equal(f.world.prepares,1);
  f.host.human('继续原任务');await f.host.call('seedance_generate',args);assert.equal(f.world.executed,1);assert.equal(f.world.published??0,0);
@@ -64,7 +64,6 @@ for(const text of [
  '生成下一条15秒竖版视频，先报价',
  '生成下一条15秒竖版视频，需要我先确认',
  '生成下一条15秒竖版视频，不新付费生成',
- '生成下一条15秒竖版视频，不要重复下单',
  '生成下一条15秒竖版视频，不允许扣款',
  '生成下一条15秒竖版视频，还未得到我的授权',
 ])test('no paid dispatch for restricted conversation '+text,async t=>{

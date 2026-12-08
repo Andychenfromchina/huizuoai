@@ -236,7 +236,7 @@ export function WorkspacePickFlow({
       openDirectoryFlow()
       return
     }
-    onPick(id as WorkspaceId)
+    void connectPickedSession(id as WorkspaceId)
   }
 
   return (

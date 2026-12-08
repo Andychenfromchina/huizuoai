@@ -59,8 +59,8 @@ export const PLATFORM_REGISTRY = Object.freeze({
       implementedSchedules: Object.freeze(['IMMEDIATE', 'TWENTY_FOUR_HOURS_LATER_ASIA_SHANGHAI', 'ONE_CALENDAR_MONTH_LATER_ASIA_SHANGHAI']),
     }),
     copyLimits: copyLimits({
-      // HuiZuo policy counts user-perceived characters without rewriting the title.
-      short_title: { min: 6, max: 16, unit: 'grapheme', source: 'huizuo-product-confirmed-2026-11-27' },
+      // Six visible characters minimum; the compose field weights the upper limit separately.
+      short_title: { min: 6, max: 16, unit: 'wechat_title', source: 'wechat-compose-field-confirmed-2026-11-28' },
       description: { max: 2000, source: OFFICIAL }, topic_count: OPEN, topic_length: OPEN,
     }),
     loadDriver: async options => (await import('./adapters/wechat-channels.js')).createWechatChannelsDriver(options),

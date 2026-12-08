@@ -1,0 +1,93 @@
+{
+  "provenance": "受控源码回归，T2 原 serial-delivery.spec.ts 的 plain read with an ordinary local tool。只读抓取该测试实际落盘的 JSONL 与 schedule.json；此记录与 5923 正式午间第 79 轮各自留存。",
+  "sessionId": "noon-shared-session",
+  "record": {
+    "scheduledAt": "2026-12-01T04:00:00.000Z",
+    "deliveredAt": "2026-12-01T04:00:00.000Z",
+    "messageId": "25debd76-5a49-4426-a913-c1533208eb02",
+    "targetSessionId": "noon-shared-session",
+    "prompt": "只读查阅视频号后台",
+    "version": "32f263e6ab854cf0e00f47e4f0f2644bc1157d1e08688de0027daee4a1caccc0"
+  },
+  "catalog": {
+    "id": "schedule-ff1627e8-9766-4f21-8aef-70dcf8af3031",
+    "kind": "rrule",
+    "title": "六小时查阅",
+    "prompt": "只读查阅视频号后台",
+    "rrule": "DTSTART;TZID=Asia/Shanghai:20261130T180000\nRRULE:FREQ=HOURLY;INTERVAL=6",
+    "scheduledAt": "2026-12-01T10:00:00.000Z",
+    "target": {
+      "kind": "session",
+      "sessionId": "noon-shared-session"
+    },
+    "status": "active",
+    "involvedSessionIds": [
+      "noon-shared-session"
+    ],
+    "createdAt": "2026-12-01T02:55:00.000Z",
+    "updatedAt": "2026-12-01T04:00:00.000Z",
+    "lastDelivery": {
+      "scheduledAt": "2026-12-01T04:00:00.000Z",
+      "deliveredAt": "2026-12-01T04:00:00.000Z",
+      "messageId": "25debd76-5a49-4426-a913-c1533208eb02",
+      "targetSessionId": "noon-shared-session"
+    }
+  },
+  "events": [
+    {
+      "type": "agent/inbox/spliced",
+      "seq": 40,
+      "time": 1796097600000,
+      "data": {
+        "target": "next-turn",
+        "start": 0,
+        "inserted": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"schedule_id\":\"schedule-ff1627e8-9766-4f21-8aef-70dcf8af3031\",\"occurrence_at\":\"2026-12-01T04:00:00.000Z\",\"occurrence_at_local\":\"2026-12-01T12:00:00+08:00\",\"reminder_prompt\":\"只读查阅视频号后台\"}]"
+              }
+            ],
+            "source": {
+              "kind": "schedule"
+            },
+            "role": "user",
+            "id": "25debd76-5a49-4426-a913-c1533208eb02"
+          }
+        ]
+      }
+    },
+    {
+      "type": "turn/start",
+      "seq": 41,
+      "time": 1796097600000,
+      "data": {
+        "turn": 3
+      }
+    },
+    {
+      "type": "agent/inbox/spliced",
+      "seq": 42,
+      "time": 1796097600000,
+      "data": {
+        "target": "next-turn",
+        "start": 0,
+        "removedCount": 1,
+        "inserted": []
+      }
+    },
+    {
+      "type": "turn/end",
+      "seq": 43,
+      "time": 1796097600000,
+      "data": {
+        "turn": 3,
+        "reason": {
+          "kind": "blocked",
+          "code": "SCHEDULE_PLATFORM_ACCOUNT_UNBOUND"
+        }
+      }
+    }
+  ]
+}

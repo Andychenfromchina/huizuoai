@@ -23,5 +23,8 @@
     {
       "path": "../../util/atomic-write"
     }
+  ],
+  "exclude": [
+    "src/client"
   ]
 }

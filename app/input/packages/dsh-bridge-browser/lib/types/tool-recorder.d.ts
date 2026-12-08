@@ -1,28 +1,26 @@
 /**
  * Append-only, payload-redacted tool lifecycle evidence for the Browser bridge.
  *
- * The recorder intentionally stores ownership/provenance metadata and outcome
+ * The recorder intentionally stores session and browser claim identifiers and outcome
  * codes, never tool arguments or page/model payloads. A recorder failure is
  * handled by BridgeServer as a fail-closed transport failure.
  */
-import type { BrowserProvenanceRef } from './protocol.ts';
-export interface ToolCallRecord {
+import type { BrowserActionTarget } from './protocol.ts';
+export interface ToolCallRecord extends BrowserActionTarget {
     type: 'tool.call';
     id: string;
     name: string;
     expiresAt: number;
     recordedAt: number;
     sessionId?: string;
-    provenance?: BrowserProvenanceRef;
 }
-export interface ToolResultRecord {
+export interface ToolResultRecord extends BrowserActionTarget {
     type: 'tool.result';
     id: string;
     ok: boolean;
     recordedAt: number;
     sessionId?: string;
     code?: string;
-    provenance?: BrowserProvenanceRef;
 }
 export type ToolLifecycleRecord = ToolCallRecord | ToolResultRecord;
 export interface ToolRecorder {

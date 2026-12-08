@@ -115,6 +115,16 @@ describe('normalizeStdout', () => {
     })
   })
 
+  it('scrubs URI-encoded cwd spellings in file URLs', () => {
+    const encodedCtx: NormalizeContext = { sessionIds: [], cwd: '/tmp/汇作 AI' }
+    const raw = JSON.stringify({
+      jsonrpc: '2.0', method: 'session/update',
+      params: { uri: `file://${encodeURI(encodedCtx.cwd)}/cua-runtime/lib/bridge.js` },
+    })
+    const frame = JSON.parse(normalizeStdout(raw, encodedCtx)) as { params: { uri: string } }
+    expect(frame.params.uri).toBe('file://{{cwd}}/cua-runtime/lib/bridge.js')
+  })
+
   it('scrubs every filesystem spelling of the cwd longest-first', () => {
     const longCwd = String.raw`C:\Users\runneradmin\AppData\Local\Temp\acp-snapshot`
     const aliasedCtx: NormalizeContext = {
@@ -1079,6 +1089,22 @@ describe('tokenizeSessionFixtureCwd', () => {
     expect(out).toContain('wrote {{cwd}}/proof.txt')
     expect(out).not.toContain('/private{{cwd}}')
     expect(tokenizeSessionFixtureCwd(out)).toBe(out)
+  })
+
+  it('retains only the recorded workspace when a refresh has already stabilized the session header', () => {
+    const cwd = '/tmp/acp-snap-cwd-fixture'
+    const resolved = '/real/tmp/acp-snap-cwd-fixture'
+    const actual = resolved + '/escalated.md'
+    const unrelated = '/elsewhere/acp-snap-cwd-fixture/other.md'
+    const fixture = [
+      JSON.stringify({ type: 'session', cwd: '{{cwd}}' }),
+      JSON.stringify({ type: 'tool/result', data: {
+        meta: { path: actual },
+        message: { content: [{ type: 'text', text: '<path>' + actual + '</path> ' + unrelated }] },
+      } }),
+    ].join('\n')
+    const result = tokenizeSessionFixtureCwd(fixture, [cwd, resolved])
+    expect(result).toBe(fixture.replaceAll(actual, '{{cwd}}/escalated.md'))
   })
 
   it('rejects a log without a session cwd', () => {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** The task tab renders the one task its navigation parameters name. */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -88,6 +89,7 @@ function mount(
   overrides: Partial<ScheduleTaskTabProps> = {},
 ) {
   const editor = createEditorStore().create()
+  const member = createSnapshotStore({ allowed: true, ownerKey: 'member-5923', generation: '1' })
   // Model the source: a first read is unsettled, and only a successful read
   // settles the snapshot and advances its revision. A refresh and a failure keep
   // both, which is what separates "no answer yet" from "the last answer stands".
@@ -100,7 +102,7 @@ function mount(
   }
   const info = params === RESTORED ? tabInfo(undefined, 0) : tabInfo(params)
   const props = {
-    useStore: bindSnapshotSelector(editor), actions: editor.actions,
+    useStore: bindSnapshotSelector(editor), actions: editor.actions, useChannelMember: bindSnapshotSelector(member),
     sessionId: SESSION,
     useTabInfo: () => info,
     useSessions: <T,>(select: (value: SessionListState) => T): T => select(sessionState),
@@ -139,7 +141,7 @@ function mount(
   const mountRetries = vi.mocked(props.onRetry).mock.calls.map(call => call[0])
   vi.mocked(props.onRetry).mockClear()
   return {
-    props, view, mountRetries,
+    props, view, mountRetries, member,
     bindings: props.taskBindings,
     /** Render one catalog snapshot over the mounted tab. */
     show(next: CatalogSnapshot<Entry>) {
@@ -168,6 +170,148 @@ function boundTo(id: ScheduleId): TaskTabBindings {
   bindings.write(SESSION, TAB, { sessionId: SESSION, id })
   return bindings
 }
+
+describe('Channels target account in the original task tab', () => {
+  type Load = NonNullable<ScheduleTaskTabProps['loadChannelsAccount']>
+  type Reply = Awaited<ReturnType<Load>>
+  const plan = { ...at, id: 'schedule-7b3dc50c-1bb0-4114-b779-c44cd2182862' as ScheduleId,
+    title: '视频号每6小时只读查阅保活', prompt: '用 platform_publish_status_read 只读查阅 wechat_channels。' }
+  const [first, second] = [
+    { accountId: 'sphTestAccount001', displayName: '同名测试账号' },
+    { accountId: 'sphTestAccount002', displayName: '同名测试账号' },
+  ] as const
+  const origin = { id: plan.id, sessionId: SESSION }
+  const version = 'a'.repeat(64)
+  const bindingRevision = '5fab3418-1d62-4bb4-8e9a-644d295da15f'
+  const unbound = { status: 'ready', version, bindingRevision: null, boundAccount: null } as const
+  const bound = { status: 'ready', version, bindingRevision, boundAccount: second } as const
+
+  it('confirms one selected stable id, shows the independent readback and reloads that account in the restored tab', async () => {
+    const confirmation = Promise.withResolvers<Reply>()
+    const readback = Promise.withResolvers<Reply>()
+    let confirmed = false
+    let reopened = false
+    const load = vi.fn<Load>(async (request) => {
+      if (request.action === 'confirm') {
+        confirmed = true
+        return confirmation.promise
+      }
+      if (request.action === 'candidates') return { ok: true, value: { ...unbound, candidates: [first, second] } }
+      if (reopened) return { ok: true, value: bound }
+      return confirmed ? readback.promise : { ok: true, value: unbound }
+    })
+    const harness = mount({ records: [plan] }, origin, zh, sessions, { loadChannelsAccount: load })
+    expect(screen.getByRole('heading', { name: plan.title })).toBeTruthy()
+    await screen.findByText('尚未绑定查阅账号')
+    expect(load.mock.calls.map(([request]) => request)).toEqual([{ action: 'view', ...origin }])
+    fireEvent.click(screen.getByRole('button', { name: '选择查阅账号' }))
+    const choice = await screen.findByRole<HTMLSelectElement>('combobox', { name: '查阅账号' })
+    const option = (id: string) => within(choice).getByRole('option', { name: new RegExp(id) })
+    await waitFor(() => {
+      expect(option(second.accountId).textContent).toContain(second.displayName)
+    })
+    expect(option(first.accountId).textContent).toContain(first.displayName)
+    expect(choice.value).toBe('')
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: '确认绑定' })
+    expect(save.disabled).toBe(true)
+    expect(load.mock.calls.map(([request]) => request)).toEqual([
+      { action: 'view', ...origin }, { action: 'candidates', ...origin, expectedVersion: version },
+    ])
+    fireEvent.change(choice, { target: { value: second.accountId } })
+    expect(load.mock.calls).toHaveLength(2)
+    fireEvent.click(save)
+    fireEvent.click(save)
+    expect(load.mock.calls.slice(2).map(([request]) => request)).toEqual([
+      { action: 'confirm', ...origin, expectedVersion: version, expectedBindingRevision: null, accountId: second.accountId },
+    ])
+    // The Host emits schedule/changed before it acknowledges the write. Its catalog refresh keeps this definition.
+    harness.update({ records: [plan], status: 'loading' })
+    harness.update({ records: [{ ...plan }], status: 'ready' })
+    expect(load.mock.calls.map(([request]) => request.action)).toEqual(['view', 'candidates', 'confirm'])
+    await act(async () => { confirmation.resolve({ ok: true, value: bound }) })
+    expect(load.mock.calls[3]?.[0]).toEqual({ action: 'view', ...origin })
+    expect(screen.queryByText(/已绑定/)).toBeNull()
+    await act(async () => { readback.resolve({ ok: true, value: bound }) })
+    const saved = await screen.findByText(/已绑定/)
+    expect(load.mock.calls.map(([request]) => request.action)).toEqual(['view', 'candidates', 'confirm', 'view'])
+    expect(saved.parentElement?.textContent).toContain(second.accountId)
+    harness.view.unmount()
+    reopened = true
+    const previousReads = load.mock.calls.filter(([request]) => request.action === 'view').length
+    mount({ records: [plan] }, RESTORED, zh, sessions, { loadChannelsAccount: load, taskBindings: harness.bindings })
+    expect((await screen.findByText(/已绑定/)).parentElement?.textContent).toContain(second.accountId)
+    expect(load.mock.calls.filter(([request]) => request.action === 'view')).toHaveLength(previousReads + 1)
+    expect(load.mock.calls.filter(([request]) => request.action === 'candidates')).toHaveLength(1)
+    expect(load.mock.calls.filter(([request]) => request.action === 'confirm')).toHaveLength(1)
+  })
+
+  it.each(['conflict', 'unconfirmed readback', 'another plan version'] as const)('keeps the proposed account unsaved after %s', async (failure) => {
+    let confirmed = false
+    const anotherVersion = { ...bound, version: 'b'.repeat(64) }
+    const load = vi.fn<Load>(async (request) => {
+      if (request.action === 'view') return { ok: true, value: failure === 'another plan version' && confirmed ? anotherVersion : unbound }
+      if (request.action === 'candidates') return { ok: true, value: { ...unbound, candidates: [second] } }
+      confirmed = true
+      if (failure === 'conflict') return { ok: true, value: { status: 'conflict' } }
+      return { ok: true, value: failure === 'another plan version' ? anotherVersion : bound }
+    })
+    mount({ records: [plan] }, origin, zh, sessions, { loadChannelsAccount: load })
+    fireEvent.click(await screen.findByRole('button', { name: '选择查阅账号' }))
+    const onlyOption = await screen.findByRole('option', { name: new RegExp(second.accountId) })
+    const choice = screen.getByRole<HTMLSelectElement>('combobox', { name: '查阅账号' })
+    expect(onlyOption.textContent).toContain(second.displayName)
+    expect(choice.value).toBe('')
+    fireEvent.change(choice, { target: { value: second.accountId } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认绑定' })) })
+    expect(load.mock.calls.filter(([request]) => request.action === 'confirm')).toHaveLength(1)
+    if (failure !== 'conflict') {
+      expect(load.mock.calls.filter(([request]) => request.action === 'view')).toHaveLength(2)
+      expect(screen.getByText(zh['channelsAccount.unconfirmed'])).toBeTruthy()
+    }
+    expect(screen.queryByText(/已绑定/)).toBeNull()
+  })
+
+  it.each(['member', 'plan version'] as const)('discards the previous bound account and its pending candidates when the %s changes', async (change) => {
+    const oldCandidates = Promise.withResolvers<Reply>()
+    const newView = Promise.withResolvers<Reply>()
+    let views = 0
+    const load = vi.fn<Load>(async (request) => {
+      if (request.action === 'view') return ++views === 1 ? { ok: true, value: bound } : newView.promise
+      return oldCandidates.promise
+    })
+    const harness = mount({ records: [plan] }, origin, zh, sessions, { loadChannelsAccount: load })
+    expect((await screen.findByText(/已绑定/)).parentElement?.textContent).toContain(second.accountId)
+    expect(load.mock.calls.map(([request]) => request.action)).toEqual(['view'])
+    fireEvent.click(screen.getByRole('button', { name: '更换查阅账号' }))
+    await waitFor(() => {
+      expect(load.mock.calls.map(([request]) => request.action)).toContain('candidates')
+    })
+    if (change === 'member') act(() => { harness.member.set({ allowed: true, ownerKey: 'another-member', generation: '2' }) })
+    else harness.update({ records: [{ ...plan, updatedAt: '2026-12-01T04:01:00.000Z' }], status: 'ready' })
+    await waitFor(() => {
+      expect(views).toBe(2)
+    })
+    expect(screen.queryByText(/已绑定/)).toBeNull()
+    await act(async () => {
+      newView.resolve({ ok: true, value: { status: 'not_applicable' } })
+      oldCandidates.resolve({ ok: true, value: { ...bound, candidates: [first, second] } })
+    })
+    expect(screen.queryByText(/已绑定/)).toBeNull()
+    expect(screen.queryByRole('combobox', { name: '查阅账号' })).toBeNull()
+    expect(load.mock.calls.every(([request]) => request.action !== 'confirm')).toBe(true)
+  })
+
+  it('keeps the account action out of a production task when the Host reports it is not a read plan', async () => {
+    const production = { ...at, title: '剪辑成片并发布到视频号', prompt: '剪辑并发布到视频号' }
+    const load = vi.fn<Load>(async () => ({ ok: true, value: { status: 'not_applicable' } }))
+    mount({ records: [production] }, { id: production.id, sessionId: SESSION }, zh, sessions, { loadChannelsAccount: load })
+    await act(async () => {})
+    expect(screen.getByRole('heading', { name: production.title })).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: '查阅账号' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '确认绑定' })).toBeNull()
+    expect(load.mock.calls.map(([request]) => request)).toEqual([{ action: 'view', id: production.id, sessionId: SESSION }])
+  })
+})
 
 describe.each([['English', en], ['Chinese', zh]] as const)('task tab body in %s', (_name, dictionary) => {
   it('opens stored weekly controls immediately and restores them after viewing records', () => {

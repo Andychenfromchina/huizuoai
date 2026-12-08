@@ -1573,6 +1573,30 @@ describe('WorkspaceBrowser', () => {
     }
   })
 
+  it('removes the old title on the first empty list and keeps its late search snippet off screen', async () => {
+    const response = Promise.withResolvers<Awaited<ReturnType<WorkspaceBrowserProps['searchSessions']>>>()
+    const searchSessions = vi.fn(() => response.promise)
+    const b = mount({
+      searchSessions,
+      useSessions: hook(sessionState([summary('a', 1, { displayTitle: 'Match in A' })])),
+    })
+    fireEvent.change(screen.getByPlaceholderText('搜索会话名称'), { target: { value: 'Match' } })
+    expect(screen.getByText('Match in A')).toBeTruthy()
+    await waitFor(() => {
+      expect(searchSessions).toHaveBeenCalledOnce()
+    })
+    rerender(b, { useSessions: hook(sessionState([])) })
+    expect(screen.queryByText('Match in A')).toBeNull()
+    rerender(b, { useSessions: hook(sessionState([summary('b', 2, { displayTitle: 'Match in B' })])) })
+    await act(async () => {
+      response.resolve({ items: [{ sessionId: sid('a'), snippet: 'Private content from A' }], hasMore: false })
+      await response.promise
+    })
+    expect(screen.getByText('Match in B')).toBeTruthy()
+    expect(screen.queryByText('Match in A')).toBeNull()
+    expect(screen.queryByText('Private content from A')).toBeNull()
+  })
+
   it('waits for authoritative Workspace membership before revealing a grouped search result', async () => {
     const sessions = sessionState([
       summary('newest-1', 6),

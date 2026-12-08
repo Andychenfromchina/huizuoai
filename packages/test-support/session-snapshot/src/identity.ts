@@ -104,6 +104,17 @@ export function redactSessionSnapshotIds(logs: readonly string[]): string[] {
   }
   for (const log of parsed) {
     for (const record of log.records) {
+      if (isRecord(record.data)) {
+        const trace = record.type === 'assistant/message' || record.type === 'assistant/attempt'
+          ? record.data.requestTrace : record.type === 'request/images' || record.type === 'request/phases' ? record.data : undefined
+        if (isRecord(trace) && typeof trace.attemptId === 'string' && typeof trace.sessionId === 'string') {
+          const owner = tokenByValue.get(trace.sessionId)
+          if (owner !== undefined && trace.attemptId.startsWith(trace.sessionId + ':')) {
+            const ordinal = trace.attemptId.slice(trace.sessionId.length + 1)
+            if (/^[1-9]\d*$/u.test(ordinal)) tokenByValue.set(trace.attemptId, owner + ':' + ordinal)
+          }
+        }
+      }
       if (record.type === 'feedback/message-put' && isRecord(record.data) && isRecord(record.data.item)) {
         claim(record.data.item.version, 'id')
       }

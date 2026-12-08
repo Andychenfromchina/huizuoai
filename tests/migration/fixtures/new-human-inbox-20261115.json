@@ -1,0 +1,61 @@
+{
+  "description": "Native turn 28 inbox insertion/claim followed by pre-step blocked. Content is task instruction, no credential.",
+  "events": [
+    {
+      "type": "agent/inbox/spliced",
+      "seq": 1021,
+      "time": 1794676937034,
+      "data": {
+        "target": "next-turn",
+        "start": 0,
+        "inserted": [
+          {
+            "content": [
+              {
+                "type": "text",
+                "text": "制作原作品202611140002的新版本。必须以第1版为基线：redoOfVersion=1，不能选择第2版（第2版只有封面，没有校对输入）。请只执行下面这次 produce_video 调用，四个顶层参数都要保留：\n{\"newVersion\":true,\"redoOfVersion\":1,\"subtitleFixes\":[{\"wordIndex\":54,\"to\":\"商\"},{\"wordIndex\":87,\"to\":\"商\"},{\"wordIndex\":102,\"to\":\"商\"},{\"wordIndex\":98,\"to\":\"广\"},{\"wordIndex\":99,\"to\":\"州\"}]}\n沿用第1版原选段、音轨、时长和已保存封面规则，不发布。不是查询原失败操作；这是新人工请求的新版本修订。完成后核对只改五个词，返回新视频与封面。"
+              }
+            ],
+            "source": {
+              "kind": "user",
+              "rpcId": "9f6a411a-e070-4c6d-8105-c1f48cfc3a0c",
+              "clientTimeZone": "Asia/Shanghai"
+            },
+            "role": "user",
+            "id": "0d3381ed-f494-4aa3-ab04-fa176ecc7c75"
+          }
+        ]
+      }
+    },
+    {
+      "type": "turn/start",
+      "seq": 1022,
+      "time": 1794676937035,
+      "data": {
+        "turn": 28
+      }
+    },
+    {
+      "type": "agent/inbox/spliced",
+      "seq": 1023,
+      "time": 1794676937035,
+      "data": {
+        "target": "next-turn",
+        "start": 0,
+        "removedCount": 1,
+        "inserted": []
+      }
+    },
+    {
+      "type": "turn/end",
+      "seq": 1024,
+      "time": 1794676937094,
+      "data": {
+        "turn": 28,
+        "reason": {
+          "kind": "blocked"
+        }
+      }
+    }
+  ]
+}

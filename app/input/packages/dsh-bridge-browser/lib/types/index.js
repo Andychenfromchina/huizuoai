@@ -24,7 +24,7 @@ import { BridgeServer } from "./server.js";
 import { JsonlToolRecorder } from "./tool-recorder.js";
 import { BrowserContextInjector } from "./browser-context.js";
 import { registerBrowserTools } from "./tools.js";
-import { BROWSER_PROVENANCE_CAPABILITY, BRIDGE_CONFIG_PATH, BRIDGE_PATH, DEFAULT_SNAPSHOT_MAX_CHARS, MIN_SNAPSHOT_MAX_CHARS, } from "./protocol.js";
+import { createBridgeCaps, BRIDGE_CONFIG_PATH, BRIDGE_PATH, DEFAULT_SNAPSHOT_MAX_CHARS, MIN_SNAPSHOT_MAX_CHARS, } from "./protocol.js";
 import { withSessionDeferral } from "./session-deferral.js";
 import { withSessionWorkspace } from "./session-workspace.js";
 import { purgeSessionFiles, SessionPurgeError } from "./session-purge.js";
@@ -163,13 +163,8 @@ function mountBridge(ctx, resolved, tokenRes, hostApi) {
             browserTargetIdentity,
             api,
             toolTimeoutMs: resolved.toolTimeoutMs,
-            caps: {
-                textOnly: true,
-                snapshotMaxChars: resolved.snapshotMaxChars,
-                maxInteractiveItems: resolved.maxInteractiveItems,
-                provenance: BROWSER_PROVENANCE_CAPABILITY,
-            },
-            provenanceRequired: true,
+            caps: createBridgeCaps(resolved.snapshotMaxChars, resolved.maxInteractiveItems),
+            tabClaimRequired: true,
             toolRecorder: new JsonlToolRecorder(TOOL_LIFECYCLE_LOG),
             injectBrowserSnapshot: (sessionId, snapshot) => { browserContext.inject(sessionId, snapshot); },
             purgeSession,

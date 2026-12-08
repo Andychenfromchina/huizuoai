@@ -1,25 +1,27 @@
-# 参考媒体 rc.2 普通源码候选
+# Reference media rc.2 plain ESM source candidate
 
-本目录以 ROOT 批准的 P17 精确普通 ESM 为起点，适配 dsh 0.1.7-rc.2。输入和差异位于交付根目录的 INPUT-FREEZE.json / SOURCE-DELTA-PINS.json；这是独立源码候选，未安装或启动真实 Host。
+English | [中文](README.zh.md)
 
-## 本轮接线
+This directory adapts ROOT's approved, exact P17 plain ESM sources to dsh 0.1.7-rc.2. INPUT-FREEZE.json and SOURCE-DELTA-PINS.json at the delivery root identify the inputs and changes. This standalone source candidate has not been installed or started on a real Host.
 
-- Host 注入 tools、baishangLocalMaterials、attachments。每次操作从 T2 Host 单一来源 `baishangLocalMaterials.get('baishang-local-materials')?.root` 取素材根；不缓存另一个 root，不调用旧 settings.get，也不读取 Client mirror。
-- workspaceRoot 绑定调用会话 cwd；素材根由上述服务提供。缺失、变化或非法素材根拒绝；没有路径或 PATH 兜底。
-- 用 Cordis `ctx.effect` 在插件卸载时清空进程内引用。工具注册由原生 Tools 生命周期管理；这不构成在途 FFmpeg 取消或完整 Host 重启验收。
-- `enabledTools` 可从五个既有注册项中选择非空子集，缺省保持全部注册。独立子代理只登记其唯一 wrapper；当前 Tools 对本作用域注册项豁免 restriction，不能用全量注册加 allowlist 代替收窄注册。
-- 保留原 scope 授权：主会话无 parent/origin；子会话须 origin=subagent、delegationDepth=1、string parentSession，且实际 agent 的 effective Tools 仅包含当前 wrapper，definition 对象完全相同。rc.2 原生 Session 仍提供这些字段；不能从模型自报 role 授权。
+## Integration in this revision
 
-## 数据流和约束
+- The Host injects tools, baishangLocalMaterials and attachments. Every operation obtains the material root from the T2 Host's single source, `baishangLocalMaterials.get('baishang-local-materials')?.root`. It does not cache another root, call the old settings.get or read the Client mirror.
+- workspaceRoot is bound to the calling session's cwd. The service above supplies the material root. A missing, changed or invalid material root is rejected. There is no path or PATH fallback.
+- The plugin uses Cordis `ctx.effect` to clear in-process references on unload. Native Tools manages tool registrations. These checks do not establish that in-flight FFmpeg work is cancelled or that a complete Host restart works.
+- `enabledTools` can select a nonempty subset of the five existing registrations. The default registers all five. Each independent subagent registers only its own wrapper. Tools currently exempts registrations in its own scope from restrictions, so registering everything and adding an allowlist cannot narrow the effective registrations.
+- The existing scope checks apply. The main session has neither parent nor origin. A child must have origin=subagent, delegationDepth=1 and a string parentSession. The actual agent's effective Tools must contain only the current wrapper, with the identical definition object. Native rc.2 sessions still supply these fields. A role asserted by the model cannot grant access.
 
-主员工通过 baishang_media_prepare 绑定实际会话 cwd 相对规范路径或明确绝对路径的 MP4/MOV 与 SHA，或当前会话附件，或已结束的 guard local-exec 文件；三种方式互斥。reference、prompt、qc wrapper 仅消费同一父会话的 opaque 引用；主员工通过 baishang_media_export 取回工件。ASR 只导入已结束 run 的转录声明，不证明语音准确或同源真实性。
+## Data flow and constraints
 
-原有文件边界、held FD/身份/SHA 检查、禁止穿越/链接/敏感名称、输入上限、30 分钟与 256 引用上限、失败回滚、取消和进程清理均保留。mediaProcessesAllowed=false 在 reference/qc 开始前拒绝，不影响本地材料绑定。Host 重启、卸载清空引用，素材根变化需重新准备。
+The main employee uses baishang_media_prepare to bind an MP4/MOV file and its SHA from a canonical path relative to the actual session cwd or an explicit absolute path, an attachment in that session, or the local-exec output of a completed guard run. These three input modes are mutually exclusive. The reference, prompt and qc wrappers consume only opaque references from the same parent session. The main employee retrieves artifacts through baishang_media_export. ASR imports only the transcript declaration of a finished run. It does not establish transcription accuracy or source authenticity.
 
-../../../guard/lib/host-runs.js 保持原路径和 createHostRuns 合同，由 ROOT 供应实际 guard，包不复制 guard。依赖精确 @baishang-ai/dsh-media-runtime-darwin-arm64@0.1.2-ffmpeg8.0.3.openh264-candidate.1，由 T5 按 SUPPLY-PINS.json 供应同 SHA 文件。没有 Homebrew、系统 PATH 或联网下载后备。当前二进制范围为 macOS arm64；本轮只核资源 pins，不执行或重建二进制。
+Existing file boundaries, held file descriptor, identity and SHA checks remain in effect, as do traversal, link and sensitive-name restrictions, input limits, the 30-minute lifetime and 256-reference cap, failure rollback, cancellation and process cleanup. mediaProcessesAllowed=false rejects reference and qc before they start and does not affect local material binding. Host restart or plugin unload clears references. A changed material root requires preparation again.
 
-## 本轮验证及限制
+../../../guard/lib/host-runs.js keeps its path and createHostRuns contract. ROOT supplies the actual guard separately. T5 supplies the exact @baishang-ai/dsh-media-runtime-darwin-arm64@0.1.2-ffmpeg8.0.3.openh264-candidate.1 files with the SHA values from SUPPLY-PINS.json. There is no fallback to Homebrew, the system PATH or a network download. Binaries target macOS arm64. This round verified resource pins without executing or rebuilding the binaries.
 
-从交付根运行 `/usr/bin/python3 reference-delivery-review/reference/run-checks.py <新run名>`。固定 Node 24.19.0、OS 拒绝网络、独立 TMPDIR/DSH_HOME/DSH_AGENTS_HOME。scope 作者原 10 条断言仅改导入路径；另 2 条验证实际 native Loader/SystemPrompt/Tools/Scope 的注册/执行/卸载、动态素材根、能力拒绝和引用失效。使用合成会话和自造不可解码测试字节；guard import 是主动报错 fixture，media-runtime 模块已导入，但未调用 runtime resolver 或进程执行。最终 run-002 为 12/12 PASS，run-001 的 fixture inject 错误保留。
+## Verification and limits
 
-未复制旧包测试目录；随包旧 scripts 元数据不是本轮全量测试证明。架构测试会访问旧 preset，未运行。真实附件/ASR/FFmpeg、guard、模型 child、完整产品 Loader/Client、真实素材、provider、付费、结算和发布均 NOT_RUN。模型能力仍为操作员声明，paid_generation=NOT_CALLED；机器 QC 不提升 human_qc 或 publication 状态。
+Run `/usr/bin/python3 reference-delivery-review/reference/run-checks.py <新run名>` from the delivery root with Node 24.19.0, network access denied by the OS and isolated TMPDIR, DSH_HOME and DSH_AGENTS_HOME. Only import paths changed in the scope author's ten original assertions. Two further cases cover registration, execution and unload through native Loader/SystemPrompt/Tools/Scope, dynamic material roots, capability denial and invalidation of references. They use synthetic sessions and deliberately undecodable test bytes. The guard import is a fixture that deliberately throws. The media-runtime module was imported without invoking its resolver or starting a process. The final run-002 passed 12/12. The fixture injection error from run-001 is retained.
+
+The legacy package test directory was not copied. Its bundled script metadata does not establish full test coverage in this round. Architecture tests access the old preset and were not run. Real attachments, ASR, FFmpeg, guard, model child, complete product Loader/Client, real media, provider, payment, settlement and publication are all NOT_RUN. Model capabilities remain operator declarations and paid_generation=NOT_CALLED. Machine QC does not promote human_qc or publication status.

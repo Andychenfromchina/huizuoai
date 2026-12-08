@@ -1,9 +1,7 @@
 // R69 / UR-02, paid half (chat C, R69-PAID-PATH-CONTRACT.md §4.4 and §5.3): check the original before any resubmission,
 // and the daily reconciliation against Ark's task list. Pure: the network (Ark's List) and the clock are injected.
 //
-// A Create whose outcome is unknown is never resent automatically. An explicit model retry
-// uses the original durable identity and a dedicated UNKNOWN retry marker; each later submission
-// is recorded independently. Original reads still reconcile by the request's own seed (§5.3 rule 7).
+// Reconcile the original by its own seed. An UNKNOWN outcome cannot renew its Create allowance.
 import { createHash } from 'node:crypto';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;

@@ -269,13 +269,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     if (this.config.openAt === 'startup') await this._ensureReady(undefined)
   }
 
-  override async searchSessions(
-    request: SessionSearchRequest,
-    exec?: SessionSearchExecContext,
-  ): Promise<SessionSearchPage<SessionSearchHit>> {
-    this._assertSearchEnabled()
-    const normalized = normalizeSessionRequest(request, this.config)
-    const signal = exec?.signal
+  private _withSearchIndex<T>(signal: AbortSignal | undefined, read: (binding: PersistenceBinding) => T): Promise<T> {
     const captured = this._accessScope.capture(signal)
     const access = captured.restricted ? captured : undefined
     return this._serialized(signal, async () => {
@@ -284,6 +278,17 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       const persistenceBinding = await this._reconcile(signal, access)
       access?.assertCurrent()
       assertNotAborted(signal)
+      return read(persistenceBinding)
+    })
+  }
+
+  override async searchSessions(
+    request: SessionSearchRequest,
+    exec?: SessionSearchExecContext,
+  ): Promise<SessionSearchPage<SessionSearchHit>> {
+    this._assertSearchEnabled()
+    const normalized = normalizeSessionRequest(request, this.config)
+    return this._withSearchIndex(exec?.signal, (persistenceBinding) => {
       const generation = String(this._globalGeneration)
       const fingerprint = requestFingerprint(normalized)
       const offset = normalized.cursor === undefined
@@ -307,15 +312,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   ): Promise<SessionEventSearchPage> {
     this._assertSearchEnabled()
     const normalized = normalizeEventRequest(request, this.config)
-    const signal = exec?.signal
-    const captured = this._accessScope.capture(signal)
-    const access = captured.restricted ? captured : undefined
-    return this._serialized(signal, async () => {
-      await this._ensureReady(signal)
-      access?.assertCurrent()
-      const persistenceBinding = await this._reconcile(signal, access)
-      access?.assertCurrent()
-      assertNotAborted(signal)
+    return this._withSearchIndex(exec?.signal, (persistenceBinding) => {
       const target = this._targetObservation(normalized.sessionId, persistenceBinding)
       const fingerprint = requestFingerprint(normalized)
       const offset = normalized.cursor === undefined
@@ -514,7 +511,9 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       assertNotAborted(signal)
       const persistenceBinding = this._persistenceBinding
       const persistence = persistenceBinding.service
-      const initiallyLive = new Set(this.ctx.sessions.list().filter(session => !access || access.belongsTo(session.header)).map(session => session.id))
+      const initiallyLive = new Set(
+        this.ctx.sessions.list().filter(session => !access || access.belongsTo(session.header)).map(session => session.id),
+      )
       let persisted = new Map<SessionId, ObservedPersistedSession>()
       if (persistence !== undefined) {
         try {
@@ -541,7 +540,9 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
           assertNotAborted(signal)
           const afterSnapshots = await persistence.list(listOptions)
           assertNotAborted(signal)
-          const after = materializePersistenceSnapshots(access ? afterSnapshots.filter(row => access.belongsTo(row.header)) : afterSnapshots)
+          const after = materializePersistenceSnapshots(
+            access ? afterSnapshots.filter(row => access.belongsTo(row.header)) : afterSnapshots,
+          )
           if (!samePersistenceSnapshots(persisted, after)) continue
           if (this._persistenceBinding !== persistenceBinding) continue
         } catch (error: unknown) {

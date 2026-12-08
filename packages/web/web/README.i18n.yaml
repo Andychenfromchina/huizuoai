@@ -51,8 +51,8 @@
   en: d5cd4851d81892e6
   zh: 18266b0bc8b1d1ae
 /deepseek-ai-dsh-web/further-exploration:
-  en: 65bba2a79c267230
-  zh: a0782630bd093bf1
+  en: 4893fd2610259cdc
+  zh: f51efa24928eb629
 /deepseek-ai-dsh-web/model-experience:
   en: cbc7053cba173085
   zh: 73828c1f1ec82d50
@@ -68,3 +68,6 @@
 /deepseek-ai-dsh-web/known-limitations-and-deferred-work/dev-note/future-observing-provider-state:
   en: 855f97574a820579
   zh: 360ff6cd2ed82904
+/deepseek-ai-dsh-web/known-limitations-and-deferred-work/original-search-admission:
+  en: bedaea5f25c1d6d0
+  zh: 8343ad06a21872dc

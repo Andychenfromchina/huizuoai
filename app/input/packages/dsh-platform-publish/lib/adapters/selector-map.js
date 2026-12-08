@@ -533,7 +533,7 @@ export function createSelectorRuntime({ platform, loaded = null, evaluate = null
     return result;
   }
 
-  async function checkLandmarks(page, step, { timeoutMs = 15_000, pollMs = 250, signal = null, blockerError = null } = {}) {
+  async function checkLandmarks(page, step, { timeoutMs = 15_000, pollMs = 250, signal = null, blockerError = null, setReadWindow } = {}) {
     const definition = stepOf(step);
     const groups = (definition.landmarks ?? []).map(entry => (typeof entry === 'string' ? [entry] : entry.any));
     const blockers = definition.blockers ?? [];
@@ -543,7 +543,9 @@ export function createSelectorRuntime({ platform, loaded = null, evaluate = null
     let last = [];
     for (;;) {
       signal?.throwIfAborted?.();
+      setReadWindow?.(timeoutMs);
       last = await readTargets(page, step, names);
+      setReadWindow?.(0);
       const count = name => last.find(item => item.target === name)?.count ?? 0;
       const blocked = blockers.filter(name => count(name) > 0);
       if (blocked.length) {
@@ -591,11 +593,12 @@ export function createSelectorRuntime({ platform, loaded = null, evaluate = null
   }
 
   // In-page usage recorded by bound functions on this page (and its frames).
-  async function readInPage(page) {
+  async function readInPage(page, signal) {
     const out = {};
     let frames = [page];
     try { if (typeof page?.frames === 'function') frames = page.frames(); } catch { /* closed */ }
     for (const frame of frames) {
+      signal?.throwIfAborted();
       try {
         // Read and clear: each read takes only the matches made since the last one.
         const all = await pageEval(frame, key => { const k = Symbol.for(key), v = globalThis[k] || null; delete globalThis[k]; return v; }, USED_KEY);
@@ -604,8 +607,8 @@ export function createSelectorRuntime({ platform, loaded = null, evaluate = null
     }
     return out;
   }
-  async function collect(page) {
-    for (const [step, targets] of Object.entries(await readInPage(page))) for (const [target, value] of Object.entries(targets ?? {})) record(step, target, { ...value, source: 'IN_PAGE_RESOLVER' });
+  async function collect(page, signal) {
+    for (const [step, targets] of Object.entries(await readInPage(page, signal))) for (const [target, value] of Object.entries(targets ?? {})) record(step, target, { ...value, source: 'IN_PAGE_RESOLVER' });
     return evidence();
   }
 

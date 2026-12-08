@@ -10,7 +10,9 @@
 
 `RendererInput` 保留已核验的素材、样式、字体固定项和运行时身份。`RenderReceipt` 及其执行预留把观测到的结果绑定到原始输入。`RunReportEnvelope` 保留各阶段证据，不会把部分结果当作完整作品。
 
-生成后期的 `lockedDialogue` 是由 Host 固定的 `locked-dialogue.v2.json`，不是模型提供的替换剧本。本地渲染器保留原始 ASR 证据，只把追加的字幕和片段标记为 `SCRIPT_INFERRED`。`subtitle-coverage-report.v1.json` 记录渲染前后的语音区段覆盖情况、字幕来源和推定字幕提示；渲染后报告中的视频哈希绑定实际成片。
+生成后期的 `lockedDialogue` 是由 Host 固定的 `locked-dialogue.v2.json`，不是模型提供的替换剧本。本地渲染器保留原始 ASR 证据，只把追加的字幕和片段标记为 `SCRIPT_INFERRED`。`subtitle-coverage-report.v1.json` 记录渲染前后的语音区段覆盖情况、字幕来源及推定字幕提示；渲染后报告中的视频哈希绑定实际成片。
+
+Host 使用 `AuthoredCueRevisionProof`，将核验后的作者定时字幕修订绑定到父版预约、原修订操作及计算得到的字幕。作品台账确认绑定后才创建版本预约。该凭据仅在 Host 内传递。
 
 ## 共享编解码器
 
@@ -32,121 +34,133 @@ A single member-bound implementation backs settings UI and existing conversation
 
 ```ts cordis-catalog
 /**
-  * Queue capture retains the current member and settings revision; never Remote-configurable.
+* Queue capture retains the current member and settings revision; never Remote-configurable.
 Execute this operation through the member-owned video settings engine.
-  * @param args - forwarded method arguments
-  * @returns - ReturnType<VideoSettingsEngine['captureGenerationQueuePolicy']>
-  */
+* @param args - forwarded method arguments
+* @returns - ReturnType<VideoSettingsEngine['captureGenerationQueuePolicy']>
+*/
 captureGenerationQueuePolicy(...args: Parameters<VideoSettingsEngine['captureGenerationQueuePolicy']>): ReturnType<VideoSettingsEngine['captureGenerationQueuePolicy']>
 
 /**
-  * Fresh current-member queue preference; private Host method, never a Remote endpoint.
+* Fresh current-member queue preference; private Host method, never a Remote endpoint.
 Execute this operation through the member-owned video settings engine.
-  * @returns - ReturnType<VideoSettingsEngine['readGenerationConcurrency']>
-  */
+* @returns - ReturnType<VideoSettingsEngine['readGenerationConcurrency']>
+*/
 readGenerationConcurrency(): ReturnType<VideoSettingsEngine['readGenerationConcurrency']>
 
 /**
-  * Host-only current-member draft impact; no Remote method.
+* Host-only current-member draft impact; no Remote method.
 Execute this operation through the member-owned video settings engine.
-  * @param configId - generation-plan configuration identity
-  * @param captured - captured owner and current authority
-  * @returns - ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>
-  */
+* @param configId - generation-plan configuration identity
+* @param captured - captured owner and current authority
+* @returns - ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>
+*/
 readGenerationPlanImpact(configId: string, captured: { accountOwner: unknown; assertCurrent(): void }): ReturnType<VideoSettingsEngine['readGenerationPlanImpact']>
 
 /**
-  * Execute one current-member operation through the generated Remote namespace.
+* Execute one current-member operation through the generated Remote namespace.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param signal - caller cancellation for this operation
-  * @returns - Promise<VideoSettingsResponse>
-  */
+* @param request - exact operation request
+* @param signal - caller cancellation for this operation
+* @returns - Promise<VideoSettingsResponse>
+* @typertProjectResult
+*/
 @Remote call(request: VideoSettingsRequest, signal: AbortSignal): Promise<VideoSettingsResponse>
 
 /**
-  * Exact owned journal projection; no model-tool registration or task activation.
+* Exact owned journal projection; no model-tool registration or task activation.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param signal - caller cancellation for this operation
-  * @returns - Promise<RunReportEnvelope[]>
-  */
+* @param request - exact operation request
+* @param signal - caller cancellation for this operation
+* @returns - Promise<RunReportEnvelope[]>
+*/
 @Remote readRunReport(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>
 
 /**
-  * Trusted UI endpoint; intentionally absent from model tools.
+* Trusted UI endpoint; intentionally absent from model tools.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param signal - caller cancellation for this operation
-  * @returns - Promise<RunReportStopResult>
-  */
+* @param request - exact operation request
+* @param signal - caller cancellation for this operation
+* @returns - Promise<RunReportStopResult>
+*/
 @Remote stopRunReport(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>
 
 /**
-  * Fixed UI action; never a model tool.
+* Fixed UI action; never a model tool.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param signal - caller cancellation for this operation
-  * @returns - Promise<RunReportRegenerateResult>
-  */
+* @param request - exact operation request
+* @param signal - caller cancellation for this operation
+* @returns - Promise<RunReportRegenerateResult>
+*/
 @Remote regenerateRunReport(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>
 
 /**
-  * Explicit UI-only account read; no model tool and no automatic subscription.
+* Explicit UI-only account read; no model tool and no automatic subscription.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param signal - caller cancellation for this operation
-  * @returns - Promise<JsonValue>
-  */
+* @param request - exact operation request
+* @param signal - caller cancellation for this operation
+* @returns - Promise<JsonValue>
+*/
 @Remote readRunReportAccount(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>
 
 /**
-  * Private Host completion retains the original session and live work authority.
+* Private Host completion retains the original session and live work authority.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param caller - originating session or call identity
-  * @param control - cancellation and current-owner checks
-  * @returns - Promise<VideoSettingsResponse>
-  */
-async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: 'render' }>, caller: { sessionId: string }, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<VideoSettingsResponse>
+* @param request - exact operation request
+* @param caller - originating session or call identity
+* @param control - cancellation and current-owner checks
+* @returns - Promise<VideoSettingsResponse>
+*/
+async renderGenerationPostprocess(request: Extract<VideoSettingsRequest, { action: 'render' }>, caller: { sessionId: string }, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; restoreCoverFrameAdmission?: true }): Promise<VideoSettingsResponse>
 
 /**
-  * Existing Ark tool only: its real execution supplies the human source and call identity.
+* Existing Ark tool only: its real execution supplies the human source and call identity.
 Execute this operation through the member-owned video settings engine.
-  * @param args - forwarded method arguments
-  * @param exec - actual tool execution context
-  * @param control - cancellation and current-owner checks
-  * @returns - Promise<JsonValue>
-  */
+* @param args - forwarded method arguments
+* @param exec - actual tool execution context
+* @param control - cancellation and current-owner checks
+* @returns - Promise<JsonValue>
+*/
 prepareGeneration(args: Omit<GenerationPreparationRequest, 'task' | 'operationId'> | Omit<NamedGenerationPreparation, 'task' | 'operationId'>, exec: ToolExecution, control: { readHuman: () => unknown; rightsRoot?: string }): Promise<JsonValue>
 
 /**
-  * Work service supplies the stored version and its live grant lease.
+* Work service supplies the stored version and its live grant lease.
 Execute this operation through the member-owned video settings engine.
-  * @param request - exact operation request
-  * @param bound - exact work and execution binding
-  * @param caller - originating session or call identity
-  * @param control - cancellation and current-owner checks
-  * @returns - Promise<RenderReceipt>
-  */
-repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle' }>, bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<RenderReceipt>
+* @param request - exact operation request
+* @param bound - exact work and execution binding
+* @param caller - originating session or call identity
+* @param control - cancellation and current-owner checks
+* @returns - Promise<RenderReceipt>
+*/
+repairWork(request: Extract<VideoWorkActionRequest, { action: 'repair' | 'reviseSubtitle' }>, bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void>; readBase?(version: number): Promise<BoundVideoExecution> }): Promise<RenderReceipt>
 
 /**
-  * Safe word indices are read from the same stored inputs used by subtitle revision.
+* Safe word indices are read from the same stored inputs used by subtitle revision.
 Execute this operation through the member-owned video settings engine.
-  * @param bound - exact work and execution binding
-  * @param caller - originating session or call identity
-  * @param control - cancellation and current-owner checks
-  * @returns - Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>
-  */
+* @param bound - exact work and execution binding
+* @param caller - originating session or call identity
+* @param control - cancellation and current-owner checks
+* @returns - Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>
+*/
 proofreadWork(bound: BoundVideoExecution, caller: { sessionId: string } | undefined, control: { signal?: AbortSignal; assertCurrent(): Promise<void> }): Promise<{ sourceSha256: string; transcriptSha256s: string[]; words: WorkWord[] }>
 
 /**
-  * Host-only exact working-source authority; deliberately not a Remote method.
+* Host-only word-level read projection for a version sealed as authored whole sentences; deliberately
+* not a Remote method and never a model tool. The engine keeps the caller, assertCurrent,
+* readBase/readSourceSession and current-member checks, so this forwards the exact call shape the
+* Host adapter uses without widening any authority.
 Execute this operation through the member-owned video settings engine.
-  * @param args - forwarded method arguments
-  * @returns - ReturnType<VideoSettingsEngine['assertReportSource']>
-  */
+* @param args - forwarded method arguments
+* @returns - ReturnType<VideoSettingsEngine['authoredCueTimeline']>
+*/
+authoredCueTimeline(...args: Parameters<VideoSettingsEngine['authoredCueTimeline']>): ReturnType<VideoSettingsEngine['authoredCueTimeline']>
+
+/**
+* Host-only exact working-source authority; deliberately not a Remote method.
+Execute this operation through the member-owned video settings engine.
+* @param args - forwarded method arguments
+* @returns - ReturnType<VideoSettingsEngine['assertReportSource']>
+*/
 assertReportSource(...args: Parameters<VideoSettingsEngine['assertReportSource']>): ReturnType<VideoSettingsEngine['assertReportSource']>
 
 /**
@@ -178,7 +192,7 @@ App-owned adapters use the existing membership, upload, renderer and Host-run ow
 * @param signal - caller cancellation for this operation
 * @returns - Promise<RunReportStopResult>
 */
-stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>
+stopRunReport?(this: void, request: RunReportStopRequest, signal: AbortSignal): Promise<RunReportStopResult>
 
 /**
 * Host adapter for regenerateRunReport.
@@ -186,7 +200,7 @@ stopRunReport?(request: RunReportStopRequest, signal: AbortSignal): Promise<RunR
 * @param signal - caller cancellation for this operation
 * @returns - Promise<RunReportRegenerateResult>
 */
-regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>
+regenerateRunReport?(this: void, request: RunReportRegenerateRequest, signal: AbortSignal): Promise<RunReportRegenerateResult>
 
 /**
 * Host adapter for readRunReportAccount.
@@ -194,7 +208,7 @@ regenerateRunReport?(request: RunReportRegenerateRequest, signal: AbortSignal): 
 * @param signal - caller cancellation for this operation
 * @returns - Promise<JsonValue>
 */
-readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>
+readRunReportAccount?(this: void, request: RunReportAccountRequest, signal: AbortSignal): Promise<JsonValue>
 
 /**
 * Host adapter for readRunReport.
@@ -202,7 +216,7 @@ readRunReportAccount?(request: RunReportAccountRequest, signal: AbortSignal): Pr
 * @param signal - caller cancellation for this operation
 * @returns - Promise<RunReportEnvelope[]>
 */
-readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>
+readRunReport?(this: void, request: RunReportSelector, signal: AbortSignal): Promise<RunReportEnvelope[]>
 
 /**
 * Host adapter for asrPreparation.
@@ -212,7 +226,7 @@ readRunReport?(request: RunReportSelector, signal: AbortSignal): Promise<RunRepo
 * @param signal - caller cancellation for this operation
 * @returns - Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>
 */
-asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>
+asrPreparation?( input: JsonValue, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal ): Promise<AsrPreparationRecord | AsrPreparationRecord[] | null>
 
 /**
 * Host adapter for prepareSelectionFrames.
@@ -220,7 +234,7 @@ asrPreparation?(input: JsonValue, captured: CapturedOwner, caller?: Caller, sign
 * @param options - operation options
 * @returns - Promise<SelectionFrameEvidence>
 */
-prepareSelectionFrames?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; timestamps: number[] }, options: AsrControl & { assertFrameCommit(record: AsrPreparationRecord): Promise<void> }): Promise<SelectionFrameEvidence>
+prepareSelectionFrames?( input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; timestamps: number[] }, options: AsrControl & { assertFrameCommit(record: AsrPreparationRecord): Promise<void> } ): Promise<SelectionFrameEvidence>
 
 /**
 * Host adapter for prepareAsr.
@@ -228,7 +242,7 @@ prepareSelectionFrames?(input: { task: TaskRef; operationId: string; attemptId: 
 * @param options - operation options
 * @returns - Promise<AsrResult>
 */
-prepareAsr?(input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl): Promise<AsrResult>
+prepareAsr?( input: { task: TaskRef; operationId: string; attemptId: string; selection: AsrSelection; processing?: AsrProcessing }, options: AsrControl ): Promise<AsrResult>
 
 /**
 * Host adapter for recoverAsr.
@@ -236,7 +250,14 @@ prepareAsr?(input: { task: TaskRef; operationId: string; attemptId: string; sele
 * @param options - operation options
 * @returns - Promise<AsrResult>
 */
-recoverAsr?(record: AsrPreparationRecord, options: AsrControl & { failureOnly?: boolean }): Promise<AsrResult>
+recoverAsr?( record: AsrPreparationRecord, options: AsrControl & { failureOnly?: boolean; sealedSelectionRead?: boolean } ): Promise<AsrResult>
+
+/**
+ * Check the frozen ASR producer against the installed desktop media roles for a read.
+ * @param selection - The original operation's input and runtime pins.
+ * @returns Whether the input normalization and signed runtime pins match the recorded producer.
+ */
+canReadSealedSelection?(selection: AsrSelection): boolean
 
 /**
 * Host adapter for cancelAsr.
@@ -253,7 +274,7 @@ cancelAsr?(input: { task: TaskRef; operationId: string; attemptId: string }, cap
 * @param signal - caller cancellation for this operation
 * @returns - Promise<VideoWorksResponse>
 */
-works?(request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>
+works?(this: void, request: VideoWorksRequest, caller?: { sessionId: string }, signal?: AbortSignal): Promise<VideoWorksResponse>
 
 /**
 * Host adapter for generationReadiness.
@@ -264,12 +285,12 @@ works?(request: VideoWorksRequest, caller?: { sessionId: string }, signal?: Abor
 generationReadiness?(captured: CapturedOwner, control: { signal: AbortSignal }): Promise<GenerationReadiness>
 
 /**
-  * Explicit setup refresh; the Host owns dependency pins and the attachment storage root.
+* Explicit setup refresh; the Host owns dependency pins and the attachment storage root.
 Host adapter operation with explicit owner and input authority.
-  * @param captured - captured owner and current authority
-  * @param control - cancellation and current-owner checks
-  * @returns - Promise<MediaReadiness>
-  */
+* @param captured - captured owner and current authority
+* @param control - cancellation and current-owner checks
+* @returns - Promise<MediaReadiness>
+*/
 mediaReadiness?(captured: CapturedOwner, control: { signal: AbortSignal; assertCurrent(): void; directories: { materials: string | null; output: string | null } }): Promise<MediaReadiness>
 
 /**
@@ -285,12 +306,21 @@ captureOwner(): CapturedOwner
 captureGenerationOwner?(): CapturedOwner
 
 /**
-  * Host policy for transcript/WAV bytes, separate from trusted runtime/font pins.
+* Host policy for transcript/WAV bytes, separate from trusted runtime/font pins.
 Host adapter operation with explicit owner and input authority.
-  * @param path - allowed content-read path
-  * @returns - completion after this operation settles
-  */
-assertContentReadPath(path: string): void
+* @param path - allowed content-read path
+* @returns - completion after this operation settles
+ * @param options - Set directory when validating a directory instead of a content file.
+ */
+assertContentReadPath(path: string, options?: { directory?: boolean }): void
+
+/**
+* Accept a render dialogue pin only when the Host generation binding issued it for this request.
+* @param request - render request carrying lockedDialogue
+* @param caller - originating session or call identity
+* @returns - release for the accepted issue, called when the render settles
+*/
+assertGenerationDialogue(request: Extract<VideoSettingsRequest, { action: 'render' }>, caller?: Caller): Promise<() => void>
 
 /**
 * Host adapter for session.
@@ -316,7 +346,7 @@ resolveUpload(sessionId: string, receiptId: string, verifyBytes?: boolean): Prom
 * @param expected - exact operation input
 * @returns - Promise<import('./types.ts').EditedCover>
 */
-resolveEditedCover?(sessionId: string, receipts: {imageReceiptId:string;projectReceiptId:string}, expected: import('./types.ts').EditedCoverBinding): Promise<import('./types.ts').EditedCover>
+resolveEditedCover?(sessionId: string, receipts: { imageReceiptId:string;projectReceiptId:string }, expected: import('./types.ts').EditedCoverBinding): Promise<import('./types.ts').EditedCover>
 
 /**
 * Host adapter for captureUploadAuthority.
@@ -335,7 +365,7 @@ captureUploadAuthority?(sessionId: string, receiptId: string, expected?: JsonVal
 * @param options - operation options
 * @returns - Promise<GenerationPreparationResult>
 */
-prepareGeneration?(plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue?: SourceFile; rights?: SourceFile }; referenceBindings?: {sourceId:string;kind:string;path:string;role?:string}[] }): Promise<GenerationPreparationResult>
+prepareGeneration?( plan: GenerationPlan, input: GenerationPreparationRequest, reservation: ExecutionReservation, options: { captured: CapturedOwner; signal?: AbortSignal; readHuman: () => unknown; sourceFiles: { basePrompt: SourceFile; dialogue?: SourceFile; rights?: SourceFile }; referenceBindings?: { sourceId:string;kind:string;path:string;sha256?:string;role?:string }[] } ): Promise<GenerationPreparationResult>
 
 /**
 * Host adapter for resolveGenerationSelection.
@@ -346,25 +376,15 @@ prepareGeneration?(plan: GenerationPlan, input: GenerationPreparationRequest, re
 resolveGenerationSelection?(selection: NamedGenerationPreparation['selection'], options: { captured: CapturedOwner; sessionId: string; signal: AbortSignal; defaults: GenerationPlan; readHuman: () => unknown }): Promise<{ plan: GenerationPlan; check(): void; assertCurrent(): Promise<void> }>
 
 /**
-* Host adapter for readTaskDisplayInputs.
-* @param input - exact adapter input
-* @param captured - captured owner and current authority
-* @param options - operation options
-* @returns - Promise<null | {
-content: RendererInput['content']; subtitleDisplay?: RendererInput['subtitleDisplay']; check(): void; assertCurrent(): Promise<void>
-}>
-*/
-readTaskDisplayInputs?(input: { ingest?: MediaIngest; sentenceEnds?: number[]; mode: 'final' | 'preview'; targets?: Target[]; task: TaskRef; operationId: string; source: RendererInput['source']; content: RendererInput['content']; subtitleRevision?: RendererInput['subtitleRevision'] }, captured: CapturedOwner, options: { signal: AbortSignal; assertCurrent(): Promise<void> }): Promise<null | { content: RendererInput['content']; subtitleDisplay?: RendererInput['subtitleDisplay']; check(): void; assertCurrent(): Promise<void> }>
-
-/**
 * Host adapter for reserveExecution.
 * @param input - exact adapter input
 * @param captured - captured owner and current authority
 * @param caller - originating session or call identity
 * @param signal - caller cancellation for this operation
+* @param authoredCueRevision - Host-only proof of a checked authored cue revision
 * @returns - Promise<ExecutionReservation>
 */
-reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<ExecutionReservation>
+reserveExecution?( input: ExecutionReservationInput, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal, authoredCueRevision?: AuthoredCueRevisionProof, ): Promise<ExecutionReservation>
 
 /**
 * Host adapter for lookupExecution.
@@ -372,9 +392,19 @@ reserveExecution?(input: ExecutionReservationInput, captured: CapturedOwner, cal
 * @param captured - captured owner and current authority
 * @param caller - originating session or call identity
 * @param signal - caller cancellation for this operation
-* @returns - Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>
+* @returns - Matching reservation, request and authority to recheck it, or undefined if it was not reserved.
 */
-lookupExecution?(input: {task: TaskRef; operationId: string; renderRequestDigest: string}, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal): Promise<{reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void>} | undefined>
+lookupExecution?( input: { task: TaskRef; operationId: string; renderRequestDigest: string }, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal ): Promise<{ reservation: ExecutionReservation; requestDigest: string; snapshot: JsonValue; inputAuthorityRevision?: number; inputUploadBindings?: JsonValue; inputAuthorityDependencies?: JsonValue; assertCurrent(): Promise<void> } | undefined>
+
+/**
+ * Resolve the existing member work operation for a read-only status response.
+ * @param input - Task and existing operation to look up.
+ * @param captured - Member who issued the request.
+ * @param caller - Originating Session when available.
+ * @param signal - Optional cancellation of this read.
+ * @returns The original operation or null when no matching operation is available.
+ */
+readRenderOperation?( input: { task: TaskRef; operationId: string }, captured: CapturedOwner, caller?: Caller, signal?: AbortSignal, ): Promise<OriginalRenderOperation | null>
 
 /**
 * Host adapter for ingestExecution.
@@ -385,7 +415,7 @@ lookupExecution?(input: {task: TaskRef; operationId: string; renderRequestDigest
 * @param commitAuthority - exact operation input
 * @returns - the exact owner’s result after settlement
 */
-ingestExecution?(event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: {revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void}): Promise<unknown>
+ingestExecution?( event: ExecutionEvent, captured: CapturedOwner, signal?: AbortSignal, caller?: Caller, commitAuthority?: { revision: number; uploadBindings: JsonValue; dependencies: JsonValue; check(): void } ): Promise<unknown>
 
 /**
 * Host adapter for inspectPlan.
@@ -393,7 +423,7 @@ ingestExecution?(event: ExecutionEvent, captured: CapturedOwner, signal?: AbortS
 * @param options - operation options
 * @returns - Promise<PlanInspection>
 */
-inspectPlan?(plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal }): Promise<PlanInspection>
+inspectPlan?( plan: GenerationPlan, options: { captured: CapturedOwner; draftId: string; sessionId?: string; signal?: AbortSignal } ): Promise<PlanInspection>
 
 /**
 * Host adapter for taskHistory.
@@ -403,7 +433,7 @@ inspectPlan?(plan: GenerationPlan, options: { captured: CapturedOwner; draftId: 
 * @param version - exact operation input
 * @param signal - caller cancellation for this operation
 * @param inputs - exact operation input
-* @returns - Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; generatedSource?: { version: number; sha256: string }; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>
+* @returns - Recorded task history, including any generated source or frozen settings for this version.
 */
 taskHistory?(task: TaskRef, captured: CapturedOwner, caller?: Caller, version?: number, signal?: AbortSignal, inputs?: Pick<RendererInput, 'source' | 'content'> & { composition?: MediaComposition; ingest?: MediaIngest }): Promise<{ exists: boolean; canInitializeDefaults?: boolean; canAdoptDefaults?: boolean; generatedSource?: { version: number; sha256: string }; frozen?: { styles: Styles; revision: string; version: number; asr?: InheritedAsr } }>
 
@@ -421,15 +451,23 @@ prepareComposition(input: MediaComposition['input'], options: { signal: AbortSig
 * @param options - operation options
 * @returns - completion after this operation settles
 */
-verifyComposition(input: MediaComposition, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void> }): Promise<void>
+verifyComposition( input: MediaComposition, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void> } ): Promise<void>
 
 /**
-* Host adapter for checkRenderAdmission.
-* @param request - exact operation request
-* @param options - operation options
-* @returns - completion after this operation settles
-*/
-checkRenderAdmission?(request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> }): Promise<void>
+ * Read the verified ingest from a completed generation for this render.
+ * @param request - Render request carrying the original source.
+ * @param options - Member, Session, cancellation and current-authority checks.
+ * @returns The recorded media ingest for the original source.
+ */
+readCompletedGenerationIngest?( request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> } ): Promise<MediaIngest>
+
+/**
+ * Check whether the local render writer can accept this operation.
+ * @param request - Render operation and its frozen inputs.
+ * @param options - Member, Session, cancellation and current-authority checks.
+ * @returns Resolves after the Host admits the writer.
+ */
+checkRenderAdmission?( request: RenderRequest, options: { captured: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): void | Promise<void> } ): Promise<void>
 
 /**
 * Host adapter for prepareIngest.
@@ -437,7 +475,7 @@ checkRenderAdmission?(request: RenderRequest, options: { captured: CapturedOwner
 * @param options - operation options
 * @returns - Promise<MediaIngest>
 */
-prepareIngest(source: MediaIngest['originalSource'], options: { renderRequest?: RenderRequest; captured?: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: {video?: number; audio?: number} }): Promise<MediaIngest>
+prepareIngest(source: MediaIngest['originalSource'], options: { renderRequest?: RenderRequest; captured?: CapturedOwner; caller?: Caller; signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; durationSeconds: number; operationId: string; sourceTracks?: { video?: number; audio?: number } }): Promise<MediaIngest>
 
 /**
 * Host adapter for verifyIngest.
@@ -445,7 +483,7 @@ prepareIngest(source: MediaIngest['originalSource'], options: { renderRequest?: 
 * @param options - operation options
 * @returns - completion after this operation settles
 */
-verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; historicalProducer?: { rendererIdentity: RendererCapabilities['rendererIdentity']; runtime: RendererInput['runtime'] } }): Promise<void>
+verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(): Promise<void>; assertTick?(): Promise<void>; confirmedImplementation?: ConfirmedWriter['implementation']; historicalProducer?: { rendererIdentity: RendererCapabilities['rendererIdentity']; runtime: RendererInput['runtime'] } }): Promise<void>
 
 /**
 * Host adapter for inspectSource.
@@ -453,7 +491,7 @@ verifyIngest(ingest: MediaIngest, options: { signal: AbortSignal; assertCurrent(
 * @param options - operation options
 * @returns - Promise<RenderSnapshot['sourceInspection']>
 */
-inspectSource(source: RendererInput['source'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; sourceTracks?: {video?: number; audio?: number} }): Promise<RenderSnapshot['sourceInspection']>
+inspectSource(source: RendererInput['source'], options: { signal: AbortSignal; assertCurrent(): Promise<void>; sourceTracks?: { video?: number; audio?: number } }): Promise<RenderSnapshot['sourceInspection']>
 
 /**
 * Host adapter for capabilities.
@@ -467,7 +505,7 @@ capabilities(options?: { signal?: AbortSignal }): Promise<RendererCapabilities>
 * @param options - operation options
 * @returns - Promise<Pick<RendererCapabilities,'fonts'|'limits'>>
 */
-fontCatalog?(options: {signal:AbortSignal}): Promise<Pick<RendererCapabilities,'fonts'|'limits'>>
+fontCatalog?(options: { signal:AbortSignal }): Promise<Pick<RendererCapabilities,'fonts'|'limits'>>
 
 /**
 * Host adapter for fontCoverage.
@@ -476,7 +514,7 @@ fontCatalog?(options: {signal:AbortSignal}): Promise<Pick<RendererCapabilities,'
 * @param control - cancellation and current-owner checks
 * @returns - Promise<{fontId:string;sha256:string;faceIndex:number;state:'SUPPORTED'|'MISSING'|'UNAVAILABLE'}[]>
 */
-fontCoverage?(fonts:FontPin[],text:string,control:{signal:AbortSignal;assertCurrent():Promise<void>}):Promise<{fontId:string;sha256:string;faceIndex:number;state:'SUPPORTED'|'MISSING'|'UNAVAILABLE'}[]>
+fontCoverage?(fonts:FontPin[],text:string,control:{ signal:AbortSignal;assertCurrent():Promise<void> }):Promise<{ fontId:string;sha256:string;faceIndex:number;state:'SUPPORTED'|'MISSING'|'UNAVAILABLE' }[]>
 
 /**
 * Host adapter for prepareExecution.
@@ -494,12 +532,20 @@ prepareExecution(input: RendererInput, control: { signal: AbortSignal }): Promis
 releaseExecution(input: RendererInput): void
 
 /**
+* Read the retained evidence of a stopped renderer under its original owner.
+* @param input - The original renderer input and execution binding.
+* @param captured - The captured owner of the stopped operation.
+* @returns Evidence for inspection without accepting any partial output.
+*/
+retainStoppedRender?(input: RendererInput, captured: CapturedOwner): Promise<unknown>
+
+/**
 * Host adapter for render.
 * @param input - exact adapter input
 * @param options - operation options
 * @returns - Promise<RendererResult>
 */
-render(input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Promise<void>; freeze(): Promise<void>; requestDigest?: string; assertCurrent?(): Promise<void> }): Promise<RendererResult>
+render( input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Promise<void>; freeze(): Promise<void>; requestDigest?: string; onWriterResult?(): void; assertCurrent?(): Promise<void> } ): Promise<RendererResult>
 
 /**
 * Host adapter for finalizeArtifactPublication.
@@ -507,7 +553,7 @@ render(input: RendererInput, options: { signal: AbortSignal; beforeFreeze(): Pro
 * @param options - operation options
 * @returns - Promise<JsonValue>
 */
-finalizeArtifactPublication?(input: RendererInput, options: {receipt: RenderReceipt; manifest: string; signal: AbortSignal; assertCurrent(): Promise<void>}): Promise<JsonValue>
+finalizeArtifactPublication?( input: RendererInput, options: { receipt: RenderReceipt; manifest: string; signal: AbortSignal; assertCurrent(): Promise<void> } ): Promise<JsonValue>
 
 /**
 * Host adapter for recoverArtifactPublication.
@@ -515,7 +561,7 @@ finalizeArtifactPublication?(input: RendererInput, options: {receipt: RenderRece
 * @param options - operation options
 * @returns - Promise<{receipt: RenderReceipt; artifactPublication: JsonValue}>
 */
-recoverArtifactPublication?(reservation: ExecutionReservation, options: {task: TaskRef; cwd: string; requestDigest: string; captured: CapturedOwner; signal: AbortSignal; assertCurrent(): Promise<void>; prepare(input: RendererInput, result: RendererResult): Promise<{receipt: RenderReceipt; manifest: string}>}): Promise<{receipt: RenderReceipt; artifactPublication: JsonValue}>
+recoverArtifactPublication?(reservation: ExecutionReservation, options: { recoveryOnly?: boolean; reconcileCancellation?: boolean; task: TaskRef; cwd: string; requestDigest: string; captured: CapturedOwner; signal: AbortSignal; assertCurrent(): Promise<void>; prepare(input: RendererInput, result: RendererResult, confirmedWriter?: ConfirmedWriter): Promise<{ receipt: RenderReceipt; manifest: string }> }): Promise<{ receipt: RenderReceipt; artifactPublication: JsonValue } | { failureCode: 'RENDER_CANCELLED' }>
 
 /**
 * Host adapter for injectContext.
@@ -567,8 +613,10 @@ A run report advanced its revision; listeners may reread that exact report.
  * @mode emit
  * @param event - report identity and new revision.
  */
-'runReport/updated'(event: { runId: string; revision: number }): void
+'runReport/updated'(event: { sessionId: SessionId; runId: string; revision: number }): void
 ```
 
-Source: [`packages/settings/video-settings/src/types.ts`](../../packages/settings/video-settings/src/types.ts)
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/api/remotes/src/remote-events.ts`](../../packages/api/remotes/src/remote-events.ts)
 <!-- END GENERATED cordis-surface -->

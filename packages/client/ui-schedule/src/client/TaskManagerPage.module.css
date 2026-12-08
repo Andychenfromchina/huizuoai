@@ -134,6 +134,20 @@
 .taskEditor { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 20px; }
 .editorField { display: grid; gap: 8px; font-size: 14px; min-width: 0; }
 .editorField > h3 { margin: 0; font: inherit; }
+.detailScroll [data-channels-read-account] {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-block: 4px 14px;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  font-size: 13px;
+}
+.detailScroll [data-channels-read-account] p { margin: 0; overflow-wrap: anywhere; }
+.detailScroll [data-channels-read-account] label { display: grid; gap: 6px; }
+.detailScroll [data-channels-read-account] select { min-width: 0; max-width: 100%; color: inherit; font: inherit; }
+.detailScroll [data-channels-read-account] button { justify-self: start; }
 .editorField input::placeholder,
 .instruction::placeholder { color: var(--dsw-alias-label-secondary); }
 .hostSessionFooter { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px var(--detail-gutter); font-size: 13px; }
@@ -1223,6 +1237,19 @@
   font-size: 14px;
   line-height: 22px;
   font-weight: 500;
+}
+
+.outcome {
+  margin: 4px 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.outcome summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-primary);
 }
 
 /* Instruction text sits in the row's text column at the mock's 13px/22px and

@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { constants as osConstants } from 'node:os'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { recordPerformance } from './performance.ts'
-import { canonicalJson, createDefaultStyles, styleSha256, validateStyle, validateStyles, targetFromKey } from './style.ts'
+import { canonicalJson, createDefaultStyles, styleSha256, validateStyle, validateStyles, validateTarget, targetFromKey } from './style.ts'
 import type { GenerationCostPolicyInput, Draft, JsonValue, RenderReceipt, RenderSnapshot, Style, Styles, TaskRef } from './types.ts'
 
 export interface TaskVersion {
@@ -25,13 +25,18 @@ export interface TaskVersion {
   receipt?: RenderReceipt
 }
 export interface RenderAttempt {
-  inputDigest: string; inputRevision: string; sourceDigest: string
+  inputDigest: string
+  inputRevision: string
+  sourceDigest: string
   phase: 'CLAIMED' | 'REJECTED_BEFORE_MEDIA' | 'EFFECTS_POSSIBLE'
 }
 export interface TaskState {
-  renderOperations?: Record<string, {revision: number; attempts: RenderAttempt[]}>
+  renderOperations?: Record<string, { revision: number; attempts: RenderAttempt[]; completedIngestResumed?: true }>
 
-  task: TaskRef; overrides: Record<string, Style>; versions: TaskVersion[]; createdDefaults?: { revision: string; styles: Styles; unselectedFontTargets?: string[] }
+  task: TaskRef
+  overrides: Record<string, Style>
+  versions: TaskVersion[]
+  createdDefaults?: { revision: string; styles: Styles; unselectedFontTargets?: string[] }
   /** Prospective defaults adopted for a verified unexecuted or completed local legacy task; never historical creation settings. */
   adoptedDefaults?: { revision: string; styles: Styles; adoptedAt: number }
   /** Only a Host tool execution can register the session's initial local task. */
@@ -85,9 +90,17 @@ export class VideoSettingsStoreError extends Error {
   constructor(code: string, readonly field?: string) { super(code); this.name = 'VideoSettingsStoreError'; this.code = code }
 }
 function fail(code: string, field?: string): never { throw new VideoSettingsStoreError(code, field) }
+function uid(): number {
+  if (!process.getuid) throw new TypeError('process.getuid is not a function')
+  return process.getuid()
+}
+function missingFile(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
 function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    && [Object.prototype, null].includes(Object.getPrototypeOf(value))
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
 }
 function text(value: unknown): value is string { return typeof value === 'string' && value.length > 0 }
 function revision(value: unknown): value is string { return typeof value === 'string' && HASH.test(value) }
@@ -125,7 +138,17 @@ export function validGenerationGovernance(value: unknown): value is GenerationGo
 
 function initialState(): VideoSettingsState {
   const styles = createDefaultStyles()
-  return { schemaVersion: 1, defaultsRevision: styleSha256(styles), styles, unselectedFontTargets: fontTargets(styles), drafts: {}, draftBindings: {}, draftGrants: {}, tasks: {}, sources: {} }
+  return {
+    schemaVersion: 1,
+    defaultsRevision: styleSha256(styles),
+    styles,
+    unselectedFontTargets: fontTargets(styles),
+    drafts: {},
+    draftBindings: {},
+    draftGrants: {},
+    tasks: {},
+    sources: {},
+  }
 }
 function fontTargets(styles: Styles): string[] {
   return ['subtitle', ...Object.keys(styles.subtitleRatios ?? {}).map(ratio => 'subtitle:' + ratio),
@@ -137,6 +160,10 @@ function validUnselectedFontTargets(value: unknown, styles: Styles): boolean {
 }
 /** The shared style validator remains the authority; this checks the persisted envelope. */
 function validateState(value: unknown): VideoSettingsState {
+  assertValidState(value)
+  return value
+}
+function assertValidState(value: unknown): asserts value is VideoSettingsState {
   let field = 'storage.state.envelope'
   try {
     if (!record(value) || value.schemaVersion !== 1
@@ -176,7 +203,7 @@ function validateState(value: unknown): VideoSettingsState {
         || !(draft.task === null || taskRef(draft.task)) || typeof draft.dirty !== 'boolean'
         || typeof draft.updatedAt !== 'number' || !Number.isFinite(draft.updatedAt)
         || !(draft.preview === null || record(draft.preview))) fail('STORAGE_INVALID')
-      validateStyle(draft.target as unknown as Draft['target'], draft.style)
+      validateStyle(validateTarget(draft.target), draft.style)
     }
     field = 'storage.state.draftBindings'
     for (const id of Object.values(value.draftBindings)) {
@@ -208,22 +235,28 @@ function validateState(value: unknown): VideoSettingsState {
       if (task.renderOperations !== undefined) {
         if (!map(task.renderOperations)) fail('STORAGE_INVALID')
         for (const [operationId, operation] of Object.entries(task.renderOperations)) {
-          if (!text(operationId) || !record(operation) || Object.keys(operation).sort().join(',') !== 'attempts,revision'
+          if (!text(operationId) || !record(operation) || Object.keys(operation).filter(key=>key!=='completedIngestResumed').sort().join(',') !== 'attempts,revision'
             || !Number.isSafeInteger(operation.revision) || Number(operation.revision) < 1
             || !Array.isArray(operation.attempts) || operation.attempts.length < 1) fail('STORAGE_INVALID')
+          const phases: unknown[] = []
           for (const attempt of operation.attempts) {
             if (!record(attempt) || Object.keys(attempt).sort().join(',') !== 'inputDigest,inputRevision,phase,sourceDigest'
               || !revision(attempt.inputDigest) || !revision(attempt.inputRevision) || !revision(attempt.sourceDigest)
               || !['CLAIMED','REJECTED_BEFORE_MEDIA','EFFECTS_POSSIBLE'].includes(String(attempt.phase))) fail('STORAGE_INVALID')
+            phases.push(attempt.phase)
           }
-          const last = operation.attempts.at(-1)!
-          if (operation.attempts.slice(0,-1).some(attempt => attempt.phase !== 'REJECTED_BEFORE_MEDIA')
-            || operation.revision !== (operation.attempts.length - 1) * 2 + (last.phase === 'CLAIMED' ? 1 : 2)) fail('STORAGE_INVALID')
+          const lastPhase = phases.at(-1) ?? fail('STORAGE_INVALID')
+          if (Object.hasOwn(operation,'completedIngestResumed') && (operation.completedIngestResumed !== true
+            || operation.attempts.length !== 1 || lastPhase !== 'EFFECTS_POSSIBLE' || !/^generation-postprocess-[a-f0-9]{64}-recovery-1$/.test(operationId))) fail('STORAGE_INVALID')
+          if (phases.slice(0,-1).some(phase => phase !== 'REJECTED_BEFORE_MEDIA')
+            || operation.revision !== (operation.attempts.length - 1) * 2 + (lastPhase === 'CLAIMED' ? 1 : 2)) fail('STORAGE_INVALID')
         }
       }
       if (task.createdDefaults !== undefined) {
         if (!record(task.createdDefaults) || Object.keys(task.createdDefaults).filter(key => key !== 'unselectedFontTargets').sort().join(',') !== 'revision,styles'
-          || !revision(task.createdDefaults.revision) || styleSha256(validateStyles(task.createdDefaults.styles)) !== task.createdDefaults.revision
+          || !revision(task.createdDefaults.revision) || styleSha256(
+          validateStyles(task.createdDefaults.styles),
+        ) !== task.createdDefaults.revision
           || !validUnselectedFontTargets(task.createdDefaults.unselectedFontTargets, validateStyles(task.createdDefaults.styles))) fail('STORAGE_INVALID')
       }
       if (task.adoptedDefaults !== undefined) {
@@ -257,10 +290,9 @@ function validateState(value: unknown): VideoSettingsState {
       if (!record(source) || !text(source.sessionId) || !text(source.path) || !isAbsolute(source.path)
         || !revision(source.sha256) || !['image', 'video', 'audio'].includes(String(source.kind))
         || source.receiptId !== undefined && !text(source.receiptId)
-        || source.scope !== undefined && !['session', 'member-default-audio'].includes(String(source.scope))
+        || source.scope !== undefined && source.scope !== 'session' && source.scope !== 'member-default-audio'
         || source.scope === 'member-default-audio' && source.kind !== 'audio') fail('STORAGE_INVALID')
     }
-    return value as unknown as VideoSettingsState
   } catch { fail('STORAGE_INVALID', field) }
 }
 
@@ -269,14 +301,15 @@ function draftAuthority(draft: Draft) {
     task: draft.task, baseRevision: draft.baseRevision }
 }
 function authorityProjection(state: VideoSettingsState): string {
-  return styleSha256({ generationConcurrency: memberGenerationConcurrency(state), sources: state.sources, draftBindings: state.draftBindings, draftGrants: state.draftGrants ?? {},
+  return styleSha256({ generationConcurrency: memberGenerationConcurrency(state), sources: state.sources,
+    draftBindings: state.draftBindings, draftGrants: state.draftGrants ?? {},
     drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [id, draftAuthority(draft)])) })
 }
 function dependencyKey(key: string): boolean {
   try {
     const parts: unknown = JSON.parse(key)
     return Array.isArray(parts) && parts.every(part => text(part) && !['__proto__', 'prototype', 'constructor'].includes(part))
-      && ((parts.length === 1 && ['generationConcurrency', 'taskDefaults'].includes(parts[0])) || (parts.length === 2 && ['source', 'draft'].includes(parts[0])) || (parts.length === 3 && parts[0] === 'draftGrant'))
+      && ((parts.length === 1 && (parts[0] === 'generationConcurrency' || parts[0] === 'taskDefaults')) || (parts.length === 2 && (parts[0] === 'source' || parts[0] === 'draft')) || (parts.length === 3 && parts[0] === 'draftGrant'))
       && canonicalJson(parts) === key
   } catch { return false }
 }
@@ -302,7 +335,7 @@ function immutable<T>(value: T): T {
 /** One file per verified member; callers never supply a path or a credential. */
 export class VideoSettingsStore {
   readonly root: string
-  private lastRead: { path: string; bytes: Buffer; state: VideoSettingsState } | undefined
+  private lastRead: { path: string; bytes: Buffer; history: string[]; state: VideoSettingsState } | undefined
   /** @param historyShardBytes - split target for task history; a task larger than the target is stored whole in its own shard. */
   constructor(root: string, private readonly historyShardBytes = HISTORY_SHARD_BYTES) {
     if (!isAbsolute(root) || root.includes('\0') || !Number.isSafeInteger(historyShardBytes) || historyShardBytes < 1) fail('STORAGE_INVALID')
@@ -315,7 +348,10 @@ export class VideoSettingsStore {
   }
   /** Host-only capture; its returned check is synchronous for atomic-write's final callback. */
   async captureAuthority(ownerKey: string, assertCurrent: AssertCurrent, expectedRevision?: number,
-    dependencyScope?: DependencyScope): Promise<{ revision: number; check: AssertCurrent; retainDependency(key: string): void; readonly dependencies: JsonValue }> {
+    dependencyScope?: DependencyScope): Promise<{ revision: number
+    check: AssertCurrent
+    retainDependency(key: string): void
+    readonly dependencies: JsonValue }> {
     const member = this.memberRoot(ownerKey), path = join(member, 'state.json')
     if (expectedRevision !== undefined && !authorityRevision(expectedRevision)) fail('SOURCE_NOT_AUTHORIZED')
     const scoped = dependencyScope !== undefined
@@ -343,7 +379,7 @@ export class VideoSettingsStore {
         }
         if (!info.isDirectory() || info.isSymbolicLink()
           || (path === this.root || path.startsWith(`${this.root}/`))
-            && (info.uid !== BigInt(process.getuid!()) || (info.mode & 0o077n) !== 0n)) fail('SOURCE_NOT_AUTHORIZED')
+            && (info.uid !== BigInt(uid()) || (info.mode & 0o077n) !== 0n)) fail('SOURCE_NOT_AUTHORIZED')
         identities.push([path, info.dev, info.ino, info.mode, info.uid].join(':'))
       }
       return identities.join('\n')
@@ -359,13 +395,16 @@ export class VideoSettingsStore {
       // Only a genuinely absent first-use document is initialized; recovery never invents an epoch.
       await this.update(ownerKey, assertCurrent, () => {})
     }
-    let cached: { hash: string; derived: { revision: number; projection: string | undefined;
-      generations: Record<string, number>; dependencies: Map<string, string> } } | undefined
+    let cached: { hash: string
+      derived: { revision: number
+        projection: string | undefined
+        generations: Record<string, number>
+        dependencies: Map<string, string> } } | undefined
     const load = () => {
       assertCurrent()
       const beforeParents = parents(), before = lstatSync(path, { bigint: true })
       if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n
-        || before.uid !== BigInt(process.getuid!()) || (before.mode & 0o077n) !== 0n) fail('SOURCE_NOT_AUTHORIZED')
+        || before.uid !== BigInt(uid()) || (before.mode & 0o077n) !== 0n) fail('SOURCE_NOT_AUTHORIZED')
       const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
       try {
         if (physical(fstatSync(fd, { bigint: true })) !== physical(before)) fail('SOURCE_NOT_AUTHORIZED')
@@ -386,15 +425,23 @@ export class VideoSettingsStore {
           || physical(lstatSync(path, { bigint: true })) !== physical(before)
           || parents() !== beforeParents) fail('SOURCE_NOT_AUTHORIZED')
         // Reuse only private derived data after fresh full reads and physical checks.
-        const state = cached?.hash === hash ? undefined : validateState(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
-        assertCurrent()
-        if (state) cached = { hash, derived: { revision: state.authorityRevision ?? 0, projection: scoped ? undefined : authorityProjection(state),
-          generations: state.authorityGenerations ?? {}, dependencies: scoped ? dependencyProjections(state) : new Map<string, string>() } }
-        return { ...cached!.derived, parents: beforeParents }
+        if (cached?.hash !== hash) {
+          const state = validateState(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
+          assertCurrent()
+          cached = { hash, derived: {
+            revision: state.authorityRevision ?? 0,
+            projection: scoped ? undefined : authorityProjection(state),
+            generations: state.authorityGenerations ?? {},
+            dependencies: scoped ? dependencyProjections(state) : new Map<string, string>(),
+          } }
+        } else {
+          assertCurrent()
+        }
+        return { ...cached.derived, parents: beforeParents }
       } finally { closeSync(fd) }
     }
     let captured: ReturnType<typeof load>
-    try { captured = load() } catch (error) { assertCurrent(); fail('SOURCE_NOT_AUTHORIZED') }
+    try { captured = load() } catch { assertCurrent(); fail('SOURCE_NOT_AUTHORIZED') }
     if (!scoped && expectedRevision !== undefined && captured.revision !== expectedRevision) fail('SOURCE_NOT_AUTHORIZED')
     let failed = false, failure: unknown
     const check = () => {
@@ -406,7 +453,7 @@ export class VideoSettingsStore {
         if (scoped) for (const dependency of dependencies.values())
           if ((current.generations[dependency.key] ?? 0) !== dependency.revision
             || current.dependencies.get(dependency.key) !== dependency.projection) fail('SOURCE_NOT_AUTHORIZED')
-      } catch (error) {
+      } catch {
         failed = true
         try { assertCurrent(); failure = new VideoSettingsStoreError('SOURCE_NOT_AUTHORIZED') }
         catch (currentError) { failure = currentError }
@@ -426,7 +473,9 @@ export class VideoSettingsStore {
     }
     if (scoped) check()
     return Object.freeze({ revision: scoped ? expectedRevision ?? captured.revision : captured.revision, check, retainDependency,
-      get dependencies(): JsonValue { return [...dependencies.values()].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0).map(item => ({ ...item })) } })
+      get dependencies(): JsonValue { return [...dependencies.values()].sort(
+        (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+      ).map(item => ({ ...item })) } })
   }
   private async directory(path: string, create: boolean): Promise<boolean> {
     try {
@@ -435,7 +484,7 @@ export class VideoSettingsStore {
       if (!info.isDirectory() || info.isSymbolicLink() || (info.mode & 0o077) !== 0) fail('STORAGE_UNSAFE')
       return true
     } catch (error) {
-      if (!create && (error as NodeJS.ErrnoException)?.code === 'ENOENT') return false
+      if (!create && missingFile(error)) return false
       if (error instanceof VideoSettingsStoreError) throw error
       fail(create ? 'WRITE_FAILED' : 'STORAGE_INVALID')
     }
@@ -453,40 +502,45 @@ export class VideoSettingsStore {
     try {
       const before = await lstat(path)
       observed = true
-      if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1 || before.uid !== process.getuid!() || (before.mode & 0o077) !== 0) fail('STORAGE_UNSAFE', 'storage.read.metadata')
+      if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1 || before.uid !== uid() || (before.mode & 0o077) !== 0) fail('STORAGE_UNSAFE', 'storage.read.metadata')
       handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
       const info = await handle.stat()
       if (!info.isFile()) fail('STORAGE_INVALID', metadataField + 'type')
       if (info.nlink !== 1 && info.nlink !== 0) fail('STORAGE_INVALID', metadataField + 'links')
-      if (info.uid !== process.getuid!()) fail('STORAGE_INVALID', metadataField + 'owner')
+      if (info.uid !== uid()) fail('STORAGE_INVALID', metadataField + 'owner')
       if ((info.mode & 0o077) !== 0) fail('STORAGE_INVALID', metadataField + 'mode')
       if (info.nlink === 0 || info.ino !== before.ino || info.dev !== before.dev) {
         // Atomic replacement can unlink the opened inode before fstat; discard it and recheck the live path.
         await handle.close(); handle = undefined
         if (replacements >= 2) fail('STORAGE_INVALID', 'storage.read.changed')
-        return this.readBytes(path, replacements + 1)
+        return await this.readBytes(path, replacements + 1)
       }
       return await handle.readFile()
     } catch (error) {
-      if (!observed && replacements === 0 && (error as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined
+      if (!observed && replacements === 0 && missingFile(error)) return undefined
       if (error instanceof VideoSettingsStoreError) throw error
       fail('STORAGE_INVALID', 'storage.read.io')
     } finally { await handle?.close().catch(() => {}) }
   }
-  /** Reattach the addressed immutable task-history shards to a compact state document. */
-  private async readHistory(member: string, value: unknown): Promise<unknown> {
-    if (!record(value) || value.historySha256 === undefined && value.historyShards === undefined) return value
+  private historyDigests(value: unknown): string[] {
+    if (!record(value) || value.historySha256 === undefined && value.historyShards === undefined) return []
     const digests: unknown[] = value.historyShards === undefined ? [value.historySha256]
       : value.historySha256 === undefined && historyShards(value.historyShards) ? value.historyShards : []
     if (!digests.length || !digests.every(revision) || !map(value.tasks) || Object.keys(value.tasks).length !== 0) fail('STORAGE_INVALID', 'storage.history')
+    return digests
+  }
+  /** Verify every referenced shard on every read. Decode only when building a new view. */
+  private async readHistory(member: string, digests: string[], decode: boolean): Promise<Record<string, unknown>> {
+    const tasks: Record<string, unknown> = {}
+    if (!digests.length) return tasks
     const directory = join(member, 'history')
     if (!await this.directory(directory, false)) fail('STORAGE_INVALID', 'storage.history')
-    const tasks: Record<string, unknown> = {}
     for (const digest of digests) {
       const bytes = await this.readBytes(join(directory, `${digest}.json`))
       if (!bytes || createHash('sha256').update(bytes).digest('hex') !== digest) fail('STORAGE_INVALID', 'storage.history')
+      if (!decode) continue
       try {
-        const shard = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+        const shard: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
         if (!map(shard) || Object.keys(shard).some(key => Object.hasOwn(tasks, key))) fail('STORAGE_INVALID', 'storage.history')
         Object.assign(tasks, shard)
       } catch (error) {
@@ -494,26 +548,27 @@ export class VideoSettingsStore {
         fail('STORAGE_INVALID', 'storage.history')
       }
     }
-    const state: Record<string, unknown> = { ...value, tasks }
-    delete state.historySha256
-    delete state.historyShards
-    return state
+    return tasks
   }
   /** Fill shards in key order, so an unchanged run of tasks keeps its bytes and its file. */
   private splitHistory(tasks: VideoSettingsState['tasks']): Buffer[] {
     const shards: Buffer[] = []
     let shard: VideoSettingsState['tasks'] = {}, size = 3
-    for (const key of Object.keys(tasks).sort()) {
-      const entry = Buffer.byteLength(`${JSON.stringify(key)}:${canonicalJson(tasks[key])},`)
+    for (const [key, task] of Object.entries(tasks).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+      const entry = Buffer.byteLength(`${JSON.stringify(key)}:${canonicalJson(task)},`)
       if (size > 3 && size + entry - 1 > this.historyShardBytes) { shards.push(this.bytes(shard)); shard = {}; size = 3 }
-      shard[key] = tasks[key]!
+      shard[key] = task
       size += entry
     }
     shards.push(this.bytes(shard))
     return shards
   }
   /** Persist task history separately; the main state carries only its immutable content hashes. */
-  private async writeHistory(member: string, state: VideoSettingsState, assertCurrent: AssertCurrent): Promise<VideoSettingsState & ({ historySha256: string } | { historyShards: string[] })> {
+  private async writeHistory(
+    member: string,
+    state: VideoSettingsState,
+    assertCurrent: AssertCurrent,
+  ): Promise<VideoSettingsState & ({ historySha256: string } | { historyShards: string[] })> {
     const whole = Buffer.byteLength(canonicalJson(state.tasks)) + 1
     const shards = whole > this.historyShardBytes ? this.splitHistory(state.tasks) : [this.bytes(state.tasks)]
     const directory = join(member, 'history')
@@ -530,21 +585,24 @@ export class VideoSettingsStore {
       })
       digests.push(digest)
     }
-    return digests.length === 1 ? { ...state, tasks: {}, historySha256: digests[0]! } : { ...state, tasks: {}, historyShards: digests }
+    const [first] = digests
+    return first !== undefined && digests.length === 1
+      ? { ...state, tasks: {}, historySha256: first }
+      : { ...state, tasks: {}, historyShards: digests }
   }
   /** A committed state owns only its current shards; older shards are reclaimable. */
   private async pruneHistory(member: string, current: string[]): Promise<void> {
     const directory = join(member, 'history')
     let names: string[]
     try { names = await readdir(directory) }
-    catch (error) { recordPerformance('settings.history-cleanup-error'); return }
+    catch { recordPerformance('settings.history-cleanup-error'); return }
     for (const name of names) {
       if (!/^[a-f0-9]{64}\.json$/.test(name) || current.includes(name.slice(0, 64))) continue
       const path = join(directory, name)
       try {
         const info = await lstat(path)
         if (info.isFile() && !info.isSymbolicLink()) await unlink(path)
-      } catch (error) { recordPerformance('settings.history-cleanup-error') }
+      } catch { recordPerformance('settings.history-cleanup-error') }
     }
   }
   private async load(path: string, borrow = false, rereads = 0): Promise<VideoSettingsState> {
@@ -553,16 +611,32 @@ export class VideoSettingsStore {
     recordPerformance('settings.read',performance.now()-started);recordPerformance('settings.bytes',0,bytes?.length??0)
     if (bytes === undefined) { this.lastRead = undefined; return borrow ? immutable(initialState()) : initialState() }
     try {
-      const decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-      const parsed = await this.readHistory(dirname(path), decoded)
-      // Reuse one private parse only after fresh state and history reads; never reuse authorization.
-      if (this.lastRead?.path !== path || !bytes.equals(this.lastRead.bytes)) {
-        started=performance.now();recordPerformance('settings.parse',performance.now()-started);started=performance.now()
-        const state = immutable(validateState(parsed));recordPerformance('settings.validate',performance.now()-started)
-        this.lastRead = { path, bytes: Buffer.from(bytes), state }
-      }else recordPerformance('settings.cache-hit')
-      if (borrow) return this.lastRead.state
-      started=performance.now();const copy=structuredClone(this.lastRead.state);recordPerformance('settings.clone',performance.now()-started);return copy
+      const cached = this.lastRead
+      let view: VideoSettingsState
+      if (cached?.path === path && bytes.equals(cached.bytes)) {
+        await this.readHistory(dirname(path), cached.history, false)
+        recordPerformance('settings.cache-hit')
+        view = cached.state
+      } else {
+        started = performance.now()
+        const decoded: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+        const history = this.historyDigests(decoded)
+        if (record(decoded) && history.length) {
+          decoded.tasks = await this.readHistory(dirname(path), history, true)
+          delete decoded.historySha256
+          delete decoded.historyShards
+        }
+        recordPerformance('settings.parse', performance.now() - started)
+        started = performance.now()
+        view = immutable(validateState(decoded))
+        recordPerformance('settings.validate', performance.now() - started)
+        this.lastRead = { path, bytes, history, state: view }
+      }
+      if (borrow) return view
+      started = performance.now()
+      const copy = structuredClone(view)
+      recordPerformance('settings.clone', performance.now() - started)
+      return copy
     }
     catch (error) {
       if (!(error instanceof VideoSettingsStoreError)) fail('STORAGE_INVALID', 'storage.decode')
@@ -671,7 +745,7 @@ export class VideoSettingsStore {
     })
   }
   /** Read an existing immutable member snapshot; missing evidence is never replaced with defaults. */
-  async readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: TaskVersion, task: TaskRef): Promise<RenderSnapshot | undefined> {
+  async readSnapshot(ownerKey: string, assertCurrent: AssertCurrent, entry: Pick<TaskVersion,'version' | 'snapshotId' | 'snapshotSha256'>, task: TaskRef): Promise<RenderSnapshot | undefined> {
     assertCurrent()
     if (!FILE_ID.test(entry.snapshotId)) fail('STORAGE_INVALID')
     const member = await this.prepare(ownerKey, false), directory = join(member, 'snapshots')

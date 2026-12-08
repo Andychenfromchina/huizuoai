@@ -101,7 +101,7 @@ export function validateLocalSubtitleRevision({before,after,format,asr,edl,sourc
 }
 
 // Actual PNG subtitle workflow: existing timeline JSON and ASR segment words.
-// This validates text/timing. PNG rendering provenance is checked by the caller;
+// This validates text/timing. Evidence of the PNG render is checked by the caller;
 // it never treats JSON metadata as independent pixel or ASR-accuracy evidence.
 export function validatePngSubtitleRevision({before,after,asr,offsetSeconds,durationSeconds,sourceDurationSeconds,trim}) {
   const old=JSON.parse(before),next=JSON.parse(after),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);

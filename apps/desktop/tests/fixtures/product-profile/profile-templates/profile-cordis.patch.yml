@@ -85,7 +85,7 @@
       config:
         workspaceRoot: '{{workspace}}'
         hostStateRoot: '{{userData}}/harness/baishang-ai/platform-publish'
-        cdpEndpoint: http://127.0.0.1:9333
+        cdpEndpoint: null
     - id: baishang-delivery-results
       name: '{{appResources}}/baishang-entry/app/input/packages/dsh-delivery-results/lib/index.js'
       disabled: false
@@ -127,13 +127,13 @@
           bundleRoot: '{{appResources}}/baishang-entry'
           catalog:
             path: app/input/packages/dsh-ark-generation/data/seedance-catalog.v1.json
-            sha256: a8d3a4fa7ff53ae190ddabba9c86b70cda00466c453e1e4d56fad474c0fc5c99
+            sha256: 9ec6210f8584d9aef7a750640cc8b2d3a310086233a7ee2998cc5e6727a0e9d0
           policy:
             path: app/input/config/contracts/video-generation-policy.v1.json
             sha256: 6220cbbf4f901b573379e9e6a70758bee6a096830bab79da9fe02154d8b5f349
           docs:
             path: app/input/packages/dsh-ark-generation/data/official-doc-index.v2.json
-            sha256: fd674da3db7304f324dcde2cc2478e6ac33ea0a0f435344419e84f6817126869
+            sha256: 7cce6849a984952965d1ca9ab90897dbeb0217a06eec625248fc68b0cb2e02bc
         generationMediaHosts:
           - ark-content-generation-v2-cn-beijing.tos-cn-beijing.volces.com
           - ark-content-generation-cn-beijing.tos-cn-beijing.volces.com
@@ -564,7 +564,7 @@
               bytes: 68816
               sha256: 9dc2566e636d2045153fcd456a745c2d1318ce94a0b3c6a0bb26884abb25cf9c
           implementation:
-            sha256: 7a4b0dd6b70a439718dd31c14452859f342322128b55fe83494b3d6c947f7cab
+            sha256: feafe4ad552d20168e5078f2bb9f1ded2bda60fe83a7463c5f21a3d938bf688d
             files:
               - role: bundled-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-asr-runtime-darwin-arm64/python/bin/python3.9'
@@ -573,11 +573,11 @@
               - role: cover-profile-json
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/references/default-cover-style.json'
                 bytes: 2536
-                sha256: a5b367387eeab1bef2d643bb1754bb15e5ccbc54dd6bab24db01bb1f876a784f
+                sha256: 1b5d73b3dcaa27344e40edb2b56c1b666ac5a33d46afae36fd4da2a1a4942c38
               - role: cover-renderer-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/assets/render_covers.py'
-                bytes: 28032
-                sha256: 4c542141f36397d2955a48af68748622949c466b8d20c334351dfccc779df21a
+                bytes: 28317
+                sha256: 94dc8e2f40c911e1fc9a593523c20e787003c80be6852f2659c8ca2266742196
               - role: cover-wrapper-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/scripts/render_default_covers.py'
                 bytes: 19243
@@ -585,7 +585,7 @@
               - role: dependencies-json
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/video-ip-cover-packaging/references/portable-dependencies.json'
                 bytes: 6611
-                sha256: fc21b2886e7aa1a1304f21b8ec2150f80bc32da6b1ed536f23e87e60cf3f34b1
+                sha256: 22ae1e6593db3fcbd8c92213d969a65b7d29e5b44412b2dbe93394690b6487f5
               - role: dialogue-plan-python
                 path: '{{appResources}}/baishang-entry/app/input/packages/dsh-local-media-drawing/dialogue_plan.py'
                 bytes: 6397

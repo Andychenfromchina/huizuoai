@@ -20,6 +20,7 @@ import {
 } from '../../session-persistence/tests/contract.ts'
 import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
+import { SessionWriteLease } from '../src/lease.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
 import SessionStore from '@deepseek-ai/dsh-session'
 
@@ -373,6 +374,66 @@ runLiveWritePathContract('jsonl', LIVE_WRITE_BATCH_MAX_DELAY_MS, async () => {
     return ctx
   }
   return { ctx: await mount(), remount: mount }
+})
+
+describe('JsonlSessionPersistence: writer adoption and live admission', () => {
+  let ctx: Context
+  beforeEach(async () => {
+    root = await freshRoot()
+    ctx = new Context()
+    liveContexts.push(ctx)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
+  })
+
+  it.each([false, true])('releases a rejected writer once and preserves both causes when identity changes: %s', async (changeIdentity) => {
+    const accountOwner = { platformOrigin: 'https://membership.example.test', memberId: 'member-a' }
+    const header = { ...meta('writer-adoption'), accountOwner }
+    await writeLog(ctx.sessionPersistence, header, oneTurnLog())
+    const path = rawLogPath(root, header.cwd, header.id)
+    const before = await readFile(path)
+    const identityError = new Error('member changed')
+    const bindingError = new Error('writer binding failed')
+    let changed = false
+    ctx.sessionPersistence.registerAdmissionPolicy(() => ({
+      accountOwner, assertCurrent() { if (changed) throw identityError },
+    }))
+    const admission = ctx.sessionPersistence.captureAdmission()
+    if (admission === undefined) throw new Error('Expected an admission')
+    const release = vi.spyOn(SessionWriteLease.prototype, 'release')
+    vi.spyOn(ctx.sessions, 'get').mockImplementationOnce(() => {
+      changed = changeIdentity
+      throw bindingError
+    })
+    const opening = ctx.sessionPersistence.open(header.id, 'write', { admission })
+    if (changeIdentity) {
+      await expect(opening).rejects.toMatchObject({
+        reason: 'IDENTITY_CHANGED', cause: { errors: [identityError, bindingError] },
+      })
+    } else {
+      await expect(opening).rejects.toBe(bindingError)
+    }
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(await readFile(path)).toEqual(before)
+    changed = false
+    const fresh = ctx.sessionPersistence.captureAdmission()
+    if (fresh === undefined) throw new Error('Expected a fresh admission')
+    const reopened = await ctx.sessionPersistence.open(header.id, 'write', { admission: fresh })
+    await reopened.close()
+    expect(release).toHaveBeenCalledTimes(2)
+  })
+
+  it('retains a non-Error capture failure as the cause when rejecting a live append', () => {
+    const raw = { reason: 'capture refused' }
+    const aborted = AbortSignal.abort(raw)
+    ctx.sessionPersistence.registerAdmissionPolicy(() => {
+      aborted.throwIfAborted()
+      throw new Error('Expected aborted capture')
+    })
+    const session = ctx.sessions.create(SessionId('failed-capture'))
+    expect(() => session.append('turn/start', { turn: 1 })).toThrow(expect.objectContaining({ cause: raw }))
+    expect(session.snapshotEvents()).toHaveLength(0)
+  })
 })
 
 describe('JsonlSessionPersistence: format helpers', () => {
@@ -1507,7 +1568,7 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
     // The ingress cutoff is synchronous: a concurrently unwinding producer is
     // refused at the acceptor, and close still drains the accepted prefix.
     for (const event of rest) {
-      expect(() => handle.enqueueLive(event, () => {})).toThrowError(SessionHandleClosedError)
+      expect(() =>{  handle.enqueueLive(event, () => {}) }).toThrow(SessionHandleClosedError)
     }
     gate.resolve(undefined)
     await inflight

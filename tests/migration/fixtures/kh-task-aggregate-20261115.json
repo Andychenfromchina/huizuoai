@@ -1,0 +1,143 @@
+{
+  "schema": "kh-current-task-aggregate-shape.r35.v1",
+  "sourceEvidence": {
+    "path": "/Users/andy/Documents/Chats/outputs/HUIZUO-MEMBER-PLATFORM-PROXY-PRD-20261107/editing-generation-repair-20261113-r1/three-task-closure-20261114-r1/kuaishou-task-result-scope-r35/ACTUAL-FIRST-GUARD.json",
+    "sha256": "99de782a71a41c14dbd6be8e4795bdbc2f826f4c44a57d6bdf63423ffb00ed9c"
+  },
+  "hostPrior": {
+    "douyin": {
+      "intentId": "0fca8458ec0615c0c2bb17ac14df44b36f0d89331eeab92d7a8aa243eba288b6",
+      "state": "SUBMITTED"
+    },
+    "wechat_channels": {
+      "intentId": "3fdbfd3aa0691c9fa69c27f73d4ac98ac4d1884357580395e3d783cd0048a35f",
+      "state": "FILE_SELECTED"
+    },
+    "kuaishou": {
+      "intentId": "d83a84d1cde382e627c7751583fd832dec8d86ec4da13cea8db81a0ed9f5b41e",
+      "state": "FAILED_NO_WRITE"
+    }
+  },
+  "value": {
+    "schema_version": "baishang-publish-task-result.v1",
+    "intent_id": "578e6a31c346ea353b359d84b9081454ce0af928e97e95b114800601039d8338",
+    "manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7",
+    "requested_platforms": [
+      "douyin",
+      "wechat_channels",
+      "kuaishou"
+    ],
+    "current_invocation_effects": {
+      "scope": "CURRENT_INVOCATION",
+      "complete": true,
+      "upload_attempted": true,
+      "submit_attempted": false
+    },
+    "child_intents": {
+      "kuaishou": {
+        "intent_id": "96fed65af18adb79eb9b2edf18aa0c9331e1e0769f4c953286a33bed07886210",
+        "attempt": 2,
+        "input_digest": "40dbca9beddbb81a63811e282057dc8ffccc06d53c1bf33171bcad54331acfac",
+        "executor_revision": "72293ea37c2fb3f989213a5b1bc40afc9aa4e43c35946aee7f7d765916b1268f"
+      },
+      "douyin": {
+        "intent_id": "0fca8458ec0615c0c2bb17ac14df44b36f0d89331eeab92d7a8aa243eba288b6",
+        "attempt": 1,
+        "input_digest": "c3e96cf5c070bbbd53df274a74236b3731e526328af879ba5010f61b950aa400",
+        "executor_revision": "bc1d14b33b7326dfa638b86a23c14a2767e347bd21089a908a483e1c8b7307ce"
+      },
+      "wechat_channels": {
+        "intent_id": "b89df9e5f21ae43b937aafdb2641f26ca7dc5e21a739dac1cc419ddcdc4cb593",
+        "attempt": 2,
+        "input_digest": "9e412a4920a4428aaa64d1774cc6bb898252b38b29fd20cca42bdd72bcd27fda",
+        "executor_revision": "5877800657f8bf3e644acfd337e907e3244d1e9e447198eeb25e64d68aaa167c"
+      }
+    },
+    "execution_trace": [
+      {
+        "action": "RETRY_PROVEN_ZERO_EFFECT",
+        "platform": "kuaishou",
+        "intent_id": "96fed65af18adb79eb9b2edf18aa0c9331e1e0769f4c953286a33bed07886210",
+        "attempt": 2,
+        "stage_effects": {
+          "upload_attempted": true,
+          "submit_attempted": false
+        }
+      }
+    ],
+    "results": {
+      "kuaishou": {
+        "status": "FAILED",
+        "code": "KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN",
+        "intent_id": "96fed65af18adb79eb9b2edf18aa0c9331e1e0769f4c953286a33bed07886210",
+        "effective_manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7",
+        "upload_attempted": true,
+        "submit_attempted": false,
+        "external_effect": "NOT_APPLIED"
+      },
+      "douyin": {
+        "status": "UNCERTAIN",
+        "code": "DOUYIN_UPLOAD_VIDEO_FILE_INPUT_UNCERTAIN",
+        "intent_id": "0fca8458ec0615c0c2bb17ac14df44b36f0d89331eeab92d7a8aa243eba288b6",
+        "effective_manifest_sha256": "99af3bb5ea9aad3d1439f09e5105d99fb1cbc953b78ffbb9799160a7caf944c7",
+        "upload_attempted": true,
+        "submit_attempted": false,
+        "external_effect": "UNKNOWN"
+      },
+      "wechat_channels": {
+        "status": "UNCERTAIN",
+        "code": "WECHAT_EXPECTED_ACTION_MISSING",
+        "intent_id": "b89df9e5f21ae43b937aafdb2641f26ca7dc5e21a739dac1cc419ddcdc4cb593",
+        "effective_manifest_sha256": "307f69c7af7f4e934646b959399dfdb1b496c9999dbf9803b6721d45b5ce9913",
+        "upload_attempted": false,
+        "submit_attempted": false,
+        "external_effect": "UNKNOWN"
+      }
+    },
+    "publish_task": {
+      "schema_version": "huizuo-publish-task.v1",
+      "task_id": "578e6a31c346ea353b359d84b9081454ce0af928e97e95b114800601039d8338",
+      "overall": "RUNNING",
+      "platforms": {
+        "douyin": {
+          "state": "SUBMITTED",
+          "may_have_submitted": true,
+          "publication": "UNDER_REVIEW",
+          "next": "NONE",
+          "platform_state": "UNCERTAIN",
+          "error": {
+            "code": "DOUYIN_UPLOAD_VIDEO_FILE_INPUT_UNCERTAIN",
+            "message": "抖音操作未确认；诊断快照不可用，原始错误详情未写入回执",
+            "retryable": false
+          }
+        },
+        "wechat_channels": {
+          "state": "FILE_SELECTED",
+          "may_have_submitted": false,
+          "publication": "NOT_SUBMITTED",
+          "next": "RESUME",
+          "platform_state": "UNCERTAIN",
+          "error": {
+            "code": "WECHAT_EXPECTED_ACTION_MISSING",
+            "message": "平台适配器未确认本次操作；原始错误详情未写入回执",
+            "retryable": false
+          }
+        },
+        "kuaishou": {
+          "state": "FAILED_NO_WRITE",
+          "may_have_submitted": false,
+          "publication": "NOT_SUBMITTED",
+          "next": "NEW_CARD",
+          "platform_state": "FAILED",
+          "error": {
+            "code": "KUAISHOU_MANAGEMENT_LIST_READ_UNCERTAIN",
+            "message": "平台适配器操作失败；原始错误详情未写入回执",
+            "retryable": false
+          }
+        }
+      },
+      "manifestPath": "__huizuo_work_manifest__/WyJzZXNzaW9uLTIyZTMzYjNjLTA3ZWUtNGY4Yi1hNWRjLTg1MWEzNmRlZjc2ZSIsImxvY2FsLTE4N2MxMGM2MWM2NGRjM2JiODZlZjdkYSIsIjZhZjk4NzY1LTc4MDktNGE0OC04Njg5LTQ3MGQzYjMwNjM2YyIsNCwibWFuaWZlc3QuanNvbiIsIjk5YWYzYmI1ZWE5YWFkM2QxNDM5ZjA5ZTUxMDVkOTlmYjFjYmM5NTNiNzhmZmJiOTc5OTE2MGE3Y2FmOTQ0YzciXQ.json"
+    }
+  },
+  "boundary": "Safe actual aggregate/view shape. Tests map only current manifest hash to the existing local Host fixture; historical WC V5 hash and child IDs preserved. No raw paths, account facts, credentials or network."
+}

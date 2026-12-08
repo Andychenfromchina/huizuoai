@@ -3,7 +3,7 @@ import { getPlatformRegistration } from './platform-registry.js';
 
 // PB-01: deletion facts are structured. The employee states which platform and
 // which kind of fact, referencing a real human message or question answer; the
-// Host binds provenance (publish-task-dialogue-authority.js). Message wording is
+// Host binds the originating message (publish-task-dialogue-authority.js). Message wording is
 // never classified here.
 
 const CLEANUP_KINDS = ['DRAFT_ABSENT', 'PUBLISHED_WORK_DELETED'];
@@ -88,6 +88,23 @@ export function hasAuthorityCleanupFact(authority, platform, kind) {
   if (resolved === null) return false;
   return authorityIncludesPlatform(authority, platform) &&
     resolved.cleanup_facts.some(fact => fact.platform === platform && fact.kind === kind);
+}
+
+/**
+ * Whether the authority's human message asked for one more intentional publication on this platform.
+ * The Host derives `intentionalRepublish` from the bound human message; model arguments never supply it.
+ * @param {object} authority Publication authority of the current call.
+ * @param {string} platform Platform id.
+ * @returns {boolean} True only for a direct human message (no plan or schedule) that covers the platform.
+ */
+export function hasAuthorityRepublish(authority, platform) {
+  const source = plainData(authority);
+  if (!Object.hasOwn(source, 'intentionalRepublish') || source.planContext) return false;
+  const data = exactData(source.intentionalRepublish, ['schema_version', 'human_message_id', 'platforms']);
+  if (data.schema_version !== 'publish-intentional-republish.v1' || data.human_message_id !== source.humanMessageId) invalidResolvedIntent();
+  const platforms = arrayData(data.platforms);
+  if (platforms.some(value => !validPlatform(value)) || new Set(platforms).size !== platforms.length) invalidResolvedIntent();
+  return authorityIncludesPlatform(authority, platform) && platforms.includes(platform);
 }
 
 export function hasAuthorityRepost(authority, platform) {

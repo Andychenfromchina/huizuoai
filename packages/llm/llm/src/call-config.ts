@@ -152,7 +152,11 @@ const AUTO_REVIEW_REQUESTS = new WeakMap<GenerateOptions, { origin: AutoReviewRe
  * @param assertCurrent - guard retaining the original pending tool scope.
  * @returns the same request object with a process-local association.
  */
-export function markAutoReviewRequest<T extends GenerateOptions>(request: T, origin: AutoReviewRequestOrigin, assertCurrent: () => void): T {
+export function markAutoReviewRequest<T extends GenerateOptions>(
+  request: T,
+  origin: AutoReviewRequestOrigin,
+  assertCurrent: () => void,
+): T {
   AUTO_REVIEW_REQUESTS.set(request, { origin, assertCurrent })
   return request
 }
@@ -207,7 +211,12 @@ export function createOneShotSubagentAdmission(origin: OneShotSubagentToolOrigin
  * @param assertChildCurrent - guard retaining that child and turn.
  * @returns idempotent cleanup; unknown tokens do not establish an association.
  */
-export function bindOneShotSubagentTurn(child: object, token: object | undefined, turnStartSeq: number, assertChildCurrent: () => void): () => void {
+export function bindOneShotSubagentTurn(
+  child: object,
+  token: object | undefined,
+  turnStartSeq: number,
+  assertChildCurrent: () => void,
+): () => void {
   const admission = token === undefined ? undefined : ONE_SHOT_ADMISSIONS.get(token)
   if (admission === undefined) return () => {}
   const captured = { origin: admission.origin, turnStartSeq, assertCurrent: () => {

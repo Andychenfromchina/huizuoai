@@ -102,6 +102,14 @@ test('proofreading pages keep the complete rendered cue on the edited clock and 
    if(name==='edited'){
     await assert.rejects(service.call({action:'reviseSubtitle',version:1,workId,ownerEpoch:'epoch',operationId:'too-long',
      replacements:[{wordIndex:0,endWordIndex:1,text:'一二三四五六七八九'}]},{sessionId:header.id}),{code:'SUBTITLE_CUE_TEXT_TOO_LONG'});
+    const capabilities=bindings.workActionCapabilities;
+    try{
+      bindings.workActionCapabilities=()=>[{action:'reviseSubtitle',enabled:false,reason:'LOCAL_RENDER_BINDING_UNAVAILABLE',missingBinding:'writer'}];
+      const detail=await service.call({action:'detail',workId,version:1,ownerEpoch:'epoch',projection:'basic'},{sessionId:header.id});
+      assert.equal(detail.work.progress.actions.find(a=>a.action==='reviseSubtitle').missingBinding,'writer');
+      await assert.rejects(service.call({action:'reviseSubtitle',version:1,workId,ownerEpoch:'epoch',operationId:'missing-writer',
+        replacements:[{wordIndex:0,text:'好'}]},{sessionId:header.id}),{code:'LOCAL_RENDER_BINDING_UNAVAILABLE',missingBinding:'writer'});
+    }finally{bindings.workActionCapabilities=capabilities;}
     const cross={index:1,start:2,end:4,text:'校对。',wordIndices:[2,3]};
     assert.deepEqual(pages[0].cues,[{index:0,start:0,end:2,text:'原词',wordIndices:[0,1]},cross]);assert.deepEqual(pages[1].cues,[cross]);
    }else for(const page of pages)assert.deepEqual(page.cues??[],[]);

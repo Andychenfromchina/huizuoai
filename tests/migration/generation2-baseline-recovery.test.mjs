@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readFileSync,rmSync,mkdtempSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,rmSync,mkdtempSync,mkdirSync,existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 const root=process.env.R41_SOURCE_ROOT??process.env.R40_SOURCE_ROOT,tree=process.env.R41_TREE??process.env.R40_TREE;
@@ -79,6 +79,34 @@ test('a failed delivery projection does not block adoption of the prospective ba
  assert.equal(state.adoptedDefaults.revision,styleSha256(state.adoptedDefaults.styles));
  assert.equal(state.versions.length,0);
 });
+test('render reports a proven pre-media refusal separately from a worker reply or a lost result',async t=>{
+ const before=engineFixture(t,{}, {preMediaFailures:1});
+ const denied=await before.engine.call(before.request,{sessionId:before.request.task.sessionId});
+ assert.equal(denied.error.preMediaRejection.revision,4);
+ assert.equal(denied.error.execution.state,'NOT_STARTED');
+ assert.match(denied.error.hint,/沿原任务/);
+ assert.equal(before.media(),0);
+ for(const workerFailure of [true,false]){
+  const f=engineFixture(t);let workers=0;
+  f.engine.bindings.prepareIngest=async()=>{
+   workers++;
+   throw Object.assign(new Error('EDIT_INGEST_AUDIO_COPY_UNSUPPORTED'),{code:'EDIT_INGEST_AUDIO_COPY_UNSUPPORTED',
+    field:'audio.time_base',diagnostics:{stage:'ingest.response'},workerFailure});
+  };
+  const result=await f.engine.call(f.request,{sessionId:f.request.task.sessionId});
+  assert.equal(result.error.execution.state,'UNKNOWN');
+  assert.equal(result.error.retryable,false);
+  assert.equal(result.error.preMediaRejection,undefined);
+  assert.equal(result.error.hint.includes('成片渲染尚未开始'),workerFailure);
+  const {normalizeToolResult}=await import(pathToFileURL(root+'/app/agent-host/lib/tool-errors.mjs'));
+  const reply=normalizeToolResult({tool:'video_settings_render',args:{request:f.request},result:{isError:false,value:result}});
+  const shown=JSON.parse(reply.text).error;
+  assert.equal(shown.hint.includes('成片渲染尚未开始'),workerFailure);
+  assert.equal(shown.execution.state,'UNKNOWN');assert.equal(shown.retryable,false);
+  await f.engine.call(f.request,{sessionId:f.request.task.sessionId});
+  assert.equal(workers,1);
+ }
+});
 test('actual rejected operation can adopt saved defaults and reach media preparation without a new operation',async t=>{
  const f=engineFixture(t),before=structuredClone(fixture.taskState.renderOperations[f.request.operationId].attempts[0]);
  const r=await f.engine.call(f.request,{sessionId:f.request.task.sessionId});
@@ -101,7 +129,7 @@ function hostFixture(t,options={}){
  const sid=fixture.snapshot.task.sessionHandle,p=structuredClone(fixture.pipeline),rec=host.records.get(sid);
  Object.assign(rec,structuredClone(options.record??{identity:fixture.identity,pipelines:{[p.id]:p},settingsSnapshots:{[p.id]:fixture.snapshot,...otherSnapshots},
   taskRuns:{[fixture.snapshot.execution.key]:fixture.taskRun}}));host.records.save(sid,rec);
- mod.pipelines.registerPipelines({ctx:host.ctx,records:host.records,sidOf:()=>sid,config:{workspace:fixture.header.cwd,preset:{}}});
+ mod.pipelines.registerPipelines({ctx:host.ctx,records:host.records,sidOf:()=>sid,config:{workspace:options.workspace??fixture.header.cwd,preset:{}}});
  const originalExecute=host.ctx.tools.execute;let selected;
  host.ctx.tools.execute=async input=>{
   if(input.calls){const results=[];for(const c of input.calls){const {calls,...rest}=input;results.push({callId:c.id,result:await host.ctx.tools.execute({...rest,name:c.name,callId:c.id,arguments:typeof c.arguments==='string'?JSON.parse(c.arguments):c.arguments})});}return {results,additionalContexts:[],concluded:false};}
@@ -129,8 +157,9 @@ test('registered Host uses the original native pipeline and original pre-media o
  assert.equal(world.calls.filter(x=>/seedance|publish/.test(x.name)).length,0);
 });
 test('absolute generated raw outside the materials directory uses the same prospective baseline',async t=>{
- const f=engineFixture(t);delete f.request.continuation;f.request.operationId='raw-path-prospective';f.request.source.path=fixture.rawSource;
- f.request.source.sha256=hash(readFileSync(fixture.rawSource));
+ const f=engineFixture(t);delete f.request.continuation;f.request.operationId='raw-path-prospective';
+ f.request.source.path=process.env.R40_GENERATED_RAW??fixture.rawSource;
+ assert.equal(hash(readFileSync(f.request.source.path)),f.request.source.sha256);
  const r=await f.engine.call(f.request,{sessionId:f.request.task.sessionId});
  assert.equal(r.error?.code,'CONTROLLED_BEFORE_MEDIA',JSON.stringify(r));assert.equal(f.media(),1);
 });
@@ -153,7 +182,13 @@ for(const [label,change] of [
 test('two confirmed pre-media failures continue the same Host operation on its third attempt',async t=>{
  const {f,host,world,sid,p,args}=hostFixture(t,{preMediaFailures:1});
  const first=await host.call('produce_video',args);
+ const shown=first.value??first;
+ assert.equal(shown.error.code,'CONTROLLED_PRE_MEDIA_REJECTION');
+ assert.equal(shown.error.execution.state,'NOT_STARTED');
+ assert.equal(shown.error.operationId,f.request.operationId);
+ assert.match(shown.next,/沿原任务/);
  const afterSecond=structuredClone(host.records.get(sid).pipelines[p.id]);
+ assert.deepEqual(afterSecond.data.lastError,shown.error);
  const key=canonicalJson([f.request.task.sessionId,f.request.task.taskId]);
  const operation=f.state.tasks[key].renderOperations[f.request.operationId];
  assert.equal(f.media(),0);assert.equal(operation.attempts.length,2);
@@ -176,6 +211,26 @@ test('two confirmed pre-media failures continue the same Host operation on its t
  await store.update(owner,()=>{},state=>{state.styles=structuredClone(fixture.styles);state.tasks[key]=structuredClone(f.state.tasks[key]);});
  assert.deepEqual((await store.read(owner,()=>{})).tasks[key].renderOperations[f.request.operationId],final);
  await assert.rejects(store.update(owner,()=>{},state=>{state.tasks[key].renderOperations[f.request.operationId].attempts[0].phase='EFFECTS_POSSIBLE';}),/STORAGE_INVALID/);
+});
+test('registered recovery retains the acknowledged ingest failure without dispatching it again',async t=>{
+ const {f,host,sid,p,args}=hostFixture(t);
+ let calls=0;
+ f.engine.bindings.prepareIngest=async()=>{
+  calls++;
+  throw Object.assign(Error('acknowledged worker failure'),{code:'EDIT_INGEST_AUDIO_COPY_UNSUPPORTED',
+   field:'audio.time_base',diagnostics:{stage:'ingest.response'},workerFailure:true});
+ };
+ for(let i=0;i<2;i++){
+  const result=await host.call('produce_video',args),shown=result.value??result;
+  assert.equal(shown.error.code,'EDIT_INGEST_AUDIO_COPY_UNSUPPORTED');
+  assert.equal(shown.error.execution.state,'UNKNOWN');
+  assert.equal(shown.error.operationId,f.request.operationId);
+  assert.equal(shown.error.field,'audio.time_base');
+  assert.equal(shown.error.retryable,false);
+  assert.match(shown.next,/task_status/);
+  assert.deepEqual(host.records.get(sid).pipelines[p.id].data.lastError,shown.error);
+  assert.equal(calls,1);
+ }
 });
 for(const phase of ['CLAIMED','EFFECTS_POSSIBLE'])test('a later '+phase+' attempt cannot reuse an earlier pre-media proof',async t=>{
  const f=engineFixture(t),op=f.state.tasks[canonicalJson([f.request.task.sessionId,f.request.task.taskId])].renderOperations[f.request.operationId];
@@ -255,6 +310,78 @@ async function answeredOriginalChoice(t,mutate=()=>{},options={}){
  mutate(answers,f,session);events.push(...answers);
  return {...f,session,asked};
 }
+test('P0-03 named choice on the archived native list resumes the first production under its original operation',async t=>{
+ const {f,host,world,sid,p,args,session,selected}=await answeredOriginalChoice(t);
+ appendNaturalHuman(session,'第1项，补缺');
+ const ids=Object.keys(host.records.get(sid).pipelines);
+ const result=await host.call('produce_video',args);
+ assert.equal(result.resume?.pipeline,p.id,JSON.stringify(result.error));
+ assert.equal(selected()?.operationId,f.request.operationId);
+ assert.deepEqual(selected()?.source,f.request.source);
+ for(let i=0;i<2;i++)await host.call('task_status',{});
+ assert.deepEqual(Object.keys(host.records.get(sid).pipelines),ids);
+ assert.equal(f.media(),1);
+ assert.equal(world.calls.filter(row=>/ark_generation_execute|publish|upload/.test(row.name)).length,0);
+});
+test('P0-03 named choice from a delivered generation uses its original source for one local revision',async t=>{
+ const workspace=mkdtempSync(process.env.R40_TEST_OUTPUT+'/chosen-source-');t.after(()=>rmSync(workspace,{recursive:true,force:true}));
+ const {host,world,sid,session,asked,selected}=await answeredOriginalChoice(t,()=>{},{workspace});
+ const item=asked.candidates[2],rec=host.records.get(sid),original=Object.values(rec.pipelines).find(p=>p.kind==='seedance'&&p.data.taskId===item.taskId);
+ const dir=workspace+'/media-output/run-local',source=dir+'/generated.mp4',bytes=Buffer.from('isolated local source');
+ mkdirSync(dir,{recursive:true});writeFileSync(source,bytes);
+ const receipt={job_id:original.data.taskId,job_digest:original.data.jobDigest,video:{path:'media-output/run-local/generated.mp4',sha256:hash(bytes)}};
+ writeFileSync(dir+'/ark-completion-receipt.json',JSON.stringify(receipt));
+ const execute=host.ctx.tools.execute;
+ host.ctx.tools.execute=async input=>{
+  if(!input.calls&&input.name==='baishang_local_exec'&&input.arguments?.source_hash?.path===source){
+   const value={status:'COMPLETED',exit_code:0,stdout:hash(readFileSync(source))+'  '+source};
+   return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return execute(input);
+ };
+ const calls=[];
+ host.services.set('arkGenerationResume',{async captureDelivery(job){calls.push(job);return {
+  async assertCurrent(){},record:{binding:{sessionId:session.id,taskId:item.taskId,workId:'registered-work',version:'V1'}},
+  receipt:{value:receipt,receiptSha256:hash(JSON.stringify(receipt))}};}});
+ appendNaturalHuman(session,'第3项，另做一版本');
+ const before=Object.keys(rec.pipelines),out=await host.call('seedance_generate',{mode:'generate',prompt:'another source'});
+ const children=Object.values(rec.pipelines).filter(p=>!before.includes(p.id));
+ assert.equal(children.length,1,JSON.stringify({error:out.error,keys:Object.keys(rec.pipelines)}));
+ const child=children[0];
+ t.diagnostic(JSON.stringify({action:out.action??null,status:out.status,stage:out.stage??null,code:out.error?.code??null,
+   selectedWork:child.data.generatedSourceBase?.workId,registeredVersion:child.data.version??null}));
+ assert.equal(child.kind,'produce');
+ assert.equal(child.data.parentPipeline,original.id);
+ assert.equal(child.data.args?.source,source);
+ assert.deepEqual(child.data.generatedSourceBase,{task:{sessionId:session.id,taskId:item.taskId},workId:'registered-work',version:1,sha256:hash(bytes)},JSON.stringify(out.error));
+ assert.deepEqual(calls,[original.data.durableJobId,original.data.durableJobId]);
+ assert.equal(selected()?.task.taskId,item.taskId,JSON.stringify(out.error));
+ assert.equal(selected()?.source.sha256,hash(readFileSync(source)));
+ assert.equal(selected()?.redoOfVersion,1);
+ await host.call('seedance_generate',{mode:'generate',prompt:'another source'});
+ assert.equal(Object.keys(rec.pipelines).length,before.length+1);
+ assert.equal(world.calls.filter(row=>/ark_generation_execute|publish|upload/.test(row.name)).length,0);
+});
+for(const wrong of ['session','task','version','missing'])test('P0-03 named choice on the archived generated task rejects '+wrong+' delivery before any local render',async t=>{
+ const {f,host,world,sid,session,asked}=await answeredOriginalChoice(t);
+ const item=asked.candidates[2],rec=host.records.get(sid),original=Object.values(rec.pipelines).find(p=>p.kind==='seedance'&&p.data.taskId===item.taskId);
+ const ids=Object.keys(rec.pipelines),calls=[];
+ assert.ok(original);
+ host.services.set('arkGenerationResume',{async captureDelivery(job){
+  calls.push(job);
+  if(wrong==='missing')throw Object.assign(new Error('DELIVERY_CAPTURE_UNAVAILABLE'),{code:'DELIVERY_CAPTURE_UNAVAILABLE'});
+  return {async assertCurrent(){},record:{binding:{sessionId:wrong==='session'?'another-session':session.id,
+   taskId:wrong==='task'?'another-task':item.taskId,workId:'registered-work',version:wrong==='version'?'V99':'V1'}},
+   receipt:{value:{video:{path:'media-output/run-local/generated.mp4',sha256:'f'.repeat(64)}}}};
+ }});
+ appendNaturalHuman(session,'第3项，另做一版本');
+ const result=await host.call('seedance_generate',{mode:'generate',prompt:'use a different source'});
+ assert.equal(result.error?.code,wrong==='missing'?'DELIVERY_CAPTURE_UNAVAILABLE':'GENERATION_DELIVERY_BINDING_INVALID',JSON.stringify(result.error));
+ assert.deepEqual(calls,[original.data.durableJobId]);
+ assert.deepEqual(Object.keys(rec.pipelines),ids);
+ assert.equal(f.media(),0);
+ assert.equal(world.calls.filter(row=>/ark_generation_execute|publish|upload/.test(row.name)).length,0);
+});
 test('native original choice control resumes the selected original task without a new human message',async t=>{
  const {f,host,world,sid,p,args,selected}=await answeredOriginalChoice(t);
  const before=structuredClone(host.records.get(sid).pipelines[p.id].steps),ids=Object.keys(host.records.get(sid).pipelines);
@@ -400,4 +527,103 @@ test('native original choice control is rechecked when the human cancels during 
  const {f,host,args,selected}=await answeredOriginalChoice(t,()=>{},{onSettingsRead:session=>appendNaturalHuman(session,'停止原任务。')});
  const result=await host.call('produce_video',args);
  assert.match(JSON.stringify(result),/ORIGINAL_RUN_CHANGED|TASK_STOPPED/);assert.equal(selected(),undefined);assert.equal(f.media(),0);
+});
+
+test('private cover-frame recovery keeps the exact render admission and verifies its completed ingest once',async t=>{
+ const f=engineFixture(t);
+ delete f.request.continuation;delete f.request.selectionGoal;delete f.request.dialogueReview;
+ f.request.operationId='generation-postprocess-'+'f'.repeat(64)+'-recovery-1';
+ f.request.source.frameSeconds=3.08;
+ const caller={sessionId:f.request.task.sessionId},key=canonicalJson([caller.sessionId,f.request.task.taskId]);
+ const original=await f.engine.call(f.request,caller);
+ assert.equal(original.error?.code,'CONTROLLED_BEFORE_MEDIA');
+ const attempt=structuredClone(f.state.tasks[key].renderOperations[f.request.operationId].attempts[0]);
+ assert.equal(attempt.phase,'EFFECTS_POSSIBLE');
+ const source={kind:'video',path:f.request.source.path,sha256:f.request.source.sha256};
+ let verified=0;
+ f.engine.bindings.readCompletedGenerationIngest=async()=>({originalSource:source,workingSource:source});
+ f.engine.bindings.verifyIngest=async()=>{verified++;fail('TEST_AFTER_ORIGINAL_INGEST');};
+ const changed=await f.engine.call({...f.request,source:{...f.request.source,frameSeconds:2}},caller,undefined,true);
+ assert.equal(changed.ok,false);
+ const defaults=f.state.defaultsRevision;f.state.defaultsRevision='b'.repeat(64);
+ assert.equal((await f.engine.call(f.request,caller,undefined,true)).error?.code,'RENDER_CONTINUATION_CONFLICT');
+ f.state.defaultsRevision=defaults;
+ const sourceRead=f.engine.bindings.readCompletedGenerationIngest;
+ f.engine.bindings.readCompletedGenerationIngest=async()=>{fail('EDIT_WRITER_UNKNOWN');};
+ assert.equal((await f.engine.call(f.request,caller,undefined,true)).error?.code,'EDIT_WRITER_UNKNOWN');
+ f.engine.bindings.readCompletedGenerationIngest=sourceRead;
+ assert.equal((await f.engine.call(f.request,caller)).error?.code,'RENDER_OPERATION_QUERY_REQUIRED');
+ const restored=await f.engine.call(f.request,caller,undefined,true);
+ assert.equal(restored.error?.code,'TEST_AFTER_ORIGINAL_INGEST',JSON.stringify(restored));
+ assert.deepEqual(f.state.tasks[key].renderOperations[f.request.operationId].attempts,[attempt]);
+ assert.equal((await f.engine.call(f.request,caller,undefined,true)).error?.code,'RENDER_CONTINUATION_CONFLICT');
+ assert.equal(verified,1);
+ assert.equal(f.media(),1);
+ const diskRoot=mkdtempSync((process.env.R40_TEST_OUTPUT??tree)+'/store-cover-resume-');
+ t.after(()=>rmSync(diskRoot,{recursive:true,force:true}));
+ const disk=new VideoSettingsStore(diskRoot),owner=fixture.snapshot.ownerKey;
+ await disk.update(owner,()=>{},state=>{state.styles=structuredClone(fixture.styles);state.tasks[key]=structuredClone(f.state.tasks[key]);});
+ const saved=(await disk.read(owner,()=>{})).tasks[key].renderOperations[f.request.operationId];
+ assert.equal(saved.completedIngestResumed,true);assert.deepEqual(saved.attempts,[attempt]);
+});
+
+
+test('a new render rejects invalid cover inputs without claiming its operation',async t=>{
+ const {tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'preflight-')),path=join(dir,'source.mp4');
+ writeFileSync(path,'controlled off-line input');t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ for(const [field,code] of [['frameSeconds','COVER_FRAME_REQUIRED'],['title','COVER_TITLE_REQUIRED'],['subtitle','INVALID_REQUEST']]){
+  const f=engineFixture(t),r=f.request,task=f.state.tasks[canonicalJson([r.task.sessionId,r.task.taskId])];
+  r.operationId='fresh-input-preflight';delete r.selectionGoal;delete r.dialogueReview;delete r.continuation;
+  r.source={path,sha256:hash('controlled off-line input'),frameSeconds:0};
+  if(field==='frameSeconds')delete r.source.frameSeconds;
+  else if(field==='title')delete r.content.title;
+  else r.content.subtitle='字'.repeat(11);
+  const response=await f.engine.call(r,{sessionId:r.task.sessionId});
+  assert.equal(response.error?.code,code);assert.equal(response.error.execution?.state,'NOT_STARTED');
+  if(field==='subtitle')assert.equal(response.error.field,'request.content.subtitle');
+  assert.equal(task.renderOperations[r.operationId],undefined,field+' consumed an operation');
+  assert.equal(f.media(),0);
+  r.content={title:'春天的画面',subtitle:'从田间出发'};r.source.frameSeconds=0;
+  const corrected=await f.engine.call(r,{sessionId:r.task.sessionId});
+  assert.equal(corrected.error?.code,'CONTROLLED_BEFORE_MEDIA');
+  assert.equal(f.media(),1);assert.equal(task.renderOperations[r.operationId].attempts.length,1);
+ }
+});
+
+for(const instruction of ['重新做字幕','继续做字幕'])test('W5 archived generation local subtitle '+instruction,async t=>{
+ const workspace=mkdtempSync(process.env.R40_TEST_OUTPUT+'/chosen-source-');t.after(()=>rmSync(workspace,{recursive:true,force:true}));
+ const {host,world,sid,session,asked,selected}=await answeredOriginalChoice(t,()=>{},{workspace});
+ const item=asked.candidates[2],rec=host.records.get(sid),original=Object.values(rec.pipelines).find(p=>p.kind==='seedance'&&p.data.taskId===item.taskId);
+ const dir=workspace+'/media-output/run-local',source=dir+'/generated.mp4',bytes=Buffer.from('isolated local source');
+ mkdirSync(dir,{recursive:true});writeFileSync(source,bytes);
+ const receipt={job_id:original.data.taskId,job_digest:original.data.jobDigest,video:{path:'media-output/run-local/generated.mp4',sha256:hash(bytes)}};
+ writeFileSync(dir+'/ark-completion-receipt.json',JSON.stringify(receipt));
+ const execute=host.ctx.tools.execute;
+ host.ctx.tools.execute=async input=>{
+  if(!input.calls&&input.name==='video_settings'&&['openDraft','patchDraft'].includes(input.arguments?.request?.action)){const value={ok:true,draft:{draftId:'edit-draft',version:1}};return {value,content:[{type:'text',text:JSON.stringify(value)}]};}
+  if(!input.calls&&input.name==='baishang_local_exec'&&input.arguments?.source_hash?.path===source){
+   const value={status:'COMPLETED',exit_code:0,stdout:hash(readFileSync(source))+'  '+source};
+   return {value,content:[{type:'text',text:JSON.stringify(value)}]};
+  }
+  return execute(input);
+ };
+ const calls=[];
+ host.services.set('arkGenerationResume',{async captureDelivery(job){calls.push(job);return {
+  async assertCurrent(){},record:{binding:{sessionId:session.id,taskId:item.taskId,workId:'registered-work',version:'V1'}},
+  receipt:{value:receipt,receiptSha256:hash(JSON.stringify(receipt))}};}});
+
+ const workId='registered-work', sourceTask={sessionId:session.id,taskId:item.taskId};
+ original.data.workId=workId;
+ original.data.postprocess={state:'POSTPROCESS_FAILED',error:{code:'POSTPROCESS_OUTCOME_UNKNOWN'},attempt:1,canRetry:false,durableJobId:original.data.durableJobId,sourceVersion:1,version:null,operationId:'prior-uncertain'};
+ const originalOutcome=structuredClone(original.data.postprocess);
+ const binding=host.services.get('videoSettingsBindings');
+ host.services.set('videoSettingsBindings',{...binding,async prepareGenerationPostprocess(){return {workId,sourceVersion:1,sourceVideo:source,request:{task:sourceTask,source:{path:source,sha256:hash(bytes)},targets:[{kind:'subtitle',ratio:'9:16'}],content:{subtitleCues:[{text:'原片字幕',start:0,end:1}]}}};}});
+ host.services.set('videoWorks',{...host.services.get('videoWorks'),async getBoundExecution(_work,version){assert.equal(version,1);return {task:sourceTask,reservation:{workId,version,status:'COMPLETED'},latestVersion:1,receipt:null,postprocessRecovery:{state:'UNKNOWN'},authority:{async assertCurrent(){}}};}});
+ appendNaturalHuman(session,instruction);
+ const out=await host.call('seedance_generate',{mode:'postprocess',jobId:original.data.durableJobId});
+ assert.equal(selected()?.source?.sha256,hash(bytes),JSON.stringify(out));
+ assert.deepEqual(selected().targets.filter(t=>t.kind!=='editing'),[{kind:'subtitle',ratio:'9:16'}],JSON.stringify(out));
+ assert.deepEqual(original.data.postprocess,originalOutcome);
+ assert.equal(world.calls.filter(row=>/ark_generation_execute|publish|upload/.test(row.name)).length,0);
 });

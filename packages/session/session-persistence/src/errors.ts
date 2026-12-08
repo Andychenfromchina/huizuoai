@@ -136,12 +136,5 @@ export function sessionFormatVersionRefusal(id: string, version: number): string
     : `session "${id}" uses log format v${version}, older than the supported v${SESSION_FORMAT_VERSION}, and this build ships no upgrade path for it`
 }
 
-/** A persistence operation lacks a current capability for its stored account. */
-export class SessionAdmissionRejectedError extends Error {
-  override readonly name = 'SessionAdmissionRejectedError'
-
-  /** @param reason - refusal category without identity or credential values. */
-  constructor(readonly reason: 'POLICY_UNAVAILABLE' | 'CAPABILITY_INVALID' | 'IDENTITY_CHANGED' | 'OWNER_MISMATCH', options?: ErrorOptions) {
-    super(`session persistence admission rejected: ${reason}`, options)
-  }
-}
+// Preserve the original public import and instanceof identity for persistence consumers.
+export { SessionAdmissionRejectedError } from '@deepseek-ai/dsh-session'

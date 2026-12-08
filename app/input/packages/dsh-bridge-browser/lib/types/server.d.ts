@@ -73,7 +73,9 @@ export interface BridgeServerDeps {
     helloTimeoutMs?: number;
     /** Server ping cadence; defaults to PING_INTERVAL_MS. */
     pingIntervalMs?: number;
-    /** Require the v1 same-page provenance contract from the extension. */
+    /** Require the v1 same-page claim and revision checks from the extension. */
+    tabClaimRequired?: boolean;
+    /** Compatibility option for existing v1 hosts. Either flag may require validation. */
     provenanceRequired?: boolean;
     /** Append redacted tool lifecycle evidence; recorder errors fail closed. */
     toolRecorder?: ToolRecorder;
@@ -95,7 +97,7 @@ export declare class BridgeServer {
     private readonly wss;
     private current;
     private readonly pendingTools;
-    private readonly provenance;
+    private readonly tabClaims;
     private readonly proofGenerations;
     private readonly identityListeners;
     private readonly orderedSessionRpcs;
@@ -103,6 +105,7 @@ export declare class BridgeServer {
     private closeTask;
     private closed;
     constructor(deps: BridgeServerDeps);
+    private get requiresTabClaim();
     /**
      * Handle one HTTP upgrade for the bridge path.
      * @param req - upgrade request (carries the client's remote address).
@@ -154,7 +157,7 @@ export declare class BridgeServer {
     private recordToolResult;
     private recorderError;
     /** A late failure must not revoke a newer accepted capture from another call. */
-    private invalidateExpectedProvenance;
+    private invalidateExpectedClaim;
     /** Validate and commit the extension's same-page result before resolving a tool. */
     private validateToolResult;
     /** Close the current connection (if any) and settle its in-flight calls. */

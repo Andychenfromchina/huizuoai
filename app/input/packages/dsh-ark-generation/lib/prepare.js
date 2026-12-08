@@ -4,11 +4,12 @@ import { constants, openSync, closeSync, fstatSync, readFileSync, realpathSync, 
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { readSignedBundleJson } from './seedance-policy.js';
 import { validateProviderBinding, sameProviderRequestBinding } from './provider-config.js';
-import { quoteSeedance, validateSeedanceSpec, seedanceModelCapabilities, seedanceTaskTypeParameter, contractError } from './seedance-catalog.js';
+import { SEEDANCE_FLASH_MODEL, quoteSeedance, validateSeedanceSpec, seedanceModelCapabilities, seedanceTaskTypeParameter, contractError } from './seedance-catalog.js';
 import { JOB_V7, compileDialogueV2, compileSpeakerPromptV6, validateCharactersV7, validateJobV6, projectQuoteCard, resolvePresentation, preparationInputV7 } from './seedance-contract-v6.js';
-import { canonicalDigest, decodeUtf8, parseJsonNoDuplicates, SEEDANCE_20_MODEL, SEEDANCE_25_MODEL } from './executor.js';
+import { currentQuoteEstimate, canonicalDigest, decodeUtf8, parseJsonNoDuplicates, SEEDANCE_20_MODEL, SEEDANCE_25_MODEL } from './executor.js';
 import { fitDurationSeconds, MEDIA_FIT_LIMITS, sniffImageType } from './media-fit.mjs';
 import { cleanGenerationPrompt } from './plan-fit.mjs';
+import { wechatShortTitleIssue } from './wechat-short-title.js';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const jsonBytes=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
@@ -51,11 +52,11 @@ export async function readBundledGenerationContracts(bundle,{now=Date.now()}={})
   return {policy,index,catalog:{catalog:value,sha256:canonicalDigest(value)}};
 }
 export function generationSettingsCapabilities(catalog) {
-  const ids=Array.isArray(catalog?.catalog?.models)&&catalog.catalog.models.length?catalog.catalog.models.map(m=>m.id):['doubao-seedance-2-0-260128','doubao-seedance-2-5-260628'];
+  const ids=Array.isArray(catalog?.catalog?.models)&&catalog.catalog.models.length?catalog.catalog.models.map(m=>m.id):[SEEDANCE_20_MODEL,SEEDANCE_25_MODEL,SEEDANCE_FLASH_MODEL];
   return {schemaVersion:1,scope:'OFFICIAL_API_PARAMETER_CAPABILITIES',models:ids.map(model=>{
-    try{const p=seedanceModelCapabilities(model,catalog);return {model,resolutions:p.resolutions,ratios:['16:9','4:3','1:1','3:4','9:16','21:9','adaptive'],duration:{fixedMin:p.duration_min,fixedMax:p.duration_max,integerSeconds:true,auto:p.auto},formats:p.formats,referenceLimits:{images:p.images,videos:p.videos,audios:p.audios,total:p.total},taskTypes:p.taskTypes};}
+    try{const p=seedanceModelCapabilities(model,catalog);return {model,maxCount:model===SEEDANCE_FLASH_MODEL?8:1,resolutions:p.resolutions,ratios:['16:9','4:3','1:1','3:4','9:16','21:9','adaptive'],duration:{fixedMin:p.duration_min,fixedMax:p.duration_max,integerSeconds:true,auto:p.auto},formats:p.formats,referenceLimits:{images:p.images,videos:p.videos,audios:p.audios,total:p.total},taskTypes:p.taskTypes};}
     catch{return {model,capabilityStatus:'UNVERIFIED'};}
-  }),generateAudio:[true,false],count:1,formats:['mp4','mov'],presentation:resolvePresentation(),references:true,shots:false};
+  }),generateAudio:[true,false],count:1,maxCount:8,formats:['mp4','mov'],presentation:resolvePresentation(),references:true,shots:false};
 }
 export function compileGenerationSettings(input,{catalog}={}) {
   const g=input?.generation;
@@ -63,13 +64,14 @@ export function compileGenerationSettings(input,{catalog}={}) {
   const providerBinding=validateProviderBinding(input.providerBinding,g.provider?.model,{catalog});
   if(g.provider&&['configId','model'].some(k=>g.provider[k]!==providerBinding[k])||g.provider&&(g.provider.endpointId??null)!==providerBinding.endpointId)
     fail('GENERATION_PROVIDER_DRIFT','选择的配置与当前私有配置不一致');
-  if((g.count??1)!==1)fail('GENERATION_COUNT_UNIMPLEMENTED','每次任务当前生成一个结果；多结果展开尚未实现');
+  const count=g.count??1;
+  if(!Number.isInteger(count)||count<1||count>(providerBinding.model===SEEDANCE_FLASH_MODEL?8:1))fail('GENERATION_COUNT_UNSUPPORTED','生成数量超出所选型号支持的范围');
   if(g.shots?.length)fail('GENERATION_SHOTS_UNIMPLEMENTED','当前消费者尚未实现逐镜头声线或素材编排');
   const caps=seedanceModelCapabilities(providerBinding.model,catalog);
   const taskType=seedanceTaskTypeParameter(providerBinding.model,g.taskType);
   const requestedDuration=g.duration?.mode==='fixed'?g.duration.seconds:g.duration?.mode==='auto'||g.duration===undefined?(caps.auto?-1:caps.duration_min):null;
   // R69 UR-15 (chat E §2.4): whole seconds inside the model's range; never refused, always listed (fitDurationSeconds).
-  const durationFit=typeof requestedDuration==='number'?fitDurationSeconds(requestedDuration,caps):{seconds:requestedDuration,adaptation:null};
+  const durationFit=providerBinding.model!==SEEDANCE_FLASH_MODEL&&typeof requestedDuration==='number'?fitDurationSeconds(requestedDuration,caps):{seconds:requestedDuration,adaptation:null};
   const duration=durationFit.seconds;
   const settings={model:providerBinding.model,resolution:g.resolution??'720p',ratio:g.ratio??'adaptive',duration_seconds:duration,
     generate_audio:g.generateAudio??caps.audioGeneration,return_last_frame:g.returnLastFrame??false,output_format:g.format??'mp4',watermark:g.watermark??false,
@@ -88,7 +90,7 @@ export function compileGenerationSettings(input,{catalog}={}) {
   });
   const fit=durationFit.adaptation?{requested:durationFit.adaptation.requested,fitted:durationFit.adaptation.fitted,reasons:[...durationFit.adaptation.reasons]}:null;
   return {generationDigest:canonicalDigest(g),providerBinding,characters,adaptations:fit?[durationAdaptation(fit)]:[],args:{
-    taskId:input.taskId,version:input.version,topic:input.topic??'',...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),...(input.platformCopy===undefined?{}:{platformCopy:structuredClone(input.platformCopy)}),basePromptPath:input.basePromptPath,
+    taskId:input.taskId,version:input.version,...(count>1?{count}:{}),topic:input.topic??'',...(input.cover===undefined?{}:{cover:structuredClone(input.cover)}),...(input.platformCopy===undefined?{}:{platformCopy:structuredClone(input.platformCopy)}),basePromptPath:input.basePromptPath,
     ...(input.dialoguePath===undefined?{}:{dialoguePath:input.dialoguePath}),providerConfigId:providerBinding.configId,
     characterNames:characters.map(c=>c.character_name),settings,references,presentation:resolvePresentation(g.presentation),
     ...(fit?{durationFit:fit}:{})}};
@@ -168,7 +170,8 @@ async function freezeFittedReference(ref,sourceRoot,freezeDir,index,fitMedia,med
 // Recognize model choices and exclusions in the trusted request sentence.
 export function resolveHumanGenerationModel(text, selectedModel) {
   if(typeof text!=='string')return selectedModel;
-  const name='(?:doubao-seedance-2-(?:0-260128|5-260628)|(?:豆包\\s*)?seedance\\s*2\\.[05])';
+  const videoContext=/(?:视频|成片|短片|首帧|分镜|生视频|video|footage|clip|seedance)/iu.test(text);
+  const name='(?:doubao-seedance-2-(?:5-flash-261115|5-260628|0-260128)|(?:豆包\\s*)?seedance\\s*2\\.(?:5(?:\\s+flash)?|0)'+(videoContext?'|2\\.5\\s+flash|flash':'')+')';
   const exact=new RegExp('^'+name+'$','iu');
   const normalized=text.normalize('NFKC').toLowerCase()
     .replace(/\x60{3}[\s\S]*?\x60{3}|~{3}[\s\S]*?~{3}|^\s*>[^\n]*/gmu,' ')
@@ -176,7 +179,8 @@ export function resolveHumanGenerationModel(text, selectedModel) {
       (_match,...parts)=>{const value=parts.slice(0,5).find(x=>x!==undefined)?.trim();return value&&exact.test(value)?value:' ';});
   const command='(?:(?:使用|采用|选用|选择|用|指定|选定)\\s*(?:模型\\s*)?|模型\\s*(?:设置为|设置成|设为|设成|为|是|用|选|使用|选择|指定|[:=])\\s*)';
   const english='\\b(?:use|using|choose|select)\\s+|\\bmodel\\s*(?::|=|is)\\s*';
-  const choice=new RegExp('(?:'+command+'|'+english+')('+name+')(?![\\w-]|\\.\\d)','giu');
+  const leadingGeneration='^\\s*(?='+name+'\\s*(?:生成|制作|创作|渲染))';
+  const choice=new RegExp('(?:'+command+'|'+english+'|'+leadingGeneration+'|排除\\s*)('+name+')(?![\\w-]|\\.\\d)','giu');
   const models=new Set(),excluded=new Set();
   for(const match of normalized.matchAll(choice)) {
     const before=normalized.slice(0,match.index).split(/[。！？!?;\n；]|(?<!\d)\.(?=\s|$)/u).at(-1);
@@ -184,8 +188,8 @@ export function resolveHumanGenerationModel(text, selectedModel) {
     if(/如果|假如|假设|倘若|若是|例如|比如|示例|举例|据说|(?:文档|资料)\s*(?:中|上)?\s*(?:写着|写道|记载|说明)|\b(?:if|unless|suppose|hypothetically)\b|\bfor example\b/iu.test(before)
       ||/(?:曾经|之前|过去)\s*(?:一直|经常|总是)?\s*$/u.test(before)
       ||/(?:是否|能否|可否|可以|能不能|可不可以)\s*$/u.test(before))continue;
-    const model=/(?:2\.0|2-0-260128)$/u.test(match[1])?SEEDANCE_20_MODEL:SEEDANCE_25_MODEL;
-    if(/(?:不|没|未|非|别|勿|禁(?:止)?|停|避免|无需|无须|do\s+not|don['’]t|never|without|not)\s*(?:(?:是|要|想|必|能|可|得|会|需|愿意|打算|允许|一定|再|去|来|继续)\s*)*$/iu.test(before)){
+    const model=match[1].includes('flash')?SEEDANCE_FLASH_MODEL:/(?:2\.0|2-0-260128)$/u.test(match[1])?SEEDANCE_20_MODEL:SEEDANCE_25_MODEL;
+    if(match[0].startsWith('排除')||/(?:不|没|未|非|别|勿|禁(?:止)?|停|避免|无需|无须|do\s+not|don['’]t|never|without|not)\s*(?:(?:是|要|想|必|能|可|得|会|需|愿意|打算|允许|一定|再|去|来|继续)\s*)*$/iu.test(before)){
       excluded.add(model);continue;
     }
     models.add(model);
@@ -199,6 +203,86 @@ export function resolveHumanGenerationModel(text, selectedModel) {
   if(requested&&selectedModel!==undefined&&selectedModel!==requested)
     fail('TASK_MODEL_MISMATCH','TASK_MODEL_MISMATCH: 生成模型与实际用户明确选择不一致；本次准备已拒绝，请保留原请求。');
   return requested??selectedModel;
+}
+
+// Collect an unambiguous video duration from the human's request, including written Chinese seconds.
+function humanDurations(text) {
+  if(typeof text!=='string')return [];
+  const normalized=text.normalize('NFKC').toLowerCase();
+  const numbers=[...normalized.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*(?:秒|seconds?\b|s\b)/gu)].map(m=>Number(m[1]));
+  for(const match of normalized.matchAll(/([零一二两三四五六七八九十百千万点]+)\s*秒/gu)){
+    const value=chineseInteger(match[1]);
+    if(value!==undefined)numbers.push(value);
+  }
+  return [...new Set(numbers)];
+}
+function chineseInteger(value) {
+  const digit=c=>'零一二三四五六七八九'.indexOf(c==='两'?'二':c);
+  if(value.length===1&&digit(value)>=0)return digit(value);
+  if(/^[一二两三四五六七八九]?十[一二三四五六七八九]?$/.test(value)){
+    const [tens,ones]=value.split('十');
+    return (tens?digit(tens):1)*10+(ones?digit(ones):0);
+  }
+}
+export function resolveHumanGenerationCount(text, selectedCount) {
+  if(typeof text!=='string')return selectedCount;
+  const source=text.normalize('NFKC').replace(/[“「"][^”」"\n]*[”」"]/gu,' ');
+  const pattern=/(?:数量\s*(?:设为|为|是|[:=])?\s*(\d+|[零一二两三四五六七八九十]+)|(?:生成|制作|输出|导出|做|出)\s*(\d+|[零一二两三四五六七八九十]+)\s*(?:条|支|个|部)(?=\s*(?:[横竖]屏|[短长]?(?:视频|片)|成片|[，,。.!！?？]|$)))/gu;
+  const counts=new Set();
+  for(const match of source.matchAll(pattern)){
+    const prefix=source.slice(0,match.index).split(/[，,。；;！!?？\n]/u).at(-1);
+    if(/(?:不要|无需|别|勿|不必|不|例如|比如|假如|如果)\s*$/u.test(prefix))continue;
+    const raw=match[1]??match[2];
+    counts.add(/^\d+$/.test(raw)?Number(raw):chineseInteger(raw));
+  }
+  if(!counts.size)return selectedCount;
+  if(counts.size>1)fail('TASK_COUNT_AMBIGUOUS','请确认本次要生成的总条数。');
+  const [count]=counts;
+  if(!Number.isInteger(count)||count<1||count>8)fail('INVALID_GENERATION_PLAN','Flash 生成数量须为 1 至 8 条。');
+  if(selectedCount!==undefined&&count!==selectedCount)fail('TASK_COUNT_MISMATCH','计划条数与用户指定的生成数量不同。');
+  return count;
+}
+export function resolveHumanGenerationDuration(text, selectedDuration) {
+  const values=humanDurations(text);
+  if(values.length!==1)return selectedDuration;
+  if(selectedDuration!==undefined&&values[0]!==selectedDuration)fail('TASK_DURATION_MISMATCH','生成时长与用户指定的秒数不同。');
+  return values[0];
+}
+
+// R18 (livefix r1): the resolution and the aspect ratio the member wrote down in their own words. When the
+// request does not name them the member's saved default decides; nothing here guesses a value nobody wrote.
+const HUMAN_NON_BINDING=/如果|假如|假设|倘若|例如|比如|示例|举例|据说|是否|能否|可否|能不能|可不可以|\b(?:if|unless|suppose|example)\b/iu;
+const HUMAN_NEGATION=/(?:不要|不用|不需要|无需|不是|别|勿|禁止|不能|exclude|not)\s*$/iu;
+function humanBindingSentences(text) {
+  if(typeof text!=='string')return [];
+  return text.normalize('NFKC').toLowerCase()
+    .replace(/\x60{3}[\s\S]*?\x60{3}|~{3}[\s\S]*?~{3}|^\s*>[^\n]*/gmu,' ')
+    .split(/[。！？!?;；\n]/u)
+    .filter(sentence=>!HUMAN_NON_BINDING.test(sentence));
+}
+const RESOLUTION_PATTERN=/\b(4k|2k|1080p|720p|480p)\b/giu;
+const RATIO_PATTERN=/\b(21:9|16:9|9:16|4:3|3:4|1:1)\b/gu;
+const RATIO_WORDS=[[/竖屏|竖版|竖向|vertical/giu,'9:16'],[/横屏|横版|横向|horizontal/giu,'16:9'],
+  [/正方形|方形|square/giu,'1:1'],[/自适应比例|智能比例|adaptive/giu,'adaptive']];
+/** The resolution the member named; undefined when the request leaves it to the saved default. */
+export function resolveHumanGenerationResolution(text) {
+  const values=new Set();
+  for(const sentence of humanBindingSentences(text))
+    for(const match of sentence.matchAll(RESOLUTION_PATTERN))
+      if(!HUMAN_NEGATION.test(sentence.slice(0,match.index)))values.add(match[1].toLowerCase());
+  return values.size===1?[...values][0]:undefined;
+}
+/** The aspect ratio the member named; undefined when the request leaves it to the saved default. */
+export function resolveHumanGenerationRatio(text) {
+  const values=new Set();
+  for(const sentence of humanBindingSentences(text)){
+    for(const match of sentence.matchAll(RATIO_PATTERN))
+      if(!HUMAN_NEGATION.test(sentence.slice(0,match.index)))values.add(match[1]);
+    for(const [pattern,ratio] of RATIO_WORDS)
+      for(const match of sentence.matchAll(pattern))
+        if(!HUMAN_NEGATION.test(sentence.slice(0,match.index)))values.add(ratio);
+  }
+  return values.size===1?[...values][0]:undefined;
 }
 
 // Match only stored names/aliases and an unambiguous explicit duration; keep the full
@@ -216,7 +300,7 @@ export function assertHumanGenerationRequirements(text,roles,characters,settings
   }
   const required=new Set(mentions.filter(m=>!mentions.some(other=>other.start<=m.start&&other.end>=m.end&&other.end-other.start>m.end-m.start)).map(m=>m.roleId));
   if(required.size&&(characters.length!==required.size||characters.some(c=>!required.has(c.character_id))))fail('TASK_CHARACTER_MISMATCH','TASK_CHARACTER_MISMATCH: 生成角色与实际用户点名角色不一致；保留原请求，不制作替代诊断视频。转回原角色准备。');
-  const durations=[...normalized.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*(?:秒|seconds?\b|s\b)/gu)].map(m=>Number(m[1]));
+  const durations=humanDurations(text);
   const seconds=new Set(durations);
   // R69 UR-15: a duration fitted to the model (whole seconds, the model's range) differs from the sentence only when the
   // frozen fit starts from the sentence's own number and ends at the job's; any other difference is still a mismatch.
@@ -292,6 +376,14 @@ export function humanCoverTargets(text) {
   if(!pairs.size)return undefined;
   return ['douyin','wechat_channels','kuaishou'].flatMap(p=>['vertical','horizontal'].filter(o=>pairs.has(p+'/'+o)).map(orientation=>({platform:p,orientation})));
 }
+// Each job keeps the signed access URL. A refreshed URL for the same verified original
+// still belongs to the same request and batch.
+function referenceIdentity(ref) {
+  if(ref?.originalDelivery?.kind!=='OWN_ACCOUNT_GENERATED_ORIGINAL')return ref;
+  const {url,originalDelivery,...binding}=ref;
+  const {expiresAt,...original}=originalDelivery;
+  return {...binding,originalDelivery:original};
+}
 export function createGenerationPreparer({workspaceRoot,runs,selectProvider,readCharacterBinding,readCharacterDirectory,readOwner,readContracts,readPresentationDefaults,savePreparation,loadPreparation,now=Date.now,
   fitMedia,readCharacterReferenceImage}) {
   if(fitMedia!==undefined&&(typeof fitMedia?.fitImage!=='function'||typeof fitMedia.fitRequest!=='function'))fail('PREPARE_HOST_REQUIRED','媒体适配服务接线无效');
@@ -300,13 +392,13 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
   const root=resolve(workspaceRoot),records=new Map(),tasks=new Map(),outputs=new Map();
   let tail=Promise.resolve(),closed=false;
   function checkOwner(owner,control){control.signal?.throwIfAborted();if(readOwner()?.ownerId!==owner.ownerId)fail('OWNER_CHANGED','当前账户与原请求不同');}
-  function receipt(job,jobPath,jobSha256,preparationPath,descriptorSha256,durable,generationDigest) {
+  function receipt(job,jobPath,jobSha256,preparationPath,descriptorSha256,durable,generationDigest,batch,providerCalls) {
     if(typeof durable?.durableJobId!=='string'||!Number.isSafeInteger(durable.revision)||durable.revision<1)fail('PREPARATION_PERSISTENCE_REQUIRED','未取得原持久任务定位');
-    return {status:'PREPARED_OFFLINE',...(generationDigest===undefined?{}:{generation_digest:generationDigest}),job_path:jobPath,job_sha256:jobSha256,job_digest:canonicalDigest(job),task_id:job.job_id,version:job.version,
+    return {status:'PREPARED_OFFLINE',...(batch?{batch}:{}),...(generationDigest===undefined?{}:{generation_digest:generationDigest}),job_path:jobPath,job_sha256:jobSha256,job_digest:canonicalDigest(job),task_id:job.job_id,version:job.version,
       preparation_path:preparationPath,preparation_sha256:canonicalDigest(job.preparation),descriptor_sha256:descriptorSha256,
       output_dir:rel(root,resolve(dirname(resolve(root,jobPath)),job.output_dir)),locked_dialogue_sha256:job.locked_dialogue?.sha256??null,
-      characters:job.characters.filter(c=>c.uses_voice).map(c=>c.character_name),quote_card:projectQuoteCard(job),
-      durable_job_id:durable.durableJobId,durable_revision:durable.revision,provider_calls:0,paid_admission:false,requires_native_paid_confirmation:false,
+      characters:job.characters.filter(c=>c.uses_voice).map(c=>c.character_name),quote_card:currentQuoteEstimate(projectQuoteCard(job),now()),
+      durable_job_id:durable.durableJobId,durable_revision:durable.revision,...providerCalls,paid_admission:false,requires_native_paid_confirmation:false,
       adaptations:preparationAdaptations(job)};
   }
   async function prepare(args,control={}) {
@@ -314,6 +406,9 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
     const owner=structuredClone(readOwner()),check=()=>checkOwner(owner,control);check();
     if(typeof owner?.ownerId!=='string'||!/^[a-f0-9]{64}$/.test(owner.ownerId))fail('OWNER_CHANGED','缺少当前账户身份');
     const sourceRoot=resolve(control.sourceRoot??root);
+    const reads=control.originalVideoReads??0;
+    if(!Number.isSafeInteger(reads)||reads<0)fail('PREPARE_INPUT_INVALID','原片读取计数无效。');
+    const providerCalls={provider_calls:reads,provider_read_calls:reads,provider_create_calls:0};
     if(args.preparationPath){
       const held=await loadPreparation(args.preparationPath);check();
       if(!held)fail('PREPARATION_NOT_FOUND','未找到原持久准备记录');
@@ -330,17 +425,18 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
       if(canonicalDigest(file.value)!==canonicalDigest(job))fail('PREPARATION_DRIFT','原任务文件与持久请求不一致');
       const provider=await selectProvider(job.provider_binding.configId,job.settings.model);check();
       if(!sameProviderRequestBinding(validateProviderBinding(provider,job.settings.model),job.provider_binding))fail('PROVIDER_BINDING_DRIFT','原请求的账户配置发生变化');
-      return receipt(job,jobPath,file.sha256,args.preparationPath,held.descriptorSha256,held,descriptor.generation_digest);
+      return receipt(job,jobPath,file.sha256,args.preparationPath,held.descriptorSha256,held,descriptor.generation_digest,descriptor.batch,providerCalls);
     }
     const names=args.characterNames??(args.characterName?[args.characterName]:[]);
     if(!Array.isArray(names)||names.some(n=>typeof n!=='string'||!n.trim()))fail('INVALID_CHARACTERS','角色名称格式无效');
     if(typeof args.taskId!=='string'||typeof args.version!=='string')fail('PREPARE_INPUT_INVALID','需要原任务与作品版本');
-    const human=control.readHuman?.()??{},key=canonicalDigest([owner.ownerId,args.taskId,args.version]),requestDigest=canonicalDigest(args);
+    const human=control.readHuman?.()??{},key=canonicalDigest([owner.ownerId,args.taskId,args.version]);
+    const requestDigest=canonicalDigest(args.references?{...args,references:args.references.map(referenceIdentity)}:args);
     const prior=tasks.get(key);
     if(prior){
       if(prior.requestDigest!==requestDigest)fail('PREPARE_TASK_EXISTS','原请求已有不同输入，不能覆盖');
       if(prior.humanSourceDigest!==canonicalDigest(generationHumanSource(human)))fail('TASK_SOURCE_CHANGED','TASK_SOURCE_CHANGED: 原准备与当前完整用户要求不一致');
-      return prior.receipt;
+      return {...prior.receipt,quote_card:currentQuoteEstimate(prior.receipt.quote_card,now())};
     }
     let contracts;
     try{contracts=await readContracts?.();}catch(error){if(control.signal?.aborted)throw error;}
@@ -352,7 +448,7 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
     // R69 UR-15: the duration is fitted here as well (E §2.4); a fit recorded by compileGenerationSettings must be exactly
     // what the fitter gives for its requested number, so it can never explain a different duration.
     const requestedDuration=args.durationFit?.requested??settings.duration_seconds;
-    const durationFit=typeof requestedDuration==='number'?fitDurationSeconds(requestedDuration,caps):{seconds:requestedDuration,adaptation:null};
+    const durationFit=provider.model!==SEEDANCE_FLASH_MODEL&&typeof requestedDuration==='number'?fitDurationSeconds(requestedDuration,caps):{seconds:requestedDuration,adaptation:null};
     if(args.durationFit!==undefined&&(!durationFit.adaptation||durationFit.seconds!==settings.duration_seconds||args.durationFit.fitted!==durationFit.seconds
       ||canonicalDigest(args.durationFit.reasons)!==canonicalDigest(durationFit.adaptation.reasons)))fail('PREPARE_INPUT_INVALID','时长适配记录与适配规则不一致');
     settings.duration_seconds=durationFit.seconds;
@@ -450,11 +546,27 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
         }
         if(request.adaptation)requestFit={estimated_bytes:request.adaptation.estimatedBytes,budget_bytes:request.adaptation.budgetBytes,reasons:[...request.adaptation.reasons]};
       }else references=(args.references??[]).map((r,i)=>freezeReference(r,sourceRoot,freezeDir,i));
-      if(references.some(r=>r.kind==='video'))settings.input_video_ms=references.filter(r=>r.kind==='video').reduce((n,r)=>n+(r.durationSeconds??0)*1000,0);
+      if(settings.model===SEEDANCE_FLASH_MODEL){
+        for(const r of references){
+          if(r.kind==='audio'&&r.path){
+            if(typeof fitMedia?.referenceAudioDuration!=='function')fail('REFERENCE_DURATION_UNVERIFIED','未能核实参考音频的长度。');
+            r.durationSeconds=await fitMedia.referenceAudioDuration(r.path,control.signal);check();
+          }
+          if(['video','audio'].includes(r.kind)&&!Number.isFinite(r.durationSeconds))fail('REFERENCE_DURATION_UNVERIFIED','需要可核实长度的已绑定视频或音频素材。');
+        }
+      }
+      if(references.some(r=>r.kind==='video'))settings.input_video_ms=references.filter(r=>r.kind==='video').reduce((n,r)=>n+Math.round((r.durationSeconds??0)*1000),0);
       const lockedBytes=jsonBytes(dialogue);
+      let platformCopy = args.platformCopy;
+      if (!platformCopy?.wechat_channels && coverTargets?.some(target => target.platform === 'wechat_channels')) {
+        const title = typeof cover?.title === 'string' && cover.title.trim();
+        const subtitle = typeof cover?.subtitle === 'string' && cover.subtitle.trim();
+        if (title && subtitle && !wechatShortTitleIssue(title + subtitle))
+          platformCopy = {...platformCopy, wechat_channels: {title: title + subtitle, description: title + '。' + subtitle + '。'}};
+      }
       const job={schema_version:JOB_V7,job_id:args.taskId,version:args.version,topic:args.topic??'',provider:'volcengine-ark',provider_binding:provider,
         retry:{...SINGLE_SUBMISSION_RETRY},
-        characters,settings,presentation,...(cover===undefined?{}:{cover}),...(args.platformCopy===undefined?{}:{platformCopy:structuredClone(args.platformCopy)}),references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
+        characters,settings,presentation,...(cover===undefined?{}:{cover}),...(platformCopy===undefined?{}:{platformCopy:structuredClone(platformCopy)}),references,prompt:{path:'prompt.txt',sha256:hash(prompt)},locked_dialogue:{path:'locked-dialogue.v2.json',sha256:hash(lockedBytes)},output_dir:rel(freezeDir,output)};
       // R69 (E §2.4): every fitting is frozen with the job and bound into its preparation identity (input_sha256), so a
       // resubmission sends exactly the fitted bytes. Present only when something was fitted.
       if(planAdaptations.length)job.plan_fit={schema_version:'ark-plan-fit.v1',adaptations:planAdaptations};
@@ -463,16 +575,29 @@ export function createGenerationPreparer({workspaceRoot,runs,selectProvider,read
       job.preparation={schema_version:'ark-preparation.v2',job_id:job.job_id,job_version:job.version,owner_id:owner.ownerId,
         input_sha256:canonicalDigest(preparationInputV7(job)),spec_sha256:canonicalDigest(settings),characters_sha256:canonicalDigest(characters),provider_sha256:canonicalDigest(provider),created_at:new Date(now()).toISOString()};
       job.cost=quoteSeedance(catalog,settings,{preparationSha256:canonicalDigest(job.preparation),now:now()});
-      if(references.some(r=>r.kind==='video'))job.cost={schema_version:'ark-quote.v1',status:'UNKNOWN',basis:'VIDEO_REFERENCE_ESTIMATE_UNAVAILABLE',estimated_min_units:null,estimated_max_units:null};
+      if(settings.model!==SEEDANCE_FLASH_MODEL&&references.some(r=>r.kind==='video'))job.cost={schema_version:'ark-quote.v1',status:'UNKNOWN',basis:'VIDEO_REFERENCE_ESTIMATE_UNAVAILABLE',estimated_min_units:null,estimated_max_units:null};
       validateJobV6(job,{catalog,forDispatch:true});check();
       writeNew(resolve(freezeDir,'prompt.txt'),prompt);writeNew(resolve(freezeDir,'locked-dialogue.v2.json'),lockedBytes);
       const jobBytes=jsonBytes(job),jobPath=rel(root,resolve(freezeDir,'job.json'));writeNew(resolve(root,jobPath),jobBytes);
-      const descriptor={schema_version:'ark-generation-preparation.v3',session_id:human.sessionId??null,human_source:humanSource,job,job_path:jobPath,freeze_dir:rel(root,freezeDir),files:[{path:rel(root,resolve(freezeDir,'prompt.txt')),sha256:hash(prompt),json:false},{path:rel(root,resolve(freezeDir,'locked-dialogue.v2.json')),sha256:hash(lockedBytes),json:true}],source_inputs:{basePromptPath:args.basePromptPath??null,dialoguePath:args.dialoguePath??null},...(control.generationBinding?{generation_digest:control.generationBinding.generationDigest}:{})};
+      let batch;
+      if (provider.model===SEEDANCE_FLASH_MODEL) {
+        const count=args.count??1, operation=control.preparationBinding?.operationId??args.taskId;
+        const slot=/:flash-item:([2-8])$/u.exec(operation);
+        const index=slot?Number(slot[1]):1;
+        if (!Number.isSafeInteger(count)||count<index||count>8) fail('GENERATION_BATCH_INVALID','生成数量须为1至8，条目须属于原批次。');
+        // Bind the original operation and the selected bytes/configuration. Each item has its own job and work version.
+        const root=slot?operation.slice(0,slot.index):operation;
+        const inputs=references.map(({path,...ref})=>referenceIdentity(ref));
+        const id=canonicalDigest([owner.ownerId,humanSource,root,control.generationBinding?.generationDigest??null,
+          provider,settings,characters,inputs,base.sha256,sourceDialogue,presentation,cover??null,count]);
+        batch={id,index,count};
+      }
+      const descriptor={schema_version:'ark-generation-preparation.v3',session_id:human.sessionId??null,human_source:humanSource,...(batch?{batch}:{}),job,job_path:jobPath,freeze_dir:rel(root,freezeDir),files:[{path:rel(root,resolve(freezeDir,'prompt.txt')),sha256:hash(prompt),json:false},{path:rel(root,resolve(freezeDir,'locked-dialogue.v2.json')),sha256:hash(lockedBytes),json:true}],source_inputs:{basePromptPath:args.basePromptPath??null,dialoguePath:args.dialoguePath??null},...(control.generationBinding?{generation_digest:control.generationBinding.generationDigest}:{})};
       const descriptorBytes=jsonBytes(descriptor),preparationPath=rel(root,resolve(freezeDir,'preparation.json'));writeNew(resolve(root,preparationPath),descriptorBytes);
       runs.finish(freezeDir);check();
       const durable=await savePreparation({descriptorPath:preparationPath,descriptorSha256:hash(descriptorBytes),sourceRoot,sessionId:human.sessionId??null,
         jobPath,jobSha256:hash(jobBytes),step:'PREPARED_OFFLINE',snapshot:job.preparation,preparationSha256:canonicalDigest(job.preparation)},check);check();
-      const result=receipt(job,jobPath,hash(jobBytes),preparationPath,hash(descriptorBytes),durable,control.generationBinding?.generationDigest);
+      const result=receipt(job,jobPath,hash(jobBytes),preparationPath,hash(descriptorBytes),durable,control.generationBinding?.generationDigest,batch,providerCalls);
       records.set(preparationPath,result);tasks.set(key,{requestDigest,humanSourceDigest:canonicalDigest(humanSource),receipt:result});outputs.set(jobPath,output);return result;
     }catch(error){for(const p of allocated){try{runs.finish(p);}catch{}}throw error;}
   }

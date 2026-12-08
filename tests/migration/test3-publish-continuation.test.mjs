@@ -9,10 +9,10 @@ const base = await loadHost(fileURLToPath(new URL('../../', import.meta.url)));
 const manifest = '/materials/media-output/run-test3/manifest.json';
 const intentId = 'c'.repeat(64);
 const ok = value => ({ value, content: [{ type: 'text', text: JSON.stringify(value) }] });
-function fixture(t, registeredWork = false, statusResponse, directResponse) {
+function fixture(t, registeredWork = false, statusResponse, directResponse, readManifest = () => '{}') {
   const world = createWorld();
   const mod = { ...base, pipelines: { ...base.pipelines, registerPipelines: options => base.pipelines.registerPipelines({ ...options,
-    config: { ...options.config, readFile: path => { assert.ok(path.startsWith('/'), 'Host reads an absolute manifest'); return '{}'; } } }) } };
+    config: { ...options.config, readFile: path => { assert.ok(path.startsWith('/'), 'Host reads an absolute manifest'); return readManifest(path); } } }) } };
   const h = createHost(mod, world, { text: '给这条视频加字幕和六张封面，做好发抖音视频号快手', workspace: '/host-workspace' });
   if (registeredWork) {
     const rec = h.records.get(SID);
@@ -289,3 +289,58 @@ for (const state of ['PUBLISHED','UNDER_REVIEW','no match','ambiguous time']) te
   assert.equal(f.publishes.length,count);
   assert.deepEqual(f.h.records.get(SID).writes,writes);
 });
+
+
+for (const variant of ['card', 'no card', 'no path', 'wrong owner', 'wrong card', 'changed copy', 'wrong manifest version', 'prior submit uncertain']) {
+  test('5923 named V2 keeps the bound Kuaishou manifest copy: ' + variant, async t => {
+    const platform = 'kuaishou', alias = '/workspace/media-output/publish-manual-202611300001-v2/manifest.json';
+    const original = '/materials/media-output/run-BPSPPw/manifest.json';
+    const cardId = '41e340ea25e6f7c219c61060ebac74fd';
+    const root = 'c'.repeat(64), intentId = 'a'.repeat(64);
+    const bytes = JSON.stringify({session_id:SESSION, task_id:'local-task-1', work_id:'work-1',
+      version:variant === 'wrong manifest version' ? 1 : 2, video:{sha256:'d'.repeat(64)}});
+    const files = new Map([[alias,bytes], [original,bytes]]);
+    let submitted = false;
+    const f = fixture(t, true, undefined, args => submitted
+      ? {publish_task:{task_id:root, platforms:{kuaishou:{state:'SUBMITTED',intent_id:intentId,may_have_submitted:true,next:'NONE'}}}}
+      : {status:'CONFIRMATION_REQUIRED',card:{card_id:cardId,platforms:[platform]}}, path => files.get(path));
+    f.h.human('请将这条成片发布到快手。');
+    const first = await f.h.call('publish',{manifestPath:alias,platforms:[platform]});
+    assert.equal(first.card?.card_id,cardId,JSON.stringify(first));
+    const rec = f.h.records.get(SID), p = Object.values(rec.pipelines).find(p => p.kind === 'publish');
+    rec.identity.displayId = '202611300001';
+    rec.versions = [{sessionId:SESSION,taskId:'local-task-1',workId:'work-1',version:2,manifestPath:original}];
+    p.data.taskIntentId = root;
+    p.data.platforms.kuaishou.intentId = intentId;
+    const resolution = {cleanupFacts:[{platform,kind:'DRAFT_ABSENT'}], repostDeletedPlatforms:[]};
+    p.data.reupload = {resolution:{...resolution,cleanupFacts:[{...resolution.cleanupFacts[0],source:{humanMessageId:'saved-human'}}]},
+      platforms:{kuaishou:{state:'CLOSED',proof:{persisted:true},
+      binding:{platform,task_intent_id:root,intent_id:intentId,submit_attempted:false,
+        manifest_sha256:p.data.manifestBinding.manifests[alias]}}}};
+    if (variant === 'wrong owner') p.data.manifestBinding.owner = 'e'.repeat(64);
+    if (variant === 'changed copy') files.set(alias, bytes + ' ');
+    if (variant === 'prior submit uncertain') {
+      const id = 'publish:' + createHash('sha256').update(JSON.stringify(original)).digest('hex').slice(0,12);
+      rec.pipelines[id] = {...structuredClone(p),id,data:{manifestPath:original,platforms:{kuaishou:{
+        state:'UNKNOWN_AFTER_SUBMIT',clicked:true}},manifestBinding:{owner:p.data.manifestBinding.owner,
+        manifests:{[original]:p.data.manifestBinding.manifests[alias]}}}};
+    }
+    f.h.records.save(SID,rec);
+    submitted = true;
+    f.h.human('把作品 202611300001 V2 发布到快手。只发快手账号「智者大陈」一次。原草稿我已删除，沿用 V2 原成片、快手封面和文案，不重新制作。');
+    const args = {platforms:[platform],reupload:true, ...(variant === 'no path' ? {} : {manifestPath:alias}),
+      ...(variant === 'no card' ? {} : {confirmationId:variant === 'wrong card' ? 'wrong' : cardId}), intentResolution:resolution};
+    const result = await f.h.call('publish',args);
+    if (!['card','no card','no path'].includes(variant)) {
+      assert.ok(result.error,JSON.stringify(result));
+      assert.equal(f.publishes.length,1);
+      return;
+    }
+    assert.equal(result.manifestPath,alias,JSON.stringify(result));
+    assert.equal(result.platforms?.kuaishou?.state,'SUBMITTED',JSON.stringify(result));
+    assert.deepEqual(f.publishes.map(a=>a.manifestPath),[alias,alias]);
+    assert.equal(f.publishes[1].taskIntentId,root);
+    assert.deepEqual(f.publishes[1].platforms,[platform]);
+    assert.equal(f.h.hostCalls('video_settings_render').length,0);
+  });
+}

@@ -96,6 +96,14 @@ interface SessionHandle extends AsyncDisposable {
    * asynchronous, and deliberately not cancellable.
    */
   close(): Promise<void>
+
+  /**
+   * During provider teardown, take responsibility for closing this exact writer
+   * and leaving its published Session after all persistence consumers settle.
+   * Ordinary caller disposal closes the handle directly when this hook is absent.
+   * @param detachSession - the original store entry's single-use disposer.
+   */
+  readonly deferOwnerClose?: ((detachSession: () => void) => void) | undefined
 }
 ```
 
@@ -145,6 +153,8 @@ interface SessionLocation {
  * Immutable validated storage metadata, kept outside the conversation event log.
  */
 interface SessionHeader {
+  /** Verified membership owner; absent metadata is never implicitly claimed. */
+  readonly accountOwner?: AccountOwner
   /**
    * Current logical format version, stamped from {@link SESSION_FORMAT_VERSION}.
    * Historical physical headers are translated before entering this interface.
@@ -157,8 +167,9 @@ interface SessionHeader {
   /** Absolute working directory the session was created in (if any). */
   readonly cwd?: string
   /**
-   * Direct creator of a subagent Session. Ordinary forks omit this field;
-   * historical ordinary forks may retain their source id here. Presence alone
+   * The session this one descends from. Subagent creation records the direct
+   * creator here; this tree's forks also record their fork source, matching
+   * the historical fork-lineage use the reader contract retains. Presence alone
    * does not classify a Session as a subagent; use `origin` for that distinction.
    */
   readonly parentSession?: SessionId
@@ -216,6 +227,7 @@ interface CreateSessionOptions {
    * lineage; supplying replay history alone does not make it inherited.
    */
   readonly meta?: {
+    readonly accountOwner?: AccountOwner
     readonly cwd?: string
     readonly parentSession?: SessionId
     readonly createdAt?: number
@@ -367,7 +379,7 @@ Freshness: once an `append` or `flush` resolves, reads started afterwards on thi
  * @param capture - captures the existing verified Host identity and registration.
  * @returns disposer for this registration only.
  */
-registerAdmissionPolicy(capture: () => SessionAdmissionCapture): () => void
+registerAdmissionPolicy(capture: () => SessionAdmissionCapture): () => Promise<void>
 
 /**
  * Capture once before an operation's first await; the capability never rebinds.
